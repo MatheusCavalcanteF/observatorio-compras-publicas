@@ -1,0 +1,26 @@
+{
+ "script": "Medição 2: cadastro de unidades compradoras (UASG) e órgãos do Compras.gov.br.",
+ "semente": 20261113,
+ "respostas_usadas": 119,
+ "coleta_inicio": "2026-11-13T03:09:06Z",
+ "coleta_fim": "2026-11-13T03:50:09Z",
+ "tipo": "contagem total dos cadastros",
+ "orgaos": 12198,
+ "orgaos_ativos": 12198,
+ "uasgs": 45899,
+ "uasgs_codigos_distintos": 45899,
+ "uasgs_ativas": 22252,
+ "uasgs_por_esfera": {
+  "estadual": 8195,
+  "federal": 28490,
+  "municipal": 9027,
+  "sem esfera no cadastro": 187
+ },
+ "uasgs_ativas_por_esfera": {
+  "estadual": 6281,
+  "federal": 7034,
+  "municipal": 8933,
+  "sem esfera no cadastro": 4
+ },
+ "uasgs_ativas_municipais_municipios_distintos": 4210
+}

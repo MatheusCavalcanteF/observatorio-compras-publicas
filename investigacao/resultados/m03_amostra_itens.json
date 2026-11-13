@@ -1,0 +1,1029 @@
+{
+ "script": "Medição 3: amostra aleatória de itens de compra (Compras.gov.br, módulo de contratações).",
+ "semente": 20261113,
+ "respostas_usadas": 144,
+ "coleta_inicio": "2026-11-13T03:51:09Z",
+ "coleta_fim": "2026-11-13T03:56:21Z",
+ "tipo": "amostra por conglomerado (dias e páginas); ver limitações no cabeçalho do script",
+ "desenho": {
+  "meses": [
+   "2025-11",
+   "2025-12",
+   "2026-01",
+   "2026-02",
+   "2026-03",
+   "2026-04",
+   "2026-05",
+   "2026-06",
+   "2026-07",
+   "2026-08",
+   "2026-09",
+   "2026-10"
+  ],
+  "dias_por_mes": 2,
+  "paginas_sorteadas": 120,
+  "tamanho_da_pagina": 500,
+  "dias": [
+   {
+    "dia": "2025-11-20",
+    "itens_no_dia": 488,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2025-11-27",
+    "itens_no_dia": 16037,
+    "paginas_no_dia": 33,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2025-12-21",
+    "itens_no_dia": 34,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2025-12-23",
+    "itens_no_dia": 8758,
+    "paginas_no_dia": 18,
+    "paginas_sorteadas": 4
+   },
+   {
+    "dia": "2026-01-25",
+    "itens_no_dia": 2,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-01-29",
+    "itens_no_dia": 7294,
+    "paginas_no_dia": 15,
+    "paginas_sorteadas": 3
+   },
+   {
+    "dia": "2026-02-02",
+    "itens_no_dia": 6475,
+    "paginas_no_dia": 13,
+    "paginas_sorteadas": 3
+   },
+   {
+    "dia": "2026-02-06",
+    "itens_no_dia": 9037,
+    "paginas_no_dia": 19,
+    "paginas_sorteadas": 4
+   },
+   {
+    "dia": "2026-03-09",
+    "itens_no_dia": 11759,
+    "paginas_no_dia": 24,
+    "paginas_sorteadas": 6
+   },
+   {
+    "dia": "2026-03-12",
+    "itens_no_dia": 13646,
+    "paginas_no_dia": 28,
+    "paginas_sorteadas": 8
+   },
+   {
+    "dia": "2026-04-02",
+    "itens_no_dia": 12074,
+    "paginas_no_dia": 25,
+    "paginas_sorteadas": 7
+   },
+   {
+    "dia": "2026-04-12",
+    "itens_no_dia": 13,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-05-10",
+    "itens_no_dia": 99,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-05-16",
+    "itens_no_dia": 64,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-06-01",
+    "itens_no_dia": 12319,
+    "paginas_no_dia": 25,
+    "paginas_sorteadas": 6
+   },
+   {
+    "dia": "2026-06-16",
+    "itens_no_dia": 15602,
+    "paginas_no_dia": 32,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2026-07-07",
+    "itens_no_dia": 17610,
+    "paginas_no_dia": 36,
+    "paginas_sorteadas": 10
+   },
+   {
+    "dia": "2026-07-30",
+    "itens_no_dia": 16340,
+    "paginas_no_dia": 33,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2026-08-05",
+    "itens_no_dia": 13183,
+    "paginas_no_dia": 27,
+    "paginas_sorteadas": 7
+   },
+   {
+    "dia": "2026-08-28",
+    "itens_no_dia": 19258,
+    "paginas_no_dia": 39,
+    "paginas_sorteadas": 11
+   },
+   {
+    "dia": "2026-09-04",
+    "itens_no_dia": 17917,
+    "paginas_no_dia": 36,
+    "paginas_sorteadas": 10
+   },
+   {
+    "dia": "2026-09-15",
+    "itens_no_dia": 15735,
+    "paginas_no_dia": 32,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2026-10-07",
+    "itens_no_dia": 10934,
+    "paginas_no_dia": 22,
+    "paginas_sorteadas": 5
+   },
+   {
+    "dia": "2026-10-31",
+    "itens_no_dia": 69,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   }
+  ],
+  "itens_nos_dias_sorteados": 224747,
+  "paginas_nos_dias_sorteados": 464
+ },
+ "linhas_recebidas": 58687,
+ "itens_na_amostra": 45513,
+ "itens_com_mais_de_uma_linha": 11511,
+ "linhas_repetidas_identicas": 855,
+ "itens_com_mais_de_um_fornecedor_no_resultado": 5,
+ "compras_distintas": 5781,
+ "uasgs_distintas": 2318,
+ "bytes_json_por_linha": 1687,
+ "geral": {
+  "com_codigo": {
+   "proporcao": 0.3218,
+   "ic95": [
+    0.2403,
+    0.3993
+   ],
+   "n": 45513
+  },
+  "com_resultado": {
+   "proporcao": 0.6917,
+   "ic95": [
+    0.6483,
+    0.7288
+   ],
+   "n": 45513
+  },
+  "com_codigo_e_resultado": {
+   "proporcao": 0.2661,
+   "ic95": [
+    0.1988,
+    0.3349
+   ],
+   "n": 45513
+  },
+  "material": {
+   "proporcao": 0.8431,
+   "ic95": [
+    0.819,
+    0.8656
+   ],
+   "n": 45513
+  },
+  "material_com_codigo": {
+   "proporcao": 0.3599,
+   "ic95": [
+    0.2715,
+    0.4443
+   ],
+   "n": 38371
+  },
+  "material_com_codigo_e_resultado": {
+   "proporcao": 0.3003,
+   "ic95": [
+    0.2249,
+    0.3741
+   ],
+   "n": 38371
+  },
+  "servico_com_codigo": {
+   "proporcao": 0.1171,
+   "ic95": [
+    0.0677,
+    0.1788
+   ],
+   "n": 7142
+  },
+  "com_ncm": {
+   "proporcao": 0.1953,
+   "ic95": [
+    0.1706,
+    0.2201
+   ],
+   "n": 45513
+  },
+  "orcamento_sigiloso": {
+   "proporcao": 0.1447,
+   "ic95": [
+    0.1179,
+    0.1733
+   ],
+   "n": 45513
+  }
+ },
+ "por_valor_estimado": {
+  "valor_total_estimado_da_amostra": 2338628452706.33,
+  "parcela_do_valor_em_itens_com_codigo": 0.0018,
+  "parcela_do_valor_em_material": 0.9863,
+  "parcela_do_valor_de_material_com_codigo": 0.0004,
+  "maior_item_parcela_do_valor": 0.9852
+ },
+ "codigo_antes_e_depois_do_corte": {
+  "corte": "itens incluídos a partir de 2026-04-18 não trazem código nem classe (medição 4)",
+  "antes": {
+   "proporcao": 0.7926,
+   "ic95": [
+    0.7,
+    0.8668
+   ],
+   "n": 18477
+  },
+  "antes_material": {
+   "proporcao": 0.8579,
+   "ic95": [
+    0.779,
+    0.9166
+   ],
+   "n": 16097
+  },
+  "antes_servico": {
+   "proporcao": 0.3513,
+   "ic95": [
+    0.2241,
+    0.4955
+   ],
+   "n": 2380
+  },
+  "antes_material_com_codigo_e_resultado": {
+   "proporcao": 0.7159,
+   "ic95": [
+    0.6445,
+    0.7786
+   ],
+   "n": 16097
+  },
+  "depois": {
+   "proporcao": 0.0,
+   "ic95": [
+    0.0,
+    0.0
+   ],
+   "n": 27036
+  },
+  "por_esfera_antes": [
+   {
+    "grupo": "federal",
+    "itens": 8002,
+    "com_codigo": 0.8069,
+    "com_resultado": 0.7903,
+    "com_codigo_e_resultado": 0.6316
+   },
+   {
+    "grupo": "municipal",
+    "itens": 6279,
+    "com_codigo": 0.8508,
+    "com_resultado": 0.8481,
+    "com_codigo_e_resultado": 0.7447
+   },
+   {
+    "grupo": "estadual",
+    "itens": 4186,
+    "com_codigo": 0.678,
+    "com_resultado": 0.8072,
+    "com_codigo_e_resultado": 0.5678
+   },
+   {
+    "grupo": "sem esfera no cadastro",
+    "itens": 10,
+    "com_codigo": 0.8,
+    "com_resultado": 0.5,
+    "com_codigo_e_resultado": 0.3
+   }
+  ],
+  "por_esfera_e_tipo_antes": [
+   {
+    "grupo": "federal / material",
+    "itens": 6905,
+    "com_codigo": 0.876,
+    "com_resultado": 0.7864,
+    "com_codigo_e_resultado": 0.6857
+   },
+   {
+    "grupo": "municipal / material",
+    "itens": 5537,
+    "com_codigo": 0.9185,
+    "com_resultado": 0.8736,
+    "com_codigo_e_resultado": 0.8203
+   },
+   {
+    "grupo": "estadual / material",
+    "itens": 3647,
+    "com_codigo": 0.731,
+    "com_resultado": 0.8072,
+    "com_codigo_e_resultado": 0.6153
+   },
+   {
+    "grupo": "federal / serviço",
+    "itens": 1097,
+    "com_codigo": 0.3719,
+    "com_resultado": 0.8149,
+    "com_codigo_e_resultado": 0.2908
+   },
+   {
+    "grupo": "municipal / serviço",
+    "itens": 742,
+    "com_codigo": 0.345,
+    "com_resultado": 0.6577,
+    "com_codigo_e_resultado": 0.1806
+   },
+   {
+    "grupo": "estadual / serviço",
+    "itens": 539,
+    "com_codigo": 0.3191,
+    "com_resultado": 0.8071,
+    "com_codigo_e_resultado": 0.2468
+   },
+   {
+    "grupo": "sem esfera no cadastro / material",
+    "itens": 8,
+    "com_codigo": 1.0,
+    "com_resultado": 0.375,
+    "com_codigo_e_resultado": 0.375
+   },
+   {
+    "grupo": "sem esfera no cadastro / serviço",
+    "itens": 2,
+    "com_codigo": 0.0,
+    "com_resultado": 1.0,
+    "com_codigo_e_resultado": 0.0
+   }
+  ]
+ },
+ "por_mes": [
+  {
+   "grupo": "2026-07",
+   "itens": 6859,
+   "com_codigo": 0.0,
+   "com_resultado": 0.6733,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "2026-08",
+   "itens": 6616,
+   "com_codigo": 0.0,
+   "com_resultado": 0.6093,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "2026-09",
+   "itens": 6145,
+   "com_codigo": 0.0,
+   "com_resultado": 0.5644,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "2026-03",
+   "itens": 5543,
+   "com_codigo": 0.7608,
+   "com_resultado": 0.8302,
+   "com_codigo_e_resultado": 0.6579
+  },
+  {
+   "grupo": "2026-06",
+   "itens": 4982,
+   "com_codigo": 0.0,
+   "com_resultado": 0.7611,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "2025-11",
+   "itens": 4162,
+   "com_codigo": 0.8945,
+   "com_resultado": 0.8013,
+   "com_codigo_e_resultado": 0.7424
+  },
+  {
+   "grupo": "2026-02",
+   "itens": 3232,
+   "com_codigo": 0.6179,
+   "com_resultado": 0.7834,
+   "com_codigo_e_resultado": 0.4585
+  },
+  {
+   "grupo": "2026-10",
+   "itens": 2434,
+   "com_codigo": 0.0,
+   "com_resultado": 0.2223,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "2026-04",
+   "itens": 2381,
+   "com_codigo": 0.8186,
+   "com_resultado": 0.8526,
+   "com_codigo_e_resultado": 0.6972
+  },
+  {
+   "grupo": "2025-12",
+   "itens": 1797,
+   "com_codigo": 0.8898,
+   "com_resultado": 0.8125,
+   "com_codigo_e_resultado": 0.7195
+  },
+  {
+   "grupo": "2026-01",
+   "itens": 1362,
+   "com_codigo": 0.8517,
+   "com_resultado": 0.7885,
+   "com_codigo_e_resultado": 0.6887
+  }
+ ],
+ "por_esfera": [
+  {
+   "grupo": "federal",
+   "itens": 20024,
+   "com_codigo": 0.3225,
+   "com_resultado": 0.7161,
+   "com_codigo_e_resultado": 0.2524
+  },
+  {
+   "grupo": "municipal",
+   "itens": 14486,
+   "com_codigo": 0.3688,
+   "com_resultado": 0.6491,
+   "com_codigo_e_resultado": 0.3228
+  },
+  {
+   "grupo": "estadual",
+   "itens": 10593,
+   "com_codigo": 0.2679,
+   "com_resultado": 0.7226,
+   "com_codigo_e_resultado": 0.2244
+  },
+  {
+   "grupo": "sem esfera no cadastro",
+   "itens": 410,
+   "com_codigo": 0.0195,
+   "com_resultado": 0.2122,
+   "com_codigo_e_resultado": 0.0073
+  }
+ ],
+ "por_tipo": [
+  {
+   "grupo": "material",
+   "itens": 38371,
+   "com_codigo": 0.3599,
+   "com_resultado": 0.6856,
+   "com_codigo_e_resultado": 0.3003
+  },
+  {
+   "grupo": "serviço",
+   "itens": 7142,
+   "com_codigo": 0.1171,
+   "com_resultado": 0.7246,
+   "com_codigo_e_resultado": 0.082
+  }
+ ],
+ "por_esfera_e_tipo": [
+  {
+   "grupo": "federal / material",
+   "itens": 16921,
+   "com_codigo": 0.3575,
+   "com_resultado": 0.7024,
+   "com_codigo_e_resultado": 0.2798
+  },
+  {
+   "grupo": "municipal / material",
+   "itens": 11885,
+   "com_codigo": 0.4279,
+   "com_resultado": 0.6592,
+   "com_codigo_e_resultado": 0.3822
+  },
+  {
+   "grupo": "estadual / material",
+   "itens": 9161,
+   "com_codigo": 0.291,
+   "com_resultado": 0.7104,
+   "com_codigo_e_resultado": 0.245
+  },
+  {
+   "grupo": "federal / serviço",
+   "itens": 3103,
+   "com_codigo": 0.1315,
+   "com_resultado": 0.7908,
+   "com_codigo_e_resultado": 0.1028
+  },
+  {
+   "grupo": "municipal / serviço",
+   "itens": 2601,
+   "com_codigo": 0.0984,
+   "com_resultado": 0.6032,
+   "com_codigo_e_resultado": 0.0515
+  },
+  {
+   "grupo": "estadual / serviço",
+   "itens": 1432,
+   "com_codigo": 0.1201,
+   "com_resultado": 0.8003,
+   "com_codigo_e_resultado": 0.0929
+  },
+  {
+   "grupo": "sem esfera no cadastro / material",
+   "itens": 404,
+   "com_codigo": 0.0198,
+   "com_resultado": 0.2005,
+   "com_codigo_e_resultado": 0.0074
+  },
+  {
+   "grupo": "sem esfera no cadastro / serviço",
+   "itens": 6,
+   "com_codigo": 0.0,
+   "com_resultado": 1.0,
+   "com_codigo_e_resultado": 0.0
+  }
+ ],
+ "por_categoria": [
+  {
+   "grupo": "Informática (TIC)",
+   "itens": 45513,
+   "com_codigo": 0.3218,
+   "com_resultado": 0.6917,
+   "com_codigo_e_resultado": 0.2661
+  }
+ ],
+ "por_criterio_de_julgamento": [
+  {
+   "grupo": "Menor preço",
+   "itens": 39988,
+   "com_codigo": 0.3458,
+   "com_resultado": 0.6612,
+   "com_codigo_e_resultado": 0.2828
+  },
+  {
+   "grupo": "Não se aplica",
+   "itens": 4787,
+   "com_codigo": 0.1013,
+   "com_resultado": 0.9528,
+   "com_codigo_e_resultado": 0.1011
+  },
+  {
+   "grupo": "Maior desconto",
+   "itens": 698,
+   "com_codigo": 0.4699,
+   "com_resultado": 0.6891,
+   "com_codigo_e_resultado": 0.457
+  },
+  {
+   "grupo": "Técnica e preço",
+   "itens": 33,
+   "com_codigo": 0.0606,
+   "com_resultado": 0.0606,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "Melhor técnica",
+   "itens": 4,
+   "com_codigo": 0.0,
+   "com_resultado": 0.0,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "Maior retorno econômico",
+   "itens": 2,
+   "com_codigo": 0.5,
+   "com_resultado": 0.0,
+   "com_codigo_e_resultado": 0.0
+  },
+  {
+   "grupo": "Conteúdo artístico",
+   "itens": 1,
+   "com_codigo": 0.0,
+   "com_resultado": 0.0,
+   "com_codigo_e_resultado": 0.0
+  }
+ ],
+ "por_situacao": [
+  {
+   "grupo": "Homologado",
+   "itens": 31355,
+   "com_codigo": 0.3854,
+   "com_resultado": 0.9996,
+   "com_codigo_e_resultado": 0.3852
+  },
+  {
+   "grupo": "Em andamento",
+   "itens": 7683,
+   "com_codigo": 0.0709,
+   "com_resultado": 0.0122,
+   "com_codigo_e_resultado": 0.0009
+  },
+  {
+   "grupo": "Fracassado",
+   "itens": 3716,
+   "com_codigo": 0.2939,
+   "com_resultado": 0.0035,
+   "com_codigo_e_resultado": 0.0035
+  },
+  {
+   "grupo": "Anulado/Revogado/Cancelado",
+   "itens": 1674,
+   "com_codigo": 0.4725,
+   "com_resultado": 0.0191,
+   "com_codigo_e_resultado": 0.0066
+  },
+  {
+   "grupo": "Deserto",
+   "itens": 1085,
+   "com_codigo": 0.1217,
+   "com_resultado": 0.0,
+   "com_codigo_e_resultado": 0.0
+  }
+ ],
+ "por_uf_10_maiores": [
+  {
+   "grupo": "SP",
+   "itens": 8968,
+   "com_codigo": 0.2104,
+   "com_resultado": 0.7406,
+   "com_codigo_e_resultado": 0.1742
+  },
+  {
+   "grupo": "PR",
+   "itens": 6796,
+   "com_codigo": 0.3568,
+   "com_resultado": 0.6332,
+   "com_codigo_e_resultado": 0.3273
+  },
+  {
+   "grupo": "RJ",
+   "itens": 5154,
+   "com_codigo": 0.2757,
+   "com_resultado": 0.7074,
+   "com_codigo_e_resultado": 0.2222
+  },
+  {
+   "grupo": "RS",
+   "itens": 2943,
+   "com_codigo": 0.3639,
+   "com_resultado": 0.6983,
+   "com_codigo_e_resultado": 0.2779
+  },
+  {
+   "grupo": "MG",
+   "itens": 1966,
+   "com_codigo": 0.3886,
+   "com_resultado": 0.5865,
+   "com_codigo_e_resultado": 0.2208
+  },
+  {
+   "grupo": "BA",
+   "itens": 1849,
+   "com_codigo": 0.6095,
+   "com_resultado": 0.7366,
+   "com_codigo_e_resultado": 0.4938
+  },
+  {
+   "grupo": "DF",
+   "itens": 1779,
+   "com_codigo": 0.2962,
+   "com_resultado": 0.6936,
+   "com_codigo_e_resultado": 0.231
+  },
+  {
+   "grupo": "PE",
+   "itens": 1705,
+   "com_codigo": 0.3302,
+   "com_resultado": 0.6252,
+   "com_codigo_e_resultado": 0.244
+  },
+  {
+   "grupo": "PB",
+   "itens": 1701,
+   "com_codigo": 0.358,
+   "com_resultado": 0.7472,
+   "com_codigo_e_resultado": 0.3351
+  },
+  {
+   "grupo": "TO",
+   "itens": 1163,
+   "com_codigo": 0.5512,
+   "com_resultado": 0.7584,
+   "com_codigo_e_resultado": 0.5236
+  }
+ ],
+ "classes_com_codigo": {
+  "itens_com_codigo": 14645,
+  "classes_distintas": 393,
+  "codigos_distintos": 8866,
+  "vinte_maiores": [
+   {
+    "grupo": null,
+    "classe": 6515,
+    "itens": 1037
+   },
+   {
+    "grupo": null,
+    "classe": 6505,
+    "itens": 895
+   },
+   {
+    "grupo": null,
+    "classe": 7510,
+    "itens": 862
+   },
+   {
+    "grupo": null,
+    "classe": 6640,
+    "itens": 607
+   },
+   {
+    "grupo": null,
+    "classe": 8920,
+    "itens": 520
+   },
+   {
+    "grupo": null,
+    "classe": 8915,
+    "itens": 479
+   },
+   {
+    "grupo": null,
+    "classe": 6520,
+    "itens": 334
+   },
+   {
+    "grupo": null,
+    "classe": 8905,
+    "itens": 322
+   },
+   {
+    "grupo": null,
+    "classe": 8010,
+    "itens": 304
+   },
+   {
+    "grupo": null,
+    "classe": 4730,
+    "itens": 257
+   },
+   {
+    "grupo": null,
+    "classe": 9310,
+    "itens": 245
+   },
+   {
+    "grupo": null,
+    "classe": 7520,
+    "itens": 207
+   },
+   {
+    "grupo": null,
+    "classe": 8950,
+    "itens": 188
+   },
+   {
+    "grupo": null,
+    "classe": 8415,
+    "itens": 163
+   },
+   {
+    "grupo": null,
+    "classe": 8910,
+    "itens": 158
+   },
+   {
+    "grupo": null,
+    "classe": 8940,
+    "itens": 154
+   },
+   {
+    "grupo": null,
+    "classe": 7090,
+    "itens": 147
+   },
+   {
+    "grupo": null,
+    "classe": 4240,
+    "itens": 140
+   },
+   {
+    "grupo": null,
+    "classe": 5120,
+    "itens": 140
+   },
+   {
+    "grupo": null,
+    "classe": 8040,
+    "itens": 129
+   }
+  ]
+ },
+ "unidades": {
+  "formas_escritas_distintas": 1253,
+  "depois_de_padronizar_a_escrita": 1190,
+  "formas_de_UNIDADE": 4,
+  "exemplos_de_UNIDADE": [
+   "'UNIDADE'",
+   "'Unidade    '",
+   "'Unidade  '",
+   "'Unidade'"
+  ],
+  "dez_mais_comuns": [
+   {
+    "unidade": "UNIDADE",
+    "itens": 30400
+   },
+   {
+    "unidade": "QUILOGRAMA",
+    "itens": 2648
+   },
+   {
+    "unidade": "COMPRIMIDO",
+    "itens": 827
+   },
+   {
+    "unidade": "PAR",
+    "itens": 459
+   },
+   {
+    "unidade": "LITRO",
+    "itens": 415
+   },
+   {
+    "unidade": "METRO",
+    "itens": 316
+   },
+   {
+    "unidade": "GRAMA",
+    "itens": 280
+   },
+   {
+    "unidade": "TESTE",
+    "itens": 277
+   },
+   {
+    "unidade": "METRO QUADRADO",
+    "itens": 245
+   },
+   {
+    "unidade": "METRO CUBICO",
+    "itens": 225
+   }
+  ],
+  "itens_sem_unidade": 0
+ },
+ "resultado": {
+  "itens_com_resultado": 31483,
+  "fornecedor_por_classe": {
+   "pessoa jurídica": 28971,
+   "microempreendedor individual": 1508,
+   "não identificado": 524,
+   "pessoa física": 480
+  },
+  "preco_ausente": 524,
+  "preco_zero": 1,
+  "preco_ate_um_centavo": 42,
+  "dias_da_inclusao_ao_resultado": {
+   "n": 30959,
+   "q1": 16.0,
+   "mediana": 34.0,
+   "q3": 57.0,
+   "p90": 85.0,
+   "negativos": 780
+  }
+ },
+ "dispersao_de_precos": {
+  "regra": "grupos de mesmo código e mesma unidade com pelo menos 20 preços",
+  "grupos_codigo_unidade_com_preco": 8148,
+  "codigos_com_preco": 7603,
+  "codigos_com_mais_de_uma_unidade": 454,
+  "grupos_avaliados": 14,
+  "precos_avaliados": 523,
+  "valores_atipicos": 13,
+  "parcela_de_valores_atipicos": 0.0249,
+  "razao_max_min": {
+   "mediana": 25.7,
+   "q3": 147.65,
+   "maxima": 1338000.0
+  },
+  "razao_q3_q1": {
+   "mediana": 4.09,
+   "q3": 4.865
+  },
+  "dez_grupos_mais_dispersos": [
+   {
+    "codigo": 3697,
+    "unidade": "UNIDADE",
+    "n": 32,
+    "razao_max_min": 1338000.0,
+    "razao_q3_q1": 4.33,
+    "valores_atipicos": 2
+   },
+   {
+    "codigo": 455174,
+    "unidade": "UNIDADE",
+    "n": 175,
+    "razao_max_min": 286.1,
+    "razao_q3_q1": 4.7,
+    "valores_atipicos": 1
+   },
+   {
+    "codigo": 2615,
+    "unidade": "UNIDADE",
+    "n": 28,
+    "razao_max_min": 268.0,
+    "razao_q3_q1": 6.0,
+    "valores_atipicos": 1
+   },
+   {
+    "codigo": 475902,
+    "unidade": "UNIDADE",
+    "n": 24,
+    "razao_max_min": 148.5,
+    "razao_q3_q1": 10.56,
+    "valores_atipicos": 0
+   },
+   {
+    "codigo": 462382,
+    "unidade": "UNIDADE",
+    "n": 24,
+    "razao_max_min": 145.1,
+    "razao_q3_q1": 3.2,
+    "valores_atipicos": 1
+   },
+   {
+    "codigo": 22047,
+    "unidade": "UNIDADE",
+    "n": 36,
+    "razao_max_min": 32.0,
+    "razao_q3_q1": 5.93,
+    "valores_atipicos": 0
+   },
+   {
+    "codigo": 606291,
+    "unidade": "UNIDADE",
+    "n": 35,
+    "razao_max_min": 26.0,
+    "razao_q3_q1": 3.88,
+    "valores_atipicos": 0
+   },
+   {
+    "codigo": 293665,
+    "unidade": "UNIDADE 0,00",
+    "n": 27,
+    "razao_max_min": 25.4,
+    "razao_q3_q1": 3.95,
+    "valores_atipicos": 0
+   },
+   {
+    "codigo": 417233,
+    "unidade": "UNIDADE",
+    "n": 21,
+    "razao_max_min": 23.2,
+    "razao_q3_q1": 4.92,
+    "valores_atipicos": 0
+   },
+   {
+    "codigo": 3417,
+    "unidade": "METRO QUADRADO",
+    "n": 29,
+    "razao_max_min": 7.4,
+    "razao_q3_q1": 1.33,
+    "valores_atipicos": 4
+   }
+  ]
+ }
+}

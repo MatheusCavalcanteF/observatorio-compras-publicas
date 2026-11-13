@@ -1,0 +1,379 @@
+{
+ "script": "Medição 4: desde quando os itens do módulo de contratações deixam de trazer código de catálogo.",
+ "semente": 20261113,
+ "respostas_usadas": 124,
+ "coleta_inicio": "2026-11-13T03:14:14Z",
+ "coleta_fim": "2026-11-13T04:06:51Z",
+ "tipo": "contagem total devolvida pela API, mais uma conferência em compras sorteadas",
+ "classe": 7510,
+ "por_mes": [
+  {
+   "mes": "2025-01",
+   "itens": 181940,
+   "itens_da_classe": 4286
+  },
+  {
+   "mes": "2025-02",
+   "itens": 211315,
+   "itens_da_classe": 6388
+  },
+  {
+   "mes": "2025-03",
+   "itens": 208584,
+   "itens_da_classe": 6018
+  },
+  {
+   "mes": "2025-04",
+   "itens": 239022,
+   "itens_da_classe": 7186
+  },
+  {
+   "mes": "2025-05",
+   "itens": 250943,
+   "itens_da_classe": 8227
+  },
+  {
+   "mes": "2025-06",
+   "itens": 237081,
+   "itens_da_classe": 7193
+  },
+  {
+   "mes": "2025-07",
+   "itens": 295812,
+   "itens_da_classe": 8744
+  },
+  {
+   "mes": "2025-08",
+   "itens": 288577,
+   "itens_da_classe": 8061
+  },
+  {
+   "mes": "2025-09",
+   "itens": 309307,
+   "itens_da_classe": 7814
+  },
+  {
+   "mes": "2025-10",
+   "itens": 311071,
+   "itens_da_classe": 7874
+  },
+  {
+   "mes": "2025-11",
+   "itens": 283216,
+   "itens_da_classe": 6471
+  },
+  {
+   "mes": "2025-12",
+   "itens": 209181,
+   "itens_da_classe": 4698
+  },
+  {
+   "mes": "2026-01",
+   "itens": 164060,
+   "itens_da_classe": 3374
+  },
+  {
+   "mes": "2026-02",
+   "itens": 181966,
+   "itens_da_classe": 4466
+  },
+  {
+   "mes": "2026-03",
+   "itens": 266484,
+   "itens_da_classe": 5634
+  },
+  {
+   "mes": "2026-04",
+   "itens": 270550,
+   "itens_da_classe": 3905
+  },
+  {
+   "mes": "2026-05",
+   "itens": 315694,
+   "itens_da_classe": 0
+  },
+  {
+   "mes": "2026-06",
+   "itens": 320637,
+   "itens_da_classe": 0
+  },
+  {
+   "mes": "2026-07",
+   "itens": 372668,
+   "itens_da_classe": 0
+  },
+  {
+   "mes": "2026-08",
+   "itens": 335894,
+   "itens_da_classe": 0
+  },
+  {
+   "mes": "2026-09",
+   "itens": 342021,
+   "itens_da_classe": 0
+  },
+  {
+   "mes": "2026-10",
+   "itens": 237371,
+   "itens_da_classe": 0
+  }
+ ],
+ "mes_da_queda": "2026-05",
+ "ultimo_dia_com_itens_da_classe": "2026-04-17",
+ "por_dia_em_torno_da_queda": [
+  {
+   "dia": "2026-04-01",
+   "itens_da_classe": 318
+  },
+  {
+   "dia": "2026-04-02",
+   "itens_da_classe": 317
+  },
+  {
+   "dia": "2026-04-03",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-04",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-05",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-06",
+   "itens_da_classe": 113
+  },
+  {
+   "dia": "2026-04-07",
+   "itens_da_classe": 204
+  },
+  {
+   "dia": "2026-04-08",
+   "itens_da_classe": 429
+  },
+  {
+   "dia": "2026-04-09",
+   "itens_da_classe": 439
+  },
+  {
+   "dia": "2026-04-10",
+   "itens_da_classe": 343
+  },
+  {
+   "dia": "2026-04-11",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-12",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-13",
+   "itens_da_classe": 228
+  },
+  {
+   "dia": "2026-04-14",
+   "itens_da_classe": 308
+  },
+  {
+   "dia": "2026-04-15",
+   "itens_da_classe": 356
+  },
+  {
+   "dia": "2026-04-16",
+   "itens_da_classe": 648
+  },
+  {
+   "dia": "2026-04-17",
+   "itens_da_classe": 202
+  },
+  {
+   "dia": "2026-04-18",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-19",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-20",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-21",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-22",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-23",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-24",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-25",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-26",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-27",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-28",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-29",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-04-30",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-01",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-02",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-03",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-04",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-05",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-06",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-07",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-08",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-09",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-10",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-11",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-12",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-13",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-14",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-15",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-16",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-17",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-18",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-19",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-20",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-21",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-22",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-23",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-24",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-25",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-26",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-27",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-28",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-29",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-30",
+   "itens_da_classe": 0
+  },
+  {
+   "dia": "2026-05-31",
+   "itens_da_classe": 0
+  }
+ ],
+ "conferencia_com_a_pesquisa_de_precos": {
+  "codigo": 462824,
+  "compras_com_data_posterior_a_queda": 359,
+  "compras_sorteadas": 8,
+  "itens_conferidos": 18,
+  "achados_no_modulo_de_contratacoes": 18,
+  "com_codigo_la": 2,
+  "com_resultado_la": 14,
+  "compras_nao_encontradas": 0
+ }
+}

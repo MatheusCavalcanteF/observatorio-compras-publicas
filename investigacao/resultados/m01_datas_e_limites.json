@@ -1,0 +1,586 @@
+{
+ "script": "Medição 1: como a API do Compras.gov.br trata datas, paginação e histórico.",
+ "semente": 20261113,
+ "respostas_usadas": 231,
+ "coleta_inicio": "2026-11-13T03:07:37Z",
+ "coleta_fim": "2026-11-13T03:45:59Z",
+ "tipo": "contagem total devolvida pela API (campo totalRegistros), não amostra",
+ "datas_itens_agosto_2026": {
+  "janela_10_a_16": 79750,
+  "janela_10_a_13": 44676,
+  "janela_13_a_16": 35074,
+  "janela_10_a_12": 29478,
+  "janela_12_a_13": 15198,
+  "janela_12_a_12": 0,
+  "janela_16_a_17": 901,
+  "janela_10_a_17": 80651,
+  "soma_10a13_mais_13a16": 79750,
+  "data_final_exclusiva": true
+ },
+ "datas_resultados_agosto_2026": {
+  "janela_12_a_12": 9647,
+  "janela_13_a_13": 9944,
+  "janela_12_a_13": 19591,
+  "data_final_inclusiva": true
+ },
+ "setembro_2026_dia_a_dia": [
+  {
+   "dia": "2026-08-31",
+   "inicial_igual_a_final": 0,
+   "final_no_dia_seguinte": 14651
+  },
+  {
+   "dia": "2026-09-01",
+   "inicial_igual_a_final": 0,
+   "final_no_dia_seguinte": 18366
+  },
+  {
+   "dia": "2026-09-02",
+   "inicial_igual_a_final": 0,
+   "final_no_dia_seguinte": 18589
+  },
+  {
+   "dia": "2026-09-03",
+   "inicial_igual_a_final": 0,
+   "final_no_dia_seguinte": 18693
+  },
+  {
+   "dia": "2026-09-04",
+   "inicial_igual_a_final": 0,
+   "final_no_dia_seguinte": 17917
+  }
+ ],
+ "primeiro_mes_com_itens": "2021-08",
+ "primeiro_mes_com_resultados": "2021-08",
+ "por_mes": [
+  {
+   "mes": "2021-01",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-02",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-03",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-04",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-05",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-06",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-07",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "mes": "2021-08",
+   "itens": 1590,
+   "resultados": 187
+  },
+  {
+   "mes": "2021-09",
+   "itens": 4466,
+   "resultados": 1246
+  },
+  {
+   "mes": "2021-10",
+   "itens": 6764,
+   "resultados": 2670
+  },
+  {
+   "mes": "2021-11",
+   "itens": 10804,
+   "resultados": 5459
+  },
+  {
+   "mes": "2021-12",
+   "itens": 7802,
+   "resultados": 6248
+  },
+  {
+   "mes": "2022-01",
+   "itens": 1412,
+   "resultados": 473
+  },
+  {
+   "mes": "2022-02",
+   "itens": 4473,
+   "resultados": 1948
+  },
+  {
+   "mes": "2022-03",
+   "itens": 11012,
+   "resultados": 5058
+  },
+  {
+   "mes": "2022-04",
+   "itens": 9713,
+   "resultados": 6321
+  },
+  {
+   "mes": "2022-05",
+   "itens": 14717,
+   "resultados": 8708
+  },
+  {
+   "mes": "2022-06",
+   "itens": 13995,
+   "resultados": 9239
+  },
+  {
+   "mes": "2022-07",
+   "itens": 15056,
+   "resultados": 9082
+  },
+  {
+   "mes": "2022-08",
+   "itens": 17480,
+   "resultados": 11637
+  },
+  {
+   "mes": "2022-09",
+   "itens": 17254,
+   "resultados": 12338
+  },
+  {
+   "mes": "2022-10",
+   "itens": 17885,
+   "resultados": 12781
+  },
+  {
+   "mes": "2022-11",
+   "itens": 20545,
+   "resultados": 15421
+  },
+  {
+   "mes": "2022-12",
+   "itens": 15108,
+   "resultados": 15293
+  },
+  {
+   "mes": "2023-01",
+   "itens": 8316,
+   "resultados": 4057
+  },
+  {
+   "mes": "2023-02",
+   "itens": 12221,
+   "resultados": 8466
+  },
+  {
+   "mes": "2023-03",
+   "itens": 19156,
+   "resultados": 13584
+  },
+  {
+   "mes": "2023-04",
+   "itens": 44068,
+   "resultados": 20243
+  },
+  {
+   "mes": "2023-05",
+   "itens": 53819,
+   "resultados": 25233
+  },
+  {
+   "mes": "2023-06",
+   "itens": 58132,
+   "resultados": 34118
+  },
+  {
+   "mes": "2023-07",
+   "itens": 77241,
+   "resultados": 42026
+  },
+  {
+   "mes": "2023-08",
+   "itens": 104933,
+   "resultados": 59279
+  },
+  {
+   "mes": "2023-09",
+   "itens": 104063,
+   "resultados": 59479
+  },
+  {
+   "mes": "2023-10",
+   "itens": 116058,
+   "resultados": 70545
+  },
+  {
+   "mes": "2023-11",
+   "itens": 123378,
+   "resultados": 81120
+  },
+  {
+   "mes": "2023-12",
+   "itens": 88225,
+   "resultados": 91173
+  },
+  {
+   "mes": "2024-01",
+   "itens": 76130,
+   "resultados": 48136
+  },
+  {
+   "mes": "2024-02",
+   "itens": 118266,
+   "resultados": 61158
+  },
+  {
+   "mes": "2024-03",
+   "itens": 160771,
+   "resultados": 97315
+  },
+  {
+   "mes": "2024-04",
+   "itens": 227670,
+   "resultados": 143917
+  },
+  {
+   "mes": "2024-05",
+   "itens": 243713,
+   "resultados": 170170
+  },
+  {
+   "mes": "2024-06",
+   "itens": 256902,
+   "resultados": 165766
+  },
+  {
+   "mes": "2024-07",
+   "itens": 289893,
+   "resultados": 204227
+  },
+  {
+   "mes": "2024-08",
+   "itens": 286712,
+   "resultados": 214911
+  },
+  {
+   "mes": "2024-09",
+   "itens": 265508,
+   "resultados": 212875
+  },
+  {
+   "mes": "2024-10",
+   "itens": 318757,
+   "resultados": 230060
+  },
+  {
+   "mes": "2024-11",
+   "itens": 317615,
+   "resultados": 213433
+  },
+  {
+   "mes": "2024-12",
+   "itens": 223064,
+   "resultados": 239206
+  },
+  {
+   "mes": "2025-01",
+   "itens": 181940,
+   "resultados": 156172
+  },
+  {
+   "mes": "2025-02",
+   "itens": 211315,
+   "resultados": 160799
+  },
+  {
+   "mes": "2025-03",
+   "itens": 208584,
+   "resultados": 154577
+  },
+  {
+   "mes": "2025-04",
+   "itens": 239022,
+   "resultados": 196024
+  },
+  {
+   "mes": "2025-05",
+   "itens": 250943,
+   "resultados": 192953
+  },
+  {
+   "mes": "2025-06",
+   "itens": 237081,
+   "resultados": 182267
+  },
+  {
+   "mes": "2025-07",
+   "itens": 295812,
+   "resultados": 214563
+  },
+  {
+   "mes": "2025-08",
+   "itens": 288577,
+   "resultados": 215709
+  },
+  {
+   "mes": "2025-09",
+   "itens": 309307,
+   "resultados": 237504
+  },
+  {
+   "mes": "2025-10",
+   "itens": 311071,
+   "resultados": 246432
+  },
+  {
+   "mes": "2025-11",
+   "itens": 283216,
+   "resultados": 229694
+  },
+  {
+   "mes": "2025-12",
+   "itens": 209181,
+   "resultados": 207201
+  },
+  {
+   "mes": "2026-01",
+   "itens": 164060,
+   "resultados": 143932
+  },
+  {
+   "mes": "2026-02",
+   "itens": 181966,
+   "resultados": 131656
+  },
+  {
+   "mes": "2026-03",
+   "itens": 266484,
+   "resultados": 174001
+  },
+  {
+   "mes": "2026-04",
+   "itens": 270550,
+   "resultados": 163185
+  },
+  {
+   "mes": "2026-05",
+   "itens": 315694,
+   "resultados": 190898
+  },
+  {
+   "mes": "2026-06",
+   "itens": 320637,
+   "resultados": 176111
+  },
+  {
+   "mes": "2026-07",
+   "itens": 372668,
+   "resultados": 190302
+  },
+  {
+   "mes": "2026-08",
+   "itens": 335894,
+   "resultados": 190092
+  },
+  {
+   "mes": "2026-09",
+   "itens": 342021,
+   "resultados": 187331
+  },
+  {
+   "mes": "2026-10",
+   "itens": 237371,
+   "resultados": 198790
+  },
+  {
+   "mes": "2026-11",
+   "itens": 0,
+   "resultados": 0
+  }
+ ],
+ "agosto_2026_por_filtro": {
+  "itens": 335894,
+  "material": 283112,
+  "servico": 52782,
+  "com_resultado": 157704
+ },
+ "atraso": {
+  "dia_da_coleta": "2026-11-13",
+  "ultimo_dia_com_itens": "2026-10-31",
+  "ultimo_dia_com_resultados": "2026-10-31",
+  "dias_sem_itens_ate_a_coleta": 13
+ },
+ "ultimos_dias_antes_da_coleta": [
+  {
+   "dia": "2026-10-15",
+   "itens": 12670,
+   "resultados": 9761
+  },
+  {
+   "dia": "2026-10-16",
+   "itens": 12692,
+   "resultados": 18630
+  },
+  {
+   "dia": "2026-10-17",
+   "itens": 208,
+   "resultados": 251
+  },
+  {
+   "dia": "2026-10-18",
+   "itens": 106,
+   "resultados": 89
+  },
+  {
+   "dia": "2026-10-19",
+   "itens": 12407,
+   "resultados": 9906
+  },
+  {
+   "dia": "2026-10-20",
+   "itens": 11804,
+   "resultados": 10337
+  },
+  {
+   "dia": "2026-10-21",
+   "itens": 12959,
+   "resultados": 9041
+  },
+  {
+   "dia": "2026-10-22",
+   "itens": 13974,
+   "resultados": 9560
+  },
+  {
+   "dia": "2026-10-23",
+   "itens": 11656,
+   "resultados": 8612
+  },
+  {
+   "dia": "2026-10-24",
+   "itens": 175,
+   "resultados": 95
+  },
+  {
+   "dia": "2026-10-25",
+   "itens": 23,
+   "resultados": 13
+  },
+  {
+   "dia": "2026-10-26",
+   "itens": 9246,
+   "resultados": 7106
+  },
+  {
+   "dia": "2026-10-27",
+   "itens": 12249,
+   "resultados": 8713
+  },
+  {
+   "dia": "2026-10-28",
+   "itens": 7998,
+   "resultados": 10801
+  },
+  {
+   "dia": "2026-10-29",
+   "itens": 13196,
+   "resultados": 11138
+  },
+  {
+   "dia": "2026-10-30",
+   "itens": 1938,
+   "resultados": 2357
+  },
+  {
+   "dia": "2026-10-31",
+   "itens": 69,
+   "resultados": 141
+  },
+  {
+   "dia": "2026-11-01",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-02",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-03",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-04",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-05",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-06",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-07",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-08",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-09",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-10",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-11",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-12",
+   "itens": 0,
+   "resultados": 0
+  },
+  {
+   "dia": "2026-11-13",
+   "itens": 0,
+   "resultados": 0
+  }
+ ],
+ "paginacao": {
+  "tamanho_501_status": 400,
+  "tamanho_501_mensagem": "{\"type\":\"about:blank\",\"title\":\"Erro de Validação\",\"status\":400,\"detail\":\"tamanhoPagina: O tamanho da página deve ser no máximo 500\",\"instance\":\"/modulo-contratacoes/2_consultarItensContratacoes_PNCP_1",
+  "tamanho_500_registros": 500,
+  "consulta_de_agosto_total_paginas": 672,
+  "ultima_pagina_status": 200,
+  "ultima_pagina_registros": 394,
+  "ultima_pagina_segundos": 33.09,
+  "primeira_pagina_segundos": 0.26
+ }
+}

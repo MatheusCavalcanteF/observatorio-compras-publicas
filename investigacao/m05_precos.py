@@ -1,0 +1,186 @@
+"""Medição 5: pesquisa de preços do Compras.gov.br, por código de catálogo.
+
+Partes:
+1. os dois códigos da prova de conceito (462824 e 619112), baixados inteiros;
+2. dez itens variados, escolhidos por nome no catálogo de materiais (o primeiro item ativo
+   devolvido pela busca de cada termo), para testar a ferramenta pública de preços;
+3. CODIGOS_SORTEADOS códigos sorteados entre os que apareceram com preço na amostra de
+   itens (medição 3), para medir unidades e dispersão sem escolher os casos a dedo.
+
+Para cada código: registros, unidades, quartis por unidade, regra de valor atípico,
+campos vazios, critério de maior desconto e classes de fornecedor.
+
+Limitação: nas partes 2 e 3 só entra a primeira página (até 500 registros, os que a API
+devolve primeiro). O total de registros de cada código é contagem; as estatísticas dessas
+partes são de até 500 registros e não de todos.
+
+Rodar: python -m investigacao.m05_precos
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter, defaultdict
+
+from investigacao import estatistica, privacidade, texto
+from investigacao.amostra import SEMENTE, gerador
+from investigacao.comum import COMPRAS, PASTA_DADOS, PRECO_MATERIAL, Medicao, gravar, proporcao
+
+CODIGOS_DA_PROVA = (462824, 619112)
+CODIGOS_SORTEADOS = 30
+ITEM_MATERIAL = COMPRAS + "/modulo-material/4_consultarItemMaterial"
+TERMOS = ["PNEU AUTOMOVEL", "GASOLINA", "OLEO DIESEL", "PAPEL A4", "ARROZ", "LEITE EM PO",
+          "MICROCOMPUTADOR", "CIMENTO PORTLAND", "DIPIRONA", "AGUA MINERAL"]
+
+
+def baixar_precos(m: Medicao, codigo: int, paginas: int | None = None) -> list[dict]:
+    """Registros de preço de um código. Sem `paginas`, baixa tudo."""
+    registros, pagina = [], 1
+    while True:
+        corpo = m.json(PRECO_MATERIAL, {"tipo": "codigoItemCatalogo", "codigo": codigo,
+                                        "pagina": pagina, "tamanhoPagina": 500})
+        registros += corpo["resultado"]
+        if pagina >= corpo["totalPaginas"] or (paginas and pagina >= paginas):
+            return registros
+        pagina += 1
+
+
+def total_de(m: Medicao, codigo: int) -> int:
+    return int(m.json(PRECO_MATERIAL, {"tipo": "codigoItemCatalogo", "codigo": codigo,
+                                       "pagina": 1, "tamanhoPagina": 500})["totalRegistros"])
+
+
+def unidade_de(registro: dict) -> str:
+    """Unidade de fornecimento comparável: sigla, capacidade e unidade de medida."""
+    sigla = texto.normalizar_unidade(registro.get("siglaUnidadeFornecimento"))
+    capacidade = registro.get("capacidadeUnidadeFornecimento") or 0
+    medida = texto.normalizar_unidade(registro.get("siglaUnidadeMedida"))
+    if capacidade and medida:
+        return f"{sigla} {capacidade:g} {medida}"
+    return " ".join(parte for parte in (sigla, medida) if parte) or "SEM UNIDADE"
+
+
+def classe_do_fornecedor(registro: dict) -> str:
+    return privacidade.classificar_fornecedor(registro.get("niFornecedor"), registro.get("nomeFornecedor"))
+
+
+def descrever(registros: list[dict]) -> dict:
+    """Resumo de um código, sem nenhum dado de fornecedor."""
+    grupos = defaultdict(list)
+    for registro in registros:
+        grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
+    unidades = []
+    atipicos = avaliados = 0
+    for unidade, precos in sorted(grupos.items(), key=lambda par: -len(par[1])):
+        resumo = estatistica.resumo(precos)
+        limites = estatistica.limites_de_valor_atipico(precos)
+        fora = sum(1 for preco in precos if estatistica.e_valor_atipico(preco, limites))
+        if limites:
+            atipicos += fora
+            avaliados += resumo["n"]
+        unidades.append({"unidade": unidade, **{chave: (round(valor, 4) if isinstance(valor, float) else valor)
+                                                for chave, valor in resumo.items()},
+                         "valores_atipicos": fora if limites else None})
+    chaves = Counter(registro.get("idCompraItem") for registro in registros)
+    datas = sorted(registro["dataCompra"] for registro in registros if registro.get("dataCompra"))
+    return {
+        "registros_analisados": len(registros),
+        "itens_de_compra_distintos": len(chaves),
+        "itens_com_mais_de_um_registro": sum(1 for quantidade in chaves.values() if quantidade > 1),
+        "data_da_compra_mais_antiga": datas[0] if datas else None,
+        "data_da_compra_mais_recente": datas[-1] if datas else None,
+        "unidades_distintas": len(grupos),
+        "unidades": unidades[:20],
+        "precos_avaliados_pela_regra": avaliados,
+        "valores_atipicos": atipicos,
+        "sem_preco_ou_preco_zero": sum(1 for registro in registros if not registro.get("precoUnitario")),
+        "capacidade_zero_ou_ausente": sum(1 for registro in registros if not registro.get("capacidadeUnidadeFornecimento")),
+        "sem_marca": sum(1 for registro in registros if not (registro.get("marca") or "").strip()),
+        "sem_fornecedor": sum(1 for registro in registros if not registro.get("niFornecedor")),
+        "com_percentual_de_maior_desconto": sum(1 for registro in registros if registro.get("percentualMaiorDesconto")),
+        "por_esfera": dict(Counter(registro.get("esfera") or "sem esfera" for registro in registros).most_common()),
+        "ufs": len({registro.get("estado") for registro in registros if registro.get("estado")}),
+        "fornecedor_por_classe": dict(Counter(classe_do_fornecedor(registro) for registro in registros).most_common()),
+        "bytes_json_por_registro": round(sum(len(json.dumps(registro, ensure_ascii=False).encode("utf-8"))
+                                             for registro in registros) / max(len(registros), 1)),
+    }
+
+
+def escolher_por_termo(m: Medicao, termo: str) -> dict | None:
+    corpo = m.json(ITEM_MATERIAL, {"descricaoItem": termo, "statusItem": "true", "pagina": 1, "tamanhoPagina": 10})
+    if not corpo["resultado"]:
+        return None
+    item = corpo["resultado"][0]
+    return {"termo": termo, "codigo": item["codigoItem"], "descricao": item["descricaoItem"].strip(),
+            "classe": item.get("nomeClasse"), "itens_no_catalogo_para_o_termo": corpo["totalRegistros"]}
+
+
+def main() -> None:
+    m = Medicao()
+
+    prova = []
+    for codigo in CODIGOS_DA_PROVA:
+        registros = baixar_precos(m, codigo)
+        prova.append({"codigo": codigo, "total_de_registros": total_de(m, codigo),
+                      "descricao": (registros[0].get("descricaoItem") or "").strip() if registros else None,
+                      **descrever(registros)})
+
+    variados = []
+    for termo in TERMOS:
+        escolhido = escolher_por_termo(m, termo)
+        if escolhido is None:
+            variados.append({"termo": termo, "codigo": None})
+            continue
+        registros = baixar_precos(m, escolhido["codigo"], paginas=1)
+        variados.append({**escolhido, "total_de_registros": total_de(m, escolhido["codigo"]), **descrever(registros)})
+
+    # Códigos sorteados entre os que tiveram preço na amostra de itens.
+    extrato = PASTA_DADOS / "derivado" / "amostra_itens.jsonl"
+    candidatos = sorted({json.loads(linha)["codigo"] for linha in extrato.open(encoding="utf-8")
+                         if '"tem_codigo": true' in linha and '"tem_resultado": true' in linha})
+    sorteados = sorted(gerador(SEMENTE, "codigos").sample(candidatos, CODIGOS_SORTEADOS))
+    aleatorios = []
+    for codigo in sorteados:
+        registros = baixar_precos(m, codigo, paginas=1)
+        resumo = descrever(registros)
+        aleatorios.append({"codigo": codigo, "total_de_registros": total_de(m, codigo), **resumo})
+
+    def maior_grupo(linha):
+        return linha["unidades"][0] if linha.get("unidades") else None
+
+    grupos_grandes = [maior_grupo(linha) for linha in aleatorios
+                      if maior_grupo(linha) and maior_grupo(linha)["n"] >= estatistica.MINIMO_PARA_REGRA]
+    razoes = sorted(grupo["razao_max_min"] for grupo in grupos_grandes)
+    razoes_quartis = sorted(grupo["razao_q3_q1"] for grupo in grupos_grandes)
+    totais = sorted(linha["total_de_registros"] for linha in aleatorios)
+    avaliados = sum(linha["precos_avaliados_pela_regra"] for linha in aleatorios)
+
+    gravar("m05_precos", __doc__.splitlines()[0], m, {
+        "tipo": "contagem total por código; estatísticas das partes 2 e 3 são de até 500 registros por código",
+        "regra_de_valor_atipico": f"logaritmo do preço fora de Q1 - {estatistica.FATOR} AIQ ou Q3 + {estatistica.FATOR} AIQ, "
+                                  f"em grupos de mesmo código e unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços",
+        "codigos_da_prova": prova,
+        "itens_variados": variados,
+        "codigos_sorteados": {
+            "candidatos": len(candidatos),
+            "sorteados": len(sorteados),
+            "sem_nenhum_registro_de_preco": sum(1 for linha in aleatorios if linha["total_de_registros"] == 0),
+            "registros_por_codigo": {"minimo": totais[0], "mediana": estatistica.quantil(totais, 0.5),
+                                     "q3": estatistica.quantil(totais, 0.75), "maximo": totais[-1]},
+            "com_mais_de_uma_unidade": sum(1 for linha in aleatorios if linha["unidades_distintas"] > 1),
+            "grupos_com_pelo_menos_20_precos": len(grupos_grandes),
+            "razao_max_min_no_maior_grupo": {"mediana": round(estatistica.quantil(razoes, 0.5), 1),
+                                             "q3": round(estatistica.quantil(razoes, 0.75), 1),
+                                             "maxima": round(razoes[-1], 1)} if razoes else None,
+            "razao_q3_q1_no_maior_grupo": {"mediana": round(estatistica.quantil(razoes_quartis, 0.5), 2),
+                                           "q3": round(estatistica.quantil(razoes_quartis, 0.75), 2)} if razoes_quartis else None,
+            "parcela_de_valores_atipicos": proporcao(sum(linha["valores_atipicos"] for linha in aleatorios), avaliados),
+            "precos_avaliados_pela_regra": avaliados,
+            "codigos": [{chave: linha[chave] for chave in ("codigo", "total_de_registros", "registros_analisados",
+                                                           "unidades_distintas", "valores_atipicos")}
+                        | {"maior_grupo": maior_grupo(linha)} for linha in aleatorios],
+        },
+    })
+
+
+if __name__ == "__main__":
+    main()
