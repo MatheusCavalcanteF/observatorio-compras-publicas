@@ -1,0 +1,10 @@
+# Ambientes e artefatos gerados
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+build/
+
+# Dados brutos e cache das coletas: ficam só na máquina
+dados/brutos/
+dados/cache/
