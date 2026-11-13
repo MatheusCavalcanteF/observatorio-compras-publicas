@@ -5,6 +5,9 @@ __pycache__/
 node_modules/
 build/
 
-# Dados brutos e cache das coletas: ficam só na máquina
-dados/brutos/
-dados/cache/
+# Dados brutos e cache das coletas: ficam só na máquina.
+# A pasta inteira fica fora; o que for publicável sai de scripts para outras pastas.
+dados/
+cache/
+.cache/
+*.parquet

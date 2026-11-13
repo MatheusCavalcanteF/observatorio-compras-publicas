@@ -1,0 +1,9 @@
+# Dependências da investigação, com versão fixada (diretas e transitivas).
+# pytest roda os testes; pyarrow mede o tamanho em Parquet.
+colorama==0.4.6
+iniconfig==2.3.1
+packaging==26.3
+pluggy==1.7.0
+pyarrow==26.0.1
+Pygments==2.21.0
+pytest==9.2.0
