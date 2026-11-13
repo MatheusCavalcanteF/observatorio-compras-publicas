@@ -135,20 +135,30 @@ class Coletor:
             raise DominioForaDoCatalogo(f"Domínio fora do catálogo de fontes: {dominio or url}")
         return dominio
 
-    @property
-    def _caminho_orcamento(self) -> Path:
-        return self.pasta / "_orcamento.json"
+    # O teto de cada fonte fica em um arquivo próprio. Assim, dois scripts podem rodar ao mesmo
+    # tempo em fontes diferentes sem um apagar a contagem do outro. Na mesma fonte, um por vez.
+    def _caminho_da_conta(self, dominio: str) -> Path:
+        return self.pasta / "_orcamento" / f"{dominio}.json"
+
+    def _conta(self, dominio: str) -> dict:
+        caminho = self._caminho_da_conta(dominio)
+        if caminho.is_file():
+            return json.loads(caminho.read_text(encoding="utf-8"))
+        return {"requisicoes": 0, "bloqueios_seguidos": 0, "parada": False, "status": {}}
+
+    def _gravar_conta(self, dominio: str, conta: dict) -> None:
+        caminho = self._caminho_da_conta(dominio)
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        provisorio = caminho.with_suffix(".tmp")
+        provisorio.write_text(json.dumps(conta, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+        provisorio.replace(caminho)
 
     def orcamento(self) -> dict:
-        if self._caminho_orcamento.is_file():
-            return json.loads(self._caminho_orcamento.read_text(encoding="utf-8"))
-        return {}
-
-    def _gravar_orcamento(self, dados: dict) -> None:
-        self.pasta.mkdir(parents=True, exist_ok=True)
-        provisorio = self._caminho_orcamento.with_suffix(".tmp")
-        provisorio.write_text(json.dumps(dados, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-        provisorio.replace(self._caminho_orcamento)
+        """Uso do teto por fonte, só das fontes já chamadas."""
+        pasta = self.pasta / "_orcamento"
+        if not pasta.is_dir():
+            return {}
+        return {caminho.stem: json.loads(caminho.read_text(encoding="utf-8")) for caminho in sorted(pasta.glob("*.json"))}
 
     def _caminhos_cache(self, dominio: str, url: str):
         chave = hashlib.sha256(url.encode("utf-8")).hexdigest()
@@ -184,8 +194,7 @@ class Coletor:
 
     def _uma_tentativa(self, dominio: str, url: str) -> Resposta:
         """Uma chamada de rede: confere o teto, espera o intervalo, conta e registra."""
-        orcamento = self.orcamento()
-        conta = orcamento.setdefault(dominio, {"requisicoes": 0, "bloqueios_seguidos": 0, "parada": False, "status": {}})
+        conta = self._conta(dominio)
         teto = self.catalogo["fontes"][dominio]["teto"]
         if conta["parada"]:
             raise FonteBloqueada(f"{dominio}: coleta parada após {self.catalogo['bloqueios']} respostas 429/403 seguidas")
@@ -198,7 +207,7 @@ class Coletor:
                 self.dormir(falta)
         # A chamada é contada antes de sair: se o script for interrompido no meio, ela já está no teto.
         conta["requisicoes"] += 1
-        self._gravar_orcamento(orcamento)
+        self._gravar_conta(dominio, conta)
         inicio = self.relogio()
         status, cabecalhos, corpo = self.transporte(url, {"User-Agent": USER_AGENT, "Accept": "*/*"}, TEMPO_LIMITE)
         self._ultima_chamada = self.relogio()
@@ -209,7 +218,7 @@ class Coletor:
         conta["bloqueios_seguidos"] = conta["bloqueios_seguidos"] + 1 if status in STATUS_DE_BLOQUEIO else 0
         if conta["bloqueios_seguidos"] >= self.catalogo["bloqueios"]:
             conta["parada"] = True
-        self._gravar_orcamento(orcamento)
+        self._gravar_conta(dominio, conta)
         guardados = {k: v for k, v in cabecalhos.items()
                      if k.lower() in ("content-type", "location", "retry-after", "last-modified", "content-length")
                      or k.lower().startswith(("x-rate", "ratelimit"))}

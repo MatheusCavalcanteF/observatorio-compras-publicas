@@ -36,6 +36,26 @@ def test_empresa_e_exibida():
         "classe": privacidade.PESSOA_JURIDICA, "documento": "11222333000181", "nome": "DISTRIBUIDORA EXEMPLO LTDA"}
 
 
+@pytest.mark.parametrize("nome", ["FULANA DE EXEMPLO", "FULANA DE EXEMPLO ME", "MERCADINHO DA FULANA EPP",
+                                  "SAMUEL EXEMPLO"])
+def test_sem_natureza_juridica_e_sem_marca_de_sociedade_fica_mascarado(nome):
+    publico = privacidade.fornecedor_publico("11222333000181", nome)
+    assert publico == {"classe": privacidade.SEM_CONFIRMACAO, "documento": None, "nome": None}
+
+
+def test_natureza_juridica_informada_decide():
+    publico = privacidade.fornecedor_publico("11222333000181", "MERCADO EXEMPLO", natureza_juridica="2062")
+    assert publico["classe"] == privacidade.PESSOA_JURIDICA and publico["nome"] == "MERCADO EXEMPLO"
+    individual = privacidade.fornecedor_publico("11222333000181", "COMERCIAL EXEMPLO LTDA", natureza_juridica="2135")
+    assert individual == {"classe": privacidade.MEI, "documento": None, "nome": None}
+
+
+@pytest.mark.parametrize("nome", ["EXEMPLO S.A.", "EXEMPLO S/A", "COOPERATIVA EXEMPLO", "ASSOCIAÇÃO EXEMPLO",
+                                  "EXEMPLO COMERCIO LIMITADA", "FUNDAÇÃO EXEMPLO"])
+def test_marca_de_sociedade_permite_exibir(nome):
+    assert privacidade.fornecedor_publico("11222333000181", nome)["classe"] == privacidade.PESSOA_JURIDICA
+
+
 def test_razao_social_com_numero_no_meio_nao_e_tratada_como_mei():
     publico = privacidade.fornecedor_publico("11222333000181", "POSTO 2000 COMBUSTIVEIS LTDA")
     assert publico["classe"] == privacidade.PESSOA_JURIDICA
@@ -55,7 +75,7 @@ def test_agregacao_junta_pessoas_fisicas_e_mei_em_uma_linha_cada():
     ]
     linhas = privacidade.agregar_fornecedores(registros)
     assert [linha["nome"] for linha in linhas] == [
-        "DISTRIBUIDORA EXEMPLO LTDA", "pessoa física (2)", "microempreendedor individual (1)"]
+        "DISTRIBUIDORA EXEMPLO LTDA", "pessoa física (2)", "empresário individual (1)"]
     assert "EXEMPLO 0" not in str(linhas) and "FULANA" not in str(linhas) and "BELTRANO" not in str(linhas)
 
 

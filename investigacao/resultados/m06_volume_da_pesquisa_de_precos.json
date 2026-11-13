@@ -1,0 +1,501 @@
+{
+ "script": "Medição 6: tamanho do catálogo de materiais e volume da pesquisa de preços.",
+ "semente": 20261113,
+ "respostas_usadas": 101,
+ "coleta_inicio": "2026-11-13T04:09:28Z",
+ "coleta_fim": "2026-11-13T04:14:12Z",
+ "tipo": "catálogo: contagem total; registros de preço: estimativa por amostra de PDMs",
+ "catalogo": {
+  "pdms": 20446,
+  "pdms_ativos": 15043,
+  "classes": 695,
+  "grupos": 79,
+  "dez_classes_com_mais_pdms_ativos": [
+   {
+    "classe": 6810,
+    "pdms": 1929
+   },
+   {
+    "classe": 6505,
+    "pdms": 1591
+   },
+   {
+    "classe": 6515,
+    "pdms": 547
+   },
+   {
+    "classe": 6840,
+    "pdms": 263
+   },
+   {
+    "classe": 6509,
+    "pdms": 237
+   },
+   {
+    "classe": 6520,
+    "pdms": 199
+   },
+   {
+    "classe": 7510,
+    "pdms": 179
+   },
+   {
+    "classe": 6640,
+    "pdms": 158
+   },
+   {
+    "classe": 5975,
+    "pdms": 116
+   },
+   {
+    "classe": 5120,
+    "pdms": 116
+   }
+  ]
+ },
+ "amostra_de_pdms": {
+  "sorteados": 60,
+  "respondidos": 60,
+  "sem_nenhum_registro": 17,
+  "registros_por_pdm": {
+   "mediana": 12.5,
+   "q3": 280.5,
+   "p90": 686.5,
+   "maximo": 9997,
+   "media": 444.2
+  },
+  "maior_pdm_parcela_da_soma": 0.375,
+  "paginas_de_500_por_pdm_media": 1.42
+ },
+ "estimativa_para_todos_os_pdms_ativos": {
+  "registros": 6682602,
+  "ic95": [
+   2192016,
+   13160118
+  ],
+  "requisicoes_para_baixar_tudo": 25573,
+  "observacao": "PDM sem registro ainda custa uma requisição; por isso o mínimo de uma por PDM"
+ },
+ "pdms": [
+  {
+   "pdm": 121,
+   "classe": 7240,
+   "registros": 565,
+   "status": 200,
+   "segundos": 2.04
+  },
+  {
+   "pdm": 362,
+   "classe": 6505,
+   "registros": 5,
+   "status": 200,
+   "segundos": 0.25
+  },
+  {
+   "pdm": 895,
+   "classe": 8920,
+   "registros": 581,
+   "status": 200,
+   "segundos": 0.77
+  },
+  {
+   "pdm": 1076,
+   "classe": 7340,
+   "registros": 574,
+   "status": 200,
+   "segundos": 1.9
+  },
+  {
+   "pdm": 1190,
+   "classe": 3625,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.22
+  },
+  {
+   "pdm": 1275,
+   "classe": 8145,
+   "registros": 6496,
+   "status": 200,
+   "segundos": 3.07
+  },
+  {
+   "pdm": 2001,
+   "classe": 6810,
+   "registros": 22,
+   "status": 200,
+   "segundos": 0.64
+  },
+  {
+   "pdm": 2571,
+   "classe": 6505,
+   "registros": 1,
+   "status": 200,
+   "segundos": 0.16
+  },
+  {
+   "pdm": 2634,
+   "classe": 3694,
+   "registros": 2,
+   "status": 200,
+   "segundos": 0.69
+  },
+  {
+   "pdm": 2873,
+   "classe": 6520,
+   "registros": 9,
+   "status": 200,
+   "segundos": 1.07
+  },
+  {
+   "pdm": 3646,
+   "classe": 3422,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.16
+  },
+  {
+   "pdm": 3738,
+   "classe": 4930,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.86
+  },
+  {
+   "pdm": 4543,
+   "classe": 4210,
+   "registros": 9997,
+   "status": 200,
+   "segundos": 4.96
+  },
+  {
+   "pdm": 5153,
+   "classe": 6840,
+   "registros": 20,
+   "status": 200,
+   "segundos": 0.77
+  },
+  {
+   "pdm": 5709,
+   "classe": 9925,
+   "registros": 1,
+   "status": 200,
+   "segundos": 0.41
+  },
+  {
+   "pdm": 5735,
+   "classe": 6125,
+   "registros": 1,
+   "status": 200,
+   "segundos": 0.12
+  },
+  {
+   "pdm": 5844,
+   "classe": 6720,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.12
+  },
+  {
+   "pdm": 5874,
+   "classe": 6145,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.08
+  },
+  {
+   "pdm": 6903,
+   "classe": 6675,
+   "registros": 241,
+   "status": 200,
+   "segundos": 0.79
+  },
+  {
+   "pdm": 7288,
+   "classe": 5330,
+   "registros": 16,
+   "status": 200,
+   "segundos": 0.37
+  },
+  {
+   "pdm": 8240,
+   "classe": 6810,
+   "registros": 22,
+   "status": 200,
+   "segundos": 1.72
+  },
+  {
+   "pdm": 8663,
+   "classe": 6250,
+   "registros": 5,
+   "status": 200,
+   "segundos": 0.3
+  },
+  {
+   "pdm": 8688,
+   "classe": 1010,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.19
+  },
+  {
+   "pdm": 9175,
+   "classe": 3620,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.31
+  },
+  {
+   "pdm": 9185,
+   "classe": 6635,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.17
+  },
+  {
+   "pdm": 9194,
+   "classe": 3695,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.14
+  },
+  {
+   "pdm": 9285,
+   "classe": 3422,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.33
+  },
+  {
+   "pdm": 9342,
+   "classe": 3630,
+   "registros": 409,
+   "status": 200,
+   "segundos": 1.08
+  },
+  {
+   "pdm": 9869,
+   "classe": 7105,
+   "registros": 718,
+   "status": 200,
+   "segundos": 3.06
+  },
+  {
+   "pdm": 10178,
+   "classe": 9160,
+   "registros": 320,
+   "status": 200,
+   "segundos": 0.67
+  },
+  {
+   "pdm": 10657,
+   "classe": 9520,
+   "registros": 7,
+   "status": 200,
+   "segundos": 0.68
+  },
+  {
+   "pdm": 10747,
+   "classe": 5315,
+   "registros": 167,
+   "status": 200,
+   "segundos": 0.73
+  },
+  {
+   "pdm": 11057,
+   "classe": 4510,
+   "registros": 517,
+   "status": 200,
+   "segundos": 0.94
+  },
+  {
+   "pdm": 11274,
+   "classe": 6505,
+   "registros": 191,
+   "status": 200,
+   "segundos": 0.7
+  },
+  {
+   "pdm": 11423,
+   "classe": 8920,
+   "registros": 9,
+   "status": 200,
+   "segundos": 0.48
+  },
+  {
+   "pdm": 11555,
+   "classe": 6685,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.45
+  },
+  {
+   "pdm": 11776,
+   "classe": 2510,
+   "registros": 102,
+   "status": 200,
+   "segundos": 0.91
+  },
+  {
+   "pdm": 12321,
+   "classe": 6810,
+   "registros": 235,
+   "status": 200,
+   "segundos": 0.65
+  },
+  {
+   "pdm": 12592,
+   "classe": 8305,
+   "registros": 1017,
+   "status": 200,
+   "segundos": 1.62
+  },
+  {
+   "pdm": 12777,
+   "classe": 7110,
+   "registros": 4,
+   "status": 200,
+   "segundos": 0.21
+  },
+  {
+   "pdm": 13966,
+   "classe": 6810,
+   "registros": 1,
+   "status": 200,
+   "segundos": 0.33
+  },
+  {
+   "pdm": 14082,
+   "classe": 5310,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.26
+  },
+  {
+   "pdm": 14163,
+   "classe": 7690,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.2
+  },
+  {
+   "pdm": 14527,
+   "classe": 3610,
+   "registros": 152,
+   "status": 200,
+   "segundos": 0.72
+  },
+  {
+   "pdm": 14594,
+   "classe": 6505,
+   "registros": 306,
+   "status": 200,
+   "segundos": 0.95
+  },
+  {
+   "pdm": 14716,
+   "classe": 5935,
+   "registros": 1279,
+   "status": 200,
+   "segundos": 0.66
+  },
+  {
+   "pdm": 14900,
+   "classe": 3650,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.14
+  },
+  {
+   "pdm": 15768,
+   "classe": 8030,
+   "registros": 38,
+   "status": 200,
+   "segundos": 1.0
+  },
+  {
+   "pdm": 16012,
+   "classe": 2915,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.09
+  },
+  {
+   "pdm": 16359,
+   "classe": 6520,
+   "registros": 272,
+   "status": 200,
+   "segundos": 0.64
+  },
+  {
+   "pdm": 16379,
+   "classe": 7330,
+   "registros": 182,
+   "status": 200,
+   "segundos": 1.12
+  },
+  {
+   "pdm": 16454,
+   "classe": 7110,
+   "registros": 683,
+   "status": 200,
+   "segundos": 1.24
+  },
+  {
+   "pdm": 16593,
+   "classe": 5962,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.16
+  },
+  {
+   "pdm": 17452,
+   "classe": 6505,
+   "registros": 140,
+   "status": 200,
+   "segundos": 1.46
+  },
+  {
+   "pdm": 18304,
+   "classe": 8030,
+   "registros": 2,
+   "status": 200,
+   "segundos": 0.34
+  },
+  {
+   "pdm": 18365,
+   "classe": 7195,
+   "registros": 856,
+   "status": 200,
+   "segundos": 1.06
+  },
+  {
+   "pdm": 18861,
+   "classe": 5920,
+   "registros": 140,
+   "status": 200,
+   "segundos": 0.47
+  },
+  {
+   "pdm": 18888,
+   "classe": 5640,
+   "registros": 347,
+   "status": 200,
+   "segundos": 1.12
+  },
+  {
+   "pdm": 19608,
+   "classe": 6810,
+   "registros": 2,
+   "status": 200,
+   "segundos": 0.14
+  },
+  {
+   "pdm": 30351,
+   "classe": 6505,
+   "registros": 0,
+   "status": 200,
+   "segundos": 0.3
+  }
+ ]
+}

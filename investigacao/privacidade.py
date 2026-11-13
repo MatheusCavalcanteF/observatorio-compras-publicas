@@ -1,35 +1,44 @@
-"""Mascaramento de fornecedor pessoa física e microempreendedor individual (MEI).
+"""Mascaramento de fornecedor pessoa física e empresário individual (o que inclui o MEI).
 
 Regra do projeto: pessoa física não aparece com nome nem CPF. Ela é agregada como
 "pessoa física (n)". MEI recebe o mesmo cuidado, porque a razão social costuma ser o
 nome da pessoa, às vezes acompanhado do CPF.
 
-As fontes de compras não trazem um campo "é MEI". Enquanto o cadastro do CNPJ não é
-cruzado, a identificação é feita por indícios, e na dúvida o fornecedor é mascarado:
+Nenhuma fonte de compras traz um campo "é MEI". O que existe, em parte das fontes, é a
+natureza jurídica: o MEI é um empresário individual (código 213-5). A regra é:
 
-- documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física;
-- razão social que começa com os 8 primeiros dígitos de um CNPJ, forma usada no
-  registro de empresário individual ("12.345.678 NOME SOBRENOME"), ou que termina com
-  11 dígitos (o CPF do titular): tratado como MEI;
-- natureza jurídica "Empresário (Individual)" (código 213-5): tratado como MEI;
-- sem documento e sem razão social: não identificado.
+1. documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física;
+2. natureza jurídica informada: empresário individual é mascarado; as demais são exibidas;
+3. natureza jurídica ausente (caso da pesquisa de preços):
+   - razão social que começa com os 8 primeiros dígitos de um CNPJ ("12.345.678 NOME
+     SOBRENOME") ou termina com 11 dígitos: mascarado como empresário individual;
+   - razão social com marca de sociedade ou entidade (LTDA, EIRELI, S.A., cooperativa, associação
+     e outras da lista abaixo): exibida;
+   - qualquer outra: mascarada como "sem confirmação de pessoa jurídica".
 
-Um empresário individual que não seja MEI também é mascarado por essa regra. É o lado
-seguro do erro. O contrário pode acontecer: um MEI cuja razão social não siga esses
-padrões e cuja natureza jurídica não venha na fonte passa como pessoa jurídica.
+Na dúvida o fornecedor é mascarado. A medição 7 compara o passo 3 com a natureza jurídica
+informada, para saber quantos empresários individuais ele deixaria passar.
 """
 from __future__ import annotations
 
 import re
 
+from investigacao.texto import sem_acentos
+
 PESSOA_FISICA = "pessoa física"
-MEI = "microempreendedor individual"
+MEI = "empresário individual"
+SEM_CONFIRMACAO = "sem confirmação de pessoa jurídica"
 NAO_IDENTIFICADO = "não identificado"
 PESSOA_JURIDICA = "pessoa jurídica"
+MASCARADOS = (PESSOA_FISICA, MEI, SEM_CONFIRMACAO, NAO_IDENTIFICADO)
 
 _COMECA_COM_RAIZ_CNPJ = re.compile(r"^\s*\d{2}\.?\d{3}\.?\d{3}\s+\D")
 _TERMINA_COM_CPF = re.compile(r"(^|\D)\d{3}\.?\d{3}\.?\d{3}-?\d{2}\s*$")
 _NATUREZA_INDIVIDUAL = {"2135", "213-5"}
+# "ME" e "EPP" ficam de fora de propósito: são porte, e aparecem na firma de empresário individual.
+_MARCA_DE_SOCIEDADE = re.compile(
+    r"(^|[^A-Z])(LTDA|LIMITADA|EIRELI|SLU|S/A|S\.A\.?|SA|S/S|SOCIEDADE|COOPERATIVA|ASSOCIACAO|FUNDACAO|INSTITUTO|"
+    r"COMPANHIA|CIA|SINDICATO|CONSORCIO|BANCO|UNIVERSIDADE|MUNICIPIO|PREFEITURA)($|[^A-Z])")
 
 
 def so_digitos(valor) -> str:
@@ -37,11 +46,12 @@ def so_digitos(valor) -> str:
 
 
 def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza_juridica=None) -> str:
-    """Devolve PESSOA_FISICA, MEI, NAO_IDENTIFICADO ou PESSOA_JURIDICA."""
+    """Devolve PESSOA_JURIDICA ou uma das classes mascaradas (MASCARADOS)."""
     documento_texto = str(documento or "").strip()
     digitos = so_digitos(documento_texto)
     nome = str(nome or "").strip()
     tipo = str(tipo_pessoa or "").strip().upper()
+    natureza = str(natureza_juridica or "").strip()
     if tipo == "PF" or "*" in documento_texto or len(digitos) == 11:
         return PESSOA_FISICA
     if not digitos and not nome:
@@ -49,15 +59,17 @@ def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza
     if len(digitos) != 14:
         # Documento ausente ou em formato que não é CNPJ: não dá para afirmar que é empresa.
         return PESSOA_FISICA
-    if str(natureza_juridica or "").strip() in _NATUREZA_INDIVIDUAL:
-        return MEI
+    if natureza:
+        return MEI if natureza in _NATUREZA_INDIVIDUAL else PESSOA_JURIDICA
     if _COMECA_COM_RAIZ_CNPJ.search(nome) or _TERMINA_COM_CPF.search(nome):
         return MEI
-    return PESSOA_JURIDICA
+    if _MARCA_DE_SOCIEDADE.search(sem_acentos(nome).upper()):
+        return PESSOA_JURIDICA
+    return SEM_CONFIRMACAO
 
 
 def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_juridica=None) -> dict:
-    """O que pode ser exibido sobre um fornecedor. Pessoa física e MEI saem sem nome e sem documento."""
+    """O que pode ser exibido sobre um fornecedor. As classes mascaradas saem sem nome e sem documento."""
     classe = classificar_fornecedor(documento, nome, tipo_pessoa, natureza_juridica)
     if classe == PESSOA_JURIDICA:
         return {"classe": classe, "documento": so_digitos(documento), "nome": str(nome or "").strip()}
@@ -65,7 +77,7 @@ def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_jur
 
 
 def agregar_fornecedores(fornecedores: list[dict]) -> list[dict]:
-    """Conta compras por fornecedor exibível. Pessoas físicas e MEI viram uma linha só cada, "rótulo (n)".
+    """Conta compras por fornecedor exibível. Cada classe mascarada vira uma linha só, "rótulo (n)".
 
     O n é o número de registros, não de pessoas: contar pessoas exigiria guardar o identificador.
     """
@@ -80,7 +92,7 @@ def agregar_fornecedores(fornecedores: list[dict]) -> list[dict]:
         else:
             mascarados[fornecedor["classe"]] = mascarados.get(fornecedor["classe"], 0) + 1
     linhas = sorted(juridicas.values(), key=lambda linha: (-linha["registros"], linha["documento"]))
-    for classe in (PESSOA_FISICA, MEI, NAO_IDENTIFICADO):
+    for classe in MASCARADOS:
         if classe in mascarados:
             linhas.append({"classe": classe, "documento": None,
                            "nome": f"{classe} ({mascarados[classe]})", "registros": mascarados[classe]})

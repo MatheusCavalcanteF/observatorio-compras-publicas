@@ -1,0 +1,182 @@
+{
+ "script": "Medição 7: amostra aleatória de resultados de itens (Compras.gov.br, módulo de contratações).",
+ "semente": 20261113,
+ "respostas_usadas": 52,
+ "coleta_inicio": "2026-11-13T04:14:54Z",
+ "coleta_fim": "2026-11-13T04:16:29Z",
+ "tipo": "amostra por conglomerado (dias e páginas)",
+ "desenho": {
+  "meses": [
+   "2025-11",
+   "2025-12",
+   "2026-01",
+   "2026-02",
+   "2026-03",
+   "2026-04",
+   "2026-05",
+   "2026-06",
+   "2026-07",
+   "2026-08",
+   "2026-09",
+   "2026-10"
+  ],
+  "dias_por_mes": 1,
+  "paginas_sorteadas": 40,
+  "dias": [
+   {
+    "dia": "2025-11-08",
+    "resultados_no_dia": 116,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2025-12-14",
+    "resultados_no_dia": 210,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-01-04",
+    "resultados_no_dia": 2,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-02-21",
+    "resultados_no_dia": 99,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-03-17",
+    "resultados_no_dia": 10620,
+    "paginas_no_dia": 22,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2026-04-28",
+    "resultados_no_dia": 10296,
+    "paginas_no_dia": 21,
+    "paginas_sorteadas": 9
+   },
+   {
+    "dia": "2026-05-30",
+    "resultados_no_dia": 43,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-06-28",
+    "resultados_no_dia": 58,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-07-19",
+    "resultados_no_dia": 123,
+    "paginas_no_dia": 1,
+    "paginas_sorteadas": 0
+   },
+   {
+    "dia": "2026-08-25",
+    "resultados_no_dia": 7771,
+    "paginas_no_dia": 16,
+    "paginas_sorteadas": 6
+   },
+   {
+    "dia": "2026-09-24",
+    "resultados_no_dia": 8547,
+    "paginas_no_dia": 18,
+    "paginas_sorteadas": 7
+   },
+   {
+    "dia": "2026-10-20",
+    "resultados_no_dia": 10337,
+    "paginas_no_dia": 21,
+    "paginas_sorteadas": 9
+   }
+  ]
+ },
+ "linhas_na_amostra": 19608,
+ "itens_distintos": 18971,
+ "chaves_item_e_sequencial_repetidas": 296,
+ "por_situacao": {
+  "Informado": 19261,
+  "Cancelado": 347
+ },
+ "itens_por_numero_de_fornecedores_informados": {
+  "0": 343,
+  "1": 18553,
+  "2": 45,
+  "3": 5,
+  "4": 2,
+  "7": 4,
+  "9": 2,
+  "10": 1,
+  "11": 1,
+  "12": 2,
+  "13": 1,
+  "15": 6,
+  "16": 3,
+  "17": 1,
+  "19": 1,
+  "24": 1
+ },
+ "itens_com_mais_de_um_fornecedor": 0.004,
+ "por_tipo_de_pessoa": {
+  "PJ": 19006,
+  "PF": 428,
+  "PE": 174
+ },
+ "formato_do_documento_por_tipo_de_pessoa": {
+  "PE": {
+   "outro": 170,
+   "11 dígitos (formato de CPF)": 2,
+   "14 dígitos (formato de CNPJ)": 2
+  },
+  "PF": {
+   "11 dígitos (formato de CPF)": 428
+  },
+  "PJ": {
+   "14 dígitos (formato de CNPJ)": 19006
+  }
+ },
+ "por_porte": {
+  "ME": 16004,
+  "Demais": 3001,
+  "Não Informado": 587,
+  "Não se aplica": 15,
+  "EPP": 1
+ },
+ "mascaramento": {
+  "linhas_de_pessoa_juridica": 19006,
+  "natureza_empresario_individual": 1802,
+  "parcela_empresario_individual": 0.0948,
+  "sem_usar_a_natureza_juridica": {
+   "linhas_que_a_regra_exibiria": 17069,
+   "empresarios_individuais_exibidos": 0,
+   "parcela_dos_empresarios_individuais_exibida": 0.0,
+   "empresarios_individuais_pegos_pelo_numero_na_razao_social": 0.4434,
+   "parcela_das_demais_pessoas_juridicas_exibida": 0.9922
+  },
+  "sem_natureza_juridica": 0,
+  "pessoa_fisica_mais_empresario_individual_sobre_o_total": 0.1137
+ },
+ "precos_dos_resultados_informados": {
+  "n": 19261,
+  "moeda_estrangeira": 0,
+  "valor_ausente_ou_zero": 6,
+  "valor_ate_um_centavo": 47,
+  "com_percentual_de_desconto": 140,
+  "com_subcontratacao": 0,
+  "registro_de_precos_com_ordem_de_classificacao_acima_de_1": 20
+ },
+ "dias_do_resultado_a_inclusao_no_pncp": {
+  "n": 19608,
+  "mediana": 0.0,
+  "q3": 0.0,
+  "p90": 0.0,
+  "p99": 3.0,
+  "negativos": 14
+ }
+}

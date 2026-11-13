@@ -47,7 +47,7 @@ def resumo(precos: list[float]) -> dict:
     }
 
 
-def limites_de_valor_atipico(precos: list[float]) -> tuple[float, float] | None:
+def limites_de_valor_atipico(precos: list[float], fator: float = FATOR) -> tuple[float, float] | None:
     """Faixa de preços fora da qual um valor é atípico, ou None se o grupo é pequeno demais."""
     validos = sorted(preco for preco in precos if preco is not None and preco > 0)
     if len(validos) < MINIMO_PARA_REGRA:
@@ -55,7 +55,7 @@ def limites_de_valor_atipico(precos: list[float]) -> tuple[float, float] | None:
     logaritmos = [math.log(preco) for preco in validos]
     q1, q3 = quantil(logaritmos, 0.25), quantil(logaritmos, 0.75)
     aiq = q3 - q1
-    return math.exp(q1 - FATOR * aiq), math.exp(q3 + FATOR * aiq)
+    return math.exp(q1 - fator * aiq), math.exp(q3 + fator * aiq)
 
 
 def e_valor_atipico(preco: float, limites: tuple[float, float] | None) -> bool:

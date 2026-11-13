@@ -908,8 +908,9 @@
  "resultado": {
   "itens_com_resultado": 31483,
   "fornecedor_por_classe": {
-   "pessoa jurídica": 28971,
-   "microempreendedor individual": 1508,
+   "pessoa jurídica": 26430,
+   "sem confirmação de pessoa jurídica": 2541,
+   "empresário individual": 1508,
    "não identificado": 524,
    "pessoa física": 480
   },

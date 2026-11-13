@@ -18,6 +18,7 @@ CONTRATACOES = COMPRAS + "/modulo-contratacoes/1_consultarContratacoes_PNCP_1413
 PRECO_MATERIAL = COMPRAS + "/modulo-pesquisa-preco/1_consultarMaterial"
 UASG = COMPRAS + "/modulo-uasg/1_consultarUasg"
 ORGAO = COMPRAS + "/modulo-uasg/2_consultarOrgao"
+PDM = COMPRAS + "/modulo-material/3_consultarPdmMaterial"
 PNCP_CONSULTA = "https://pncp.gov.br/api/consulta/v1"
 PNCP_API = "https://pncp.gov.br/api/pncp/v1"
 
@@ -69,3 +70,14 @@ def gravar(nome: str, script: str, medicao: Medicao, conteudo: dict) -> Path:
 
 def proporcao(parte: int, total: int) -> float | None:
     return round(parte / total, 4) if total else None
+
+
+def baixar_pdms(m: Medicao) -> list[dict]:
+    """Lista inteira de padrões descritivos de material (PDM) do catálogo, com grupo e classe."""
+    registros, pagina = [], 1
+    while True:
+        corpo = m.json(PDM, {"pagina": pagina, "tamanhoPagina": 500})
+        registros += corpo["resultado"]
+        if pagina >= corpo["totalPaginas"]:
+            return registros
+        pagina += 1

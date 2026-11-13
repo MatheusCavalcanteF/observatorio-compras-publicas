@@ -1,0 +1,43 @@
+{
+ "script": "Prova de conceito local da página de um item (códigos 462824 e 619112).",
+ "semente": 20261113,
+ "respostas_usadas": 12,
+ "coleta_inicio": "2026-11-13T04:06:22Z",
+ "coleta_fim": "2026-11-13T04:07:50Z",
+ "tipo": "contagem sobre todos os registros dos dois códigos",
+ "saida": "build/prova/ (fora do Git)",
+ "paginas": [
+  {
+   "codigo": 462824,
+   "registros_na_fonte": 5060,
+   "linhas_na_pagina": 5006,
+   "unidades": 19,
+   "valores_atipicos": 364,
+   "linhas_com_link": 5006,
+   "fornecedor_por_classe": {
+    "pessoa jurídica": 4163,
+    "sem confirmação de pessoa jurídica": 711,
+    "empresário individual": 126,
+    "pessoa física": 6
+   },
+   "linhas_com_fornecedor_mascarado": 843,
+   "bytes_html": 114284,
+   "bytes_csv": 1556801
+  },
+  {
+   "codigo": 619112,
+   "registros_na_fonte": 350,
+   "linhas_na_pagina": 349,
+   "unidades": 2,
+   "valores_atipicos": 14,
+   "linhas_com_link": 349,
+   "fornecedor_por_classe": {
+    "pessoa jurídica": 339,
+    "sem confirmação de pessoa jurídica": 10
+   },
+   "linhas_com_fornecedor_mascarado": 10,
+   "bytes_html": 96235,
+   "bytes_csv": 185954
+  }
+ ]
+}

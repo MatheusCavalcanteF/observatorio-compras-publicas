@@ -1,0 +1,138 @@
+"""Medição 7: amostra aleatória de resultados de itens (Compras.gov.br, módulo de contratações).
+
+Mesmo desenho da medição 3, com um dia sorteado por mês: consulta do total de páginas de
+cada dia e PAGINAS páginas repartidas na proporção desse total. Valem as mesmas limitações
+de amostra por conglomerado.
+
+Mede as armadilhas de preço e de privacidade: vários fornecedores no mesmo item, resultados
+cancelados, moeda estrangeira, valores simbólicos, tipo de pessoa do fornecedor, e quanto a
+regra de mascaramento por razão social concorda com a natureza jurídica informada.
+
+Rodar: python -m investigacao.m07_amostra_resultados
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+
+from investigacao import estatistica, privacidade
+from investigacao.amostra import SEMENTE, meses_entre, sortear_dias, sortear_paginas
+from investigacao.comum import RESULTADOS, Medicao, gravar, proporcao
+from investigacao.m03_amostra_itens import dias_entre
+
+MESES = meses_entre("2025-11", "2026-10")
+PAGINAS = 40
+TAMANHO = 500
+NATUREZA_EMPRESARIO_INDIVIDUAL = "2135"
+
+
+def formato_do_documento(valor) -> str:
+    """Descreve o formato do identificador do fornecedor sem guardar o identificador."""
+    texto = str(valor or "")
+    if not texto:
+        return "vazio"
+    if "*" in texto:
+        return "mascarado na fonte"
+    digitos = re.sub(r"\D", "", texto)
+    return {11: "11 dígitos (formato de CPF)", 14: "14 dígitos (formato de CNPJ)"}.get(len(digitos), "outro")
+
+
+def main() -> None:
+    m = Medicao()
+    dias = sortear_dias(MESES, 1, SEMENTE, "resultados")
+    totais, registros_por_dia = {}, {}
+    for dia in dias:
+        # Nesta consulta a data final é inclusiva (medição 1): um dia é [dia, dia].
+        primeira = m.json(RESULTADOS, {"dataResultadoPncpInicial": dia, "dataResultadoPncpFinal": dia,
+                                       "pagina": 1, "tamanhoPagina": TAMANHO})
+        totais[dia], registros_por_dia[dia] = int(primeira["totalPaginas"]), int(primeira["totalRegistros"])
+    linhas = []
+    sorteadas = sortear_paginas(totais, PAGINAS, SEMENTE, "resultados")
+    for dia, pagina in sorteadas:
+        corpo = m.json(RESULTADOS, {"dataResultadoPncpInicial": dia, "dataResultadoPncpFinal": dia,
+                                    "pagina": pagina, "tamanhoPagina": TAMANHO})
+        linhas += corpo["resultado"]
+
+    por_item = defaultdict(list)
+    for linha in linhas:
+        por_item[linha["idCompraItem"]].append(linha)
+    chaves = Counter((linha["idCompraItem"], linha.get("sequencialResultado")) for linha in linhas)
+    informados = [linha for linha in linhas if linha.get("situacaoCompraItemResultadoNome") == "Informado"]
+    fornecedores_por_item = Counter(
+        len({linha.get("niFornecedor") for linha in grupo if linha.get("situacaoCompraItemResultadoNome") == "Informado"})
+        for grupo in por_item.values())
+
+    # Concordância entre a regra por razão social e a natureza jurídica (só pessoa jurídica).
+    juridicas = [linha for linha in linhas if linha.get("tipoPessoa") == "PJ"]
+    individual = [linha for linha in juridicas if str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL]
+
+    def sem_natureza(linha) -> str:
+        """A classe que o fornecedor receberia numa fonte que não informa a natureza jurídica."""
+        return privacidade.classificar_fornecedor(linha.get("niFornecedor"), linha.get("nomeRazaoSocialFornecedor"))
+
+    def e_individual(linha) -> bool:
+        return str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL
+
+    classes = {id(linha): sem_natureza(linha) for linha in juridicas}
+    exibidos = [linha for linha in juridicas if classes[id(linha)] == privacidade.PESSOA_JURIDICA]
+    individuais_exibidos = sum(1 for linha in exibidos if e_individual(linha))
+    pelo_padrao = sum(1 for linha in individual if classes[id(linha)] == privacidade.MEI)
+    nao_individuais = len(juridicas) - len(individual)
+    atraso = sorted(dias for dias in (dias_entre(linha.get("dataResultadoPncp"), linha.get("dataInclusaoPncp"))
+                                      for linha in linhas) if dias is not None)
+    precos = [linha.get("valorUnitarioHomologado") for linha in informados]
+
+    gravar("m07_amostra_resultados", __doc__.splitlines()[0], m, {
+        "tipo": "amostra por conglomerado (dias e páginas)",
+        "desenho": {"meses": MESES, "dias_por_mes": 1, "paginas_sorteadas": len(sorteadas),
+                    "dias": [{"dia": dia, "resultados_no_dia": registros_por_dia[dia], "paginas_no_dia": totais[dia],
+                              "paginas_sorteadas": sum(1 for d, _ in sorteadas if d == dia)} for dia in dias]},
+        "linhas_na_amostra": len(linhas),
+        "itens_distintos": len(por_item),
+        "chaves_item_e_sequencial_repetidas": sum(1 for quantidade in chaves.values() if quantidade > 1),
+        "por_situacao": dict(Counter(linha.get("situacaoCompraItemResultadoNome") for linha in linhas).most_common()),
+        "itens_por_numero_de_fornecedores_informados": dict(sorted(fornecedores_por_item.items())),
+        "itens_com_mais_de_um_fornecedor": proporcao(
+            sum(quantidade for numero, quantidade in fornecedores_por_item.items() if numero > 1), len(por_item)),
+        "por_tipo_de_pessoa": dict(Counter(linha.get("tipoPessoa") or "não informado" for linha in linhas).most_common()),
+        "formato_do_documento_por_tipo_de_pessoa": {
+            tipo: dict(Counter(formato_do_documento(linha.get("niFornecedor")) for linha in linhas
+                               if (linha.get("tipoPessoa") or "não informado") == tipo).most_common())
+            for tipo in sorted({linha.get("tipoPessoa") or "não informado" for linha in linhas})},
+        "por_porte": dict(Counter(linha.get("porteFornecedorNome") or "não informado" for linha in linhas).most_common()),
+        "mascaramento": {
+            "linhas_de_pessoa_juridica": len(juridicas),
+            "natureza_empresario_individual": len(individual),
+            "parcela_empresario_individual": proporcao(len(individual), len(juridicas)),
+            "sem_usar_a_natureza_juridica": {
+                "linhas_que_a_regra_exibiria": len(exibidos),
+                "empresarios_individuais_exibidos": individuais_exibidos,
+                "parcela_dos_empresarios_individuais_exibida": proporcao(individuais_exibidos, len(individual)),
+                "empresarios_individuais_pegos_pelo_numero_na_razao_social": proporcao(pelo_padrao, len(individual)),
+                "parcela_das_demais_pessoas_juridicas_exibida": proporcao(
+                    len(exibidos) - individuais_exibidos, nao_individuais),
+            },
+            "sem_natureza_juridica": sum(1 for linha in juridicas if not linha.get("naturezaJuridicaId")),
+            "pessoa_fisica_mais_empresario_individual_sobre_o_total": proporcao(
+                len(individual) + sum(1 for linha in linhas if linha.get("tipoPessoa") == "PF"), len(linhas)),
+        },
+        "precos_dos_resultados_informados": {
+            "n": len(informados),
+            "moeda_estrangeira": sum(1 for linha in informados if linha.get("moedaEstrangeiraId")),
+            "valor_ausente_ou_zero": sum(1 for preco in precos if not preco),
+            "valor_ate_um_centavo": sum(1 for preco in precos if preco and preco < 0.01),
+            "com_percentual_de_desconto": sum(1 for linha in informados if linha.get("percentualDesconto")),
+            "com_subcontratacao": sum(1 for linha in informados if linha.get("indicadorSubcontratacao")),
+            "registro_de_precos_com_ordem_de_classificacao_acima_de_1": sum(
+                1 for linha in informados if (linha.get("ordemClassificacaoSrp") or 0) > 1),
+        },
+        "dias_do_resultado_a_inclusao_no_pncp": {
+            "n": len(atraso), "mediana": estatistica.quantil(atraso, 0.5), "q3": estatistica.quantil(atraso, 0.75),
+            "p90": estatistica.quantil(atraso, 0.9), "p99": estatistica.quantil(atraso, 0.99),
+            "negativos": sum(1 for dias in atraso if dias < 0),
+        } if atraso else None,
+    })
+
+
+if __name__ == "__main__":
+    main()

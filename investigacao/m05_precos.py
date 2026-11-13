@@ -2,8 +2,9 @@
 
 Partes:
 1. os dois códigos da prova de conceito (462824 e 619112), baixados inteiros;
-2. dez itens variados, escolhidos por nome no catálogo de materiais (o primeiro item ativo
-   devolvido pela busca de cada termo), para testar a ferramenta pública de preços;
+2. dez materiais variados, escolhidos pelo nome do padrão descritivo (PDM) no catálogo,
+   para testar a ferramenta pública de preços. A regra de escolha é fixa: o PDM ativo cujo
+   nome é igual ao termo ou, se não houver, o de nome mais curto que começa com o termo;
 3. CODIGOS_SORTEADOS códigos sorteados entre os que apareceram com preço na amostra de
    itens (medição 3), para medir unidades e dispersão sem escolher os casos a dedo.
 
@@ -11,7 +12,7 @@ Para cada código: registros, unidades, quartis por unidade, regra de valor atí
 campos vazios, critério de maior desconto e classes de fornecedor.
 
 Limitação: nas partes 2 e 3 só entra a primeira página (até 500 registros, os que a API
-devolve primeiro). O total de registros de cada código é contagem; as estatísticas dessas
+devolve primeiro). Na parte 2 a consulta é por PDM, que reúne vários códigos de item. O total de registros de cada código é contagem; as estatísticas dessas
 partes são de até 500 registros e não de todos.
 
 Rodar: python -m investigacao.m05_precos
@@ -23,20 +24,20 @@ from collections import Counter, defaultdict
 
 from investigacao import estatistica, privacidade, texto
 from investigacao.amostra import SEMENTE, gerador
-from investigacao.comum import COMPRAS, PASTA_DADOS, PRECO_MATERIAL, Medicao, gravar, proporcao
+from investigacao.comum import PASTA_DADOS, PRECO_MATERIAL, Medicao, baixar_pdms, gravar, proporcao
 
 CODIGOS_DA_PROVA = (462824, 619112)
 CODIGOS_SORTEADOS = 30
-ITEM_MATERIAL = COMPRAS + "/modulo-material/4_consultarItemMaterial"
-TERMOS = ["PNEU AUTOMOVEL", "GASOLINA", "OLEO DIESEL", "PAPEL A4", "ARROZ", "LEITE EM PO",
-          "MICROCOMPUTADOR", "CIMENTO PORTLAND", "DIPIRONA", "AGUA MINERAL"]
+TERMOS = ["PNEU VEICULO AUTOMOTIVO", "GASOLINA", "OLEO DIESEL", "PAPEL RECICLADO", "ARROZ BENEFICIADO",
+          "LEITE EM PO", "MICROCOMPUTADOR", "CIMENTO PORTLAND", "DIPIRONA SODICA", "AGUA MINERAL NATURAL"]
+FATOR_LARGO = 3.0  # alternativa mais conservadora à regra padrão, medida para comparação
 
 
-def baixar_precos(m: Medicao, codigo: int, paginas: int | None = None) -> list[dict]:
-    """Registros de preço de um código. Sem `paginas`, baixa tudo."""
+def baixar_precos(m: Medicao, codigo: int, paginas: int | None = None, tipo: str = "codigoItemCatalogo") -> list[dict]:
+    """Registros de preço de um código de item (ou de um PDM). Sem `paginas`, baixa tudo."""
     registros, pagina = [], 1
     while True:
-        corpo = m.json(PRECO_MATERIAL, {"tipo": "codigoItemCatalogo", "codigo": codigo,
+        corpo = m.json(PRECO_MATERIAL, {"tipo": tipo, "codigo": codigo,
                                         "pagina": pagina, "tamanhoPagina": 500})
         registros += corpo["resultado"]
         if pagina >= corpo["totalPaginas"] or (paginas and pagina >= paginas):
@@ -44,8 +45,8 @@ def baixar_precos(m: Medicao, codigo: int, paginas: int | None = None) -> list[d
         pagina += 1
 
 
-def total_de(m: Medicao, codigo: int) -> int:
-    return int(m.json(PRECO_MATERIAL, {"tipo": "codigoItemCatalogo", "codigo": codigo,
+def total_de(m: Medicao, codigo: int, tipo: str = "codigoItemCatalogo") -> int:
+    return int(m.json(PRECO_MATERIAL, {"tipo": tipo, "codigo": codigo,
                                        "pagina": 1, "tamanhoPagina": 500})["totalRegistros"])
 
 
@@ -68,8 +69,12 @@ def descrever(registros: list[dict]) -> dict:
     grupos = defaultdict(list)
     for registro in registros:
         grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
+    limites_por_unidade = {unidade: estatistica.limites_de_valor_atipico(precos) for unidade, precos in grupos.items()}
+    com_desconto = [registro for registro in registros if registro.get("percentualMaiorDesconto")]
+    atipicos_com_desconto = sum(1 for registro in com_desconto if estatistica.e_valor_atipico(
+        registro.get("precoUnitario"), limites_por_unidade[unidade_de(registro)]))
     unidades = []
-    atipicos = avaliados = 0
+    atipicos = atipicos_largo = avaliados = 0
     for unidade, precos in sorted(grupos.items(), key=lambda par: -len(par[1])):
         resumo = estatistica.resumo(precos)
         limites = estatistica.limites_de_valor_atipico(precos)
@@ -77,6 +82,8 @@ def descrever(registros: list[dict]) -> dict:
         if limites:
             atipicos += fora
             avaliados += resumo["n"]
+            largos = estatistica.limites_de_valor_atipico(precos, FATOR_LARGO)
+            atipicos_largo += sum(1 for preco in precos if estatistica.e_valor_atipico(preco, largos))
         unidades.append({"unidade": unidade, **{chave: (round(valor, 4) if isinstance(valor, float) else valor)
                                                 for chave, valor in resumo.items()},
                          "valores_atipicos": fora if limites else None})
@@ -92,11 +99,13 @@ def descrever(registros: list[dict]) -> dict:
         "unidades": unidades[:20],
         "precos_avaliados_pela_regra": avaliados,
         "valores_atipicos": atipicos,
+        "valores_atipicos_com_fator_3": atipicos_largo,
         "sem_preco_ou_preco_zero": sum(1 for registro in registros if not registro.get("precoUnitario")),
         "capacidade_zero_ou_ausente": sum(1 for registro in registros if not registro.get("capacidadeUnidadeFornecimento")),
         "sem_marca": sum(1 for registro in registros if not (registro.get("marca") or "").strip()),
         "sem_fornecedor": sum(1 for registro in registros if not registro.get("niFornecedor")),
-        "com_percentual_de_maior_desconto": sum(1 for registro in registros if registro.get("percentualMaiorDesconto")),
+        "com_percentual_de_maior_desconto": len(com_desconto),
+        "valores_atipicos_entre_os_de_maior_desconto": atipicos_com_desconto,
         "por_esfera": dict(Counter(registro.get("esfera") or "sem esfera" for registro in registros).most_common()),
         "ufs": len({registro.get("estado") for registro in registros if registro.get("estado")}),
         "fornecedor_por_classe": dict(Counter(classe_do_fornecedor(registro) for registro in registros).most_common()),
@@ -105,13 +114,18 @@ def descrever(registros: list[dict]) -> dict:
     }
 
 
-def escolher_por_termo(m: Medicao, termo: str) -> dict | None:
-    corpo = m.json(ITEM_MATERIAL, {"descricaoItem": termo, "statusItem": "true", "pagina": 1, "tamanhoPagina": 10})
-    if not corpo["resultado"]:
+def escolher_pdm(pdms: list[dict], termo: str) -> dict | None:
+    """PDM ativo de nome igual ao termo; sem igual, o de nome mais curto que começa com o termo."""
+    candidatos = []
+    for pdm in pdms:
+        nome = texto.normalizar_unidade(pdm.get("nomePdm"))
+        if pdm.get("statusPdm") and (nome == termo or nome.startswith(termo + " ")):
+            candidatos.append((nome != termo, len(nome), nome, pdm))
+    if not candidatos:
         return None
-    item = corpo["resultado"][0]
-    return {"termo": termo, "codigo": item["codigoItem"], "descricao": item["descricaoItem"].strip(),
-            "classe": item.get("nomeClasse"), "itens_no_catalogo_para_o_termo": corpo["totalRegistros"]}
+    pdm = min(candidatos, key=lambda candidato: candidato[:3])[3]
+    return {"termo": termo, "pdm": pdm["codigoPdm"], "nome_do_pdm": pdm["nomePdm"].strip(),
+            "classe": pdm.get("nomeClasse"), "pdms_que_casam_com_o_termo": len(candidatos)}
 
 
 def main() -> None:
@@ -124,14 +138,17 @@ def main() -> None:
                       "descricao": (registros[0].get("descricaoItem") or "").strip() if registros else None,
                       **descrever(registros)})
 
+    pdms = baixar_pdms(m)
     variados = []
     for termo in TERMOS:
-        escolhido = escolher_por_termo(m, termo)
+        escolhido = escolher_pdm(pdms, termo)
         if escolhido is None:
-            variados.append({"termo": termo, "codigo": None})
+            variados.append({"termo": termo, "pdm": None})
             continue
-        registros = baixar_precos(m, escolhido["codigo"], paginas=1)
-        variados.append({**escolhido, "total_de_registros": total_de(m, escolhido["codigo"]), **descrever(registros)})
+        registros = baixar_precos(m, escolhido["pdm"], paginas=1, tipo="codigoPdm")
+        variados.append({**escolhido, "total_de_registros": total_de(m, escolhido["pdm"], "codigoPdm"),
+                         "codigos_de_item_distintos": len({registro.get("codigoItemCatalogo") for registro in registros}),
+                         **descrever(registros)})
 
     # Códigos sorteados entre os que tiveram preço na amostra de itens.
     extrato = PASTA_DADOS / "derivado" / "amostra_itens.jsonl"
@@ -159,7 +176,7 @@ def main() -> None:
         "regra_de_valor_atipico": f"logaritmo do preço fora de Q1 - {estatistica.FATOR} AIQ ou Q3 + {estatistica.FATOR} AIQ, "
                                   f"em grupos de mesmo código e unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços",
         "codigos_da_prova": prova,
-        "itens_variados": variados,
+        "materiais_variados_por_pdm": variados,
         "codigos_sorteados": {
             "candidatos": len(candidatos),
             "sorteados": len(sorteados),
@@ -174,6 +191,8 @@ def main() -> None:
             "razao_q3_q1_no_maior_grupo": {"mediana": round(estatistica.quantil(razoes_quartis, 0.5), 2),
                                            "q3": round(estatistica.quantil(razoes_quartis, 0.75), 2)} if razoes_quartis else None,
             "parcela_de_valores_atipicos": proporcao(sum(linha["valores_atipicos"] for linha in aleatorios), avaliados),
+            "parcela_de_valores_atipicos_com_fator_3": proporcao(
+                sum(linha["valores_atipicos_com_fator_3"] for linha in aleatorios), avaliados),
             "precos_avaliados_pela_regra": avaliados,
             "codigos": [{chave: linha[chave] for chave in ("codigo", "total_de_registros", "registros_analisados",
                                                            "unidades_distintas", "valores_atipicos")}
