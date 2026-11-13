@@ -1,0 +1,365 @@
+{
+ "script": "Medição 10: sondagem de acesso às outras fontes avaliadas.",
+ "semente": 20261113,
+ "respostas_usadas": 16,
+ "coleta_inicio": "2026-11-13T22:36:12Z",
+ "coleta_fim": "2026-11-13T22:39:20Z",
+ "tipo": "uma requisição por endereço; registra o que respondeu, não o conteúdo das bases",
+ "respondem_200": 10,
+ "sondas": [
+  {
+   "fonte": "IPCA, número-índice (IBGE, agregado 1737, variável 2266)",
+   "endereco": "https://servicodados.ibge.gov.br/api/v3/agregados/1737/periodos/-3/variaveis/2266?localidades=N1[all]",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "application/json",
+   "bytes": 336,
+   "segundos": 0.2,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"\\d{6}\":\"[\\d.]+\"": {
+     "ocorrencias": 3,
+     "exemplos": [
+      "\"202608\":\"7633.2300000000000\"",
+      "\"202609\":\"7695.8200000000000\"",
+      "\"202610\":\"7706.5900000000000\"",
+      "\"202609\":\"7695.8200000000000\"",
+      "\"202610\":\"7706.5900000000000\""
+     ]
+    }
+   }
+  },
+  {
+   "fonte": "IPCA, metadados do agregado 1737 (IBGE)",
+   "endereco": "https://servicodados.ibge.gov.br/api/v3/agregados/1737/metadados",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "application/json; charset=utf-8",
+   "bytes": 481,
+   "segundos": 0.14,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"periodicidade\":\\{[^}]*\\}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    },
+    "\"pesquisa\":\"[^\"]*\"": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "ANP, série histórica de preços de combustíveis",
+   "endereco": "https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html;charset=utf-8",
+   "bytes": 302438,
+   "segundos": 0.27,
+   "titulo": "Série histórica do levantamento de preços — Agência Nacional do Petróleo, Gás Natural e Biocombustíveis",
+   "menciona_creative_commons": true,
+   "achados": {
+    "semanal[^<]{0,60}": {
+     "ocorrencias": 17,
+     "exemplos": [
+      "semanal",
+      "semanal de preços ao consumidor final e de distribuição, bem como d",
+      "semanal e mensal, segregada por abrangência geográfica e incluindo ",
+      "semanal\">Série histórica semanal",
+      "semanal/semanal-municipios-2026.xlsx\" data-tippreview-title=\"\" clas",
+      "semanal/semanal-regioes-desde-2013.xlsx\" data-tippreview-title=\"\" c"
+     ]
+    },
+    "mensal[^<]{0,60}": {
+     "ocorrencias": 15,
+     "exemplos": [
+      "mensal",
+      "mensal\">Série histórica mensal",
+      "mensal, segregada por abrangência geográfica e incluindo os seguin",
+      "mensal-brasil-2001-a-2012.xlsx\" data-tippreview-title=\"\" class=\"in",
+      "mensal/mensal-municipios-jan2022-2025.xlsx\" data-tippreview-title=",
+      "mensal/mensal-regioes-desde-jan2013.xlsx\" data-tippreview-title=\"\""
+     ]
+    },
+    "[\\w-]+\\.xlsx": {
+     "ocorrencias": 21,
+     "exemplos": [
+      "agendadirigentesate2020.xlsx",
+      "mensal-brasil-2001-a-2012.xlsx",
+      "mensal-brasil-desde-jan2013.xlsx",
+      "mensal-estados-2001-a-2012.xlsx",
+      "semanal-regioes-2004-a-2012.xlsx",
+      "semanal-regioes-desde-2013.xlsx"
+     ]
+    }
+   }
+  },
+  {
+   "fonte": "CMED, listas de preços de medicamentos (Anvisa)",
+   "endereco": "https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html; charset=utf-8",
+   "bytes": 466990,
+   "segundos": 0.35,
+   "titulo": "Preços de medicamentos",
+   "menciona_creative_commons": true,
+   "achados": {
+    "Publicada em \\d{2}/\\d{2}/\\d{4}[^<]{0,40}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    },
+    "[\\w-]+\\.xlsx?": {
+     "ocorrencias": 24,
+     "exemplos": [
+      "lista_pmc_20261109_111901662.xlsx",
+      "lista_pmvg_20261109_111901662.xlsx",
+      "u002Flista_pmc_20261109_111901662.xlsx",
+      "u002Flista_pmvg_20261109_111901662.xlsx",
+      "xls_reso_gov_20221013_104934123.xls",
+      "xls_reso_site_20221013_104934123.xls"
+     ]
+    }
+   }
+  },
+  {
+   "fonte": "Banco de Preços em Saúde, bases anuais (Ministério da Saúde)",
+   "endereco": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html;charset=utf-8",
+   "bytes": 151224,
+   "segundos": 0.15,
+   "titulo": "Bases Anuais Compiladas — Ministério da Saúde",
+   "menciona_creative_commons": true,
+   "achados": {
+    "Ano[- ]base[^<]{0,30}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    },
+    "20\\d\\d\\.csv": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "SINAPI (Caixa)",
+   "endereco": "https://www.caixa.gov.br/poder-publico/modernizacao-gestao/sinapi/Paginas/default.aspx",
+   "status": 302,
+   "endereco_final": null,
+   "tipo": null,
+   "bytes": 0,
+   "segundos": 0.1,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "SINAPI[^<]{0,80}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "FIPE, índice de preços de veículos",
+   "endereco": "https://www.fipe.org.br/pt-br/indices/veiculos/",
+   "status": null,
+   "erro": "DominioForaDoCatalogo",
+   "detalhe": "Só HTTPS é aceito: http://veiculos.fipe.org.br/"
+  },
+  {
+   "fonte": "CNPJ, dados abertos (Receita Federal)",
+   "endereco": "https://arquivos.receitafederal.gov.br/dados/cnpj/dados_abertos_cnpj/",
+   "status": 404,
+   "endereco_final": null,
+   "tipo": "text/html; charset=UTF-8",
+   "bytes": 5824,
+   "segundos": 1.29,
+   "titulo": "SERPRO+",
+   "menciona_creative_commons": false,
+   "achados": {
+    "20\\d\\d-\\d\\d/": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "CEIS, página de download (Portal da Transparência)",
+   "endereco": "https://portaldatransparencia.gov.br/download-de-dados/ceis",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html;charset=UTF-8",
+   "bytes": 86148,
+   "segundos": 0.22,
+   "titulo": "Ceis | Portal da Transparência",
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"ano\"\\s*:\\s*\"\\d{4}\"[^}]{0,60}": {
+     "ocorrencias": 1,
+     "exemplos": [
+      "\"ano\" : \"2026\", \"mes\" : \"11\", \"dia\" : \"13\", \"origem\" :  \"CEIS\"",
+      "\"ano\" : \"2026\", \"mes\" : \"11\", \"dia\" : \"13\", \"origem\" :  \"CEIS\""
+     ]
+    },
+    "Atualiza[^<]{0,80}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "CNEP, página de download (Portal da Transparência)",
+   "endereco": "https://portaldatransparencia.gov.br/download-de-dados/cnep",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html;charset=UTF-8",
+   "bytes": 82824,
+   "segundos": 0.13,
+   "titulo": "Cnep | Portal da Transparência",
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"ano\"\\s*:\\s*\"\\d{4}\"[^}]{0,60}": {
+     "ocorrencias": 1,
+     "exemplos": [
+      "\"ano\" : \"2026\", \"mes\" : \"11\", \"dia\" : \"13\", \"origem\" :  \"CNEP\"",
+      "\"ano\" : \"2026\", \"mes\" : \"11\", \"dia\" : \"13\", \"origem\" :  \"CNEP\""
+     ]
+    }
+   }
+  },
+  {
+   "fonte": "CEIS pela API, sem chave (Portal da Transparência)",
+   "endereco": "https://api.portaldatransparencia.gov.br/api-de-dados/ceis?pagina=1",
+   "status": 401,
+   "endereco_final": null,
+   "tipo": "application/json;charset=ISO-8859-1",
+   "bytes": 140,
+   "segundos": 0.11,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {}
+  },
+  {
+   "fonte": "TCE-SP, API de municípios",
+   "endereco": "https://transparencia.tce.sp.gov.br/api/json/municipios",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "application/json",
+   "bytes": 40930,
+   "segundos": 0.1,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"municipio\":\"[^\"]+\"": {
+     "ocorrencias": 644,
+     "exemplos": [
+      "\"municipio\":\"adamantina\"",
+      "\"municipio\":\"adolfo\"",
+      "\"municipio\":\"aguai\"",
+      "\"municipio\":\"aguas-da-prata\"",
+      "\"municipio\":\"votuporanga\"",
+      "\"municipio\":\"zacarias\""
+     ]
+    }
+   }
+  },
+  {
+   "fonte": "TCE-RS, dados abertos",
+   "endereco": "https://dados.tce.rs.gov.br/",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html; charset=utf-8",
+   "bytes": 14837,
+   "segundos": 0.47,
+   "titulo": "Bem vindo - Dados Abertos TCE-RS",
+   "menciona_creative_commons": false,
+   "achados": {
+    "licita[^<]{0,60}": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "TCU, dados abertos",
+   "endereco": "https://portal.tcu.gov.br/dados-abertos",
+   "status": 404,
+   "endereco_final": null,
+   "tipo": "text/html; charset=utf-8",
+   "bytes": 175508,
+   "segundos": 0.29,
+   "titulo": "Página não encontrada | Portal TCU",
+   "menciona_creative_commons": false,
+   "achados": {}
+  },
+  {
+   "fonte": "Querido Diário, API de diários",
+   "endereco": "https://api.queridodiario.ok.org.br/gazettes?querystring=licitacao&size=1",
+   "status": 0,
+   "endereco_final": null,
+   "tipo": null,
+   "bytes": 108,
+   "segundos": 0.06,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"total_gazettes\":\\d+": {
+     "ocorrencias": 0,
+     "exemplos": []
+    },
+    "\"date\":\"[\\d-]+\"": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "Querido Diário, API de cidades",
+   "endereco": "https://api.queridodiario.ok.org.br/cities?levels=3",
+   "status": 0,
+   "endereco_final": null,
+   "tipo": null,
+   "bytes": 108,
+   "segundos": 0.05,
+   "titulo": null,
+   "menciona_creative_commons": false,
+   "achados": {
+    "\"level\":\"\\d\"": {
+     "ocorrencias": 0,
+     "exemplos": []
+    }
+   }
+  },
+  {
+   "fonte": "Compras.gov.br, página pública de uma compra (o link usado na prova de conceito)",
+   "endereco": "https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/compras/acompanhamento-compra?compra=16016505000072026",
+   "status": 200,
+   "endereco_final": null,
+   "tipo": "text/html",
+   "bytes": 52443,
+   "segundos": 0.09,
+   "titulo": "Compras.gov.br",
+   "menciona_creative_commons": false,
+   "achados": {
+    "<app-root": {
+     "ocorrencias": 1,
+     "exemplos": [
+      "<app-root",
+      "<app-root"
+     ]
+    },
+    "<title>[^<]*</title>": {
+     "ocorrencias": 1,
+     "exemplos": [
+      "<title>Compras.gov.br</title>",
+      "<title>Compras.gov.br</title>"
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,339 @@
+{
+ "script": "Medição 12: o que o registro local de chamadas mostra sobre limites e tempo de resposta.",
+ "semente": 20261113,
+ "respostas_usadas": 0,
+ "coleta_inicio": "2026-11-13T03:07:28Z",
+ "coleta_fim": "2026-11-13T22:39:29Z",
+ "tipo": "contagem sobre o registro local de chamadas da investigação",
+ "intervalo_minimo_entre_chamadas_segundos": 1.0,
+ "chamadas": 1073,
+ "fontes": [
+  {
+   "fonte": "dadosabertos.compras.gov.br",
+   "teto": 1500,
+   "requisicoes_contadas_no_teto": 884,
+   "chamadas_no_registro": 883,
+   "por_status": {
+    "0": 14,
+    "200": 864,
+    "400": 5
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 14,
+   "segundos_das_respostas_200": {
+    "mediana": 0.4,
+    "p90": 2.4650000000000025,
+    "maximo": 89.35
+   },
+   "primeira_chamada": "2026-11-13T03:07:28Z",
+   "ultima_chamada": "2026-11-13T22:33:30Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "pncp.gov.br",
+   "teto": 800,
+   "requisicoes_contadas_no_teto": 165,
+   "chamadas_no_registro": 164,
+   "por_status": {
+    "0": 3,
+    "200": 153,
+    "204": 8
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 3,
+   "segundos_das_respostas_200": {
+    "mediana": 0.13,
+    "p90": 22.538,
+    "maximo": 29.92
+   },
+   "primeira_chamada": "2026-11-13T04:18:30Z",
+   "ultima_chamada": "2026-11-13T22:34:58Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "api.queridodiario.ok.org.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 6,
+   "chamadas_no_registro": 6,
+   "por_status": {
+    "0": 6
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 6,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:39:00Z",
+   "ultima_chamada": "2026-11-13T22:39:19Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "arquivos.receitafederal.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 4,
+   "chamadas_no_registro": 4,
+   "por_status": {
+    "200": 1,
+    "302": 1,
+    "404": 2
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.34,
+    "p90": 0.34,
+    "maximo": 0.34
+   },
+   "primeira_chamada": "2026-11-13T22:38:51Z",
+   "ultima_chamada": "2026-11-13T22:39:29Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "www.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 3,
+   "chamadas_no_registro": 3,
+   "por_status": {
+    "200": 3
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.27,
+    "p90": 0.33399999999999996,
+    "maximo": 0.35
+   },
+   "primeira_chamada": "2026-11-13T22:36:15Z",
+   "ultima_chamada": "2026-11-13T22:36:17Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "servicodados.ibge.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 2,
+   "chamadas_no_registro": 2,
+   "por_status": {
+    "200": 2
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.17,
+    "p90": 0.194,
+    "maximo": 0.2
+   },
+   "primeira_chamada": "2026-11-13T22:36:12Z",
+   "ultima_chamada": "2026-11-13T22:36:14Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "www.caixa.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 2,
+   "chamadas_no_registro": 2,
+   "por_status": {
+    "302": 2
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:36:19Z",
+   "ultima_chamada": "2026-11-13T22:38:48Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "portaldatransparencia.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 2,
+   "chamadas_no_registro": 2,
+   "por_status": {
+    "200": 2
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.175,
+    "p90": 0.21100000000000002,
+    "maximo": 0.22
+   },
+   "primeira_chamada": "2026-11-13T22:38:52Z",
+   "ultima_chamada": "2026-11-13T22:38:53Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "www.fipe.org.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "302": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:38:49Z",
+   "ultima_chamada": "2026-11-13T22:38:49Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "api.portaldatransparencia.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "401": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:38:54Z",
+   "ultima_chamada": "2026-11-13T22:38:54Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "transparencia.tce.sp.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "200": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.1,
+    "p90": 0.1,
+    "maximo": 0.1
+   },
+   "primeira_chamada": "2026-11-13T22:38:55Z",
+   "ultima_chamada": "2026-11-13T22:38:55Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "dados.tce.rs.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "200": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.47,
+    "p90": 0.47,
+    "maximo": 0.47
+   },
+   "primeira_chamada": "2026-11-13T22:38:57Z",
+   "ultima_chamada": "2026-11-13T22:38:57Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "portal.tcu.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "404": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:38:58Z",
+   "ultima_chamada": "2026-11-13T22:38:58Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "cnetmobile.estaleiro.serpro.gov.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "200": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": {
+    "mediana": 0.09,
+    "p90": 0.09,
+    "maximo": 0.09
+   },
+   "primeira_chamada": "2026-11-13T22:39:20Z",
+   "ultima_chamada": "2026-11-13T22:39:20Z",
+   "cabecalhos_de_limite_vistos": []
+  },
+  {
+   "fonte": "queridodiario.ok.org.br",
+   "teto": 30,
+   "requisicoes_contadas_no_teto": 1,
+   "chamadas_no_registro": 1,
+   "por_status": {
+    "302": 1
+   },
+   "respostas_429_ou_403": 0,
+   "sem_resposta_em_90_s": 0,
+   "segundos_das_respostas_200": null,
+   "primeira_chamada": "2026-11-13T22:39:27Z",
+   "ultima_chamada": "2026-11-13T22:39:27Z",
+   "cabecalhos_de_limite_vistos": []
+  }
+ ],
+ "consultas_sem_resposta": [
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "tentativas": 14
+  },
+  {
+   "consulta": "pncp.gov.br/api/consulta/v1/contratacoes/publicacao",
+   "tentativas": 3
+  },
+  {
+   "consulta": "api.queridodiario.ok.org.br/gazettes",
+   "tentativas": 3
+  },
+  {
+   "consulta": "api.queridodiario.ok.org.br/cities",
+   "tentativas": 3
+  }
+ ],
+ "respostas_200_mais_lentas": [
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 89.35,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 83.72,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 72.67,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 66.82,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 58.57,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 57.03,
+   "pagina": "1"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 33.09,
+   "pagina": "672"
+  },
+  {
+   "consulta": "dadosabertos.compras.gov.br/modulo-contratacoes/2_consultarItensContratacoes_PNCP_14133",
+   "segundos": 30.45,
+   "pagina": "1"
+  }
+ ]
+}

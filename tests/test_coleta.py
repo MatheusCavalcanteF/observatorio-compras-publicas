@@ -156,6 +156,13 @@ def test_redirecionamento_dentro_do_catalogo_e_seguido_e_contado(tmp_path):
     assert coletor.obter(URL).do_cache and len(falso.chamadas) == 2
 
 
+def test_redirecionamento_em_circulo_devolve_a_resposta_sem_repetir(tmp_path):
+    coletor, falso = novo(tmp_path, [(302, {"Location": URL})])
+    assert coletor.obter(URL).status == 302
+    assert len(falso.chamadas) == 1
+    assert coletor.no_cache(URL) is None
+
+
 def test_catalogo_versionado_tem_os_tetos_combinados():
     catalogo = coleta.carregar_catalogo()
     assert catalogo["intervalo"] == 1.0 and catalogo["bloqueios"] == 3

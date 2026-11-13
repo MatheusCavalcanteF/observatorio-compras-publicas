@@ -165,13 +165,15 @@ class Coletor:
         pasta = self.pasta / dominio
         return pasta / f"{chave}.meta.json", pasta / f"{chave}.corpo"
 
-    def no_cache(self, url: str) -> Resposta | None:
+    def no_cache(self, url: str, saltos: int = 0) -> Resposta | None:
         meta, corpo = self._caminhos_cache(self.dominio_de(url), url)
         if not (meta.is_file() and corpo.is_file()):
             return None
         dados = json.loads(meta.read_text(encoding="utf-8"))
         if dados.get("redireciona_para"):
-            return self.no_cache(dados["redireciona_para"])
+            if saltos >= MAX_REDIRECIONAMENTOS or dados["redireciona_para"] == url:
+                return None
+            return self.no_cache(dados["redireciona_para"], saltos + 1)
         return Resposta(url=url, status=dados["status"], corpo=corpo.read_bytes(), coletado_em=dados["coletado_em"],
                         do_cache=True, cabecalhos=dados.get("cabecalhos", {}), segundos=dados.get("segundos", 0.0))
 
@@ -232,7 +234,9 @@ class Coletor:
     def obter(self, base: str, parametros: dict | None = None, usar_cache: bool = True) -> Resposta:
         """GET com cache. Erros de rede e 5xx têm novas tentativas; 429 e 403 também, até a parada."""
         url = montar_url(base, parametros)
+        visitados = set()
         for _ in range(MAX_REDIRECIONAMENTOS + 1):
+            visitados.add(url)
             dominio = self.dominio_de(url)
             if usar_cache:
                 guardada = self.no_cache(url)
@@ -250,6 +254,9 @@ class Coletor:
                 if destino:
                     destino = urllib.parse.urljoin(url, destino)
                     self.dominio_de(destino)  # recusa destino fora do catálogo antes de seguir
+                    if destino in visitados:
+                        # Redirecionamento em círculo (comum em páginas que exigem cookie): devolve como veio.
+                        return resposta
                     self._guardar(dominio, url, resposta, redireciona_para=destino)
                     url = destino
                     continue

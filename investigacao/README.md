@@ -3,10 +3,62 @@
 Scripts de medição sobre as fontes de dados de compras públicas. Cada número citado
 em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da amostra.
 
-Regras desta pasta:
+## Regras desta pasta
 
-- Todo sorteio usa semente fixa, para que a medição possa ser repetida.
+- Todo sorteio usa semente fixa (`amostra.SEMENTE`), para que a medição possa ser repetida.
 - As respostas brutas ficam em `dados/cache/`, fora do Git. Rodar de novo lê o cache
   e não consulta a fonte outra vez.
 - Cada fonte tem um teto de requisições para a etapa inteira, intervalo de 1 segundo
-  entre chamadas e parada na terceira resposta 429 ou 403 seguida.
+  entre chamadas e parada na terceira resposta 429 ou 403 seguida. Os tetos estão em
+  `fontes.json`: 1.500 para o Compras.gov.br, 800 para o PNCP e 30 para cada outra fonte.
+- A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS.
+- Na mesma fonte, um script por vez. Em fontes diferentes, podem rodar juntos.
+- Os resultados em `resultados/` não trazem nome nem documento de fornecedor.
+
+## Como rodar
+
+```
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m investigacao.m01_datas_e_limites
+.venv/Scripts/python -m investigacao.coleta --orcamento
+```
+
+Os testes não usam rede. As medições usam, na primeira vez. Várias leem o que as anteriores
+gravaram, então rode na ordem dos números.
+
+## Medições
+
+| Script | O que mede | Tipo |
+|---|---|---|
+| `m01_datas_e_limites` | Data final inclusiva ou não, histórico mensal, atraso, paginação | Contagem |
+| `m02_cadastro_orgaos` | Cadastro de unidades e órgãos, de onde vem a esfera | Contagem |
+| `m03_amostra_itens` | Código de catálogo, resultado, unidades e dispersão em itens | Amostra |
+| `m04_codigo_no_tempo` | Quando o código de catálogo some do módulo de contratações | Contagem |
+| `m05_precos` | Pesquisa de preços: dois códigos inteiros, dez materiais, trinta códigos sorteados | Contagem e amostra |
+| `m06_volume_da_pesquisa_de_precos` | Tamanho do catálogo e estimativa do acervo de preços | Amostra de PDMs |
+| `m07_amostra_resultados` | Fornecedores, cancelamentos e regra de mascaramento | Amostra |
+| `m08_pncp` | PNCP comparado com o Compras.gov.br | Contagem e amostra |
+| `m09_prova_de_conceito` | Página local de dois códigos, em `build/prova/` | Contagem |
+| `m10_outras_fontes` | Se cada outra fonte responde a um programa | Sondagem |
+| `m11_volume_e_tamanho` | Bytes por registro e projeção contra os limites de hospedagem | Medida e projeção |
+| `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
+
+## Desenho das amostras
+
+As amostras de itens e de resultados têm dois estágios. Primeiro, dias sorteados dentro de
+cada mês. Depois, para cada dia, uma consulta devolve o total de páginas, e as páginas da
+amostra são repartidas entre os dias na proporção desse total e sorteadas sem reposição.
+
+É uma amostra por conglomerado: só entram os dias sorteados, e uma página traz itens
+vizinhos, muitas vezes da mesma compra. Os intervalos de 95% reamostram páginas inteiras.
+Eles captam a variação entre páginas, não a variação entre dias que ficaram de fora.
+
+## Módulos de apoio
+
+- `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada.
+- `amostra.py`: sorteios com semente fixa e intervalo por reamostragem de páginas.
+- `privacidade.py`: mascaramento de pessoa física e empresário individual.
+- `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.
+- `estatistica.py`: quartis e regra de valor atípico.

@@ -1,0 +1,69 @@
+{
+ "script": "Medição 11: quanto espaço os dados ocupam e se cabem em hospedagem estática.",
+ "semente": 20261113,
+ "respostas_usadas": 52,
+ "coleta_inicio": "2026-11-13T04:06:22Z",
+ "coleta_fim": "2026-11-13T04:11:54Z",
+ "tipo": "tamanho medido em registros do cache; totais projetados a partir da estimativa da medição 6",
+ "registros_medidos": 14554,
+ "consultas_de_origem": 42,
+ "codigos_distintos": 319,
+ "bytes_por_registro": {
+  "parquet_zstd": 30.7,
+  "json": 405.9,
+  "json_gzip": 51.0
+ },
+ "maior_json_de_um_codigo_bytes": 2023399,
+ "modulo_de_contratacoes_linhas_por_ano_de_inclusao": {
+  "2021": 31426,
+  "2022": 158650,
+  "2023": 809610,
+  "2024": 2785001,
+  "2025": 3026049,
+  "2026": 2807345
+ },
+ "modulo_de_contratacoes_resultados_por_ano": {
+  "2021": 15810,
+  "2022": 108299,
+  "2023": 509323,
+  "2024": 2001174,
+  "2025": 2393895,
+  "2026": 1746298
+ },
+ "projecao_pesquisa_de_precos": {
+  "estimativa_central": {
+   "registros": 6682602,
+   "parquet_zstd_megabytes": 205,
+   "json_megabytes": 2712,
+   "json_gzip_megabytes": 341
+  },
+  "limite_inferior_ic95": {
+   "registros": 2192016,
+   "parquet_zstd_megabytes": 67,
+   "json_megabytes": 890,
+   "json_gzip_megabytes": 112
+  },
+  "limite_superior_ic95": {
+   "registros": 13160118,
+   "parquet_zstd_megabytes": 404,
+   "json_megabytes": 5342,
+   "json_gzip_megabytes": 671
+  }
+ },
+ "limites_de_hospedagem": {
+  "github_pages_site_publicado_bytes": 1000000000,
+  "github_pages_banda_mensal_bytes": 100000000000,
+  "github_repositorio_recomendado_bytes": 1000000000,
+  "github_arquivo_bloqueado_bytes": 104857600,
+  "cloudflare_pages_arquivos_plano_gratuito": 20000,
+  "cloudflare_pages_arquivo_bytes": 26214400
+ },
+ "comparacao": {
+  "json_de_todos_os_registros_cabe_em_1_gb": false,
+  "json_no_limite_superior_cabe_em_1_gb": false,
+  "parquet_de_todos_os_registros_cabe_em_1_gb": true,
+  "parquet_no_limite_superior_cabe_em_1_gb": true,
+  "um_arquivo_por_pdm_ativo_cabe_em_20_mil_arquivos": true,
+  "pdms_ativos": 15043
+ }
+}

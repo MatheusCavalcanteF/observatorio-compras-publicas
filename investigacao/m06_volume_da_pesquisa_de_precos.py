@@ -16,7 +16,7 @@ from collections import Counter
 
 from investigacao import estatistica
 from investigacao.amostra import SEMENTE, gerador
-from investigacao.comum import PRECO_MATERIAL, Medicao, baixar_pdms, gravar
+from investigacao.comum import COMPRAS, PRECO_MATERIAL, Medicao, baixar_pdms, gravar
 
 PDMS_SORTEADOS = 60
 
@@ -43,6 +43,7 @@ def main() -> None:
     gravar("m06_volume_da_pesquisa_de_precos", __doc__.splitlines()[0], m, {
         "tipo": "catálogo: contagem total; registros de preço: estimativa por amostra de PDMs",
         "catalogo": {
+            "itens": m.contar(COMPRAS + "/modulo-material/4_consultarItemMaterial", {}),
             "pdms": len(pdms), "pdms_ativos": len(ativos),
             "classes": len({pdm["codigoClasse"] for pdm in pdms}),
             "grupos": len({pdm["codigoGrupo"] for pdm in pdms}),

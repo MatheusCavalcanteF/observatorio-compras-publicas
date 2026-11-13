@@ -1,11 +1,12 @@
 {
  "script": "Medição 6: tamanho do catálogo de materiais e volume da pesquisa de preços.",
  "semente": 20261113,
- "respostas_usadas": 101,
- "coleta_inicio": "2026-11-13T04:09:28Z",
+ "respostas_usadas": 102,
+ "coleta_inicio": "2026-11-13T03:57:59Z",
  "coleta_fim": "2026-11-13T04:14:12Z",
  "tipo": "catálogo: contagem total; registros de preço: estimativa por amostra de PDMs",
  "catalogo": {
+  "itens": 346263,
   "pdms": 20446,
   "pdms_ativos": 15043,
   "classes": 695,

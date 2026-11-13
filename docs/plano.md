@@ -1,0 +1,404 @@
+# Plano do Observatório de Compras Públicas
+
+Nome provisório. Este documento fecha a etapa de investigação: o que as fontes de dados
+entregam de verdade, o que dá para construir com elas a custo zero e em que ordem.
+
+Coleta das medições: 13 de novembro de 2026. Todo número abaixo sai de um script de
+`investigacao/`, indicado entre colchetes, e o resultado completo está em
+`investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
+estimativa, com o tamanho ao lado.
+
+## O problema
+
+Órgãos públicos compram os mesmos itens por preços muito diferentes, e quem quer comparar
+esbarra em três coisas: os dados estão espalhados por sistemas, a mesma mercadoria aparece
+em unidades diferentes, e a maior parte dos itens não traz um código que diga o que foi
+comprado. A pergunta que o site quer responder é simples: esse preço faz sentido perto do
+que outros órgãos pagaram, e quem forneceu?
+
+## O que as medições mostraram
+
+### 1. Há duas fontes úteis, e elas não entregam a mesma coisa
+
+**Compras.gov.br, dados abertos** (`dadosabertos.compras.gov.br`), sem chave nem cadastro.
+Dois módulos interessam:
+
+- *Contratações*: itens e resultados das compras feitas no sistema pela Lei 14.133. O
+  histórico começa em agosto de 2021 e soma 3.026.049 linhas de itens incluídas em 2025
+  (contagem) [m01, m11].
+- *Pesquisa de preços*: preço unitário praticado, já com código de catálogo, unidade de
+  fornecimento, marca, órgão, município e esfera. Só aceita consulta por código de item ou
+  por padrão descritivo de material (PDM).
+
+**PNCP** (`pncp.gov.br`), o portal nacional que recebe as contratações de todos os sistemas.
+Aceitou o identificador do projeto sem bloqueio [m08].
+
+O Compras.gov.br é um pedaço do PNCP. Em três dias sorteados, o PNCP recebeu 4.117, 5.007 e
+5.854 contratações; o Compras.gov.br tinha 25%, 16% e 24% delas (contagem) [m08]. Numa amostra
+de 1.959 contratações do PNCP nesses dias:
+
+| Esfera | Parcela das contratações | Vieram do Compras.gov.br |
+|---|---|---|
+| Municipal | 69% (1.360) | 8% |
+| Estadual | 15% (295) | 41% |
+| Federal | 11% (221) | 95% |
+| Outras | 4% (83) | |
+
+Essa amostra tem 124 sistemas de origem diferentes e 766 municípios. Três dias não
+representam o ano, e a amostra é de páginas inteiras, então os percentuais servem como
+ordem de grandeza.
+
+**Contagem dupla.** As 467 contratações da amostra que o PNCP atribui ao Compras.gov.br
+estavam todas no Compras.gov.br com o mesmo número de controle, e nenhuma das 1.492 de
+outros sistemas estava [m08]. A regra para não contar duas vezes é usar o número de controle
+do PNCP como chave da contratação e, quando houver as duas fontes, ficar com o registro do
+Compras.gov.br, que é mais rico.
+
+### 2. O código de catálogo sumiu de um dos módulos em abril de 2026
+
+A medição de partida deste projeto dizia que 31% dos itens tinham código de catálogo. O
+número estava certo e a leitura estava errada: ele mistura dois períodos.
+
+No módulo de contratações, a classe 7510 (artigos de escritório) tinha entre 3.374 e 8.744
+itens por mês de janeiro de 2025 a abril de 2026. O último dia com algum item é 17 de abril
+de 2026. De maio a outubro a contagem é zero, com o total de itens do módulo normal
+(contagem) [m04]. Na amostra de itens [m03], de 45.513 itens:
+
+| Itens incluídos | Com código de catálogo | Intervalo de 95% | Itens |
+|---|---|---|---|
+| Até 17/04/2026 | 79% | 70% a 87% | 18.477 |
+| Até 17/04/2026, só material | 86% | 78% a 92% | 16.097 |
+| Até 17/04/2026, só serviço | 35% | 22% a 50% | 2.380 |
+| De 18/04/2026 em diante | 0% | | 27.036 |
+
+Os códigos não deixaram de existir. Em 8 compras posteriores ao corte, sorteadas entre as que
+aparecem com o código 462824 na pesquisa de preços, os 18 itens conferidos estavam no módulo
+de contratações, e 16 deles sem código [m04]. A causa do corte não foi identificada.
+
+Consequência: a fonte da primeira versão é a pesquisa de preços, não o módulo de
+contratações.
+
+No PNCP o campo equivalente quase não é preenchido: 6% de 499 itens de 80 contratações
+sorteadas tinham código de catálogo [m08]. A Transparência Brasil chegou a conclusão parecida
+para medicamentos: de 144.814 itens (R$ 36 bilhões homologados), 7% do valor tinha
+identificação completa pelo catálogo
+([relatório de abril de 2025](https://www.transparencia.org.br/downloads/publicacoes/medicamentos_registrados_no_pncp.pdf)).
+
+### 3. Datas, paginação e atraso
+
+- **O "vazio" de setembro.** Na consulta de itens, a data final não entra no intervalo.
+  Pedir de 12/08 a 12/08 devolve zero; de 12/08 a 13/08 devolve os 15.198 itens do dia 12. Os
+  dias 1, 2 e 3 de setembro de 2026 têm 18.366, 18.589 e 18.693 itens quando consultados
+  assim (contagem) [m01]. Não há vazio. Não dá para provar como foi feita a consulta original,
+  mas a de um dia só devolve zero em qualquer data.
+- **Na consulta de resultados a data final entra.** O mesmo intervalo de 12/08 a 12/08
+  devolve 9.647 resultados [m01]. Janelas vizinhas mal montadas perdem um dia numa consulta e
+  contam um dia em dobro na outra.
+- **O que cada data significa.** `dataInclusaoPncp` é quando o item entrou no PNCP e é o
+  filtro da consulta de itens. `dataResultado` é a data da homologação. `dataAtualizacaoPncp`
+  muda a cada alteração. Na pesquisa de preços, `dataCompra` é a data da compra.
+- **Atraso.** Em 13/11/2026 o módulo de contratações só tinha dados até 31/10/2026: treze
+  dias sem nada, o que sugere carga em lotes [m01]. A pesquisa de preços tinha compras até
+  09/11/2026 [m05]. Entre a inclusão do item e o resultado passam 34 dias na mediana e 85 no
+  percentil 90 (amostra, 30.959 itens) [m03]. Um preço leva semanas para existir.
+- **Paginação.** O máximo é 500 registros por página; 501 é recusado. Páginas fundas ficam
+  lentas: a página 672 de uma consulta de um mês levou 33 segundos, e a página 5.615 de uma
+  consulta de um ano não respondeu em 90 segundos [m01, m12]. A coleta deve usar janelas de um
+  dia.
+- **Limite de requisições.** Em 883 chamadas ao Compras.gov.br e 164 ao PNCP, com um segundo
+  de intervalo, nenhuma resposta 429 ou 403 e nenhum cabeçalho de limite [m12]. O limite real
+  não foi encontrado, porque o ritmo não foi forçado.
+- **Linhas não são itens.** A consulta de itens devolve linhas, e o mesmo item pode vir em
+  mais de uma: 58.687 linhas eram 45.513 itens, e 11.511 itens tinham mais de uma linha,
+  quase sempre uma sem resultado e outra com [m03]. A chave do item é `idCompraItem`, e é
+  preciso escolher a linha.
+
+### 4. Unidades e dispersão de preço
+
+- No módulo de contratações a unidade é texto livre: 1.253 formas escritas na amostra, 1.190
+  depois de padronizar caixa, acento e espaços. "Unidade" aparece de quatro jeitos [m03].
+- Na pesquisa de preços a unidade vem em três campos (sigla, capacidade e medida), o que
+  permite separar "embalagem de 200 g" de "quilograma". Mas a capacidade vem zerada em parte
+  dos registros: 1.938 de 5.060 no milho em conserva [m05].
+- **Milho verde em conserva (462824):** 5.060 registros, 19 unidades. Por quilograma, a
+  mediana é R$ 16,68 e metade dos preços fica entre R$ 13,50 e R$ 20,15 (1.777 preços). O
+  menor é R$ 0,01 e o maior, R$ 1.349,70 [m05].
+- **Pneu 215/55 R17 (619112):** 350 registros. Mediana de R$ 568, com metade dos preços entre
+  R$ 325 e R$ 1.370 [m05]. A faixa larga dentro de um código tão específico sugere que o
+  código não separa tudo o que importa no preço.
+- **Em 30 códigos sorteados** entre os que tiveram preço na amostra: 23 têm mais de uma
+  unidade. No maior grupo de cada código (27 grupos com 20 preços ou mais), o maior preço é
+  96 vezes o menor na mediana dos códigos, mas o terceiro quartil é só 1,8 vez o primeiro
+  [m05]. O miolo da distribuição é estreito; os extremos é que são enormes. Mediana e quartis
+  são a estatística certa, e mínimo e máximo sozinhos enganam.
+- **Maior desconto.** Em gasolina, 122 dos 500 registros mais recentes vêm de compras
+  julgadas por maior desconto, e há "preço unitário" de R$ 14.554.400 por litro [m05]. Nesse
+  critério o campo pode trazer um valor que não é unitário.
+- **Outras armadilhas** [m07, amostra de 19.608 resultados]: 347 resultados cancelados; 0,4%
+  dos itens com mais de um fornecedor; 47 preços abaixo de um centavo; nenhum em moeda
+  estrangeira. Na amostra de itens [m03], 14% têm orçamento sigiloso e 1.674 de 45.513 foram
+  anulados, revogados ou cancelados.
+- O campo de categoria do item vem com o mesmo valor ("Informática (TIC)") nos 45.513 itens
+  da amostra, de panela a medicamento. Não serve para nada [m03].
+- Somar valores estimados não funciona sem tratamento: um único item responde por 98,5% do
+  valor estimado da amostra [m03].
+
+### 5. Privacidade: o dado vem aberto demais
+
+- A fonte publica o CPF inteiro do fornecedor pessoa física: os 428 resultados de pessoa
+  física na amostra trazem 11 dígitos sem máscara [m07]. O site nunca exibe nem redistribui
+  esse campo.
+- 9,5% dos 19.006 resultados de pessoa jurídica são de empresário individual, caso em que a
+  razão social é o nome da pessoa. Somando pessoa física, 11% dos resultados [m07].
+- Procurar número de documento na razão social só encontra 44% desses empresários [m07].
+- A pesquisa de preços não informa a natureza jurídica. A regra adotada para ela é exibir
+  o nome só quando a razão social tem marca de sociedade (LTDA, S.A., EIRELI, cooperativa e
+  semelhantes) e mascarar o resto. Testada onde a natureza jurídica é conhecida, essa regra
+  não exibiu nenhum dos 1.802 empresários individuais e exibiu 99% das demais pessoas
+  jurídicas [m07]. É uma amostra: o resultado não garante zero no acervo inteiro.
+
+## O que já existe
+
+Lido nas páginas públicas em 13/11/2026, sem criar conta e sem passar por login.
+
+| Ferramenta | O que é | Acesso | Lacuna para quem quer comparar |
+|---|---|---|---|
+| [Pesquisa de Preços do Compras.gov.br](https://www.gov.br/compras/pt-br/sistemas/conheca-o-compras/pesquisa-de-precos) | Consulta oficial de preços praticados | Versão completa com login de gestor público; a página cita uma versão sem login e os dados abertos | Feita para o comprador montar um orçamento, não para o cidadão comparar órgãos. Só compras do Compras.gov.br |
+| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos) | Compras de medicamentos e dispositivos médicos | Consulta aberta; bases anuais em CSV | Só saúde |
+| [Banco de Preços](https://www.bancodeprecos.com.br/) | Serviço comercial de pesquisa de preços | Assinatura | Pago e fechado |
+| [Effecti](https://effecti.com.br/) | Serviço comercial para quem vende ao governo | Pago | Outro público: o fornecedor |
+| MCP Compras.gov.br | Conector que expõe as APIs do Compras.gov.br a outros programas | Código aberto, [listado em catálogo de terceiros](https://glama.ai/mcp/servers/uq9akwun4a) | É ferramenta de programador, sem página para leitura |
+| pypncp | Biblioteca de acesso ao PNCP | Não foi possível ler a página do pacote | Não avaliada |
+
+O teste com dez materiais variados foi feito no que é público e automatizável, a API da
+pesquisa de preços [m05]: pneu de veículo automotivo (30.731 registros), gasolina (2.486),
+óleo diesel (3.830), arroz beneficiado (13.721), leite em pó (9.093), microcomputador
+(7.832), cimento Portland (4.826), dipirona sódica (95), água mineral natural (21.916) e papel
+reciclado (nenhum). As interfaces com login não foram testadas.
+
+A lacuna que sobra: nenhuma ferramenta aberta mostra, para qualquer pessoa e sem cadastro, a
+distribuição de preços de um item separada por unidade, com o link para cada compra, a regra
+de marcação explicada e uma medida da qualidade do dado publicado.
+
+## Outras fontes
+
+Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
+frequência conforme a página de cada fonte.
+
+| Fonte | Para quê | Acesso em 13/11/2026 | Observação |
+|---|---|---|---|
+| IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal |
+| [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons |
+| [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado |
+| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
+| CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela) |
+| TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
+| TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
+| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | O endereço dos arquivos mudou e não foi localizado |
+| SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Não acessível por programa nesta sondagem |
+| FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Não avaliada |
+| TCU, dados abertos | Fiscalizações | 404 no endereço testado | Endereço correto não localizado |
+| Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Não avaliada |
+
+Seis das doze linhas ficaram sem avaliação completa. Elas só importam a partir da fase 2 e
+serão retomadas quando cada uma entrar no escopo.
+
+## Arquitetura
+
+Site estático, sem servidor, sem banco hospedado e sem serviço pago.
+
+```
+fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora do repositório
+                                                         │
+                          tratamento: chave, unidade, mascaramento, estatística
+                                                         │
+                 ┌───────────────────────────────────────┴───────────────────┐
+        arquivos de dados (Parquet por classe e ano)          páginas e JSON por PDM
+                 └──────────────────── site estático ────────────────────────┘
+```
+
+- **Coleta.** Roda agendada, na minha máquina ou em fluxo de automação do repositório
+  público, com teto de requisições, intervalo entre chamadas, cache e parada em bloqueio (o
+  cliente de `investigacao/coleta.py` já faz isso). Só fala com os domínios do catálogo de
+  fontes. A carga inicial da pesquisa de preços é estimada em 25,6 mil requisições [m06]; a
+  um segundo de intervalo, cabe em menos de um dia de máquina, dividida em lotes.
+- **Tratamento.** Uma linha por `idCompraItem`; unidade montada com sigla, capacidade e
+  medida; fornecedor mascarado antes de qualquer arquivo publicável existir.
+- **Publicação.** Cada número mostra fonte, período e data da coleta. O site mostra a data
+  da última coleta que deu certo.
+
+### Esquema de dados da primeira versão
+
+| Campo | Origem | Observação |
+|---|---|---|
+| `item` | `idCompraItem` | Chave única |
+| `codigo`, `pdm`, `classe` | catálogo de materiais | Informados pelo órgão. Código inferido, quando existir, fica em coluna separada |
+| `data` | `dataCompra` | |
+| `preco`, `quantidade` | `precoUnitario`, `quantidade` | |
+| `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam |
+| `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
+| `marca` | `marca` | Texto livre, sempre escapado |
+| `maior_desconto` | `percentualMaiorDesconto` | Fica fora das estatísticas de preço unitário |
+| `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento | Documento e nome só para pessoa jurídica confirmada |
+
+Conciliação a cada coleta: total de registros que a API informa por PDM contra o total
+gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
+
+### Regra de valores atípicos
+
+Dentro de um grupo de mesmo código e mesma unidade, com pelo menos 20 preços, compara-se o
+logaritmo de cada preço com os quartis do grupo. Fica marcado como valor atípico o preço que
+passa de um múltiplo da distância entre os quartis, para cima ou para baixo. O logaritmo
+entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância.
+
+Com o múltiplo clássico de 1,5, a regra marca 4,0% dos 4.881 preços dos códigos sorteados e
+69 dos 482 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
+3, marca 1,7% [m05]. A proposta é usar 3 no site, para que a marcação aponte o que está
+realmente longe.
+
+É uma descrição estatística. A página explica a regra e lista as causas possíveis: erro de
+digitação, unidade diferente da informada, especificação diferente dentro do mesmo código,
+quantidade, região, data, ou valor total registrado como unitário.
+
+### Tamanho e hospedagem
+
+Medido em 14.554 registros, com as colunas do esquema acima [m11]:
+
+| Formato | Bytes por registro | Acervo estimado (6,7 milhões de registros) | Faixa de 95% |
+|---|---|---|---|
+| Parquet comprimido | 31 | 205 MB | 67 a 404 MB |
+| JSON | 406 | 2,7 GB | 0,9 a 5,3 GB |
+| JSON comprimido | 51 | 341 MB | 112 a 671 MB |
+
+A estimativa do acervo vem de 60 PDMs sorteados e tem faixa larga, de 2,2 a 13,2 milhões de
+registros, porque poucos PDMs concentram quase tudo [m06].
+
+Limites lidos na documentação em 13/11/2026:
+
+- [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits):
+  site publicado de até 1 GB, repositório de origem com 1 GB recomendado, 100 GB de banda por
+  mês e publicação que expira em 10 minutos.
+- [GitHub, arquivos grandes](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github):
+  aviso acima de 50 MiB e bloqueio acima de 100 MiB por arquivo.
+- [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), plano
+  gratuito: 20 mil arquivos por site, 25 MiB por arquivo e 500 publicações por mês.
+
+O que isso decide:
+
+- Publicar todos os registros em JSON não cabe em 1 GB. Em Parquet cabe, mesmo no limite
+  superior da estimativa.
+- **Página do item:** um JSON por PDM, com o resumo por código e unidade (quantidade,
+  quartis, série mensal, UF) e as compras mais recentes. São 15.043 PDMs ativos, abaixo do
+  limite de 20 mil arquivos. O tamanho desses resumos ainda não foi medido; a montagem do
+  site terá uma trava que falha se o total passar de 800 MB.
+- **Acervo completo:** Parquet por classe e ano, para download e para a exportação.
+- **Busca:** índice por nome de PDM (15 mil entradas), e dentro do PDM a lista de códigos. Um
+  índice único com os 346 mil itens do catálogo [m06] ficaria pesado para carregar no celular;
+  o tamanho dele não foi medido.
+- **Dados fora do repositório de código.** Os arquivos gerados vão direto para a publicação
+  e não entram no histórico do Git.
+
+## Escopo da primeira versão
+
+Entra:
+
+- materiais com código de catálogo comprados pelo Compras.gov.br, a partir da pesquisa de
+  preços, começando pelas classes com mais registros e publicando classe por classe;
+- página do item com mediana, quartis, distribuição, evolução mensal, UF, valores atípicos,
+  link para cada compra e exportação em CSV;
+- busca por nome, filtros por unidade, UF, esfera e período;
+- metodologia pública e canal para reportar erro.
+
+Não entra, e o site diz isso com todas as letras:
+
+- compras feitas fora do Compras.gov.br, que são a maior parte das municipais;
+- serviços;
+- correção pela inflação e comparação entre órgãos parecidos.
+
+A prova de conceito local das páginas dos códigos 462824 e 619112 já existe e não foi
+publicada (`investigacao/m09_prova_de_conceito.py`).
+
+## Riscos
+
+**Dados**
+
+- A fonte muda sem aviso. O código de catálogo sumiu de um módulo em abril de 2026. A coleta
+  precisa conciliar contagens e avisar quando um campo passa a vir vazio.
+- A pesquisa de preços só cobre o Compras.gov.br. Apresentar o site como retrato de todas as
+  compras públicas seria falso; a cobertura medida aparece na página inicial.
+- Preço que não é unitário, unidade com capacidade zerada e especificação diferente no mesmo
+  código geram comparações enganosas. Por isso a separação por unidade, a exclusão de maior
+  desconto e a explicação da regra.
+- A estimativa de volume tem faixa larga. A trava de tamanho na montagem do site evita uma
+  publicação que estoure o limite.
+
+**Privacidade**
+
+- A fonte entrega CPF e nome de pessoa física. Os dados brutos ficam fora do repositório e o
+  mascaramento acontece antes de qualquer arquivo publicável. Há testes automáticos com
+  registros fictícios.
+- A regra para empresário individual foi medida numa amostra. Um caso pode escapar. O canal
+  de erro precisa permitir pedido de retirada, e o cruzamento com a natureza jurídica do
+  cadastro do CNPJ entra na fase 5.
+- Nome de sócio fica fora do projeto.
+
+**Segurança**
+
+- Descrição, marca e razão social são texto de terceiros. O site escapa tudo ao montar a
+  página e neutraliza, no CSV, células que começam com `=`, `+`, `-` ou `@`. A prova de
+  conceito já faz isso, com testes que injetam marcação e fórmula.
+- O site não carrega script, fonte nem estilo de outro domínio, e tem política de conteúdo
+  restritiva.
+- Links para a compra só são gerados para o domínio oficial e com identificador numérico.
+- Nenhuma chave no repositório. As fontes da primeira versão não exigem chave.
+- Fluxos de automação com permissões mínimas, ações fixadas por hash e sem gatilho que rode
+  código de terceiros com acesso a segredo.
+
+**Operação**
+
+- Hospedagem gratuita tem limite de banda e pode mudar as regras. Os limites são conferidos
+  de novo antes de publicar.
+- A carga inicial depende de a API continuar sem limite de requisições no ritmo de uma por
+  segundo.
+
+## Fases
+
+As fases propostas no início continuam válidas, com três ajustes que saem das medições.
+
+- **Fase 1: materiais com código.** A fonte passa a ser a pesquisa de preços, pelo motivo da
+  seção 2. O mascaramento de fornecedor entra aqui, e não na fase 5, porque a fonte entrega
+  CPF e nome de pessoa física. Entrega: coleta, normalização de unidades, busca, página do
+  item, filtros, exportação e publicação.
+- **Fase 2: contexto.** Correção pelo IPCA, comparação entre órgãos parecidos, páginas de
+  órgãos e indicador de qualidade dos dados publicados. O indicador mede a publicação
+  (campos preenchidos, unidade utilizável, atraso), nunca a conduta do órgão.
+- **Fase 3: correspondência de itens sem código.** Ganha peso: é o único caminho para as
+  compras municipais, que são 69% das contratações do PNCP na amostra e quase não trazem
+  código. Os itens com código anteriores a abril de 2026 servem de base de teste. Começa com
+  um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
+  publica o acerto por classe. Código inferido nunca se mistura com código informado.
+- **Fase 4: preços de referência e serviços.** ANP e CMED respondem e têm planilhas. SINAPI
+  e FIPE precisam ser reavaliadas.
+- **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ,
+  sanções (CEIS e CNEP), concentração de mercado, tribunais de contas, dados para download
+  e avisos de novos dados.
+
+## Limitações desta investigação
+
+- **Amostras por conglomerado.** As amostras de itens e de resultados sorteiam dias dentro
+  de cada mês, consultam o total de páginas de cada dia e sorteiam as páginas na proporção
+  desse total, com semente fixa. Uma página traz itens vizinhos, muitas vezes da mesma
+  compra, e só entram os dias sorteados. Os intervalos de 95% reamostram páginas inteiras e
+  captam a variação entre páginas, não a variação entre dias que ficaram de fora. Dias com
+  poucos itens podem não receber página: 7 dos 24 dias sorteados, todos com menos de 500
+  itens, ficaram sem nenhuma [m03].
+- **Linhas repetidas.** Itens com mais de uma linha têm mais chance de entrar, e uma linha
+  do mesmo item numa página não sorteada pode esconder um resultado.
+- **Esfera.** Vem do cadastro de unidades, não do item; 410 dos 45.513 itens ficaram sem
+  esfera [m03].
+- **Classe.** Só existe para item com código, então a quebra por classe descreve os itens
+  com código.
+- **Reprodução.** Os scripts refazem os números a partir das respostas guardadas no cache
+  local. Sem o cache, eles consultam as fontes de novo e podem encontrar dados diferentes.
+- **PNCP.** Três dias e 80 contratações para os itens. Serve para ordem de grandeza.
+- **Dez materiais.** Escolhidos por nome, não sorteados, e com até 500 registros cada.
