@@ -38,6 +38,7 @@ DIAS_POR_MES = 2
 PAGINAS = 120
 TAMANHO = 500
 EXTRATO = PASTA_DADOS / "derivado" / "amostra_itens.jsonl"
+CRITERIO_MAIOR_DESCONTO = "Maior desconto"  # valor de criterioJulgamentoNome na fonte
 CORTE_DO_CODIGO = "2026-04-18"
 
 
@@ -170,10 +171,15 @@ def main() -> None:
         variantes[item["unidade"]].add(item["unidade_bruta"])
     exemplo_unidade = sorted(variantes.get("UNIDADE", []), key=lambda valor: repr(valor))
 
-    # Dispersão de preço: itens com código, resultado e preço positivo, por código e unidade.
+    # Dispersão de preço: itens com código, resultado e preço positivo, por código e unidade. Como no
+    # site, compras julgadas por maior desconto ficam fora: nesse critério o preço pode não ser unitário.
     grupos = defaultdict(list)
+    por_desconto_fora = 0
     for item in com_resultado:
         if item["tem_codigo"] and item["preco"] and item["preco"] > 0:
+            if item["criterio"] == CRITERIO_MAIOR_DESCONTO:
+                por_desconto_fora += 1
+                continue
             grupos[(item["codigo"], item["unidade"])].append(item["preco"])
     dispersao, atipicos, avaliados = [], 0, 0
     for (codigo, unidade), precos in grupos.items():
@@ -293,7 +299,9 @@ def main() -> None:
             } if atrasos else None,
         },
         "dispersao_de_precos": {
-            "regra": f"grupos de mesmo código e mesma unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços",
+            "regra": f"grupos de mesmo código e mesma unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços, "
+                     "sem as compras julgadas por maior desconto",
+            "itens_de_maior_desconto_fora_dos_grupos": por_desconto_fora,
             "grupos_codigo_unidade_com_preco": len(grupos),
             "codigos_com_preco": len(codigos_com_preco),
             "codigos_com_mais_de_uma_unidade": sum(1 for unidades in codigos_com_preco.values() if len(unidades) > 1),
