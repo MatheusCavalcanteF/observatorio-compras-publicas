@@ -120,9 +120,9 @@ identificação completa pelo catálogo
 - Na pesquisa de preços a unidade vem em três campos (sigla, capacidade e medida), o que
   permite separar "embalagem de 200 g" de "quilograma". Mas a capacidade vem zerada em parte
   dos registros: 1.938 de 5.060 no milho em conserva [m05].
-- **Milho verde em conserva (462824):** 5.060 registros, 19 unidades. Por quilograma, a
-  mediana é R$ 16,68 e metade dos preços fica entre R$ 13,50 e R$ 20,15 (1.777 preços). O
-  menor é R$ 0,01 e o maior, R$ 1.349,70 [m05].
+- **Milho verde em conserva (462824):** 5.060 registros, 19 unidades. Por quilograma, sem as
+  compras julgadas por maior desconto, a mediana é R$ 16,50 e metade dos preços fica entre
+  R$ 13,49 e R$ 20,00 (1.746 preços). O menor é R$ 0,01 e o maior, R$ 1.349,70 [m05].
 - **Pneu 215/55 R17 (619112):** 350 registros. Mediana de R$ 568, com metade dos preços entre
   R$ 325 e R$ 1.370 [m05]. A faixa larga dentro de um código tão específico sugere que o
   código não separa tudo o que importa no preço.
@@ -133,7 +133,9 @@ identificação completa pelo catálogo
   são a estatística certa, e mínimo e máximo sozinhos enganam.
 - **Maior desconto.** Em gasolina, 122 dos 500 registros mais recentes vêm de compras
   julgadas por maior desconto, e há "preço unitário" de R$ 14.554.400 por litro [m05]. Nesse
-  critério o campo pode trazer um valor que não é unitário.
+  critério o campo pode trazer um valor que não é unitário. Essas compras ficam fora dos
+  quartis e da regra de valores atípicos. Sem elas, ainda há gasolina a R$ 2.052.940 por
+  litro: excluir o maior desconto não dispensa a regra [m05].
 - **Outras armadilhas** [m07, amostra de 19.608 resultados]: 347 resultados cancelados; 0,4%
   dos itens com mais de um fornecedor; 47 preços abaixo de um centavo; nenhum em moeda
   estrangeira. Na amostra de itens [m03], 14% têm orçamento sigiloso e 1.674 de 45.513 foram
@@ -249,12 +251,13 @@ gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
 Dentro de um grupo de mesmo código e mesma unidade, com pelo menos 20 preços, compara-se o
 logaritmo de cada preço com os quartis do grupo. Fica marcado como valor atípico o preço que
 passa de um múltiplo da distância entre os quartis, para cima ou para baixo. O logaritmo
-entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância.
+entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância. Compras
+julgadas por maior desconto não entram no grupo nem recebem marcação.
 
-Com o múltiplo clássico de 1,5, a regra marca 4,0% dos 4.881 preços dos códigos sorteados e
-69 dos 482 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
-3, marca 1,7% [m05]. A proposta é usar 3 no site, para que a marcação aponte o que está
-realmente longe.
+Com o múltiplo clássico de 1,5, a regra marca 4,2% dos 4.837 preços dos códigos sorteados e
+51 dos 360 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
+3, marca 1,8% [m05]. As contas já deixam de fora as compras por maior desconto. A proposta é
+usar 3 no site, para que a marcação aponte o que está realmente longe.
 
 É uma descrição estatística. A página explica a regra e lista as causas possíveis: erro de
 digitação, unidade diferente da informada, especificação diferente dentro do mesmo código,

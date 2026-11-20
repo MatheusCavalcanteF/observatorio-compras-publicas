@@ -9,7 +9,8 @@ Partes:
    itens (medição 3), para medir unidades e dispersão sem escolher os casos a dedo.
 
 Para cada código: registros, unidades, quartis por unidade, regra de valor atípico,
-campos vazios, critério de maior desconto e classes de fornecedor.
+campos vazios, critério de maior desconto e classes de fornecedor. Compras julgadas por
+maior desconto ficam fora dos quartis e da regra, como no site, e são contadas à parte.
 
 Limitação: nas partes 2 e 3 só entra a primeira página (até 500 registros, os que a API
 devolve primeiro). Na parte 2 a consulta é por PDM, que reúne vários códigos de item. O total de registros de cada código é contagem; as estatísticas dessas
@@ -64,15 +65,27 @@ def classe_do_fornecedor(registro: dict) -> str:
     return privacidade.classificar_fornecedor(registro.get("niFornecedor"), registro.get("nomeFornecedor"))
 
 
+def julgado_por_maior_desconto(registro: dict) -> bool:
+    return bool(registro.get("percentualMaiorDesconto"))
+
+
 def descrever(registros: list[dict]) -> dict:
-    """Resumo de um código, sem nenhum dado de fornecedor."""
+    """Resumo de um código, sem nenhum dado de fornecedor.
+
+    Como no site, compras julgadas por maior desconto ficam fora dos grupos de preço unitário e da
+    regra de valor atípico: nesse critério o campo pode trazer um valor que não é unitário. Elas são
+    contadas à parte, com quantas cairiam fora da faixa da regra calculada com os demais preços.
+    As contagens que descrevem a fonte (registros, unidades, campos vazios) incluem todos.
+    """
+    com_desconto = [registro for registro in registros if julgado_por_maior_desconto(registro)]
     grupos = defaultdict(list)
     for registro in registros:
-        grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
+        if not julgado_por_maior_desconto(registro):
+            grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
     limites_por_unidade = {unidade: estatistica.limites_de_valor_atipico(precos) for unidade, precos in grupos.items()}
-    com_desconto = [registro for registro in registros if registro.get("percentualMaiorDesconto")]
     atipicos_com_desconto = sum(1 for registro in com_desconto if estatistica.e_valor_atipico(
-        registro.get("precoUnitario"), limites_por_unidade[unidade_de(registro)]))
+        registro.get("precoUnitario"), limites_por_unidade.get(unidade_de(registro))))
+    precos_com_desconto = [registro["precoUnitario"] for registro in com_desconto if registro.get("precoUnitario")]
     unidades = []
     atipicos = atipicos_largo = avaliados = 0
     for unidade, precos in sorted(grupos.items(), key=lambda par: -len(par[1])):
@@ -95,7 +108,7 @@ def descrever(registros: list[dict]) -> dict:
         "itens_com_mais_de_um_registro": sum(1 for quantidade in chaves.values() if quantidade > 1),
         "data_da_compra_mais_antiga": datas[0] if datas else None,
         "data_da_compra_mais_recente": datas[-1] if datas else None,
-        "unidades_distintas": len(grupos),
+        "unidades_distintas": len({unidade_de(registro) for registro in registros}),
         "unidades": unidades[:20],
         "precos_avaliados_pela_regra": avaliados,
         "valores_atipicos": atipicos,
@@ -105,7 +118,8 @@ def descrever(registros: list[dict]) -> dict:
         "sem_marca": sum(1 for registro in registros if not (registro.get("marca") or "").strip()),
         "sem_fornecedor": sum(1 for registro in registros if not registro.get("niFornecedor")),
         "com_percentual_de_maior_desconto": len(com_desconto),
-        "valores_atipicos_entre_os_de_maior_desconto": atipicos_com_desconto,
+        "maior_desconto_fora_da_faixa_dos_demais": atipicos_com_desconto,
+        "maior_desconto_maior_preco_unitario": max(precos_com_desconto) if precos_com_desconto else None,
         "por_esfera": dict(Counter(registro.get("esfera") or "sem esfera" for registro in registros).most_common()),
         "ufs": len({registro.get("estado") for registro in registros if registro.get("estado")}),
         "fornecedor_por_classe": dict(Counter(classe_do_fornecedor(registro) for registro in registros).most_common()),
@@ -174,7 +188,8 @@ def main() -> None:
     gravar("m05_precos", __doc__.splitlines()[0], m, {
         "tipo": "contagem total por código; estatísticas das partes 2 e 3 são de até 500 registros por código",
         "regra_de_valor_atipico": f"logaritmo do preço fora de Q1 - {estatistica.FATOR} AIQ ou Q3 + {estatistica.FATOR} AIQ, "
-                                  f"em grupos de mesmo código e unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços",
+                                  f"em grupos de mesmo código e unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços, "
+                                  "sem as compras julgadas por maior desconto",
         "codigos_da_prova": prova,
         "materiais_variados_por_pdm": variados,
         "codigos_sorteados": {

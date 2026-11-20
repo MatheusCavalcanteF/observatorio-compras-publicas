@@ -1,11 +1,28 @@
 """A página da prova de conceito com registros fictícios e texto hostil. Sem rede e sem cache."""
 import csv
+import hashlib
 import io
 import re
 
 from investigacao import m09_prova_de_conceito as prova
 
 ATAQUE = '<script>alert("x")</script>'
+
+# Palavras de juízo que o projeto nunca usa, nem no código. O teste guarda só o tamanho e o SHA-256 do
+# prefixo de cada uma, em minúsculas, para procurá-las na página sem escrevê-las aqui.
+PREFIXOS_DE_JUIZO = {
+    (10, "e6fed7629f4209eb6bb71451add7e5aa9216572d17607426ccc30b5d761004bd"),
+    (9, "55018455fd10b832a3e5349a79c428898537fcc45f6e49588347eca84bc4f6a6"),
+    (7, "fe4c87950b5b80a549371ec5177a7166cc41bb792345734fd5a64cd198124971"),
+    (5, "f02b95ed0b00ce45335979782615d60879b99e788fa3b7b8fca1599589b88846"),
+    (5, "7650fc0f291a2a6029a43f3d6b486e3ca30ce7573fe1269556506174182c4b27"),
+}
+
+
+def palavras_com_prefixo(texto: str, prefixos=PREFIXOS_DE_JUIZO) -> list[str]:
+    """Palavras do texto que começam por um dos prefixos dados como (tamanho, SHA-256)."""
+    return [palavra for palavra in re.findall(r"\w+", texto.lower()) for tamanho, digest in prefixos
+            if len(palavra) >= tamanho and hashlib.sha256(palavra[:tamanho].encode("utf-8")).hexdigest() == digest]
 
 
 def registro(numero: int, **campos) -> dict:
@@ -71,8 +88,34 @@ def test_valor_atipico_e_marcado_e_preco_zero_fica_de_fora():
     assert all(linha["preco"] > 0 for linha in linhas)
     html = prova.pagina(999999, "ITEM", linhas, "2026-11-13T00:00:00Z")
     assert 'class="selo">valor atípico' in html
-    for termo in ("superfatur", "irregular", "suspeit", "fraude"):
-        assert termo not in html.lower()
+    assert palavras_com_prefixo(html) == []
+
+
+def test_maior_desconto_aparece_na_lista_mas_fica_fora_das_estatisticas():
+    base = registros_de_teste()
+    sem = prova.preparar(base)
+    com = prova.preparar(base + [registro(60, precoUnitario=14554400.0, percentualMaiorDesconto=12.5)])
+    linha = next(linha for linha in com if linha["maior_desconto"])
+    assert linha["atipico"] is None
+    assert [linha["preco"] for linha in com if linha["atipico"]] == [9000.0]
+    html_sem = prova.pagina(999999, "ITEM", sem, "2026-11-13T00:00:00Z")
+    html_com = prova.pagina(999999, "ITEM", com, "2026-11-13T00:00:00Z")
+    # Números, gráficos e tabela de unidades são os mesmos com e sem a compra por maior desconto.
+    for padrao in (r'<dl class="numeros">.*?</dl>', r"<svg .*?</svg>", r'<section aria-labelledby="h-unidades">.*?</section>'):
+        assert re.findall(padrao, html_com, re.S) == re.findall(padrao, html_sem, re.S)
+    assert "Compras julgadas por maior desconto: 1." in html_com and "maior desconto: " not in html_sem
+    assert 'R$ 14.554.400,00 <span class="selo neutro">maior desconto</span>' in html_com
+    tabela = list(csv.reader(io.StringIO(prova.exportar_csv(com)), delimiter=";"))
+    cabecalho = tabela[0]
+    desconto = [linha for linha in tabela[1:] if linha[cabecalho.index("maior_desconto")] == "sim"]
+    assert len(desconto) == 1 and desconto[0][cabecalho.index("valor_atipico")] == "não avaliado"
+
+
+def test_busca_por_prefixo_acha_a_palavra_e_suas_variacoes():
+    # O mecanismo, com uma palavra neutra: as palavras de juízo só existem como hash.
+    prefixo = {(5, hashlib.sha256(b"compr").hexdigest())}
+    assert palavras_com_prefixo("Compras e COMPRADOR; compra-se. Comp.", prefixo) == ["compras", "comprador", "compra"]
+    assert len(PREFIXOS_DE_JUIZO) == 5
 
 
 def test_csv_neutraliza_formula_e_mantem_preco_numerico():

@@ -12,7 +12,8 @@
    "registros_na_fonte": 5060,
    "linhas_na_pagina": 5006,
    "unidades": 19,
-   "valores_atipicos": 364,
+   "valores_atipicos": 356,
+   "linhas_de_maior_desconto_fora_das_estatisticas": 50,
    "linhas_com_link": 5006,
    "fornecedor_por_classe": {
     "pessoa jurídica": 4163,
@@ -21,8 +22,8 @@
     "pessoa física": 6
    },
    "linhas_com_fornecedor_mascarado": 843,
-   "bytes_html": 114284,
-   "bytes_csv": 1556801
+   "bytes_html": 114743,
+   "bytes_csv": 1557673
   },
   {
    "codigo": 619112,
@@ -30,14 +31,15 @@
    "linhas_na_pagina": 349,
    "unidades": 2,
    "valores_atipicos": 14,
+   "linhas_de_maior_desconto_fora_das_estatisticas": 0,
    "linhas_com_link": 349,
    "fornecedor_por_classe": {
     "pessoa jurídica": 339,
     "sem confirmação de pessoa jurídica": 10
    },
    "linhas_com_fornecedor_mascarado": 10,
-   "bytes_html": 96235,
-   "bytes_csv": 185954
+   "bytes_html": 96241,
+   "bytes_csv": 185963
   }
  ]
 }
