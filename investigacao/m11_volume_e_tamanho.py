@@ -103,9 +103,10 @@ def main() -> None:
                 "json_megabytes": round(registros_totais * por_registro["json"] / 1e6),
                 "json_gzip_megabytes": round(registros_totais * por_registro["json_gzip"] / 1e6)}
 
-    anos = {linha["mes"][:4] for linha in m01["por_mes"] if linha["itens"]}
-    linhas_por_ano = {ano: sum(linha["itens"] for linha in m01["por_mes"] if linha["mes"].startswith(ano)) for ano in sorted(anos)}
-    resultados_por_ano = {ano: sum(linha["resultados"] for linha in m01["por_mes"] if linha["mes"].startswith(ano))
+    anos = {mes_m01["mes"][:4] for mes_m01 in m01["por_mes"] if mes_m01["itens"]}
+    linhas_por_ano = {ano: sum(mes_m01["itens"] for mes_m01 in m01["por_mes"] if mes_m01["mes"].startswith(ano))
+                      for ano in sorted(anos)}
+    resultados_por_ano = {ano: sum(mes_m01["resultados"] for mes_m01 in m01["por_mes"] if mes_m01["mes"].startswith(ano))
                           for ano in sorted(anos)}
     centro = projetar(estimativa["registros"])
 
