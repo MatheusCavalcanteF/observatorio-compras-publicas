@@ -3,7 +3,8 @@
 Nome provisório. Este documento fecha a etapa de investigação: o que as fontes de dados
 entregam de verdade, o que dá para construir com elas a custo zero e em que ordem.
 
-Coleta das medições: 13 de novembro de 2026. Todo número abaixo sai de um script de
+Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros originais em 25 de
+novembro de 2026. Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
 estimativa, com o tamanho ao lado.
@@ -172,7 +173,8 @@ identificação completa pelo catálogo
   o nome só quando a razão social tem marca de sociedade (LTDA, S.A., EIRELI, cooperativa e
   semelhantes) e mascarar o resto. Testada onde a natureza jurídica é conhecida, essa regra
   não exibiu nenhum dos 1.802 empresários individuais e exibiu 99% das demais pessoas
-  jurídicas [m07]. É uma amostra: o resultado não garante zero no acervo inteiro.
+  jurídicas [m07]. É uma amostra: o resultado não garante zero no acervo inteiro. Por isso,
+  desde 25/11/2026 essa regra não basta para exibir nome (ver "Decisões").
 
 ## O que já existe
 
@@ -249,6 +251,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | Campo | Origem | Observação |
 |---|---|---|
 | `item` | `idCompraItem` | Chave única |
+| `compra` | os 17 primeiros dígitos de `idCompraItem` | O campo `idCompra` vem como número e perde o zero à esquerda quando a UASG começa com zero (070014 vira 70014) [m13] |
 | `codigo`, `pdm`, `classe` | catálogo de materiais | Informados pelo órgão. Código inferido, quando existir, fica em coluna separada |
 | `data` | `dataCompra` | |
 | `preco`, `quantidade` | `precoUnitario`, `quantidade` | |
@@ -256,7 +259,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
 | `marca` | `marca` | Texto livre, sempre escapado |
 | `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1 sem percentual de desconto), maior desconto (D, 2, ou V e 1 com percentual acima de zero) ou critério não confirmado (0, vazio, com ou sem percentual). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
-| `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento | Documento e nome só para pessoa jurídica confirmada |
+| `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento e cadastro do CNPJ | Nome e documento só para pessoa jurídica que o cadastro do CNPJ confirma como não sendo empresário individual nem MEI. Sem o cruzamento, nenhum nome |
 
 Conciliação a cada coleta: total de registros que a API informa por PDM contra o total
 gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
@@ -265,21 +268,55 @@ gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
 
 Dentro de um grupo de mesmo código e mesma unidade, com pelo menos 20 preços, compara-se o
 logaritmo de cada preço com os quartis do grupo. Fica marcado como valor atípico o preço que
-passa de um múltiplo da distância entre os quartis, para cima ou para baixo. O logaritmo
-entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância. Só
-entram no grupo as compras de critério confirmado como preço unitário; as de maior desconto
-e as de critério não confirmado não entram nem recebem marcação.
+passa de 3 vezes a distância entre os quartis, para cima ou para baixo. O logaritmo entra
+porque preço varia por proporção: o dobro e a metade ficam à mesma distância. Só entram no
+grupo as compras de critério confirmado como preço unitário; as de maior desconto e as de
+critério não confirmado não entram nem recebem marcação. Se as de critério não confirmado
+entrassem, a parcela marcada nos códigos sorteados quase não mudaria (4,2% com 1,5, em 4.833
+preços), mas no PDM da gasolina, com os quatro códigos juntos, os litros marcados com 1,5
+passariam de 9 em 188 para 44 em 308 [m05].
 
-Com o múltiplo clássico de 1,5, a regra marca 4,2% dos 4.236 preços dos códigos sorteados e
-9 dos 188 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
-3, marca 1,8% [m05]. Se as compras de critério não confirmado entrassem, a parcela nos
-códigos sorteados seria a mesma, em 4.833 preços, mas a gasolina por litro teria 44 marcados
-em 308 [m05]. A proposta é usar 3 no site, para que a marcação aponte o que está realmente
-longe.
+**Por que 3, e não o 1,5 clássico.** Nos 4.236 preços dos códigos sorteados, o múltiplo 1,5
+marca 179 (4,2%) e o 3 marca 78 (1,8%) [m05, m13]. Foram sorteados 30 preços marcados por
+cada múltiplo, e o registro original de cada um foi lido no Compras.gov.br: descrição,
+unidade e quantidade escritas pelo órgão, valor estimado e resultado, mais o objeto da compra
+e a marca. Os 56 registros distintos foram encontrados [m13].
 
-É uma descrição estatística. A página explica a regra e lista as causas possíveis: erro de
-digitação, unidade diferente da informada, especificação diferente dentro do mesmo código,
-quantidade, região, data, ou valor total registrado como unitário.
+| Causa provável | Marcados com 1,5 | Marcados com 3 | Marcados só com 1,5 |
+|---|---|---|---|
+| Unidade: caixa ou fardo no lugar da embalagem, preço por peça, lote com quantidade 1 | 11 | 13 | 2 |
+| Especificação: outro produto ou serviço no mesmo código | 6 | 8 | 2 |
+| Preço real: registro coerente e valor crível | 10 | 3 | 9 |
+| Não deu para saber | 3 | 6 | 2 |
+| Digitação ou quantidade | 0 | 0 | 0 |
+| Total | 30 | 30 | 15 |
+
+A última coluna são os 15 dos 30 sorteados com 1,5 que o 3 não marca. Cada linha da tabela
+completa, em `investigacao/resultados/m13_causas_de_valor_atipico.csv`, traz a evidência e o
+link da compra.
+
+Com o múltiplo 3, 21 dos 30 marcados não se comparam com o grupo (unidade errada ou outro
+produto) e 3 são preços reais que só estão longe da mediana: 10%, com intervalo de 95% de 3%
+a 26% [m13]. Com 1,5, são 17 e 10: 33% de preços reais, de 19% a 51%. Na faixa entre os dois
+múltiplos, 9 dos 15 são preços reais, como caixas de lâmina de bisturi a 2,1 vezes a mediana
+ou espumadeiras industriais a 2,4 vezes. A marcação existe para avisar que um preço talvez
+não se compare com os outros, e com 1,5 um terço dos avisos cairia sobre preço comparável. Por
+isso o site usa 3.
+
+O custo do 3 é deixar passar erros. Dos 15 marcados só pelo 1,5, 2 são erro de unidade, e um
+é grosseiro: papel higiênico registrado por unidade a R$ 8.500, com quantidade 1, 988 vezes a
+mediana [m13]. Nesse grupo, o terceiro quartil é 20 vezes o primeiro (R$ 22,28 contra
+R$ 1,11), sinal de que "unidade" ali quer dizer coisas diferentes, e com essa distância entre
+os quartis o 3 não alcança o valor. Como erro de unidade foi a causa mais comum nos dois
+sorteios, a proposta para a fase 1 é uma verificação de unidade ao lado da regra: preço vezes
+a capacidade da embalagem perto da mediana do grupo (R$ 0,83 por fardo de 64 rolos é preço de
+rolo), ou quantidade 1 com valor de lote. Essa verificação ainda não foi medida.
+
+É uma descrição estatística. A página explica a regra e lista as causas na ordem em que
+apareceram na amostra: unidade diferente da informada, inclusive lote registrado como uma
+unidade; outro produto ou serviço no mesmo código; e preço real longe da mediana, por marca,
+região, data ou disputa. Digitação e quantidade não apareceram nos 56 registros lidos e
+continuam na lista como possibilidade.
 
 ### Tamanho e hospedagem
 
@@ -310,6 +347,7 @@ Limites lidos na documentação em 13/11/2026:
 
 O que isso decide:
 
+- **Hospedagem:** GitHub Pages, publicado por fluxo do GitHub Actions (decisão de 25/11/2026).
 - Publicar todos os registros em JSON não cabe em 1 GB. Em Parquet cabe, mesmo no limite
   superior da estimativa.
 - **Página do item:** um JSON por PDM, com o resumo por código e unidade (quantidade,
@@ -321,7 +359,25 @@ O que isso decide:
   índice único com os 346 mil itens do catálogo [m06] ficaria pesado para carregar no celular;
   o tamanho dele não foi medido.
 - **Dados fora do repositório de código.** Os arquivos gerados vão direto para a publicação
-  e não entram no histórico do Git.
+  e não entram no histórico do Git. Falta decidir onde o acervo tratado fica entre uma
+  publicação e a seguinte, já que a coleta é incremental: o cache do Actions some depois de
+  dias sem uso, e anexos de versão (release) ou a minha máquina são as outras opções. Fica
+  para o começo da fase 1.
+
+## Decisões de 25 de novembro de 2026
+
+- **Cobertura.** A primeira versão cobre só as compras do Compras.gov.br, e a página inicial
+  diz isso, sem prometer "todas as compras". As compras municipais feitas em outros sistemas
+  entram com a classificação de itens, na fase 3.
+- **Fornecedor.** Nenhum nome de fornecedor e nenhum CNPJ de MEI aparecem até o cruzamento
+  com a base de CNPJ da Receita Federal, que informa a natureza jurídica de cada CNPJ. Esse
+  cruzamento entra na fase 1. A regra da razão social com marca de sociedade (seção 5) não
+  basta para exibir nome. Como só o cruzamento diz quem é MEI, a fase 1 não publica nome nem
+  documento de fornecedor antes dele.
+- **Hospedagem.** GitHub Pages, publicado pelo GitHub Actions, sem dados no histórico do Git.
+  O site recebe resumos JSON por PDM e o acervo em Parquet por classe e ano.
+- **Valor atípico.** Múltiplo 3, pelo resultado da medição 13 (seção "Regra de valores
+  atípicos").
 
 ## Escopo da primeira versão
 
@@ -332,11 +388,13 @@ Entra:
 - página do item com mediana, quartis, distribuição, evolução mensal, UF, valores atípicos,
   link para cada compra e exportação em CSV;
 - busca por nome, filtros por unidade, UF, esfera e período;
+- fornecedor pessoa jurídica com nome e CNPJ, só depois do cruzamento com a base de CNPJ;
 - metodologia pública e canal para reportar erro.
 
 Não entra, e o site diz isso com todas as letras:
 
-- compras feitas fora do Compras.gov.br, que são a maior parte das municipais;
+- compras feitas fora do Compras.gov.br, que são a maior parte das municipais. Elas entram na
+  fase 3, com a classificação de itens;
 - serviços;
 - correção pela inflação e comparação entre órgãos parecidos.
 
@@ -350,7 +408,16 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - A fonte muda sem aviso. O código de catálogo sumiu de um módulo em abril de 2026. A coleta
   precisa conciliar contagens e avisar quando um campo passa a vir vazio.
 - A pesquisa de preços só cobre o Compras.gov.br. Apresentar o site como retrato de todas as
-  compras públicas seria falso; a cobertura medida aparece na página inicial.
+  compras públicas seria falso; a página inicial diz que a primeira versão cobre só o
+  Compras.gov.br.
+- O preço da pesquisa nem sempre é o resultado da compra. Dos 56 preços marcados cujo
+  registro original foi lido, 41 batem com o resultado. Em 8 o item ainda está "em andamento"
+  no módulo de contratações, sem resultado, embora a pesquisa traga data de resultado; em 3 o
+  item foi cancelado na adjudicação e mesmo assim tem preço; em 4 o resultado é outro valor, e
+  em 2 desses a pesquisa mostra quase o valor estimado (R$ 2.530 contra R$ 2.530,76
+  estimados e R$ 1.880 homologados) [m13]. São preços marcados, escolhidos por serem
+  extremos, então a parcela não vale para o acervo. A fase 1 mede isso numa amostra aleatória
+  antes de decidir se confere cada item.
 - Preço que não é unitário, unidade com capacidade zerada e especificação diferente no mesmo
   código geram comparações enganosas. Por isso a separação por unidade, só o critério
   confirmado como preço unitário nas estatísticas e a explicação da regra. A fonte também
@@ -363,9 +430,11 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - A fonte entrega CPF e nome de pessoa física. Os dados brutos ficam fora do repositório e o
   mascaramento acontece antes de qualquer arquivo publicável. Há testes automáticos com
   registros fictícios.
-- A regra para empresário individual foi medida numa amostra. Um caso pode escapar. O canal
-  de erro precisa permitir pedido de retirada, e o cruzamento com a natureza jurídica do
-  cadastro do CNPJ entra na fase 5.
+- A regra da razão social para empresário individual foi medida numa amostra, e um caso pode
+  escapar. Por isso o nome só aparece depois do cruzamento com a natureza jurídica do
+  cadastro do CNPJ, que entra na fase 1. O canal de erro precisa permitir pedido de retirada.
+- O endereço atual dos arquivos do CNPJ não foi localizado na sondagem [m10]. Sem ele, a fase
+  1 publica preços sem fornecedor.
 - Nome de sócio fica fora do projeto.
 
 **Segurança**
@@ -389,25 +458,29 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 
 ## Fases
 
-As fases propostas no início continuam válidas, com três ajustes que saem das medições.
+As fases propostas no início continuam válidas, com três ajustes que saem das medições e as
+decisões de 25/11/2026.
 
 - **Fase 1: materiais com código.** A fonte passa a ser a pesquisa de preços, pelo motivo da
-  seção 2. O mascaramento de fornecedor entra aqui, e não na fase 5, porque a fonte entrega
-  CPF e nome de pessoa física. Entrega: coleta, normalização de unidades, busca, página do
-  item, filtros, exportação e publicação.
+  seção 2. O mascaramento de fornecedor e o cruzamento com a base de CNPJ da Receita entram
+  aqui, e não na fase 5, porque a fonte entrega CPF e nome de pessoa física e só o cadastro
+  diz quem é MEI. Entrega: coleta, normalização de unidades, regra de valores atípicos com
+  múltiplo 3, busca, página do item, filtros, exportação e publicação no GitHub Pages.
+  Proposta, ainda sem medição: verificação de unidade ao lado da regra.
 - **Fase 2: contexto.** Correção pelo IPCA, comparação entre órgãos parecidos, páginas de
   órgãos e indicador de qualidade dos dados publicados. O indicador mede a publicação
   (campos preenchidos, unidade utilizável, atraso), nunca a conduta do órgão.
-- **Fase 3: correspondência de itens sem código.** Ganha peso: é o único caminho para as
-  compras municipais, que são 69% das contratações do PNCP na amostra e quase não trazem
-  código. Os itens com código anteriores a abril de 2026 servem de base de teste. Começa com
+- **Fase 3: classificação de itens sem código.** Ganha peso: é o único caminho para as
+  compras municipais feitas fora do Compras.gov.br. As municipais são 69% das contratações
+  do PNCP na amostra, só 8% delas vieram do Compras.gov.br, e quase não trazem código. Os
+  itens com código anteriores a abril de 2026 servem de base de teste. Começa com
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
   publica o acerto por classe. Código inferido nunca se mistura com código informado.
 - **Fase 4: preços de referência e serviços.** ANP e CMED respondem e têm planilhas. SINAPI
   e FIPE precisam ser reavaliadas.
-- **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ,
-  sanções (CEIS e CNEP), concentração de mercado, tribunais de contas, dados para download
-  e avisos de novos dados.
+- **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
+  cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
+  tribunais de contas, dados para download e avisos de novos dados.
 
 ## Limitações desta investigação
 
@@ -428,3 +501,10 @@ As fases propostas no início continuam válidas, com três ajustes que saem das
   local. Sem o cache, eles consultam as fontes de novo e podem encontrar dados diferentes.
 - **PNCP.** Três dias e 80 contratações para os itens. Serve para ordem de grandeza.
 - **Dez materiais.** Escolhidos por nome, não sorteados, e com até 500 registros cada.
+- **Causas de valor atípico.** São 30 preços por múltiplo, concentrados em 14 e 13 códigos;
+  leite em pó responde por 6 dos 30 sorteados com 1,5 e 5 dos 30 com 3 [m13]. A população
+  conta linhas, como a medição 5: 4.236 linhas de 4.208 itens. Os intervalos de 95% não
+  levam em conta essa concentração. A causa é leitura do registro, com a evidência de cada
+  caso gravada no script; "valor crível" depende de conhecer o preço do produto, e "preço
+  real" quer dizer que o registro não mostra erro, não que o preço tenha sido conferido com o
+  órgão.

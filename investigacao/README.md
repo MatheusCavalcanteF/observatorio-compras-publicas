@@ -44,6 +44,7 @@ gravaram, então rode na ordem dos números.
 | `m10_outras_fontes` | Se cada outra fonte responde a um programa | Sondagem |
 | `m11_volume_e_tamanho` | Bytes por registro e projeção contra os limites de hospedagem | Medida e projeção |
 | `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
+| `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
 
 ## Desenho das amostras
 
