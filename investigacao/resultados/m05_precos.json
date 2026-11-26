@@ -21,7 +21,7 @@
    "maior desconto": 500,
    "critério não confirmado": 1544
   },
-  "classificacao": "preço unitário: V, 1; maior desconto: D, 2 ou percentual acima de zero; não confirmado: vazio, 0. Valor fora da lista interrompe a medição",
+  "classificacao": "preço unitário: V, 1 sem percentual de desconto; maior desconto: D, 2, ou V e 1 com percentual acima de zero; não confirmado: vazio, 0, com ou sem percentual. Valor fora da lista interrompe a medição",
   "conferencia_com_a_amostra_de_itens": {
    "como": "registros cuja compra está na amostra do módulo de contratações (medição 3), pelo código na pesquisa de preços e o nome do critério na amostra",
    "pares": {

@@ -98,14 +98,14 @@ def codigo_do_criterio(registro: dict) -> str:
 
 
 def classe_do_criterio(registro: dict) -> str:
-    """Preço unitário, maior desconto ou critério não confirmado. Percentual de desconto acima de zero
-    vale como maior desconto mesmo quando o código diz outra coisa."""
+    """Preço unitário, maior desconto ou critério não confirmado. Vazio e "0" são sempre não confirmados,
+    mesmo com percentual de desconto. Em "V" e "1", percentual acima de zero vale como maior desconto."""
     codigo = codigo_do_criterio(registro)
+    if codigo in CRITERIOS_NAO_CONFIRMADOS:
+        return NAO_CONFIRMADO
     if codigo in CRITERIOS_DE_MAIOR_DESCONTO or (registro.get("percentualMaiorDesconto") or 0) > 0:
         return MAIOR_DESCONTO
-    if codigo in CRITERIOS_DE_PRECO_UNITARIO:
-        return PRECO_UNITARIO
-    return NAO_CONFIRMADO
+    return PRECO_UNITARIO
 
 
 def contagem_por_criterio(registros: list[dict]) -> dict:
@@ -285,8 +285,9 @@ def main() -> None:
             "itens_de_compra_lidos": len(lidos),
             "por_codigo": contagem_por_criterio(list(lidos.values())),
             "por_classe": {classe: classes_lidas[classe] for classe in (PRECO_UNITARIO, MAIOR_DESCONTO, NAO_CONFIRMADO)},
-            "classificacao": "preço unitário: V, 1; maior desconto: D, 2 ou percentual acima de zero; "
-                             "não confirmado: vazio, 0. Valor fora da lista interrompe a medição",
+            "classificacao": "preço unitário: V, 1 sem percentual de desconto; maior desconto: D, 2, ou V e 1 "
+                             "com percentual acima de zero; não confirmado: vazio, 0, com ou sem percentual. "
+                             "Valor fora da lista interrompe a medição",
             "conferencia_com_a_amostra_de_itens": {
                 "como": "registros cuja compra está na amostra do módulo de contratações (medição 3), "
                         "pelo código na pesquisa de preços e o nome do critério na amostra",

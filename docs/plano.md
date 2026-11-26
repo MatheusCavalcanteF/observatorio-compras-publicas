@@ -143,8 +143,9 @@ identificação completa pelo catálogo
   contratações, o critério de número 2 do PNCP se chama "Maior desconto". O percentual de
   desconto não basta para separar: o 2 vem com percentual zero.
 - **Só entra o preço unitário confirmado.** Os quartis e a regra de valores atípicos usam só
-  as compras de critério V ou 1. Maior desconto (D, 2 ou percentual acima de zero) e critério
-  não confirmado (0 ou vazio) ficam fora e são contados à parte. Um valor fora dessa lista
+  as compras de critério V ou 1 sem percentual de desconto. Maior desconto (D, 2, ou V e 1 com
+  percentual acima de zero) e critério não confirmado (0 ou vazio, com ou sem percentual)
+  ficam fora e são contados à parte. Um valor fora dessa lista
   interrompe a coleta, para que a classificação seja revista. Em gasolina, 183 dos 500
   registros mais recentes vêm de compras julgadas por maior desconto, e há "preço unitário"
   de R$ 14.554.400 por litro; outros 120 têm critério não confirmado [m05]. Mesmo só com o
@@ -254,7 +255,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam |
 | `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
 | `marca` | `marca` | Texto livre, sempre escapado |
-| `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1), maior desconto (D, 2 ou percentual acima de zero) ou critério não confirmado (0, vazio). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
+| `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1 sem percentual de desconto), maior desconto (D, 2, ou V e 1 com percentual acima de zero) ou critério não confirmado (0, vazio, com ou sem percentual). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
 | `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento | Documento e nome só para pessoa jurídica confirmada |
 
 Conciliação a cada coleta: total de registros que a API informa por PDM contra o total

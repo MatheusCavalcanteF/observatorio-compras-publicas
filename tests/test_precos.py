@@ -44,10 +44,24 @@ def test_criterio_2_com_percentual_zero_conta_como_maior_desconto():
     assert todos["por_criterio_de_julgamento"] == {"V": 15, "1": 15, "D": 0, "2": 3, "0": 0, "vazio": 0}
 
 
-def test_percentual_acima_de_zero_vale_como_maior_desconto_qualquer_que_seja_o_codigo():
-    assert classe_do_criterio(registro(1, 5.0, desconto=0.5, criterio="1")) == MAIOR_DESCONTO
-    assert classe_do_criterio(registro(2, 5.0, desconto=0.5, criterio="0")) == MAIOR_DESCONTO
-    assert classe_do_criterio(registro(3, 5.0, criterio="V")) == PRECO_UNITARIO
+@pytest.mark.parametrize("criterio, desconto, classe", [
+    ("V", 0.0, PRECO_UNITARIO), ("1", 0.0, PRECO_UNITARIO),
+    # Em código de preço unitário, percentual acima de zero tira a compra das estatísticas.
+    ("V", 0.5, MAIOR_DESCONTO), ("1", 0.5, MAIOR_DESCONTO),
+    ("D", 0.0, MAIOR_DESCONTO), ("2", 0.0, MAIOR_DESCONTO), ("2", 7.0, MAIOR_DESCONTO),
+    # Vazio e "0" continuam não confirmados mesmo com percentual.
+    ("0", 0.0, NAO_CONFIRMADO), ("0", 0.5, NAO_CONFIRMADO),
+    ("", 0.0, NAO_CONFIRMADO), (" ", 0.5, NAO_CONFIRMADO),
+])
+def test_classe_do_criterio_por_codigo_e_percentual(criterio, desconto, classe):
+    assert classe_do_criterio(registro(1, 5.0, desconto=desconto, criterio=criterio)) == classe
+
+
+def test_vazio_ou_0_com_percentual_conta_como_nao_confirmado_no_resumo():
+    conflitantes = [registro(600, 600.0, desconto=5.0, criterio="0"), registro(601, 600.0, desconto=5.0, criterio=" ")]
+    todos = descrever(comuns() + conflitantes)
+    assert todos["criterio_nao_confirmado"] == 2 and todos["julgados_por_maior_desconto"] == 0
+    assert todos["precos_avaliados_pela_regra"] == 30
 
 
 def test_criterio_nao_confirmado_fica_fora_e_o_efeito_de_excluir_aparece():
