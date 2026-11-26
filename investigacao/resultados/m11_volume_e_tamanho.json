@@ -9,11 +9,11 @@
  "consultas_de_origem": 42,
  "codigos_distintos": 319,
  "bytes_por_registro": {
-  "parquet_zstd": 30.7,
-  "json": 405.9,
-  "json_gzip": 51.0
+  "parquet_zstd": 30.8,
+  "json": 413.8,
+  "json_gzip": 51.5
  },
- "maior_json_de_um_codigo_bytes": 2023399,
+ "maior_json_de_um_codigo_bytes": 2061161,
  "modulo_de_contratacoes_linhas_por_ano_de_inclusao": {
   "2021": 31426,
   "2022": 158650,
@@ -33,21 +33,21 @@
  "projecao_pesquisa_de_precos": {
   "estimativa_central": {
    "registros": 6682602,
-   "parquet_zstd_megabytes": 205,
-   "json_megabytes": 2712,
-   "json_gzip_megabytes": 341
+   "parquet_zstd_megabytes": 206,
+   "json_megabytes": 2765,
+   "json_gzip_megabytes": 344
   },
   "limite_inferior_ic95": {
    "registros": 2192016,
-   "parquet_zstd_megabytes": 67,
-   "json_megabytes": 890,
-   "json_gzip_megabytes": 112
+   "parquet_zstd_megabytes": 68,
+   "json_megabytes": 907,
+   "json_gzip_megabytes": 113
   },
   "limite_superior_ic95": {
    "registros": 13160118,
-   "parquet_zstd_megabytes": 404,
-   "json_megabytes": 5342,
-   "json_gzip_megabytes": 671
+   "parquet_zstd_megabytes": 405,
+   "json_megabytes": 5446,
+   "json_gzip_megabytes": 678
   }
  },
  "limites_de_hospedagem": {

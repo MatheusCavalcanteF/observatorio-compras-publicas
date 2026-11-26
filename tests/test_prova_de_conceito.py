@@ -4,7 +4,10 @@ import hashlib
 import io
 import re
 
+import pytest
+
 from investigacao import m09_prova_de_conceito as prova
+from investigacao.m05_precos import CriterioDesconhecido
 
 ATAQUE = '<script>alert("x")</script>'
 
@@ -32,7 +35,7 @@ def registro(numero: int, **campos) -> dict:
         "capacidadeUnidadeFornecimento": 200.0, "siglaUnidadeMedida": "G", "estado": "PA", "municipio": "BELÉM",
         "nomeUasg": "UNIDADE DE EXEMPLO", "esfera": "F", "marca": "MARCA EXEMPLO",
         "descricaoDetalhadaItem": "Item de exemplo", "niFornecedor": "11222333000181",
-        "nomeFornecedor": "DISTRIBUIDORA EXEMPLO LTDA", "percentualMaiorDesconto": 0.0,
+        "nomeFornecedor": "DISTRIBUIDORA EXEMPLO LTDA", "percentualMaiorDesconto": 0.0, "criterioJulgamento": "1",
         "dataHoraAtualizacaoItem": "2026-10-01T00:00:00",
     }
     return {**base, **campos}
@@ -91,24 +94,42 @@ def test_valor_atipico_e_marcado_e_preco_zero_fica_de_fora():
     assert palavras_com_prefixo(html) == []
 
 
-def test_maior_desconto_aparece_na_lista_mas_fica_fora_das_estatisticas():
+@pytest.mark.parametrize("campos, classe, nota", [
+    ({"percentualMaiorDesconto": 12.5, "criterioJulgamento": "D"}, "maior desconto",
+     "Compras julgadas por maior desconto: 1."),
+    # Na fonte, o código "2" vem com percentual zero.
+    ({"percentualMaiorDesconto": 0.0, "criterioJulgamento": "2"}, "maior desconto",
+     "Compras julgadas por maior desconto: 1."),
+    ({"criterioJulgamento": "0"}, "critério não confirmado",
+     "Compras com critério de julgamento não confirmado: 1."),
+    ({"criterioJulgamento": " "}, "critério não confirmado",
+     "Compras com critério de julgamento não confirmado: 1."),
+])
+def test_criterio_que_nao_e_preco_unitario_aparece_na_lista_mas_fica_fora_das_estatisticas(campos, classe, nota):
     base = registros_de_teste()
     sem = prova.preparar(base)
-    com = prova.preparar(base + [registro(60, precoUnitario=14554400.0, percentualMaiorDesconto=12.5)])
-    linha = next(linha for linha in com if linha["maior_desconto"])
-    assert linha["atipico"] is None
+    com = prova.preparar(base + [registro(60, precoUnitario=14554400.0, **campos)])
+    linha = next(linha for linha in com if linha["criterio"] != "preço unitário")
+    assert linha["criterio"] == classe and linha["atipico"] is None
     assert [linha["preco"] for linha in com if linha["atipico"]] == [9000.0]
     html_sem = prova.pagina(999999, "ITEM", sem, "2026-11-13T00:00:00Z")
     html_com = prova.pagina(999999, "ITEM", com, "2026-11-13T00:00:00Z")
-    # Números, gráficos e tabela de unidades são os mesmos com e sem a compra por maior desconto.
+    # Números, gráficos e tabela de unidades são os mesmos com e sem essa compra.
     for padrao in (r'<dl class="numeros">.*?</dl>', r"<svg .*?</svg>", r'<section aria-labelledby="h-unidades">.*?</section>'):
         assert re.findall(padrao, html_com, re.S) == re.findall(padrao, html_sem, re.S)
-    assert "Compras julgadas por maior desconto: 1." in html_com and "maior desconto: " not in html_sem
-    assert 'R$ 14.554.400,00 <span class="selo neutro">maior desconto</span>' in html_com
+    assert nota in html_com and "Essas compras aparecem na lista" in html_com
+    assert "Essas compras aparecem na lista" not in html_sem
+    assert f'R$ 14.554.400,00 <span class="selo neutro">{classe}</span>' in html_com
     tabela = list(csv.reader(io.StringIO(prova.exportar_csv(com)), delimiter=";"))
     cabecalho = tabela[0]
-    desconto = [linha for linha in tabela[1:] if linha[cabecalho.index("maior_desconto")] == "sim"]
-    assert len(desconto) == 1 and desconto[0][cabecalho.index("valor_atipico")] == "não avaliado"
+    fora = [linha for linha in tabela[1:] if linha[cabecalho.index("criterio_de_julgamento")] == classe]
+    assert len(fora) == 1 and fora[0][cabecalho.index("valor_atipico")] == "não avaliado"
+    assert {linha[cabecalho.index("criterio_de_julgamento")] for linha in tabela[1:]} == {"preço unitário", classe}
+
+
+def test_criterio_fora_da_lista_interrompe_a_pagina():
+    with pytest.raises(CriterioDesconhecido, match="'X'.*não está na lista conhecida"):
+        prova.preparar(registros_de_teste() + [registro(61, criterioJulgamento="X")])
 
 
 def test_busca_por_prefixo_acha_a_palavra_e_suas_variacoes():

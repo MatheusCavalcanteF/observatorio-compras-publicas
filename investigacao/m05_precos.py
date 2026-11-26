@@ -9,8 +9,10 @@ Partes:
    itens (medição 3), para medir unidades e dispersão sem escolher os casos a dedo.
 
 Para cada código: registros, unidades, quartis por unidade, regra de valor atípico,
-campos vazios, critério de maior desconto e classes de fornecedor. Compras julgadas por
-maior desconto ficam fora dos quartis e da regra, como no site, e são contadas à parte.
+campos vazios, critério de julgamento e classes de fornecedor. Só entram nos quartis e na
+regra, como no site, as compras com critério confirmado como preço unitário. As julgadas por
+maior desconto e as de critério não confirmado são contadas à parte, e o resultado mostra
+como ficariam as contas se as de critério não confirmado entrassem.
 
 Limitação: nas partes 2 e 3 só entra a primeira página (até 500 registros, os que a API
 devolve primeiro). Na parte 2 a consulta é por PDM, que reúne vários códigos de item. O total de registros de cada código é contagem; as estatísticas dessas
@@ -32,6 +34,24 @@ CODIGOS_SORTEADOS = 30
 TERMOS = ["PNEU VEICULO AUTOMOTIVO", "GASOLINA", "OLEO DIESEL", "PAPEL RECICLADO", "ARROZ BENEFICIADO",
           "LEITE EM PO", "MICROCOMPUTADOR", "CIMENTO PORTLAND", "DIPIRONA SODICA", "AGUA MINERAL NATURAL"]
 FATOR_LARGO = 3.0  # alternativa mais conservadora à regra padrão, medida para comparação
+
+# Valores de criterioJulgamento na pesquisa de preços. A fonte mistura letras do sistema antigo com
+# números do PNCP. O significado sai do cruzamento com a amostra do módulo de contratações (medição 3),
+# que traz o nome do critério; o resultado guarda a tabela. "V" e "1" aparecem como menor preço, "D"
+# como maior desconto e "0" como "não se aplica". "2" é o número de maior desconto no PNCP. Só a lista
+# de preço unitário entra nas estatísticas; o resto fica fora mesmo se o significado estiver errado.
+CRITERIOS_DE_PRECO_UNITARIO = frozenset({"V", "1"})
+CRITERIOS_DE_MAIOR_DESCONTO = frozenset({"D", "2"})
+CRITERIOS_NAO_CONFIRMADOS = frozenset({"", "0"})  # vazio e "0": não se sabe se o preço é unitário
+CRITERIOS_CONHECIDOS = CRITERIOS_DE_PRECO_UNITARIO | CRITERIOS_DE_MAIOR_DESCONTO | CRITERIOS_NAO_CONFIRMADOS
+ORDEM_DOS_CRITERIOS = ("V", "1", "D", "2", "0", "")
+PRECO_UNITARIO = "preço unitário"
+MAIOR_DESCONTO = "maior desconto"
+NAO_CONFIRMADO = "critério não confirmado"
+
+
+class CriterioDesconhecido(ValueError):
+    """criterioJulgamento fora da lista conhecida: a fonte mudou e a classificação precisa ser revista."""
 
 
 def baixar_precos(m: Medicao, codigo: int, paginas: int | None = None, tipo: str = "codigoItemCatalogo") -> list[dict]:
@@ -65,27 +85,53 @@ def classe_do_fornecedor(registro: dict) -> str:
     return privacidade.classificar_fornecedor(registro.get("niFornecedor"), registro.get("nomeFornecedor"))
 
 
-def julgado_por_maior_desconto(registro: dict) -> bool:
-    return bool(registro.get("percentualMaiorDesconto"))
+def codigo_do_criterio(registro: dict) -> str:
+    """Valor de criterioJulgamento sem espaços. Valor fora da lista conhecida interrompe a execução."""
+    valor = registro.get("criterioJulgamento")
+    codigo = valor.strip() if isinstance(valor, str) else None
+    if codigo not in CRITERIOS_CONHECIDOS:
+        raise CriterioDesconhecido(
+            f"criterioJulgamento {valor!r} no item {registro.get('idCompraItem')!r} não está na lista conhecida "
+            "(preço unitário: V, 1; maior desconto: D, 2; não confirmado: vazio, 0). Confira na fonte o que ele "
+            "significa e atualize as listas em investigacao/m05_precos.py antes de seguir.")
+    return codigo
 
 
-def descrever(registros: list[dict]) -> dict:
-    """Resumo de um código, sem nenhum dado de fornecedor.
+def classe_do_criterio(registro: dict) -> str:
+    """Preço unitário, maior desconto ou critério não confirmado. Percentual de desconto acima de zero
+    vale como maior desconto mesmo quando o código diz outra coisa."""
+    codigo = codigo_do_criterio(registro)
+    if codigo in CRITERIOS_DE_MAIOR_DESCONTO or (registro.get("percentualMaiorDesconto") or 0) > 0:
+        return MAIOR_DESCONTO
+    if codigo in CRITERIOS_DE_PRECO_UNITARIO:
+        return PRECO_UNITARIO
+    return NAO_CONFIRMADO
 
-    Como no site, compras julgadas por maior desconto ficam fora dos grupos de preço unitário e da
-    regra de valor atípico: nesse critério o campo pode trazer um valor que não é unitário. Elas são
-    contadas à parte, com quantas cairiam fora da faixa da regra calculada com os demais preços.
-    As contagens que descrevem a fonte (registros, unidades, campos vazios) incluem todos.
-    """
-    com_desconto = [registro for registro in registros if julgado_por_maior_desconto(registro)]
+
+def contagem_por_criterio(registros: list[dict]) -> dict:
+    contagem = Counter(codigo_do_criterio(registro) for registro in registros)
+    return {codigo or "vazio": contagem[codigo] for codigo in ORDEM_DOS_CRITERIOS}
+
+
+def cruzar_com_a_amostra(registros: list[dict], criterio_por_compra: dict[str, set]) -> dict:
+    """Código do critério na pesquisa de preços contra o nome do critério na amostra de itens."""
+    pares = Counter()
+    for registro in registros:
+        nomes = criterio_por_compra.get(str(registro.get("idCompra")))
+        if nomes:
+            pares[f"{codigo_do_criterio(registro) or 'vazio'} -> {' ou '.join(sorted(nomes))}"] += 1
+    return dict(sorted(pares.items(), key=lambda par: (-par[1], par[0])))
+
+
+def grupos_por_unidade(registros: list[dict]) -> dict[str, list]:
     grupos = defaultdict(list)
     for registro in registros:
-        if not julgado_por_maior_desconto(registro):
-            grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
-    limites_por_unidade = {unidade: estatistica.limites_de_valor_atipico(precos) for unidade, precos in grupos.items()}
-    atipicos_com_desconto = sum(1 for registro in com_desconto if estatistica.e_valor_atipico(
-        registro.get("precoUnitario"), limites_por_unidade.get(unidade_de(registro))))
-    precos_com_desconto = [registro["precoUnitario"] for registro in com_desconto if registro.get("precoUnitario")]
+        grupos[unidade_de(registro)].append(registro.get("precoUnitario"))
+    return grupos
+
+
+def estatisticas(grupos: dict[str, list]) -> dict:
+    """Quartis por unidade e regra de valor atípico, do maior grupo para o menor."""
     unidades = []
     atipicos = atipicos_largo = avaliados = 0
     for unidade, precos in sorted(grupos.items(), key=lambda par: -len(par[1])):
@@ -100,6 +146,32 @@ def descrever(registros: list[dict]) -> dict:
         unidades.append({"unidade": unidade, **{chave: (round(valor, 4) if isinstance(valor, float) else valor)
                                                 for chave, valor in resumo.items()},
                          "valores_atipicos": fora if limites else None})
+    return {"unidades": unidades, "precos_avaliados_pela_regra": avaliados, "valores_atipicos": atipicos,
+            "valores_atipicos_com_fator_3": atipicos_largo}
+
+
+def descrever(registros: list[dict]) -> dict:
+    """Resumo de um código, sem nenhum dado de fornecedor.
+
+    Como no site, só compras com critério confirmado como preço unitário entram nos grupos e na regra
+    de valor atípico. As julgadas por maior desconto ficam fora porque o campo pode trazer um valor que
+    não é unitário, e são contadas com quantas cairiam fora da faixa da regra. As de critério não
+    confirmado ficam fora porque não se sabe se o preço é unitário; o resumo mostra como ficariam as
+    contas com elas dentro. As contagens que descrevem a fonte (registros, unidades, campos vazios)
+    incluem todos os registros.
+    """
+    classes = [classe_do_criterio(registro) for registro in registros]  # o contrato é conferido antes das contas
+    unitarios = [registro for registro, classe in zip(registros, classes) if classe == PRECO_UNITARIO]
+    com_desconto = [registro for registro, classe in zip(registros, classes) if classe == MAIOR_DESCONTO]
+    nao_confirmados = [registro for registro, classe in zip(registros, classes) if classe == NAO_CONFIRMADO]
+    grupos = grupos_por_unidade(unitarios)
+    contas = estatisticas(grupos)
+    limites_por_unidade = {unidade: estatistica.limites_de_valor_atipico(precos) for unidade, precos in grupos.items()}
+    atipicos_com_desconto = sum(1 for registro in com_desconto if estatistica.e_valor_atipico(
+        registro.get("precoUnitario"), limites_por_unidade.get(unidade_de(registro))))
+    precos_com_desconto = [registro["precoUnitario"] for registro in com_desconto if registro.get("precoUnitario")]
+    com_nao_confirmados = estatisticas(grupos_por_unidade(unitarios + nao_confirmados))
+    maior = com_nao_confirmados["unidades"][0] if com_nao_confirmados["unidades"] else None
     chaves = Counter(registro.get("idCompraItem") for registro in registros)
     datas = sorted(registro["dataCompra"] for registro in registros if registro.get("dataCompra"))
     return {
@@ -109,17 +181,25 @@ def descrever(registros: list[dict]) -> dict:
         "data_da_compra_mais_antiga": datas[0] if datas else None,
         "data_da_compra_mais_recente": datas[-1] if datas else None,
         "unidades_distintas": len({unidade_de(registro) for registro in registros}),
-        "unidades": unidades[:20],
-        "precos_avaliados_pela_regra": avaliados,
-        "valores_atipicos": atipicos,
-        "valores_atipicos_com_fator_3": atipicos_largo,
+        "unidades": contas["unidades"][:20],
+        "precos_avaliados_pela_regra": contas["precos_avaliados_pela_regra"],
+        "valores_atipicos": contas["valores_atipicos"],
+        "valores_atipicos_com_fator_3": contas["valores_atipicos_com_fator_3"],
         "sem_preco_ou_preco_zero": sum(1 for registro in registros if not registro.get("precoUnitario")),
         "capacidade_zero_ou_ausente": sum(1 for registro in registros if not registro.get("capacidadeUnidadeFornecimento")),
         "sem_marca": sum(1 for registro in registros if not (registro.get("marca") or "").strip()),
         "sem_fornecedor": sum(1 for registro in registros if not registro.get("niFornecedor")),
-        "com_percentual_de_maior_desconto": len(com_desconto),
+        "por_criterio_de_julgamento": contagem_por_criterio(registros),
+        "julgados_por_maior_desconto": len(com_desconto),
         "maior_desconto_fora_da_faixa_dos_demais": atipicos_com_desconto,
         "maior_desconto_maior_preco_unitario": max(precos_com_desconto) if precos_com_desconto else None,
+        "criterio_nao_confirmado": len(nao_confirmados),
+        "se_incluir_criterio_nao_confirmado": {
+            "precos_avaliados_pela_regra": com_nao_confirmados["precos_avaliados_pela_regra"],
+            "valores_atipicos": com_nao_confirmados["valores_atipicos"],
+            "valores_atipicos_com_fator_3": com_nao_confirmados["valores_atipicos_com_fator_3"],
+            "maior_grupo": {chave: maior[chave] for chave in ("unidade", "n", "q1", "mediana", "q3")} if maior else None,
+        },
         "por_esfera": dict(Counter(registro.get("esfera") or "sem esfera" for registro in registros).most_common()),
         "ufs": len({registro.get("estado") for registro in registros if registro.get("estado")}),
         "fornecedor_por_classe": dict(Counter(classe_do_fornecedor(registro) for registro in registros).most_common()),
@@ -145,9 +225,11 @@ def escolher_pdm(pdms: list[dict], termo: str) -> dict | None:
 def main() -> None:
     m = Medicao()
 
+    lidos = {}  # todos os registros lidos, por item de compra, para a contagem geral por critério
     prova = []
     for codigo in CODIGOS_DA_PROVA:
         registros = baixar_precos(m, codigo)
+        lidos.update((registro.get("idCompraItem"), registro) for registro in registros)
         prova.append({"codigo": codigo, "total_de_registros": total_de(m, codigo),
                       "descricao": (registros[0].get("descricaoItem") or "").strip() if registros else None,
                       **descrever(registros)})
@@ -160,6 +242,7 @@ def main() -> None:
             variados.append({"termo": termo, "pdm": None})
             continue
         registros = baixar_precos(m, escolhido["pdm"], paginas=1, tipo="codigoPdm")
+        lidos.update((registro.get("idCompraItem"), registro) for registro in registros)
         variados.append({**escolhido, "total_de_registros": total_de(m, escolhido["pdm"], "codigoPdm"),
                          "codigos_de_item_distintos": len({registro.get("codigoItemCatalogo") for registro in registros}),
                          **descrever(registros)})
@@ -168,10 +251,15 @@ def main() -> None:
     extrato = PASTA_DADOS / "derivado" / "amostra_itens.jsonl"
     candidatos = sorted({json.loads(linha)["codigo"] for linha in extrato.open(encoding="utf-8")
                          if '"tem_codigo": true' in linha and '"tem_resultado": true' in linha})
+    criterio_por_compra = defaultdict(set)
+    for linha in extrato.open(encoding="utf-8"):
+        item = json.loads(linha)
+        criterio_por_compra[item["compra"]].add(item["criterio"])
     sorteados = sorted(gerador(SEMENTE, "codigos").sample(candidatos, CODIGOS_SORTEADOS))
     aleatorios = []
     for codigo in sorteados:
         registros = baixar_precos(m, codigo, paginas=1)
+        lidos.update((registro.get("idCompraItem"), registro) for registro in registros)
         resumo = descrever(registros)
         aleatorios.append({"codigo": codigo, "total_de_registros": total_de(m, codigo), **resumo})
 
@@ -184,12 +272,27 @@ def main() -> None:
     razoes_quartis = sorted(grupo["razao_q3_q1"] for grupo in grupos_grandes)
     totais = sorted(linha["total_de_registros"] for linha in aleatorios)
     avaliados = sum(linha["precos_avaliados_pela_regra"] for linha in aleatorios)
+    incluindo = [linha["se_incluir_criterio_nao_confirmado"] for linha in aleatorios]
+    avaliados_incluindo = sum(linha["precos_avaliados_pela_regra"] for linha in incluindo)
+    classes_lidas = Counter(classe_do_criterio(registro) for registro in lidos.values())
 
     gravar("m05_precos", __doc__.splitlines()[0], m, {
         "tipo": "contagem total por código; estatísticas das partes 2 e 3 são de até 500 registros por código",
         "regra_de_valor_atipico": f"logaritmo do preço fora de Q1 - {estatistica.FATOR} AIQ ou Q3 + {estatistica.FATOR} AIQ, "
                                   f"em grupos de mesmo código e unidade com pelo menos {estatistica.MINIMO_PARA_REGRA} preços, "
-                                  "sem as compras julgadas por maior desconto",
+                                  "só com as compras de critério confirmado como preço unitário",
+        "criterio_de_julgamento": {
+            "itens_de_compra_lidos": len(lidos),
+            "por_codigo": contagem_por_criterio(list(lidos.values())),
+            "por_classe": {classe: classes_lidas[classe] for classe in (PRECO_UNITARIO, MAIOR_DESCONTO, NAO_CONFIRMADO)},
+            "classificacao": "preço unitário: V, 1; maior desconto: D, 2 ou percentual acima de zero; "
+                             "não confirmado: vazio, 0. Valor fora da lista interrompe a medição",
+            "conferencia_com_a_amostra_de_itens": {
+                "como": "registros cuja compra está na amostra do módulo de contratações (medição 3), "
+                        "pelo código na pesquisa de preços e o nome do critério na amostra",
+                "pares": cruzar_com_a_amostra(list(lidos.values()), criterio_por_compra),
+            },
+        },
         "codigos_da_prova": prova,
         "materiais_variados_por_pdm": variados,
         "codigos_sorteados": {
@@ -209,6 +312,13 @@ def main() -> None:
             "parcela_de_valores_atipicos_com_fator_3": proporcao(
                 sum(linha["valores_atipicos_com_fator_3"] for linha in aleatorios), avaliados),
             "precos_avaliados_pela_regra": avaliados,
+            "se_incluir_criterio_nao_confirmado": {
+                "precos_avaliados_pela_regra": avaliados_incluindo,
+                "parcela_de_valores_atipicos": proporcao(sum(linha["valores_atipicos"] for linha in incluindo),
+                                                         avaliados_incluindo),
+                "parcela_de_valores_atipicos_com_fator_3": proporcao(
+                    sum(linha["valores_atipicos_com_fator_3"] for linha in incluindo), avaliados_incluindo),
+            },
             "codigos": [{chave: linha[chave] for chave in ("codigo", "total_de_registros", "registros_analisados",
                                                            "unidades_distintas", "valores_atipicos")}
                         | {"maior_grupo": maior_grupo(linha)} for linha in aleatorios],

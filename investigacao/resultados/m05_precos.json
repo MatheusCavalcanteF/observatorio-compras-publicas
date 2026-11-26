@@ -5,7 +5,33 @@
  "coleta_inicio": "2026-11-13T04:06:22Z",
  "coleta_fim": "2026-11-13T04:11:54Z",
  "tipo": "contagem total por código; estatísticas das partes 2 e 3 são de até 500 registros por código",
- "regra_de_valor_atipico": "logaritmo do preço fora de Q1 - 1.5 AIQ ou Q3 + 1.5 AIQ, em grupos de mesmo código e unidade com pelo menos 20 preços, sem as compras julgadas por maior desconto",
+ "regra_de_valor_atipico": "logaritmo do preço fora de Q1 - 1.5 AIQ ou Q3 + 1.5 AIQ, em grupos de mesmo código e unidade com pelo menos 20 preços, só com as compras de critério confirmado como preço unitário",
+ "criterio_de_julgamento": {
+  "itens_de_compra_lidos": 14554,
+  "por_codigo": {
+   "V": 9148,
+   "1": 3362,
+   "D": 331,
+   "2": 169,
+   "0": 1044,
+   "vazio": 500
+  },
+  "por_classe": {
+   "preço unitário": 12510,
+   "maior desconto": 500,
+   "critério não confirmado": 1544
+  },
+  "classificacao": "preço unitário: V, 1; maior desconto: D, 2 ou percentual acima de zero; não confirmado: vazio, 0. Valor fora da lista interrompe a medição",
+  "conferencia_com_a_amostra_de_itens": {
+   "como": "registros cuja compra está na amostra do módulo de contratações (medição 3), pelo código na pesquisa de preços e o nome do critério na amostra",
+   "pares": {
+    "1 -> Menor preço": 93,
+    "V -> Menor preço": 67,
+    "0 -> Não se aplica": 15,
+    "D -> Maior desconto": 10
+   }
+  }
+ },
  "codigos_da_prova": [
   {
    "codigo": 462824,
@@ -20,87 +46,87 @@
    "unidades": [
     {
      "unidade": "KG",
-     "n": 1746,
-     "minimo": 0.01,
-     "q1": 13.49,
-     "mediana": 16.5,
-     "q3": 20.0,
-     "maximo": 1349.7,
-     "razao_max_min": 134970.0,
-     "razao_q3_q1": 1.4826,
-     "valores_atipicos": 136
+     "n": 1580,
+     "minimo": 0.013,
+     "q1": 13.8375,
+     "mediana": 16.8233,
+     "q3": 20.2625,
+     "maximo": 166.667,
+     "razao_max_min": 12820.5385,
+     "razao_q3_q1": 1.4643,
+     "valores_atipicos": 103
     },
     {
      "unidade": "EMB 200 G",
-     "n": 1129,
+     "n": 1079,
      "minimo": 0.0163,
-     "q1": 2.86,
-     "mediana": 3.3,
-     "q3": 3.98,
+     "q1": 2.85,
+     "mediana": 3.29,
+     "q3": 3.915,
      "maximo": 84.99,
      "razao_max_min": 5214.1104,
-     "razao_q3_q1": 1.3916,
-     "valores_atipicos": 106
+     "razao_q3_q1": 1.3737,
+     "valores_atipicos": 104
     },
     {
      "unidade": "EMB 2 KG",
-     "n": 921,
+     "n": 889,
      "minimo": 2.11,
      "q1": 22.0,
-     "mediana": 24.9,
-     "q3": 28.9,
-     "maximo": 179.6,
-     "razao_max_min": 85.1185,
-     "razao_q3_q1": 1.3136,
+     "mediana": 24.85,
+     "q3": 28.49,
+     "maximo": 114.92,
+     "razao_max_min": 54.4645,
+     "razao_q3_q1": 1.295,
      "valores_atipicos": 34
     },
     {
      "unidade": "EMB 170 G",
-     "n": 472,
-     "minimo": 1.29,
-     "q1": 2.85,
-     "mediana": 3.265,
-     "q3": 3.9424,
+     "n": 434,
+     "minimo": 1.74,
+     "q1": 2.81,
+     "mediana": 3.2,
+     "q3": 3.865,
      "maximo": 93.36,
-     "razao_max_min": 72.3721,
-     "razao_q3_q1": 1.3833,
-     "valores_atipicos": 31
+     "razao_max_min": 53.6552,
+     "razao_q3_q1": 1.3754,
+     "valores_atipicos": 28
     },
     {
      "unidade": "EMB 1.7 KG",
-     "n": 224,
-     "minimo": 2.56,
-     "q1": 19.8875,
+     "n": 219,
+     "minimo": 7.55,
+     "q1": 19.895,
      "mediana": 21.0,
-     "q3": 23.46,
+     "q3": 23.44,
      "maximo": 38.52,
-     "razao_max_min": 15.0469,
-     "razao_q3_q1": 1.1796,
-     "valores_atipicos": 26
+     "razao_max_min": 5.102,
+     "razao_q3_q1": 1.1782,
+     "valores_atipicos": 25
     },
     {
      "unidade": "EMB 300 G",
-     "n": 192,
+     "n": 181,
      "minimo": 1.33,
-     "q1": 2.9975,
-     "mediana": 3.625,
-     "q3": 4.385,
+     "q1": 2.98,
+     "mediana": 3.6,
+     "q3": 4.38,
      "maximo": 117.0,
      "razao_max_min": 87.9699,
-     "razao_q3_q1": 1.4629,
+     "razao_q3_q1": 1.4698,
      "valores_atipicos": 14
     },
     {
      "unidade": "EMB 3 KG",
-     "n": 77,
+     "n": 76,
      "minimo": 12.52,
-     "q1": 24.8,
-     "mediana": 26.99,
-     "q3": 30.98,
-     "maximo": 58.99,
-     "razao_max_min": 4.7117,
-     "razao_q3_q1": 1.2492,
-     "valores_atipicos": 7
+     "q1": 24.775,
+     "mediana": 26.985,
+     "q3": 30.935,
+     "maximo": 53.79,
+     "razao_max_min": 4.2963,
+     "razao_q3_q1": 1.2486,
+     "valores_atipicos": 6
     },
     {
      "unidade": "SEM UNIDADE",
@@ -116,51 +142,39 @@
     },
     {
      "unidade": "G",
-     "n": 57,
+     "n": 53,
      "minimo": 0.0162,
      "q1": 2.77,
      "mediana": 3.7,
-     "q3": 6.59,
+     "q3": 5.5,
      "maximo": 121.34,
      "razao_max_min": 7490.1235,
-     "razao_q3_q1": 2.3791,
+     "razao_q3_q1": 1.9856,
      "valores_atipicos": 12
     },
     {
      "unidade": "EMB 500 G",
-     "n": 33,
+     "n": 30,
      "minimo": 0.96,
-     "q1": 3.0,
-     "mediana": 6.04,
-     "q3": 13.8,
+     "q1": 2.9175,
+     "mediana": 6.51,
+     "q3": 14.0635,
      "maximo": 24.99,
      "razao_max_min": 26.0312,
-     "razao_q3_q1": 4.6,
+     "razao_q3_q1": 4.8204,
      "valores_atipicos": 0
     },
     {
      "unidade": "EMB 210 G",
-     "n": 22,
+     "n": 19,
      "minimo": 2.38,
-     "q1": 2.9925,
-     "mediana": 3.465,
-     "q3": 5.215,
+     "q1": 2.995,
+     "mediana": 3.45,
+     "q3": 5.145,
      "maximo": 89.01,
      "razao_max_min": 37.3992,
-     "razao_q3_q1": 1.7427,
-     "valores_atipicos": 1
-    },
-    {
-     "unidade": "EMB G",
-     "n": 20,
-     "minimo": 2.54,
-     "q1": 3.0785,
-     "mediana": 3.695,
-     "q3": 4.11,
-     "maximo": 6.38,
-     "razao_max_min": 2.5118,
-     "razao_q3_q1": 1.3351,
-     "valores_atipicos": 1
+     "razao_q3_q1": 1.7179,
+     "valores_atipicos": null
     },
     {
      "unidade": "EMB 180 G",
@@ -172,6 +186,18 @@
      "maximo": 21.85,
      "razao_max_min": 7.9455,
      "razao_q3_q1": 1.802,
+     "valores_atipicos": null
+    },
+    {
+     "unidade": "EMB G",
+     "n": 16,
+     "minimo": 2.54,
+     "q1": 3.275,
+     "mediana": 3.695,
+     "q3": 4.1,
+     "maximo": 6.38,
+     "razao_max_min": 2.5118,
+     "razao_q3_q1": 1.2519,
      "valores_atipicos": null
     },
     {
@@ -200,26 +226,14 @@
     },
     {
      "unidade": "EMB 150 G",
-     "n": 4,
-     "minimo": 2.25,
-     "q1": 2.7075,
-     "mediana": 3.555,
-     "q3": 4.6025,
-     "maximo": 5.66,
-     "razao_max_min": 2.5156,
-     "razao_q3_q1": 1.6999,
-     "valores_atipicos": null
-    },
-    {
-     "unidade": "EMB 160 G",
      "n": 3,
-     "minimo": 2.71,
-     "q1": 2.715,
-     "mediana": 2.72,
-     "q3": 3.005,
-     "maximo": 3.29,
-     "razao_max_min": 1.214,
-     "razao_q3_q1": 1.1068,
+     "minimo": 2.25,
+     "q1": 2.555,
+     "mediana": 2.86,
+     "q3": 3.555,
+     "maximo": 4.25,
+     "razao_max_min": 1.8889,
+     "razao_q3_q1": 1.3914,
      "valores_atipicos": null
     },
     {
@@ -245,18 +259,51 @@
      "razao_max_min": 2.8457,
      "razao_q3_q1": 1.6315,
      "valores_atipicos": null
+    },
+    {
+     "unidade": "EMB 160 G",
+     "n": 2,
+     "minimo": 2.71,
+     "q1": 2.7125,
+     "mediana": 2.715,
+     "q3": 2.7175,
+     "maximo": 2.72,
+     "razao_max_min": 1.0037,
+     "razao_q3_q1": 1.0018,
+     "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 4964,
-   "valores_atipicos": 368,
-   "valores_atipicos_com_fator_3": 200,
+   "precos_avaliados_pela_regra": 4612,
+   "valores_atipicos": 326,
+   "valores_atipicos_com_fator_3": 174,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 1938,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 50,
+   "por_criterio_de_julgamento": {
+    "V": 4416,
+    "1": 275,
+    "D": 50,
+    "2": 1,
+    "0": 42,
+    "vazio": 276
+   },
+   "julgados_por_maior_desconto": 51,
    "maior_desconto_fora_da_faixa_dos_demais": 15,
    "maior_desconto_maior_preco_unitario": 29.17,
+   "criterio_nao_confirmado": 318,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 4944,
+    "valores_atipicos": 367,
+    "valores_atipicos_com_fator_3": 200,
+    "maior_grupo": {
+     "unidade": "KG",
+     "n": 1746,
+     "q1": 13.49,
+     "mediana": 16.5,
+     "q3": 20.0
+    }
+   },
    "por_esfera": {
     "E": 2266,
     "F": 1822,
@@ -284,14 +331,14 @@
    "unidades": [
     {
      "unidade": "UN",
-     "n": 349,
+     "n": 340,
      "minimo": 16.6,
-     "q1": 325.0,
-     "mediana": 568.0,
+     "q1": 320.0,
+     "mediana": 552.215,
      "q3": 1370.0,
      "maximo": 8110.0,
      "razao_max_min": 488.5542,
-     "razao_q3_q1": 4.2154,
+     "razao_q3_q1": 4.2812,
      "valores_atipicos": 14
     },
     {
@@ -307,16 +354,37 @@
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 349,
+   "precos_avaliados_pela_regra": 340,
    "valores_atipicos": 14,
    "valores_atipicos_com_fator_3": 0,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 350,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 324,
+    "1": 17,
+    "D": 0,
+    "2": 0,
+    "0": 5,
+    "vazio": 4
+   },
+   "julgados_por_maior_desconto": 0,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
    "maior_desconto_maior_preco_unitario": null,
+   "criterio_nao_confirmado": 9,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 349,
+    "valores_atipicos": 14,
+    "valores_atipicos_com_fator_3": 0,
+    "maior_grupo": {
+     "unidade": "UN",
+     "n": 349,
+     "q1": 325.0,
+     "mediana": 568.0,
+     "q3": 1370.0
+    }
+   },
    "por_esfera": {
     "M": 285,
     "E": 56,
@@ -348,14 +416,14 @@
    "unidades": [
     {
      "unidade": "UN",
-     "n": 497,
+     "n": 482,
      "minimo": 171.5,
-     "q1": 287.38,
-     "mediana": 511.0,
-     "q3": 792.02,
+     "q1": 284.0,
+     "mediana": 498.95,
+     "q3": 782.15,
      "maximo": 5388.5,
      "razao_max_min": 31.4198,
-     "razao_q3_q1": 2.756,
+     "razao_q3_q1": 2.754,
      "valores_atipicos": 7
     },
     {
@@ -371,16 +439,37 @@
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 497,
+   "precos_avaliados_pela_regra": 482,
    "valores_atipicos": 7,
    "valores_atipicos_com_fator_3": 0,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 500,
    "sem_marca": 1,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 0,
+    "1": 485,
+    "D": 0,
+    "2": 0,
+    "0": 15,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 0,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
    "maior_desconto_maior_preco_unitario": null,
+   "criterio_nao_confirmado": 15,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 497,
+    "valores_atipicos": 7,
+    "valores_atipicos_com_fator_3": 0,
+    "maior_grupo": {
+     "unidade": "UN",
+     "n": 497,
+     "q1": 287.38,
+     "mediana": 511.0,
+     "q3": 792.02
+    }
+   },
    "por_esfera": {
     "M": 221,
     "F": 154,
@@ -411,39 +500,60 @@
    "unidades": [
     {
      "unidade": "L",
-     "n": 360,
+     "n": 188,
      "minimo": 0.0625,
-     "q1": 6.09,
-     "mediana": 6.4787,
-     "q3": 7.0475,
-     "maximo": 2052940.0,
-     "razao_max_min": 32847040.0,
-     "razao_q3_q1": 1.1572,
-     "valores_atipicos": 51
+     "q1": 5.9975,
+     "mediana": 6.365,
+     "q3": 6.7825,
+     "maximo": 1605100.0,
+     "razao_max_min": 25681600.0,
+     "razao_q3_q1": 1.1309,
+     "valores_atipicos": 9
     },
     {
      "unidade": "SEM UNIDADE",
-     "n": 18,
-     "minimo": 6.35,
+     "n": 9,
+     "minimo": 6.65,
      "q1": 7.08,
-     "mediana": 7.1,
-     "q3": 7.2775,
-     "maximo": 4476630.0,
-     "razao_max_min": 704981.1024,
-     "razao_q3_q1": 1.0279,
+     "mediana": 7.08,
+     "q3": 7.08,
+     "maximo": 7.27,
+     "razao_max_min": 1.0932,
+     "razao_q3_q1": 1.0,
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 360,
-   "valores_atipicos": 51,
-   "valores_atipicos_com_fator_3": 44,
+   "precos_avaliados_pela_regra": 188,
+   "valores_atipicos": 9,
+   "valores_atipicos_com_fator_3": 6,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 500,
    "sem_marca": 3,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 122,
-   "maior_desconto_fora_da_faixa_dos_demais": 18,
+   "por_criterio_de_julgamento": {
+    "V": 128,
+    "1": 69,
+    "D": 122,
+    "2": 61,
+    "0": 101,
+    "vazio": 19
+   },
+   "julgados_por_maior_desconto": 183,
+   "maior_desconto_fora_da_faixa_dos_demais": 25,
    "maior_desconto_maior_preco_unitario": 14554400.0,
+   "criterio_nao_confirmado": 120,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 308,
+    "valores_atipicos": 44,
+    "valores_atipicos_com_fator_3": 37,
+    "maior_grupo": {
+     "unidade": "L",
+     "n": 308,
+     "q1": 6.0825,
+     "mediana": 6.47,
+     "q3": 7.0475
+    }
+   },
    "por_esfera": {
     "M": 296,
     "F": 166,
@@ -474,39 +584,60 @@
    "unidades": [
     {
      "unidade": "L",
-     "n": 372,
-     "minimo": 1.2363,
-     "q1": 6.16,
-     "mediana": 6.86,
-     "q3": 7.65,
-     "maximo": 17763300.0,
-     "razao_max_min": 14368114.5353,
-     "razao_q3_q1": 1.2419,
-     "valores_atipicos": 27
+     "n": 207,
+     "minimo": 5.22,
+     "q1": 6.05,
+     "mediana": 6.52,
+     "q3": 7.42,
+     "maximo": 6715380.0,
+     "razao_max_min": 1286471.2644,
+     "razao_q3_q1": 1.2264,
+     "valores_atipicos": 10
     },
     {
      "unidade": "SEM UNIDADE",
-     "n": 24,
+     "n": 20,
      "minimo": 5.55,
-     "q1": 7.0105,
+     "q1": 7.1,
      "mediana": 12.88,
-     "q3": 28.145,
-     "maximo": 12538200.0,
-     "razao_max_min": 2259135.1351,
-     "razao_q3_q1": 4.0147,
-     "valores_atipicos": 2
+     "q3": 27.85,
+     "maximo": 29.03,
+     "razao_max_min": 5.2306,
+     "razao_q3_q1": 3.9225,
+     "valores_atipicos": 0
     }
    ],
-   "precos_avaliados_pela_regra": 396,
-   "valores_atipicos": 29,
-   "valores_atipicos_com_fator_3": 25,
+   "precos_avaliados_pela_regra": 227,
+   "valores_atipicos": 10,
+   "valores_atipicos_com_fator_3": 7,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 500,
    "sem_marca": 4,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 104,
-   "maior_desconto_fora_da_faixa_dos_demais": 18,
-   "maior_desconto_maior_preco_unitario": 6000000.0,
+   "por_criterio_de_julgamento": {
+    "V": 110,
+    "1": 117,
+    "D": 104,
+    "2": 73,
+    "0": 96,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 177,
+   "maior_desconto_fora_da_faixa_dos_demais": 32,
+   "maior_desconto_maior_preco_unitario": 12538200.0,
+   "criterio_nao_confirmado": 96,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 323,
+    "valores_atipicos": 13,
+    "valores_atipicos_com_fator_3": 11,
+    "maior_grupo": {
+     "unidade": "L",
+     "n": 303,
+     "q1": 6.135,
+     "mediana": 6.79,
+     "q3": 7.65
+    }
+   },
    "por_esfera": {
     "M": 271,
     "F": 150,
@@ -543,9 +674,24 @@
    "capacidade_zero_ou_ausente": 0,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 0,
+    "1": 0,
+    "D": 0,
+    "2": 0,
+    "0": 0,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 0,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
    "maior_desconto_maior_preco_unitario": null,
+   "criterio_nao_confirmado": 0,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 0,
+    "valores_atipicos": 0,
+    "valores_atipicos_com_fator_3": 0,
+    "maior_grupo": null
+   },
    "por_esfera": {},
    "ufs": 0,
    "fornecedor_por_classe": {},
@@ -567,52 +713,28 @@
    "unidades_distintas": 7,
    "unidades": [
     {
-     "unidade": "EMB 1 KG",
-     "n": 138,
-     "minimo": 0.0045,
-     "q1": 3.5,
-     "mediana": 4.195,
-     "q3": 5.525,
-     "maximo": 69.0,
-     "razao_max_min": 15333.3333,
-     "razao_q3_q1": 1.5786,
-     "valores_atipicos": 12
-    },
-    {
      "unidade": "EMB KG",
-     "n": 101,
+     "n": 92,
      "minimo": 3.76,
-     "q1": 6.96,
-     "mediana": 16.6,
+     "q1": 8.4175,
+     "mediana": 16.765,
      "q3": 18.85,
      "maximo": 251.0,
      "razao_max_min": 66.7553,
-     "razao_q3_q1": 2.7083,
+     "razao_q3_q1": 2.2394,
      "valores_atipicos": 4
     },
     {
      "unidade": "EMB 5 KG",
-     "n": 95,
+     "n": 86,
      "minimo": 2.83,
-     "q1": 14.7,
-     "mediana": 16.8,
-     "q3": 19.885,
-     "maximo": 39.8,
-     "razao_max_min": 14.0636,
-     "razao_q3_q1": 1.3527,
-     "valores_atipicos": 9
-    },
-    {
-     "unidade": "KG",
-     "n": 90,
-     "minimo": 2.3,
-     "q1": 3.7,
-     "mediana": 4.425,
-     "q3": 7.42,
-     "maximo": 354.0,
-     "razao_max_min": 153.913,
-     "razao_q3_q1": 2.0054,
-     "valores_atipicos": 5
+     "q1": 14.525,
+     "mediana": 16.465,
+     "q3": 18.65,
+     "maximo": 29.49,
+     "razao_max_min": 10.4205,
+     "razao_q3_q1": 1.284,
+     "valores_atipicos": 10
     },
     {
      "unidade": "SEM UNIDADE",
@@ -627,6 +749,30 @@
      "valores_atipicos": 1
     },
     {
+     "unidade": "KG",
+     "n": 69,
+     "minimo": 2.3,
+     "q1": 3.18,
+     "mediana": 4.05,
+     "q3": 6.1,
+     "maximo": 354.0,
+     "razao_max_min": 153.913,
+     "razao_q3_q1": 1.9182,
+     "valores_atipicos": 7
+    },
+    {
+     "unidade": "EMB 1 KG",
+     "n": 61,
+     "minimo": 2.93,
+     "q1": 3.8,
+     "mediana": 4.73,
+     "q3": 6.1,
+     "maximo": 69.0,
+     "razao_max_min": 23.5495,
+     "razao_q3_q1": 1.6053,
+     "valores_atipicos": 7
+    },
+    {
      "unidade": "EMB",
      "n": 2,
      "minimo": 16.9,
@@ -637,30 +783,39 @@
      "razao_max_min": 1.0,
      "razao_q3_q1": 1.0,
      "valores_atipicos": null
-    },
-    {
-     "unidade": "EMB 50 KG",
-     "n": 1,
-     "minimo": 254.1,
-     "q1": 254.1,
-     "mediana": 254.1,
-     "q3": 254.1,
-     "maximo": 254.1,
-     "razao_max_min": 1.0,
-     "razao_q3_q1": 1.0,
-     "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 497,
-   "valores_atipicos": 31,
-   "valores_atipicos_com_fator_3": 16,
+   "precos_avaliados_pela_regra": 381,
+   "valores_atipicos": 29,
+   "valores_atipicos_com_fator_3": 14,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 266,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 62,
+    "1": 321,
+    "D": 0,
+    "2": 2,
+    "0": 115,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 2,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
-   "maior_desconto_maior_preco_unitario": null,
+   "maior_desconto_maior_preco_unitario": 19.1189,
+   "criterio_nao_confirmado": 115,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 495,
+    "valores_atipicos": 31,
+    "valores_atipicos_com_fator_3": 16,
+    "maior_grupo": {
+     "unidade": "EMB 1 KG",
+     "n": 138,
+     "q1": 3.5,
+     "mediana": 4.195,
+     "q3": 5.525
+    }
+   },
    "por_esfera": {
     "E": 271,
     "F": 128,
@@ -691,51 +846,51 @@
    "unidades_distintas": 13,
    "unidades": [
     {
-     "unidade": "EMB 200 G",
-     "n": 119,
-     "minimo": 0.0009,
-     "q1": 7.13,
-     "mediana": 7.9,
-     "q3": 9.0,
-     "maximo": 295.0,
-     "razao_max_min": 327777.7778,
-     "razao_q3_q1": 1.2623,
-     "valores_atipicos": 18
-    },
-    {
      "unidade": "KG",
-     "n": 99,
-     "minimo": 0.0009,
-     "q1": 26.955,
-     "mediana": 31.8,
-     "q3": 40.775,
-     "maximo": 552.5,
-     "razao_max_min": 613888.8889,
-     "razao_q3_q1": 1.5127,
-     "valores_atipicos": 21
+     "n": 88,
+     "minimo": 6.02,
+     "q1": 25.7775,
+     "mediana": 31.35,
+     "q3": 38.625,
+     "maximo": 200.57,
+     "razao_max_min": 33.3173,
+     "razao_q3_q1": 1.4984,
+     "valores_atipicos": 19
     },
     {
      "unidade": "EMB 400 G",
-     "n": 92,
+     "n": 76,
      "minimo": 6.35,
-     "q1": 11.1625,
-     "mediana": 13.9,
-     "q3": 16.6925,
+     "q1": 12.6875,
+     "mediana": 14.74,
+     "q3": 16.9925,
      "maximo": 84.67,
      "razao_max_min": 13.3339,
-     "razao_q3_q1": 1.4954,
-     "valores_atipicos": 3
+     "razao_q3_q1": 1.3393,
+     "valores_atipicos": 4
+    },
+    {
+     "unidade": "EMB 200 G",
+     "n": 49,
+     "minimo": 4.7,
+     "q1": 5.9,
+     "mediana": 7.5,
+     "q3": 9.12,
+     "maximo": 295.0,
+     "razao_max_min": 62.766,
+     "razao_q3_q1": 1.5458,
+     "valores_atipicos": 10
     },
     {
      "unidade": "EMB G",
-     "n": 55,
+     "n": 47,
      "minimo": 6.0049,
-     "q1": 10.09,
-     "mediana": 16.7,
+     "q1": 12.285,
+     "mediana": 16.78,
      "q3": 21.64,
      "maximo": 41.63,
      "razao_max_min": 6.9327,
-     "razao_q3_q1": 2.1447,
+     "razao_q3_q1": 1.7615,
      "valores_atipicos": 0
     },
     {
@@ -751,63 +906,63 @@
      "valores_atipicos": 0
     },
     {
-     "unidade": "G",
-     "n": 27,
-     "minimo": 0.028,
-     "q1": 0.0485,
-     "mediana": 8.5,
-     "q3": 21.15,
-     "maximo": 6497.08,
-     "razao_max_min": 232038.5714,
-     "razao_q3_q1": 436.0825,
-     "valores_atipicos": 0
-    },
-    {
      "unidade": "EMB 800 G",
-     "n": 26,
+     "n": 22,
      "minimo": 27.2,
-     "q1": 29.8375,
-     "mediana": 34.355,
-     "q3": 43.75,
-     "maximo": 127.0,
-     "razao_max_min": 4.6691,
-     "razao_q3_q1": 1.4663,
-     "valores_atipicos": 1
+     "q1": 28.3625,
+     "mediana": 33.5,
+     "q3": 38.7125,
+     "maximo": 67.99,
+     "razao_max_min": 2.4996,
+     "razao_q3_q1": 1.3649,
+     "valores_atipicos": 2
     },
     {
      "unidade": "EMB 300 G",
-     "n": 23,
-     "minimo": 8.49,
-     "q1": 17.375,
-     "mediana": 19.0,
-     "q3": 26.075,
+     "n": 22,
+     "minimo": 11.5,
+     "q1": 18.0,
+     "mediana": 19.995,
+     "q3": 26.6125,
      "maximo": 235.0,
-     "razao_max_min": 27.6796,
-     "razao_q3_q1": 1.5007,
-     "valores_atipicos": 3
+     "razao_max_min": 20.4348,
+     "razao_q3_q1": 1.4785,
+     "valores_atipicos": 2
+    },
+    {
+     "unidade": "G",
+     "n": 20,
+     "minimo": 0.028,
+     "q1": 0.039,
+     "mediana": 0.0655,
+     "q3": 24.35,
+     "maximo": 305.0,
+     "razao_max_min": 10892.8571,
+     "razao_q3_q1": 624.359,
+     "valores_atipicos": 0
     },
     {
      "unidade": "EMB 380 G",
-     "n": 11,
+     "n": 10,
      "minimo": 0.0661,
-     "q1": 16.5,
-     "mediana": 20.81,
-     "q3": 24.44,
-     "maximo": 30.55,
-     "razao_max_min": 462.1785,
-     "razao_q3_q1": 1.4812,
+     "q1": 15.675,
+     "mediana": 19.905,
+     "q3": 23.785,
+     "maximo": 26.9,
+     "razao_max_min": 406.9592,
+     "razao_q3_q1": 1.5174,
      "valores_atipicos": null
     },
     {
      "unidade": "EMB 260 G",
-     "n": 8,
-     "minimo": 7.79,
-     "q1": 8.71,
-     "mediana": 11.39,
-     "q3": 14.3925,
+     "n": 4,
+     "minimo": 13.79,
+     "q1": 13.79,
+     "mediana": 14.995,
+     "q3": 18.8,
      "maximo": 26.6,
-     "razao_max_min": 3.4146,
-     "razao_q3_q1": 1.6524,
+     "razao_max_min": 1.9289,
+     "razao_q3_q1": 1.3633,
      "valores_atipicos": null
     },
     {
@@ -847,16 +1002,37 @@
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 478,
-   "valores_atipicos": 46,
-   "valores_atipicos_com_fator_3": 25,
+   "precos_avaliados_pela_regra": 361,
+   "valores_atipicos": 37,
+   "valores_atipicos_com_fator_3": 13,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 220,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 103,
+    "1": 275,
+    "D": 0,
+    "2": 3,
+    "0": 119,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 3,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
-   "maior_desconto_maior_preco_unitario": null,
+   "maior_desconto_maior_preco_unitario": 22.6176,
+   "criterio_nao_confirmado": 119,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 475,
+    "valores_atipicos": 46,
+    "valores_atipicos_com_fator_3": 25,
+    "maior_grupo": {
+     "unidade": "EMB 200 G",
+     "n": 119,
+     "q1": 7.13,
+     "mediana": 7.9,
+     "q3": 9.0
+    }
+   },
    "por_esfera": {
     "E": 170,
     "F": 168,
@@ -888,15 +1064,15 @@
    "unidades": [
     {
      "unidade": "UN",
-     "n": 447,
+     "n": 417,
      "minimo": 110.0,
-     "q1": 3479.105,
-     "mediana": 5997.0,
-     "q3": 12300.75,
+     "q1": 3400.0,
+     "mediana": 5850.0,
+     "q3": 12301.5,
      "maximo": 128106.0,
      "razao_max_min": 1164.6,
-     "razao_q3_q1": 3.5356,
-     "valores_atipicos": 10
+     "razao_q3_q1": 3.6181,
+     "valores_atipicos": 8
     },
     {
      "unidade": "SEM UNIDADE",
@@ -911,16 +1087,37 @@
      "valores_atipicos": 3
     }
    ],
-   "precos_avaliados_pela_regra": 500,
-   "valores_atipicos": 13,
+   "precos_avaliados_pela_regra": 470,
+   "valores_atipicos": 11,
    "valores_atipicos_com_fator_3": 1,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 500,
    "sem_marca": 1,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 83,
+    "1": 387,
+    "D": 0,
+    "2": 0,
+    "0": 29,
+    "vazio": 1
+   },
+   "julgados_por_maior_desconto": 0,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
    "maior_desconto_maior_preco_unitario": null,
+   "criterio_nao_confirmado": 30,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 500,
+    "valores_atipicos": 13,
+    "valores_atipicos_com_fator_3": 1,
+    "maior_grupo": {
+     "unidade": "UN",
+     "n": 447,
+     "q1": 3479.105,
+     "mediana": 5997.0,
+     "q3": 12300.75
+    }
+   },
    "por_esfera": {
     "F": 224,
     "M": 155,
@@ -952,43 +1149,43 @@
    "unidades": [
     {
      "unidade": "SC 50 KG",
-     "n": 249,
+     "n": 198,
      "minimo": 0.58,
-     "q1": 36.0,
-     "mediana": 39.98,
-     "q3": 43.95,
+     "q1": 35.4,
+     "mediana": 39.425,
+     "q3": 43.4625,
      "maximo": 131146.0,
      "razao_max_min": 226113.7931,
-     "razao_q3_q1": 1.2208,
-     "valores_atipicos": 20
-    },
-    {
-     "unidade": "UN",
-     "n": 94,
-     "minimo": 0.5,
-     "q1": 21.6925,
-     "mediana": 39.85,
-     "q3": 47.48,
-     "maximo": 18183.9,
-     "razao_max_min": 36367.8,
-     "razao_q3_q1": 2.1888,
-     "valores_atipicos": 21
+     "razao_q3_q1": 1.2278,
+     "valores_atipicos": 18
     },
     {
      "unidade": "SC KG",
-     "n": 86,
+     "n": 81,
      "minimo": 27.54,
      "q1": 32.29,
-     "mediana": 37.5,
-     "q3": 41.9875,
-     "maximo": 274500.0,
-     "razao_max_min": 9967.3203,
-     "razao_q3_q1": 1.3003,
-     "valores_atipicos": 2
+     "mediana": 36.75,
+     "q3": 40.87,
+     "maximo": 64.9,
+     "razao_max_min": 2.3566,
+     "razao_q3_q1": 1.2657,
+     "valores_atipicos": 3
+    },
+    {
+     "unidade": "UN",
+     "n": 63,
+     "minimo": 0.5,
+     "q1": 34.97,
+     "mediana": 42.0,
+     "q3": 48.925,
+     "maximo": 18183.9,
+     "razao_max_min": 36367.8,
+     "razao_q3_q1": 1.3991,
+     "valores_atipicos": 6
     },
     {
      "unidade": "KG",
-     "n": 21,
+     "n": 17,
      "minimo": 0.61,
      "q1": 0.96,
      "mediana": 1.03,
@@ -996,42 +1193,42 @@
      "maximo": 84.9,
      "razao_max_min": 139.1803,
      "razao_q3_q1": 1.2604,
-     "valores_atipicos": 6
+     "valores_atipicos": null
     },
     {
      "unidade": "SEM UNIDADE",
-     "n": 13,
-     "minimo": 0.98,
-     "q1": 1.16,
-     "mediana": 35.9,
-     "q3": 40.09,
+     "n": 11,
+     "minimo": 1.05,
+     "q1": 24.445,
+     "mediana": 37.64,
+     "q3": 42.27,
      "maximo": 73.98,
-     "razao_max_min": 75.4898,
-     "razao_q3_q1": 34.5603,
+     "razao_max_min": 70.4571,
+     "razao_q3_q1": 1.7292,
      "valores_atipicos": null
     },
     {
      "unidade": "SC 25 KG",
-     "n": 11,
+     "n": 9,
      "minimo": 20.45,
-     "q1": 23.51,
+     "q1": 23.52,
      "mediana": 27.0,
      "q3": 45.08,
      "maximo": 53.31,
      "razao_max_min": 2.6068,
-     "razao_q3_q1": 1.9175,
+     "razao_q3_q1": 1.9167,
      "valores_atipicos": null
     },
     {
      "unidade": "SC 40 KG",
-     "n": 8,
+     "n": 7,
      "minimo": 30.0,
-     "q1": 37.0775,
-     "mediana": 39.375,
-     "q3": 45.0,
-     "maximo": 52.0,
-     "razao_max_min": 1.7333,
-     "razao_q3_q1": 1.2137,
+     "q1": 35.305,
+     "mediana": 39.35,
+     "q3": 42.2,
+     "maximo": 45.0,
+     "razao_max_min": 1.5,
+     "razao_q3_q1": 1.1953,
      "valores_atipicos": null
     },
     {
@@ -1048,27 +1245,48 @@
     },
     {
      "unidade": "SC 20 KG",
-     "n": 2,
-     "minimo": 57.0,
-     "q1": 85.25,
-     "mediana": 113.5,
-     "q3": 141.75,
+     "n": 1,
+     "minimo": 170.0,
+     "q1": 170.0,
+     "mediana": 170.0,
+     "q3": 170.0,
      "maximo": 170.0,
-     "razao_max_min": 2.9825,
-     "razao_q3_q1": 1.6628,
+     "razao_max_min": 1.0,
+     "razao_q3_q1": 1.0,
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 450,
-   "valores_atipicos": 49,
-   "valores_atipicos_com_fator_3": 34,
+   "precos_avaliados_pela_regra": 342,
+   "valores_atipicos": 27,
+   "valores_atipicos_com_fator_3": 11,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 226,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 13,
-   "maior_desconto_fora_da_faixa_dos_demais": 11,
-   "maior_desconto_maior_preco_unitario": 51.0,
+   "por_criterio_de_julgamento": {
+    "V": 123,
+    "1": 267,
+    "D": 13,
+    "2": 21,
+    "0": 76,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 34,
+   "maior_desconto_fora_da_faixa_dos_demais": 28,
+   "maior_desconto_maior_preco_unitario": 274500.0,
+   "criterio_nao_confirmado": 76,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 431,
+    "valores_atipicos": 36,
+    "valores_atipicos_com_fator_3": 17,
+    "maior_grupo": {
+     "unidade": "SC 50 KG",
+     "n": 248,
+     "q1": 36.0,
+     "mediana": 39.985,
+     "q3": 43.9625
+    }
+   },
    "por_esfera": {
     "F": 243,
     "E": 132,
@@ -1100,38 +1318,38 @@
    "unidades": [
     {
      "unidade": "MG",
-     "n": 41,
+     "n": 38,
      "minimo": 0.13,
-     "q1": 0.42,
-     "mediana": 1.25,
-     "q3": 2.41,
+     "q1": 0.2925,
+     "mediana": 1.2249,
+     "q3": 2.02,
      "maximo": 62.4,
      "razao_max_min": 480.0,
-     "razao_q3_q1": 5.7381,
+     "razao_q3_q1": 6.906,
      "valores_atipicos": 1
     },
     {
      "unidade": "G",
-     "n": 33,
+     "n": 26,
      "minimo": 0.11,
      "q1": 0.45,
-     "mediana": 1.15,
-     "q3": 6.7,
+     "mediana": 0.86,
+     "q3": 2.4575,
      "maximo": 96.5,
      "razao_max_min": 877.2727,
-     "razao_q3_q1": 14.8889,
-     "valores_atipicos": 0
+     "razao_q3_q1": 5.4611,
+     "valores_atipicos": 1
     },
     {
      "unidade": "KG",
-     "n": 17,
+     "n": 15,
      "minimo": 0.13,
-     "q1": 1.84,
+     "q1": 1.8825,
      "mediana": 49.0,
-     "q3": 95.05,
+     "q3": 107.525,
      "maximo": 380.0,
      "razao_max_min": 2923.0769,
-     "razao_q3_q1": 51.6576,
+     "razao_q3_q1": 57.1182,
      "valores_atipicos": null
     },
     {
@@ -1147,16 +1365,37 @@
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 74,
-   "valores_atipicos": 1,
+   "precos_avaliados_pela_regra": 64,
+   "valores_atipicos": 2,
    "valores_atipicos_com_fator_3": 0,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 95,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
+   "por_criterio_de_julgamento": {
+    "V": 71,
+    "1": 12,
+    "D": 0,
+    "2": 0,
+    "0": 1,
+    "vazio": 11
+   },
+   "julgados_por_maior_desconto": 0,
    "maior_desconto_fora_da_faixa_dos_demais": 0,
    "maior_desconto_maior_preco_unitario": null,
+   "criterio_nao_confirmado": 12,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 74,
+    "valores_atipicos": 1,
+    "valores_atipicos_com_fator_3": 0,
+    "maior_grupo": {
+     "unidade": "MG",
+     "n": 41,
+     "q1": 0.42,
+     "mediana": 1.25,
+     "q3": 2.41
+    }
+   },
    "por_esfera": {
     "M": 55,
     "F": 29,
@@ -1186,63 +1425,63 @@
    "unidades": [
     {
      "unidade": "GRR L",
-     "n": 90,
+     "n": 81,
      "minimo": 1.39,
-     "q1": 8.0675,
-     "mediana": 13.88,
-     "q3": 17.25,
+     "q1": 8.12,
+     "mediana": 13.99,
+     "q3": 17.3,
      "maximo": 7190.0,
      "razao_max_min": 5172.6619,
-     "razao_q3_q1": 2.1382,
+     "razao_q3_q1": 2.1305,
      "valores_atipicos": 2
     },
     {
      "unidade": "GRF 500 ML",
-     "n": 78,
+     "n": 65,
      "minimo": 0.49,
-     "q1": 0.9825,
-     "mediana": 1.31,
+     "q1": 0.95,
+     "mediana": 1.2,
      "q3": 1.95,
      "maximo": 46.9,
      "razao_max_min": 95.7143,
-     "razao_q3_q1": 1.9847,
-     "valores_atipicos": 18
+     "razao_q3_q1": 2.0526,
+     "valores_atipicos": 15
     },
     {
      "unidade": "GRR 20 L",
-     "n": 77,
+     "n": 62,
      "minimo": 4.5,
-     "q1": 10.5,
-     "mediana": 13.0,
+     "q1": 9.13,
+     "mediana": 12.775,
      "q3": 19.57,
-     "maximo": 39.98,
-     "razao_max_min": 8.8844,
-     "razao_q3_q1": 1.8638,
+     "maximo": 35.9,
+     "razao_max_min": 7.9778,
+     "razao_q3_q1": 2.1435,
      "valores_atipicos": 0
     },
     {
      "unidade": "EMB ML",
-     "n": 53,
+     "n": 51,
      "minimo": 0.53,
-     "q1": 1.15,
-     "mediana": 1.79,
-     "q3": 8.52,
+     "q1": 1.16,
+     "mediana": 1.95,
+     "q3": 8.715,
      "maximo": 18.0,
      "razao_max_min": 33.9623,
-     "razao_q3_q1": 7.4087,
+     "razao_q3_q1": 7.5129,
      "valores_atipicos": 0
     },
     {
      "unidade": "GRF ML",
-     "n": 51,
+     "n": 46,
      "minimo": 0.38,
      "q1": 1.22,
-     "mediana": 2.12,
-     "q3": 3.74,
+     "mediana": 2.0,
+     "q3": 3.81,
      "maximo": 39500.0,
      "razao_max_min": 103947.3684,
-     "razao_q3_q1": 3.0656,
-     "valores_atipicos": 5
+     "razao_q3_q1": 3.123,
+     "valores_atipicos": 4
     },
     {
      "unidade": "SEM UNIDADE",
@@ -1257,39 +1496,39 @@
      "valores_atipicos": 2
     },
     {
-     "unidade": "COPO 200 ML",
-     "n": 27,
-     "minimo": 0.39,
-     "q1": 0.655,
-     "mediana": 0.75,
-     "q3": 28.73,
-     "maximo": 42474.0,
-     "razao_max_min": 108907.6923,
-     "razao_q3_q1": 43.8626,
-     "valores_atipicos": 1
-    },
-    {
      "unidade": "COPO ML",
-     "n": 24,
+     "n": 22,
      "minimo": 0.49,
-     "q1": 0.7075,
-     "mediana": 0.945,
-     "q3": 1.925,
+     "q1": 0.7025,
+     "mediana": 0.885,
+     "q3": 1.95,
      "maximo": 50.9,
      "razao_max_min": 103.8776,
-     "razao_q3_q1": 2.7208,
+     "razao_q3_q1": 2.7758,
      "valores_atipicos": 5
     },
     {
+     "unidade": "COPO 200 ML",
+     "n": 22,
+     "minimo": 0.39,
+     "q1": 0.66,
+     "mediana": 0.75,
+     "q3": 29.365,
+     "maximo": 42474.0,
+     "razao_max_min": 108907.6923,
+     "razao_q3_q1": 44.4924,
+     "valores_atipicos": 1
+    },
+    {
      "unidade": "GRF 1.5 L",
-     "n": 16,
+     "n": 14,
      "minimo": 0.96,
-     "q1": 1.7625,
-     "mediana": 2.33,
-     "q3": 4.5075,
+     "q1": 1.5875,
+     "mediana": 2.155,
+     "q3": 2.865,
      "maximo": 16.0,
      "razao_max_min": 16.6667,
-     "razao_q3_q1": 2.5574,
+     "razao_q3_q1": 1.8047,
      "valores_atipicos": null
     },
     {
@@ -1329,30 +1568,6 @@
      "valores_atipicos": null
     },
     {
-     "unidade": "EMB 1500 ML",
-     "n": 5,
-     "minimo": 1.55,
-     "q1": 1.79,
-     "mediana": 1.9,
-     "q3": 2.99,
-     "maximo": 4.36,
-     "razao_max_min": 2.8129,
-     "razao_q3_q1": 1.6704,
-     "valores_atipicos": null
-    },
-    {
-     "unidade": "EMB L",
-     "n": 4,
-     "minimo": 12.0,
-     "q1": 12.0,
-     "mediana": 13.45,
-     "q3": 18.6725,
-     "maximo": 29.99,
-     "razao_max_min": 2.4992,
-     "razao_q3_q1": 1.556,
-     "valores_atipicos": null
-    },
-    {
      "unidade": "GRF 2 L",
      "n": 4,
      "minimo": 1.89,
@@ -1365,6 +1580,18 @@
      "valores_atipicos": null
     },
     {
+     "unidade": "EMB 1500 ML",
+     "n": 4,
+     "minimo": 1.55,
+     "q1": 1.73,
+     "mediana": 1.845,
+     "q3": 2.515,
+     "maximo": 4.36,
+     "razao_max_min": 2.8129,
+     "razao_q3_q1": 1.4538,
+     "valores_atipicos": null
+    },
+    {
      "unidade": "EMB 12 L",
      "n": 4,
      "minimo": 0.9,
@@ -1374,6 +1601,18 @@
      "maximo": 2.79,
      "razao_max_min": 3.1,
      "razao_q3_q1": 1.5569,
+     "valores_atipicos": null
+    },
+    {
+     "unidade": "EMB L",
+     "n": 3,
+     "minimo": 12.0,
+     "q1": 12.0,
+     "mediana": 12.0,
+     "q3": 20.995,
+     "maximo": 29.99,
+     "razao_max_min": 2.4992,
+     "razao_q3_q1": 1.7496,
      "valores_atipicos": null
     },
     {
@@ -1425,16 +1664,37 @@
      "valores_atipicos": null
     }
    ],
-   "precos_avaliados_pela_regra": 434,
-   "valores_atipicos": 33,
-   "valores_atipicos_com_fator_3": 10,
+   "precos_avaliados_pela_regra": 383,
+   "valores_atipicos": 29,
+   "valores_atipicos_com_fator_3": 9,
    "sem_preco_ou_preco_zero": 0,
    "capacidade_zero_ou_ausente": 271,
    "sem_marca": 0,
    "sem_fornecedor": 0,
-   "com_percentual_de_maior_desconto": 0,
-   "maior_desconto_fora_da_faixa_dos_demais": 0,
-   "maior_desconto_maior_preco_unitario": null,
+   "por_criterio_de_julgamento": {
+    "V": 48,
+    "1": 396,
+    "D": 0,
+    "2": 5,
+    "0": 51,
+    "vazio": 0
+   },
+   "julgados_por_maior_desconto": 5,
+   "maior_desconto_fora_da_faixa_dos_demais": 1,
+   "maior_desconto_maior_preco_unitario": 30.001,
+   "criterio_nao_confirmado": 51,
+   "se_incluir_criterio_nao_confirmado": {
+    "precos_avaliados_pela_regra": 429,
+    "valores_atipicos": 32,
+    "valores_atipicos_com_fator_3": 10,
+    "maior_grupo": {
+     "unidade": "GRR L",
+     "n": 88,
+     "q1": 8.05,
+     "mediana": 13.88,
+     "q3": 17.25
+    }
+   },
    "por_esfera": {
     "F": 230,
     "E": 169,
@@ -1463,34 +1723,39 @@
   "grupos_com_pelo_menos_20_precos": 27,
   "razao_max_min_no_maior_grupo": {
    "mediana": 95.6,
-   "q3": 310.6,
+   "q3": 428.0,
    "maxima": 11488947.4
   },
   "razao_q3_q1_no_maior_grupo": {
-   "mediana": 1.83,
-   "q3": 2.79
+   "mediana": 1.78,
+   "q3": 3.1
   },
-  "parcela_de_valores_atipicos": 0.0418,
-  "parcela_de_valores_atipicos_com_fator_3": 0.0178,
-  "precos_avaliados_pela_regra": 4837,
+  "parcela_de_valores_atipicos": 0.0423,
+  "parcela_de_valores_atipicos_com_fator_3": 0.0184,
+  "precos_avaliados_pela_regra": 4236,
+  "se_incluir_criterio_nao_confirmado": {
+   "precos_avaliados_pela_regra": 4833,
+   "parcela_de_valores_atipicos": 0.0418,
+   "parcela_de_valores_atipicos_com_fator_3": 0.0178
+  },
   "codigos": [
    {
     "codigo": 257415,
     "total_de_registros": 62,
     "registros_analisados": 62,
     "unidades_distintas": 2,
-    "valores_atipicos": 0,
+    "valores_atipicos": 5,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 61,
+     "n": 43,
      "minimo": 12.48,
-     "q1": 13.7,
-     "mediana": 18.0,
-     "q3": 31.1,
+     "q1": 13.175,
+     "mediana": 14.95,
+     "q3": 18.95,
      "maximo": 80.0,
      "razao_max_min": 6.4103,
-     "razao_q3_q1": 2.2701,
-     "valores_atipicos": 0
+     "razao_q3_q1": 1.4383,
+     "valores_atipicos": 5
     }
    },
    {
@@ -1501,14 +1766,14 @@
     "valores_atipicos": 1,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 69,
+     "n": 62,
      "minimo": 6.11,
-     "q1": 15.15,
-     "mediana": 46.81,
-     "q3": 65.0,
+     "q1": 13.4575,
+     "mediana": 47.045,
+     "q3": 61.8725,
      "maximo": 780.0,
      "razao_max_min": 127.6596,
-     "razao_q3_q1": 4.2904,
+     "razao_q3_q1": 4.5976,
      "valores_atipicos": 1
     }
    },
@@ -1520,14 +1785,14 @@
     "valores_atipicos": 0,
     "maior_grupo": {
      "unidade": "TBTE 1.8 ML",
-     "n": 486,
+     "n": 474,
      "minimo": 1.95,
-     "q1": 3.1,
-     "mediana": 122.7,
-     "q3": 153.6125,
+     "q1": 3.08,
+     "mediana": 119.0,
+     "q3": 152.875,
      "maximo": 550.9,
      "razao_max_min": 282.5128,
-     "razao_q3_q1": 49.5524,
+     "razao_q3_q1": 49.6347,
      "valores_atipicos": 0
     }
    },
@@ -1555,18 +1820,18 @@
     "total_de_registros": 283,
     "registros_analisados": 283,
     "unidades_distintas": 14,
-    "valores_atipicos": 10,
+    "valores_atipicos": 6,
     "maior_grupo": {
      "unidade": "SC 20 KG",
-     "n": 192,
+     "n": 178,
      "minimo": 7.3,
-     "q1": 10.595,
-     "mediana": 12.99,
-     "q3": 16.0375,
-     "maximo": 66.57,
-     "razao_max_min": 9.1192,
-     "razao_q3_q1": 1.5137,
-     "valores_atipicos": 8
+     "q1": 10.585,
+     "mediana": 12.7,
+     "q3": 15.8525,
+     "maximo": 32.5,
+     "razao_max_min": 4.4521,
+     "razao_q3_q1": 1.4976,
+     "valores_atipicos": 4
     }
    },
    {
@@ -1577,14 +1842,14 @@
     "valores_atipicos": 0,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 70,
+     "n": 65,
      "minimo": 9.3,
-     "q1": 16.4975,
-     "mediana": 27.8,
-     "q3": 68.05,
+     "q1": 15.5333,
+     "mediana": 25.0,
+     "q3": 77.9,
      "maximo": 133.3,
      "razao_max_min": 14.3333,
-     "razao_q3_q1": 4.1249,
+     "razao_q3_q1": 5.015,
      "valores_atipicos": 0
     }
    },
@@ -1593,18 +1858,18 @@
     "total_de_registros": 126,
     "registros_analisados": 126,
     "unidades_distintas": 2,
-    "valores_atipicos": 10,
+    "valores_atipicos": 8,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 125,
+     "n": 119,
      "minimo": 20.0,
-     "q1": 34.19,
-     "mediana": 45.0,
-     "q3": 62.0,
+     "q1": 34.0,
+     "mediana": 43.0,
+     "q3": 59.345,
      "maximo": 2530.0,
      "razao_max_min": 126.5,
-     "razao_q3_q1": 1.8134,
-     "valores_atipicos": 10
+     "razao_q3_q1": 1.7454,
+     "valores_atipicos": 8
     }
    },
    {
@@ -1612,18 +1877,18 @@
     "total_de_registros": 157,
     "registros_analisados": 157,
     "unidades_distintas": 2,
-    "valores_atipicos": 14,
+    "valores_atipicos": 15,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 156,
+     "n": 148,
      "minimo": 7.98,
-     "q1": 18.785,
-     "mediana": 22.845,
-     "q3": 26.17,
+     "q1": 18.495,
+     "mediana": 22.7551,
+     "q3": 25.12,
      "maximo": 113.182,
      "razao_max_min": 14.1832,
-     "razao_q3_q1": 1.3931,
-     "valores_atipicos": 14
+     "razao_q3_q1": 1.3582,
+     "valores_atipicos": 15
     }
    },
    {
@@ -1631,18 +1896,18 @@
     "total_de_registros": 816,
     "registros_analisados": 500,
     "unidades_distintas": 5,
-    "valores_atipicos": 23,
+    "valores_atipicos": 19,
     "maior_grupo": {
      "unidade": "CX 100 UN",
-     "n": 310,
+     "n": 307,
      "minimo": 0.25,
      "q1": 23.5,
-     "mediana": 26.905,
-     "q3": 31.5,
+     "mediana": 26.84,
+     "q3": 31.49,
      "maximo": 420.01,
      "razao_max_min": 1680.04,
-     "razao_q3_q1": 1.3404,
-     "valores_atipicos": 18
+     "razao_q3_q1": 1.34,
+     "valores_atipicos": 17
     }
    },
    {
@@ -1650,18 +1915,18 @@
     "total_de_registros": 177,
     "registros_analisados": 177,
     "unidades_distintas": 2,
-    "valores_atipicos": 13,
+    "valores_atipicos": 12,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 176,
+     "n": 165,
      "minimo": 1.28,
-     "q1": 7.6895,
-     "mediana": 9.35,
-     "q3": 13.0,
+     "q1": 7.658,
+     "mediana": 9.18,
+     "q3": 12.7,
      "maximo": 63.98,
      "razao_max_min": 49.9844,
-     "razao_q3_q1": 1.6906,
-     "valores_atipicos": 13
+     "razao_q3_q1": 1.6584,
+     "valores_atipicos": 12
     }
    },
    {
@@ -1672,14 +1937,14 @@
     "valores_atipicos": 4,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 40,
+     "n": 35,
      "minimo": 34.8,
-     "q1": 72.495,
+     "q1": 72.09,
      "mediana": 100.0,
-     "q3": 128.7975,
+     "q3": 125.615,
      "maximo": 3328.38,
      "razao_max_min": 95.6431,
-     "razao_q3_q1": 1.7766,
+     "razao_q3_q1": 1.7425,
      "valores_atipicos": 4
     }
    },
@@ -1691,14 +1956,14 @@
     "valores_atipicos": 0,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 73,
+     "n": 65,
      "minimo": 17.9,
      "q1": 34.0,
-     "mediana": 120.0,
-     "q3": 227.35,
-     "maximo": 504.0,
-     "razao_max_min": 28.1564,
-     "razao_q3_q1": 6.6868,
+     "mediana": 78.0,
+     "q3": 220.0,
+     "maximo": 382.0,
+     "razao_max_min": 21.3408,
+     "razao_q3_q1": 6.4706,
      "valores_atipicos": 0
     }
    },
@@ -1726,18 +1991,18 @@
     "total_de_registros": 1168,
     "registros_analisados": 500,
     "unidades_distintas": 10,
-    "valores_atipicos": 30,
+    "valores_atipicos": 27,
     "maior_grupo": {
      "unidade": "EMB 300 G",
-     "n": 136,
+     "n": 121,
      "minimo": 7.62,
-     "q1": 16.5375,
-     "mediana": 18.945,
-     "q3": 22.1125,
+     "q1": 16.2,
+     "mediana": 18.7,
+     "q3": 22.15,
      "maximo": 555.0,
      "razao_max_min": 72.8346,
-     "razao_q3_q1": 1.3371,
-     "valores_atipicos": 6
+     "razao_q3_q1": 1.3673,
+     "valores_atipicos": 5
     }
    },
    {
@@ -1748,14 +2013,14 @@
     "valores_atipicos": 0,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 87,
+     "n": 86,
      "minimo": 3.65,
-     "q1": 9.61,
-     "mediana": 18.93,
-     "q3": 29.385,
+     "q1": 9.47,
+     "mediana": 18.985,
+     "q3": 29.5775,
      "maximo": 60.0,
      "razao_max_min": 16.4384,
-     "razao_q3_q1": 3.0578,
+     "razao_q3_q1": 3.1233,
      "valores_atipicos": 0
     }
    },
@@ -1764,18 +2029,18 @@
     "total_de_registros": 1070,
     "registros_analisados": 500,
     "unidades_distintas": 9,
-    "valores_atipicos": 10,
+    "valores_atipicos": 9,
     "maior_grupo": {
      "unidade": "EMB 500 G",
-     "n": 324,
+     "n": 316,
      "minimo": 1.67,
      "q1": 2.5,
-     "mediana": 3.4,
-     "q3": 4.575,
+     "mediana": 3.365,
+     "q3": 4.5,
      "maximo": 80000.0,
      "razao_max_min": 47904.1916,
-     "razao_q3_q1": 1.83,
-     "valores_atipicos": 6
+     "razao_q3_q1": 1.8,
+     "valores_atipicos": 5
     }
    },
    {
@@ -1786,14 +2051,14 @@
     "valores_atipicos": 1,
     "maior_grupo": {
      "unidade": "KG",
-     "n": 147,
+     "n": 143,
      "minimo": 5.925,
-     "q1": 10.39,
-     "mediana": 15.64,
-     "q3": 18.9894,
+     "q1": 10.33,
+     "mediana": 15.55,
+     "q3": 18.93,
      "maximo": 48.0,
      "razao_max_min": 8.1013,
-     "razao_q3_q1": 1.8277,
+     "razao_q3_q1": 1.8325,
      "valores_atipicos": 1
     }
    },
@@ -1802,18 +2067,18 @@
     "total_de_registros": 3247,
     "registros_analisados": 500,
     "unidades_distintas": 3,
-    "valores_atipicos": 13,
+    "valores_atipicos": 2,
     "maior_grupo": {
      "unidade": "KG",
-     "n": 472,
+     "n": 210,
      "minimo": 0.95,
-     "q1": 3.0,
-     "mediana": 4.91,
+     "q1": 1.9925,
+     "mediana": 3.425,
      "q3": 5.9,
      "maximo": 10914500.0,
      "razao_max_min": 11488947.3684,
-     "razao_q3_q1": 1.9667,
-     "valores_atipicos": 13
+     "razao_q3_q1": 2.9611,
+     "valores_atipicos": 2
     }
    },
    {
@@ -1824,14 +2089,14 @@
     "valores_atipicos": 7,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 68,
+     "n": 65,
      "minimo": 11.0,
-     "q1": 34.8,
-     "mediana": 46.85,
-     "q3": 58.475,
+     "q1": 34.2,
+     "mediana": 45.53,
+     "q3": 55.03,
      "maximo": 1800.0,
      "razao_max_min": 163.6364,
-     "razao_q3_q1": 1.6803,
+     "razao_q3_q1": 1.6091,
      "valores_atipicos": 7
     }
    },
@@ -1840,18 +2105,18 @@
     "total_de_registros": 60,
     "registros_analisados": 60,
     "unidades_distintas": 1,
-    "valores_atipicos": 6,
+    "valores_atipicos": 5,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 60,
+     "n": 58,
      "minimo": 60.9,
-     "q1": 333.2875,
-     "mediana": 452.375,
-     "q3": 577.73,
+     "q1": 331.8825,
+     "mediana": 447.17,
+     "q3": 568.0,
      "maximo": 10990.0,
      "razao_max_min": 180.4598,
-     "razao_q3_q1": 1.7334,
-     "valores_atipicos": 6
+     "razao_q3_q1": 1.7114,
+     "valores_atipicos": 5
     }
    },
    {
@@ -1859,18 +2124,18 @@
     "total_de_registros": 119,
     "registros_analisados": 119,
     "unidades_distintas": 2,
-    "valores_atipicos": 5,
+    "valores_atipicos": 6,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 118,
+     "n": 114,
      "minimo": 394.98,
-     "q1": 539.0,
-     "mediana": 667.5,
+     "q1": 540.0,
+     "mediana": 668.14,
      "q3": 843.485,
      "maximo": 2950.0,
      "razao_max_min": 7.4687,
-     "razao_q3_q1": 1.5649,
-     "valores_atipicos": 5
+     "razao_q3_q1": 1.562,
+     "valores_atipicos": 6
     }
    },
    {
@@ -1881,14 +2146,14 @@
     "valores_atipicos": 6,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 131,
+     "n": 126,
      "minimo": 14.3,
-     "q1": 32.0,
-     "mediana": 40.0,
-     "q3": 56.035,
+     "q1": 31.985,
+     "mediana": 39.8,
+     "q3": 56.0525,
      "maximo": 895.0,
      "razao_max_min": 62.5874,
-     "razao_q3_q1": 1.7511,
+     "razao_q3_q1": 1.7525,
      "valores_atipicos": 6
     }
    },
@@ -1900,14 +2165,14 @@
     "valores_atipicos": 8,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 112,
+     "n": 104,
      "minimo": 151.0,
-     "q1": 4370.475,
-     "mediana": 5123.075,
-     "q3": 6661.9575,
+     "q1": 4268.0075,
+     "mediana": 5016.415,
+     "q3": 6616.485,
      "maximo": 51140.0,
      "razao_max_min": 338.6755,
-     "razao_q3_q1": 1.5243,
+     "razao_q3_q1": 1.5503,
      "valores_atipicos": 8
     }
    },
@@ -1916,18 +2181,18 @@
     "total_de_registros": 449,
     "registros_analisados": 449,
     "unidades_distintas": 22,
-    "valores_atipicos": 15,
+    "valores_atipicos": 14,
     "maior_grupo": {
-     "unidade": "FD 64 RO",
-     "n": 98,
-     "minimo": 0.83,
-     "q1": 31.92,
-     "mediana": 40.195,
-     "q3": 65.525,
-     "maximo": 113.02,
-     "razao_max_min": 136.1687,
-     "razao_q3_q1": 2.0528,
-     "valores_atipicos": 1
+     "unidade": "PCT 4 UN",
+     "n": 82,
+     "minimo": 1.84,
+     "q1": 3.0325,
+     "mediana": 4.195,
+     "q3": 5.39,
+     "maximo": 19950.0,
+     "razao_max_min": 10842.3913,
+     "razao_q3_q1": 1.7774,
+     "valores_atipicos": 4
     }
    },
    {
@@ -1938,14 +2203,14 @@
     "valores_atipicos": 0,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 8,
-     "minimo": 0.695,
-     "q1": 13.7,
-     "mediana": 191.45,
-     "q3": 216.9125,
+     "n": 5,
+     "minimo": 180.0,
+     "q1": 202.9,
+     "mediana": 208.0,
+     "q3": 243.65,
      "maximo": 605.0,
-     "razao_max_min": 870.5036,
-     "razao_q3_q1": 15.833,
+     "razao_max_min": 3.3611,
+     "razao_q3_q1": 1.2008,
      "valores_atipicos": null
     }
    },
@@ -1956,15 +2221,15 @@
     "unidades_distintas": 13,
     "valores_atipicos": 0,
     "maior_grupo": {
-     "unidade": "EMB 1 KG",
-     "n": 11,
-     "minimo": 35.0,
-     "q1": 42.65,
-     "mediana": 89.9,
-     "q3": 102.215,
-     "maximo": 105.63,
-     "razao_max_min": 3.018,
-     "razao_q3_q1": 2.3966,
+     "unidade": "KG",
+     "n": 8,
+     "minimo": 4.97,
+     "q1": 7.615,
+     "mediana": 31.175,
+     "q3": 33.435,
+     "maximo": 109.06,
+     "razao_max_min": 21.9437,
+     "razao_q3_q1": 4.3907,
      "valores_atipicos": null
     }
    },
@@ -1976,14 +2241,14 @@
     "valores_atipicos": 4,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 92,
+     "n": 83,
      "minimo": 990.0,
-     "q1": 3694.735,
-     "mediana": 5670.0,
-     "q3": 8288.5,
+     "q1": 3679.49,
+     "mediana": 5650.0,
+     "q3": 8224.0,
      "maximo": 844935.0,
      "razao_max_min": 853.4697,
-     "razao_q3_q1": 2.2433,
+     "razao_q3_q1": 2.2351,
      "valores_atipicos": 4
     }
    },
@@ -1995,14 +2260,14 @@
     "valores_atipicos": 6,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 57,
+     "n": 49,
      "minimo": 0.46,
-     "q1": 0.91,
-     "mediana": 1.49,
-     "q3": 2.3,
+     "q1": 1.0,
+     "mediana": 1.48,
+     "q3": 2.29,
      "maximo": 238.0,
      "razao_max_min": 517.3913,
-     "razao_q3_q1": 2.5275,
+     "razao_q3_q1": 2.29,
      "valores_atipicos": 6
     }
    },
@@ -2011,18 +2276,18 @@
     "total_de_registros": 115,
     "registros_analisados": 115,
     "unidades_distintas": 7,
-    "valores_atipicos": 11,
+    "valores_atipicos": 9,
     "maior_grupo": {
-     "unidade": "SC 50 KG",
-     "n": 51,
-     "minimo": 20.95,
-     "q1": 38.22,
-     "mediana": 41.2,
-     "q3": 47.335,
-     "maximo": 197955.0,
-     "razao_max_min": 9448.926,
-     "razao_q3_q1": 1.2385,
-     "valores_atipicos": 5
+     "unidade": "UN",
+     "n": 36,
+     "minimo": 0.5,
+     "q1": 23.51,
+     "mediana": 45.66,
+     "q3": 94.745,
+     "maximo": 990.0,
+     "razao_max_min": 1980.0,
+     "razao_q3_q1": 4.03,
+     "valores_atipicos": 4
     }
    },
    {
@@ -2033,14 +2298,14 @@
     "valores_atipicos": 1,
     "maior_grupo": {
      "unidade": "UN",
-     "n": 36,
+     "n": 30,
      "minimo": 88.74,
-     "q1": 118.435,
-     "mediana": 212.0,
-     "q3": 394.1625,
+     "q1": 129.445,
+     "mediana": 225.0,
+     "q3": 397.2275,
      "maximo": 4245.0,
      "razao_max_min": 47.8364,
-     "razao_q3_q1": 3.3281,
+     "razao_q3_q1": 3.0687,
      "valores_atipicos": 1
     }
    }

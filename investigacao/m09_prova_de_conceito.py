@@ -4,7 +4,8 @@ Gera, em build/prova/ (fora do Git), uma página HTML e um CSV por código, a pa
 respostas da pesquisa de preços já guardadas no cache. Não é o site: serve para testar,
 com dado real, mediana e quartis por unidade, distribuição, evolução no tempo, UF,
 valores atípicos, link para a compra, mascaramento de fornecedor e escape de texto.
-Compras julgadas por maior desconto aparecem na lista e no CSV, mas ficam fora das estatísticas.
+Só compras com critério de julgamento confirmado como preço unitário entram nas estatísticas. As
+julgadas por maior desconto e as de critério não confirmado aparecem na lista e no CSV, com selo.
 
 Todo texto vindo da fonte passa por `escapar_html`; o CSV passa por `gerar_csv`. A página
 não carrega nada de fora: um CSS e um script locais, com política de conteúdo restrita.
@@ -20,7 +21,8 @@ from pathlib import Path
 
 from investigacao import estatistica, privacidade
 from investigacao.comum import Medicao, gravar
-from investigacao.m05_precos import CODIGOS_DA_PROVA, baixar_precos, unidade_de
+from investigacao.m05_precos import (CODIGOS_DA_PROVA, MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, baixar_precos,
+                                     classe_do_criterio, codigo_do_criterio, unidade_de)
 from investigacao.texto import escapar_html as e
 from investigacao.texto import gerar_csv, url_segura
 
@@ -45,6 +47,7 @@ def preparar(registros: list[dict]) -> list[dict]:
     """Uma linha por item de compra, já com unidade, fornecedor exibível e marcação de valor atípico."""
     por_item = {}
     for registro in registros:
+        codigo_do_criterio(registro)  # contrato: critério fora da lista interrompe aqui, antes de escolher a linha
         chave = registro.get("idCompraItem") or id(registro)
         atual = por_item.get(chave)
         if atual is None or (registro.get("dataHoraAtualizacaoItem") or "") > (atual.get("dataHoraAtualizacaoItem") or ""):
@@ -59,7 +62,7 @@ def preparar(registros: list[dict]) -> list[dict]:
             "unidade": unidade_de(registro), "uf": registro.get("estado") or "", "municipio": registro.get("municipio") or "",
             "orgao": registro.get("nomeUasg") or "", "esfera": ESFERAS.get(registro.get("esfera"), "Não informada"),
             "marca": registro.get("marca") or "", "descricao": registro.get("descricaoDetalhadaItem") or "",
-            "maior_desconto": bool(registro.get("percentualMaiorDesconto")),
+            "criterio": classe_do_criterio(registro),
             "fornecedor": privacidade.fornecedor_publico(registro.get("niFornecedor"), registro.get("nomeFornecedor")),
             "link": link_da_compra(registro),
         })
@@ -68,16 +71,17 @@ def preparar(registros: list[dict]) -> list[dict]:
         grupos[linha["unidade"]].append(linha["preco"])
     limites = {unidade: estatistica.limites_de_valor_atipico(precos) for unidade, precos in grupos.items()}
     for linha in linhas:
-        # None quando a regra não se aplica: compra por maior desconto ou grupo com poucos preços.
-        faixa = None if linha["maior_desconto"] else limites[linha["unidade"]]
+        # None quando a regra não se aplica: critério que não é preço unitário ou grupo com poucos preços.
+        faixa = limites[linha["unidade"]] if linha["criterio"] == PRECO_UNITARIO else None
         linha["atipico"] = None if faixa is None else estatistica.e_valor_atipico(linha["preco"], faixa)
     return sorted(linhas, key=lambda linha: linha["data"], reverse=True)
 
 
 def comparaveis(linhas: list[dict]) -> list[dict]:
-    """Linhas que entram nas estatísticas. Compras julgadas por maior desconto ficam fora: nesse critério
-    o campo de preço unitário pode trazer um valor que não é unitário. Elas continuam na lista e no CSV."""
-    return [linha for linha in linhas if not linha["maior_desconto"]]
+    """Linhas que entram nas estatísticas: só critério confirmado como preço unitário. Maior desconto fica
+    fora porque o campo pode trazer um valor que não é unitário; critério não confirmado, porque não se
+    sabe. As duas continuam na lista e no CSV."""
+    return [linha for linha in linhas if linha["criterio"] == PRECO_UNITARIO]
 
 
 def reais(valor: float) -> str:
@@ -227,7 +231,7 @@ def tabela(cabecalho: list[str], linhas: list[list[str]], legenda: str, numerica
 def pagina(codigo: int, descricao: str, linhas: list[dict], coletado_em: str) -> str:
     validas = comparaveis(linhas)
     if not validas:
-        raise ValueError("Nenhum preço comparável: todas as compras do código foram julgadas por maior desconto")
+        raise ValueError("Nenhum preço comparável: nenhuma compra do código tem critério confirmado como preço unitário")
     unidades = Counter(linha["unidade"] for linha in validas)
     principal = unidades.most_common(1)[0][0]
     # A lista de compras traz todas as da unidade; números, gráficos e tabelas usam só as comparáveis.
@@ -239,11 +243,20 @@ def pagina(codigo: int, descricao: str, linhas: list[dict], coletado_em: str) ->
     atipicos = sum(1 for linha in validas_da_unidade if linha["atipico"])
     datas = sorted(linha["data"] for linha in linhas if linha["data"])
     meses = por_mes(validas_da_unidade)
-    por_desconto = len(linhas) - len(validas)
-    nota_desconto = (f'<p class="nota">Compras julgadas por maior desconto: {inteiro(por_desconto)}. '
-                     'Elas aparecem na lista de compras e no CSV, com selo, mas ficam fora da mediana, dos quartis, '
-                     'dos gráficos e da regra de valor atípico: nesse critério o campo de preço unitário pode trazer '
-                     'um valor que não é unitário.</p>') if por_desconto else ""
+    por_criterio = Counter(linha["criterio"] for linha in linhas)
+    notas_de_criterio = []
+    if por_criterio[MAIOR_DESCONTO]:
+        notas_de_criterio.append(
+            f'<p class="nota">Compras julgadas por maior desconto: {inteiro(por_criterio[MAIOR_DESCONTO])}. '
+            'Nesse critério o campo de preço unitário pode trazer um valor que não é unitário.</p>')
+    if por_criterio[NAO_CONFIRMADO]:
+        notas_de_criterio.append(
+            f'<p class="nota">Compras com critério de julgamento não confirmado: {inteiro(por_criterio[NAO_CONFIRMADO])}. '
+            'A fonte não diz se o preço delas é unitário.</p>')
+    if notas_de_criterio:
+        notas_de_criterio.append('<p class="nota">Essas compras aparecem na lista de compras e no CSV, com selo, mas ficam '
+                                 'fora da mediana, dos quartis, dos gráficos e da regra de valor atípico.</p>')
+    nota_de_criterio = "\n".join(notas_de_criterio)
 
     linhas_unidades = []
     for unidade, quantidade in unidades.most_common():
@@ -270,8 +283,8 @@ def pagina(codigo: int, descricao: str, linhas: list[dict], coletado_em: str) ->
         marcas = []
         if linha["atipico"]:
             marcas.append('<span class="selo">valor atípico</span>')
-        if linha["maior_desconto"]:
-            marcas.append('<span class="selo neutro">maior desconto</span>')
+        if linha["criterio"] != PRECO_UNITARIO:
+            marcas.append(f'<span class="selo neutro">{e(linha["criterio"])}</span>')
         origem = f'<a href="{e(linha["link"])}" rel="noopener noreferrer">ver a compra</a>' if linha["link"] else "sem link"
         linhas_compras.append([e(linha["data"]), e(reais(linha["preco"])) + " " + " ".join(marcas),
                                e(f'{linha["quantidade"]:g}' if isinstance(linha["quantidade"], (int, float)) else ""),
@@ -303,7 +316,7 @@ def pagina(codigo: int, descricao: str, linhas: list[dict], coletado_em: str) ->
 <h2 id="h-resumo">Quanto se pagou por {e(principal)}</h2>
 <p class="nota">{e(principal)} é a unidade de fornecimento com mais registros ({inteiro(len(validas_da_unidade))} de {inteiro(len(validas))}).
 Preços de unidades diferentes não são misturados.</p>
-{nota_desconto}
+{nota_de_criterio}
 <dl class="numeros">
 <div><dt>Mediana</dt><dd>{e(reais(resumo["mediana"]))}</dd></div>
 <div><dt>Metade dos preços fica entre</dt><dd>{e(reais(resumo["q1"]))} e {e(reais(resumo["q3"]))}</dd></div>
@@ -327,7 +340,7 @@ fica marcado o que passa de 1,5 vez a distância entre os quartis. Grupos com me
 {estatistica.MINIMO_PARA_REGRA} preços não recebem marcação.</p>
 <p>Causas possíveis: erro de digitação, unidade diferente da informada, especificação diferente dentro do
 mesmo código, quantidade comprada, região, data, ou preço registrado como total em vez de unitário.
-Compras julgadas por maior desconto não passam pela regra.</p>
+Compras julgadas por maior desconto ou com critério de julgamento não confirmado não passam pela regra.</p>
 </section>
 <section aria-labelledby="h-unidades">
 <h2 id="h-unidades">Todas as unidades deste código</h2>
@@ -427,11 +440,11 @@ JS = '''// Alterna entre tema claro e escuro e lembra a escolha neste navegador.
 
 
 def exportar_csv(linhas: list[dict]) -> str:
-    cabecalho = ["data", "preco_unitario", "quantidade", "unidade", "valor_atipico", "maior_desconto", "orgao", "uf",
+    cabecalho = ["data", "preco_unitario", "quantidade", "unidade", "valor_atipico", "criterio_de_julgamento", "orgao", "uf",
                  "municipio", "esfera", "marca", "fornecedor", "documento_fornecedor", "descricao", "origem"]
     marcacao = {True: "sim", False: "não", None: "não avaliado"}
     corpo = [[linha["data"], linha["preco"], linha["quantidade"], linha["unidade"], marcacao[linha["atipico"]],
-              "sim" if linha["maior_desconto"] else "não", linha["orgao"], linha["uf"], linha["municipio"], linha["esfera"],
+              linha["criterio"], linha["orgao"], linha["uf"], linha["municipio"], linha["esfera"],
               linha["marca"], nome_do_fornecedor(linha["fornecedor"]), linha["fornecedor"]["documento"] or "",
               linha["descricao"], linha["link"] or ""] for linha in linhas]
     return gerar_csv(cabecalho, corpo)
@@ -454,7 +467,8 @@ def main() -> None:
         resumo.append({"codigo": codigo, "registros_na_fonte": len(registros), "linhas_na_pagina": len(linhas),
                        "unidades": len({linha["unidade"] for linha in linhas}),
                        "valores_atipicos": sum(1 for linha in linhas if linha["atipico"]),
-                       "linhas_de_maior_desconto_fora_das_estatisticas": sum(1 for linha in linhas if linha["maior_desconto"]),
+                       "linhas_por_criterio": {classe: sum(1 for linha in linhas if linha["criterio"] == classe)
+                                               for classe in (PRECO_UNITARIO, MAIOR_DESCONTO, NAO_CONFIRMADO)},
                        "linhas_com_link": sum(1 for linha in linhas if linha["link"]),
                        "fornecedor_por_classe": dict(classes.most_common()),
                        "linhas_com_fornecedor_mascarado": sum(quantidade for classe, quantidade in classes.items()

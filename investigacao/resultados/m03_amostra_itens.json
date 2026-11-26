@@ -927,32 +927,35 @@
   }
  },
  "dispersao_de_precos": {
-  "regra": "grupos de mesmo código e mesma unidade com pelo menos 20 preços, sem as compras julgadas por maior desconto",
-  "itens_de_maior_desconto_fora_dos_grupos": 318,
-  "grupos_codigo_unidade_com_preco": 7962,
-  "codigos_com_preco": 7419,
-  "codigos_com_mais_de_uma_unidade": 452,
+  "regra": "grupos de mesmo código e mesma unidade com pelo menos 20 preços, só com as compras de critério menor preço",
+  "itens_fora_dos_grupos_por_criterio": {
+   "Não se aplica": 484,
+   "Maior desconto": 318
+  },
+  "grupos_codigo_unidade_com_preco": 7679,
+  "codigos_com_preco": 7163,
+  "codigos_com_mais_de_uma_unidade": 432,
   "grupos_avaliados": 13,
-  "precos_avaliados": 499,
-  "valores_atipicos": 12,
-  "parcela_de_valores_atipicos": 0.024,
+  "precos_avaliados": 490,
+  "valores_atipicos": 15,
+  "parcela_de_valores_atipicos": 0.0306,
   "razao_max_min": {
    "mediana": 25.4,
    "q3": 148.5,
-   "maxima": 1338000.0
+   "maxima": 377384.6
   },
   "razao_q3_q1": {
-   "mediana": 4.23,
+   "mediana": 3.95,
    "q3": 4.92
   },
   "dez_grupos_mais_dispersos": [
    {
     "codigo": 3697,
     "unidade": "UNIDADE",
-    "n": 32,
-    "razao_max_min": 1338000.0,
-    "razao_q3_q1": 4.33,
-    "valores_atipicos": 2
+    "n": 23,
+    "razao_max_min": 377384.6,
+    "razao_q3_q1": 1.25,
+    "valores_atipicos": 5
    },
    {
     "codigo": 455174,

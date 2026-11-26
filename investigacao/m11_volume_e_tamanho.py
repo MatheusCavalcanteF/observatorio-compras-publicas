@@ -26,7 +26,7 @@ import pyarrow.parquet as pq
 
 from investigacao import privacidade
 from investigacao.comum import PASTA_RESULTADOS, Medicao, gravar
-from investigacao.m05_precos import CODIGOS_DA_PROVA, baixar_precos, unidade_de
+from investigacao.m05_precos import CODIGOS_DA_PROVA, baixar_precos, classe_do_criterio, unidade_de
 
 LIMITES = {
     "github_pages_site_publicado_bytes": 1_000_000_000,
@@ -48,7 +48,7 @@ def linha_do_site(registro: dict) -> dict:
         "uf": registro.get("estado"), "municipio": registro.get("codigoMunicipio"),
         "uasg": registro.get("codigoUasg"), "orgao": registro.get("codigoOrgao"),
         "esfera": registro.get("esfera"), "poder": registro.get("poder"),
-        "marca": (registro.get("marca") or "").strip(), "maior_desconto": bool(registro.get("percentualMaiorDesconto")),
+        "marca": (registro.get("marca") or "").strip(), "criterio": classe_do_criterio(registro),
         "fornecedor_classe": fornecedor["classe"], "fornecedor_documento": fornecedor["documento"],
         "fornecedor_nome": fornecedor["nome"],
     }

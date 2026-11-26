@@ -120,22 +120,36 @@ identificação completa pelo catálogo
 - Na pesquisa de preços a unidade vem em três campos (sigla, capacidade e medida), o que
   permite separar "embalagem de 200 g" de "quilograma". Mas a capacidade vem zerada em parte
   dos registros: 1.938 de 5.060 no milho em conserva [m05].
-- **Milho verde em conserva (462824):** 5.060 registros, 19 unidades. Por quilograma, sem as
-  compras julgadas por maior desconto, a mediana é R$ 16,50 e metade dos preços fica entre
-  R$ 13,49 e R$ 20,00 (1.746 preços). O menor é R$ 0,01 e o maior, R$ 1.349,70 [m05].
-- **Pneu 215/55 R17 (619112):** 350 registros. Mediana de R$ 568, com metade dos preços entre
-  R$ 325 e R$ 1.370 [m05]. A faixa larga dentro de um código tão específico sugere que o
-  código não separa tudo o que importa no preço.
+- **Milho verde em conserva (462824):** 5.060 registros, 19 unidades. Por quilograma, só com
+  as compras de critério confirmado como preço unitário, a mediana é R$ 16,82 e metade dos
+  preços fica entre R$ 13,84 e R$ 20,26 (1.580 preços). O menor é R$ 0,01 e o maior,
+  R$ 166,67 [m05]. Com as 166 compras de critério não confirmado, seriam 1.746 preços, com
+  mediana de R$ 16,50 e metade entre R$ 13,49 e R$ 20,00 [m05].
+- **Pneu 215/55 R17 (619112):** 350 registros. Nos 340 de critério confirmado como preço
+  unitário, mediana de R$ 552, com metade dos preços entre R$ 320 e R$ 1.370 [m05]. A faixa
+  larga dentro de um código tão específico sugere que o código não separa tudo o que importa
+  no preço.
 - **Em 30 códigos sorteados** entre os que tiveram preço na amostra: 23 têm mais de uma
   unidade. No maior grupo de cada código (27 grupos com 20 preços ou mais), o maior preço é
   96 vezes o menor na mediana dos códigos, mas o terceiro quartil é só 1,8 vez o primeiro
   [m05]. O miolo da distribuição é estreito; os extremos é que são enormes. Mediana e quartis
   são a estatística certa, e mínimo e máximo sozinhos enganam.
-- **Maior desconto.** Em gasolina, 122 dos 500 registros mais recentes vêm de compras
-  julgadas por maior desconto, e há "preço unitário" de R$ 14.554.400 por litro [m05]. Nesse
-  critério o campo pode trazer um valor que não é unitário. Essas compras ficam fora dos
-  quartis e da regra de valores atípicos. Sem elas, ainda há gasolina a R$ 2.052.940 por
-  litro: excluir o maior desconto não dispensa a regra [m05].
+- **Critério de julgamento.** Na pesquisa de preços, o campo `criterioJulgamento` mistura
+  letras do sistema antigo com números do PNCP. Nos 14.554 itens de compra lidos pela
+  medição 5, ele vem como V (9.148), 1 (3.362), D (331), 2 (169), 0 (1.044) ou vazio (500)
+  [m05]. Quando a compra também está na amostra do módulo de contratações, que traz o nome do
+  critério, 1 e V aparecem como menor preço (93 e 67 registros), D como maior desconto (10) e
+  0 como "não se aplica" (15) [m05]. O 2 não aparece nesse cruzamento; no módulo de
+  contratações, o critério de número 2 do PNCP se chama "Maior desconto". O percentual de
+  desconto não basta para separar: o 2 vem com percentual zero.
+- **Só entra o preço unitário confirmado.** Os quartis e a regra de valores atípicos usam só
+  as compras de critério V ou 1. Maior desconto (D, 2 ou percentual acima de zero) e critério
+  não confirmado (0 ou vazio) ficam fora e são contados à parte. Um valor fora dessa lista
+  interrompe a coleta, para que a classificação seja revista. Em gasolina, 183 dos 500
+  registros mais recentes vêm de compras julgadas por maior desconto, e há "preço unitário"
+  de R$ 14.554.400 por litro; outros 120 têm critério não confirmado [m05]. Mesmo só com o
+  preço unitário confirmado, ainda há gasolina a R$ 1.605.100 por litro: separar o critério
+  não dispensa a regra [m05].
 - **Outras armadilhas** [m07, amostra de 19.608 resultados]: 347 resultados cancelados; 0,4%
   dos itens com mais de um fornecedor; 47 preços abaixo de um centavo; nenhum em moeda
   estrangeira. Na amostra de itens [m03], 14% têm orçamento sigiloso e 1.674 de 45.513 foram
@@ -240,7 +254,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam |
 | `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
 | `marca` | `marca` | Texto livre, sempre escapado |
-| `maior_desconto` | `percentualMaiorDesconto` | Fica fora das estatísticas de preço unitário |
+| `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1), maior desconto (D, 2 ou percentual acima de zero) ou critério não confirmado (0, vazio). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
 | `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento | Documento e nome só para pessoa jurídica confirmada |
 
 Conciliação a cada coleta: total de registros que a API informa por PDM contra o total
@@ -251,13 +265,16 @@ gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
 Dentro de um grupo de mesmo código e mesma unidade, com pelo menos 20 preços, compara-se o
 logaritmo de cada preço com os quartis do grupo. Fica marcado como valor atípico o preço que
 passa de um múltiplo da distância entre os quartis, para cima ou para baixo. O logaritmo
-entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância. Compras
-julgadas por maior desconto não entram no grupo nem recebem marcação.
+entra porque preço varia por proporção: o dobro e a metade ficam à mesma distância. Só
+entram no grupo as compras de critério confirmado como preço unitário; as de maior desconto
+e as de critério não confirmado não entram nem recebem marcação.
 
-Com o múltiplo clássico de 1,5, a regra marca 4,2% dos 4.837 preços dos códigos sorteados e
-51 dos 360 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
-3, marca 1,8% [m05]. As contas já deixam de fora as compras por maior desconto. A proposta é
-usar 3 no site, para que a marcação aponte o que está realmente longe.
+Com o múltiplo clássico de 1,5, a regra marca 4,2% dos 4.236 preços dos códigos sorteados e
+9 dos 188 preços de gasolina por litro, um produto de preço muito concentrado. Com múltiplo
+3, marca 1,8% [m05]. Se as compras de critério não confirmado entrassem, a parcela nos
+códigos sorteados seria a mesma, em 4.833 preços, mas a gasolina por litro teria 44 marcados
+em 308 [m05]. A proposta é usar 3 no site, para que a marcação aponte o que está realmente
+longe.
 
 É uma descrição estatística. A página explica a regra e lista as causas possíveis: erro de
 digitação, unidade diferente da informada, especificação diferente dentro do mesmo código,
@@ -265,16 +282,20 @@ quantidade, região, data, ou valor total registrado como unitário.
 
 ### Tamanho e hospedagem
 
-Medido em 14.554 registros, com as colunas do esquema acima [m11]:
+Medido em 14.554 registros, com as colunas do esquema acima [m11]. Os registros vêm de 42
+consultas escolhidas (os 2 códigos da prova de conceito, os 30 códigos sorteados e os 10 PDMs
+de materiais variados), não de uma amostra aleatória do acervo.
 
 | Formato | Bytes por registro | Acervo estimado (6,7 milhões de registros) | Faixa de 95% |
 |---|---|---|---|
-| Parquet comprimido | 31 | 205 MB | 67 a 404 MB |
-| JSON | 406 | 2,7 GB | 0,9 a 5,3 GB |
-| JSON comprimido | 51 | 341 MB | 112 a 671 MB |
+| Parquet comprimido | 31 | 206 MB | 68 a 405 MB |
+| JSON | 414 | 2,8 GB | 0,9 a 5,4 GB |
+| JSON comprimido | 52 | 344 MB | 113 a 678 MB |
 
 A estimativa do acervo vem de 60 PDMs sorteados e tem faixa larga, de 2,2 a 13,2 milhões de
-registros, porque poucos PDMs concentram quase tudo [m06].
+registros, porque poucos PDMs concentram quase tudo [m06]. A faixa de 95% cobre só essa
+incerteza do número de registros: o tamanho por registro entra como valor fixo, sem margem
+própria.
 
 Limites lidos na documentação em 13/11/2026:
 
@@ -330,8 +351,9 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - A pesquisa de preços só cobre o Compras.gov.br. Apresentar o site como retrato de todas as
   compras públicas seria falso; a cobertura medida aparece na página inicial.
 - Preço que não é unitário, unidade com capacidade zerada e especificação diferente no mesmo
-  código geram comparações enganosas. Por isso a separação por unidade, a exclusão de maior
-  desconto e a explicação da regra.
+  código geram comparações enganosas. Por isso a separação por unidade, só o critério
+  confirmado como preço unitário nas estatísticas e a explicação da regra. A fonte também
+  muda códigos: um valor de critério desconhecido interrompe a coleta.
 - A estimativa de volume tem faixa larga. A trava de tamanho na montagem do site evita uma
   publicação que estoure o limite.
 

@@ -23,9 +23,12 @@ Medições de 13 de novembro de 2026, detalhadas no plano:
   sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
 - No módulo de contratações do Compras.gov.br, os itens incluídos depois de 17 de abril de
   2026 não trazem código de catálogo. Antes disso, 79% traziam (amostra de 18.477 itens).
-- Para o milho verde em conserva comprado por quilograma, a mediana é R$ 16,50 e metade dos
-  preços fica entre R$ 13,49 e R$ 20,00, em 1.746 registros, sem as compras julgadas por
-  maior desconto. O menor preço registrado é R$ 0,01 e o maior, R$ 1.349,70.
+- Para o milho verde em conserva comprado por quilograma, a mediana é R$ 16,82 e metade dos
+  preços fica entre R$ 13,84 e R$ 20,26, em 1.580 registros com critério de julgamento
+  confirmado como preço unitário. Nesse grupo, o menor preço é R$ 0,01 e o maior, R$ 166,67.
+- O código do critério de julgamento na pesquisa de preços mistura dois sistemas, e o
+  percentual de desconto não basta para separar o maior desconto. Só entra nas estatísticas o
+  critério confirmado como preço unitário; um valor desconhecido interrompe a coleta.
 - A fonte publica o CPF de fornecedores pessoa física. O projeto mascara pessoa física e
   empresário individual antes de gerar qualquer arquivo publicável.
 
