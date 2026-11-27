@@ -41,7 +41,8 @@ def gerar_csv(cabecalho: list[str], linhas: list[list]) -> str:
 
 def url_segura(valor: str, dominios: tuple[str, ...]) -> str | None:
     """Aceita só links HTTPS para os domínios informados; qualquer outra coisa vira None."""
-    correspondencia = re.match(r"^https://([A-Za-z0-9.-]+)(/[^\s\"'<>]*)?$", str(valor or ""))
+    # fullmatch, e não match com $: o $ aceita uma quebra de linha no fim do texto.
+    correspondencia = re.fullmatch(r"https://([A-Za-z0-9.-]+)(/[^\s\"'<>]*)?", str(valor or ""))
     if correspondencia and correspondencia.group(1).lower() in dominios:
         return valor
     return None

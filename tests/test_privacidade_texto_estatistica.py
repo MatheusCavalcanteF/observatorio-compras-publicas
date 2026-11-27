@@ -113,6 +113,13 @@ def test_url_segura_so_aceita_https_de_dominio_conhecido():
     assert texto.url_segura("http://pncp.gov.br/x", dominios) is None
 
 
+@pytest.mark.parametrize("final", ["\n", "\r\n", "\r", " "])
+def test_url_segura_recusa_url_terminada_em_quebra_de_linha_ou_espaco(final):
+    dominios = ("pncp.gov.br",)
+    assert texto.url_segura("https://pncp.gov.br/app/editais/1/2026/3" + final, dominios) is None
+    assert texto.url_segura("https://pncp.gov.br" + final, dominios) is None
+
+
 @pytest.mark.parametrize("bruta", ["Unidade", "UNIDADE", "Unidade  ", " unidade.", "UNIDADE "])
 def test_unidades_que_so_diferem_na_escrita_ficam_iguais(bruta):
     assert texto.normalizar_unidade(bruta) == "UNIDADE"
