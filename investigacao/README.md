@@ -39,7 +39,7 @@ gravaram, então rode na ordem dos números.
 | `m04_codigo_no_tempo` | Quando o código de catálogo some do módulo de contratações | Contagem |
 | `m05_precos` | Pesquisa de preços: dois códigos inteiros, dez materiais, trinta códigos sorteados | Contagem e amostra |
 | `m06_volume_da_pesquisa_de_precos` | Tamanho do catálogo e estimativa do acervo de preços | Amostra de PDMs |
-| `m07_amostra_resultados` | Fornecedores, cancelamentos e regra de mascaramento | Amostra |
+| `m07_amostra_resultados` | Fornecedores, cancelamentos, regra de mascaramento e natureza fora da tabela da Receita | Amostra |
 | `m08_pncp` | PNCP comparado com o Compras.gov.br | Contagem e amostra |
 | `m09_prova_de_conceito` | Página local de dois códigos, em `build/prova/` | Contagem |
 | `m10_outras_fontes` | Se cada outra fonte responde a um programa | Sondagem |

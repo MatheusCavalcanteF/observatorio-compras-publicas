@@ -92,6 +92,18 @@ def test_natureza_fora_da_tabela_e_mascarada(codigo):
     assert classe(Cadastro(natureza=codigo)) == p.SEM_CONFIRMACAO
 
 
+@pytest.mark.parametrize("natureza,fora", [
+    ("9999", True), ("21", True), ("abcd", True), ("２０６２", True), (9999, True),
+    ("2062", False), ("206-2", False), (" 2054 ", False), (2135, False), ("0000", False),
+    ("", False), ("  ", False), (None, False),  # vazia é natureza não informada, contada à parte
+])
+def test_contagem_de_natureza_fora_da_tabela(natureza, fora):
+    assert p.natureza_fora_da_tabela(natureza) is fora
+    if fora:
+        # Tudo o que a contagem acusa é de fato mascarado.
+        assert p.classificar_fornecedor(CNPJ, NOME, natureza_juridica=natureza) == p.SEM_CONFIRMACAO
+
+
 @pytest.mark.parametrize("codigo,esperada", [("213-5", p.MEI), ("230-5", p.UMA_PESSOA), ("206-2", p.SEM_CONFIRMACAO)])
 def test_natureza_com_digito_separado_e_reconhecida(codigo, esperada):
     assert p.classificar_fornecedor(CNPJ, NOME, natureza_juridica=codigo) == esperada

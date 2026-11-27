@@ -160,6 +160,13 @@
    "parcela_das_demais_pessoas_juridicas_exibida": 0.9922
   },
   "sem_natureza_juridica": 0,
+  "natureza_fora_da_tabela": {
+   "regra": "natureza informada pela fonte que não está na tabela da Receita lida em 26/11/2026 (medição 14); o fornecedor fica mascarado",
+   "linhas": 0,
+   "fornecedores": 0,
+   "fornecedores_de_pessoa_juridica": 3887,
+   "codigos": {}
+  },
   "pessoa_fisica_mais_empresario_individual_sobre_o_total": 0.1137
  },
  "precos_dos_resultados_informados": {

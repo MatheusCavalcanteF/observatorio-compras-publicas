@@ -111,6 +111,16 @@ def classe_pelo_cadastro(cadastro: Cadastro) -> str:
     return PESSOA_JURIDICA
 
 
+def natureza_fora_da_tabela(natureza) -> bool:
+    """Natureza informada que não está na tabela de 26/11/2026 e por isso mascara o fornecedor.
+
+    Vazia não entra: é natureza não informada. As medições contam esses casos, para a lista de
+    naturezas mascaradas não crescer sem ninguém ver (decisão de 27/11/2026).
+    """
+    texto = "" if natureza is None else str(natureza).strip()
+    return bool(texto) and so_digitos(texto) not in NATUREZAS_CONHECIDAS
+
+
 def _classe_da_limitada(socios) -> str:
     """Na dúvida, esconde: quadro ausente, vazio ou fora da forma (número, tipo) não exibe nome."""
     try:

@@ -5,8 +5,9 @@ cada dia e PAGINAS páginas repartidas na proporção desse total. Valem as mesm
 de amostra por conglomerado.
 
 Mede as armadilhas de preço e de privacidade: vários fornecedores no mesmo item, resultados
-cancelados, moeda estrangeira, valores simbólicos, tipo de pessoa do fornecedor, e quanto a
-regra de mascaramento por razão social concorda com a natureza jurídica informada.
+cancelados, moeda estrangeira, valores simbólicos, tipo de pessoa do fornecedor, quanto a
+regra de mascaramento por razão social concorda com a natureza jurídica informada e quantos
+fornecedores têm natureza fora da tabela da Receita.
 
 Rodar: python -m investigacao.m07_amostra_resultados
 """
@@ -73,6 +74,13 @@ def main() -> None:
     def e_individual(linha) -> bool:
         return str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL
 
+    # Natureza fora da tabela da Receita mascara o fornecedor (decisão de 27/11/2026). O documento
+    # só serve para contar fornecedores distintos e não vai para o resultado.
+    fora_da_tabela = [linha for linha in juridicas if privacidade.natureza_fora_da_tabela(linha.get("naturezaJuridicaId"))]
+
+    def fornecedores(grupo) -> int:
+        return len({privacidade.so_digitos(linha.get("niFornecedor")) for linha in grupo})
+
     classes = {id(linha): sem_natureza(linha) for linha in juridicas}
     exibidos = [linha for linha in juridicas if classes[id(linha)] == privacidade.PESSOA_JURIDICA]
     individuais_exibidos = sum(1 for linha in exibidos if e_individual(linha))
@@ -113,6 +121,15 @@ def main() -> None:
                     len(exibidos) - individuais_exibidos, nao_individuais),
             },
             "sem_natureza_juridica": sum(1 for linha in juridicas if not linha.get("naturezaJuridicaId")),
+            "natureza_fora_da_tabela": {
+                "regra": "natureza informada pela fonte que não está na tabela da Receita lida em 26/11/2026 "
+                         "(medição 14); o fornecedor fica mascarado",
+                "linhas": len(fora_da_tabela),
+                "fornecedores": fornecedores(fora_da_tabela),
+                "fornecedores_de_pessoa_juridica": fornecedores(juridicas),
+                "codigos": dict(Counter(privacidade.so_digitos(linha.get("naturezaJuridicaId")) or "sem dígitos"
+                                        for linha in fora_da_tabela).most_common()),
+            },
             "pessoa_fisica_mais_empresario_individual_sobre_o_total": proporcao(
                 len(individual) + sum(1 for linha in linhas if linha.get("tipoPessoa") == "PF"), len(linhas)),
         },
