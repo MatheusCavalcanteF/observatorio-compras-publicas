@@ -1,5 +1,5 @@
 {
- "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a Etapa 0 inteira e conta toda tentativa de rede, inclusive as que falham.",
+ "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a investigação inteira, da Etapa 0 às medições do começo da fase 1, e conta toda tentativa de rede, inclusive as que falham.",
  "intervalo_segundos": 1.0,
  "bloqueios_seguidos_para_parar": 3,
  "teto_padrao": 30,

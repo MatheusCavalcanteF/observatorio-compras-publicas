@@ -4,6 +4,7 @@ Nome provisório. Este documento fecha a etapa de investigação: o que as fonte
 entregam de verdade, o que dá para construir com elas a custo zero e em que ordem.
 
 Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros originais em 25 de
+novembro de 2026, e a medição 14, primeira da fase 1, listou os arquivos do CNPJ em 26 de
 novembro de 2026. Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
@@ -176,6 +177,46 @@ identificação completa pelo catálogo
   jurídicas [m07]. É uma amostra: o resultado não garante zero no acervo inteiro. Por isso,
   desde 25/11/2026 essa regra não basta para exibir nome (ver "Decisões").
 
+### 6. Os arquivos do CNPJ estão num compartilhamento de arquivos da Receita
+
+O cruzamento com o cadastro do CNPJ decide quem é empresário individual ou MEI, e só depois
+dele um nome de fornecedor pode aparecer. Na sondagem de 13/11 o caminho antigo dos arquivos
+devolveu 404 [m10]. A [página do gov.br sobre esses dados](https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/cadastros/consultas/dados-publicos-cnpj)
+pediu autenticação quando lida em 26/11/2026, então o endereço foi seguido a partir do próprio
+domínio de arquivos:
+
+- A raiz de `arquivos.receitafederal.gov.br` redireciona para um compartilhamento público de
+  arquivos chamado "Publico". A listagem das pastas só sai por WebDAV (pedido PROPFIND), sem
+  conta e sem chave; o cliente de coleta passou a aceitar esse método, só para leitura [m14].
+- Os arquivos ficam em `Dados/Cadastros/CNPJ`, uma pasta por mês: 43 meses, de 2023-05 a
+  2026-11. Na mesma pasta há um `cnpj.tar.gz` de 64 GB, de 28/01/2026, que não foi aberto
+  [m14].
+- O mês mais recente, 2026-11, foi gravado em 16/11/2026: 37 arquivos, 7,87 GB [m14].
+
+| Grupo | Arquivos | Tamanho | Uso na fase 1 |
+|---|---|---|---|
+| Empresas | 10 | 1,40 GB | Cruzamento: natureza jurídica de cada CNPJ |
+| Simples | 1 | 314 MB | Cruzamento: opção pelo MEI |
+| Naturezas | 1 | 1,6 KB | Cruzamento: nome de cada código de natureza jurídica |
+| Estabelecimentos | 10 | 5,46 GB | Não usado: endereço e situação de cada estabelecimento |
+| Sócios | 10 | 699 MB | Nunca baixado: nomes de sócios ficam fora do projeto |
+| Outras tabelas | 5 | 70 KB | Não usado |
+
+O cruzamento precisa de 1,71 GB por mês [m14]. A listagem traz tamanho, data e etag de cada
+arquivo, mas nenhuma soma de verificação [m14]. A conferência do download fica com o tamanho
+da listagem e com o CRC que cada arquivo zip já guarda.
+
+A tabela de naturezas tem 92 códigos, e sete descrevem uma pessoa só [m14]: 2135 Empresário
+(Individual), 2305 e 2313 Empresa Individual de Responsabilidade Limitada, 2321 Sociedade
+Unipessoal de Advocacia, 4014 Empresa Individual Imobiliária, 4090 Candidato a Cargo Político
+Eletivo e 4120 Produtor Rural (Pessoa Física). A regra decidida em 25/11 fala em empresário
+individual e MEI, o que cobre o 2135 e a opção pelo MEI, não os outros cinco. A sociedade
+limitada unipessoal não tem código próprio: fica dentro de 2062, Sociedade Empresária Limitada.
+
+O dicionário de colunas não estava nas pastas de documentos listadas (`Documentos`, `Manuais` e
+`Técnicos`). As colunas de natureza jurídica e de opção pelo MEI serão conferidas nos próprios
+arquivos, na próxima entrega.
+
 ## O que já existe
 
 Lido nas páginas públicas em 13/11/2026, sem criar conta e sem passar por login.
@@ -213,14 +254,14 @@ frequência conforme a página de cada fonte.
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela) |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
-| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | O endereço dos arquivos mudou e não foi localizado |
+| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 (seção 6) [m14] |
 | SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Não acessível por programa nesta sondagem |
 | FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Não avaliada |
 | TCU, dados abertos | Fiscalizações | 404 no endereço testado | Endereço correto não localizado |
 | Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Não avaliada |
 
-Seis das doze linhas ficaram sem avaliação completa. Elas só importam a partir da fase 2 e
-serão retomadas quando cada uma entrar no escopo.
+Cinco das doze linhas ficaram sem avaliação completa: TCE-RS, SINAPI, FIPE, TCU e Querido
+Diário. Elas só importam a partir da fase 2 e serão retomadas quando cada uma entrar no escopo.
 
 ## Arquitetura
 
@@ -258,6 +299,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam |
 | `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
 | `marca` | `marca` | Texto livre, sempre escapado |
+| `unidade_a_conferir` | verificação de unidade | Marca do preço que parece de embalagem ou de lote. O preço continua nas estatísticas |
 | `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1 sem percentual de desconto), maior desconto (D, 2, ou V e 1 com percentual acima de zero) ou critério não confirmado (0, vazio, com ou sem percentual). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
 | `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento e cadastro do CNPJ | Nome e documento só para pessoa jurídica que o cadastro do CNPJ confirma como não sendo empresário individual nem MEI. Sem o cruzamento, nenhum nome |
 
@@ -299,18 +341,24 @@ Com o múltiplo 3, 21 dos 30 marcados não se comparam com o grupo (unidade erra
 produto) e 3 são preços reais que só estão longe da mediana: 10%, com intervalo de 95% de 3%
 a 26% [m13]. Com 1,5, são 17 e 10: 33% de preços reais, de 19% a 51%. Na faixa entre os dois
 múltiplos, 9 dos 15 são preços reais, como caixas de lâmina de bisturi a 2,1 vezes a mediana
-ou espumadeiras industriais a 2,4 vezes. A marcação existe para avisar que um preço talvez
-não se compare com os outros, e com 1,5 um terço dos avisos cairia sobre preço comparável. Por
-isso o site usa 3.
+ou espumadeiras industriais a 2,4 vezes.
+
+Os dois intervalos se sobrepõem, de 19% a 26%, com 30 preços de cada lado. A medição não mostra
+que o 3 erra menos; mostra uma diferença que pode ser do sorteio. A escolha do 3 é uma decisão
+tomada com essa incerteza, não um resultado medido. A marcação existe para avisar que um preço
+talvez não se compare com os outros, e a decisão prefere menos avisos sobre preço comparável,
+aceitando o custo descrito abaixo.
 
 O custo do 3 é deixar passar erros. Dos 15 marcados só pelo 1,5, 2 são erro de unidade, e um
 é grosseiro: papel higiênico registrado por unidade a R$ 8.500, com quantidade 1, 988 vezes a
 mediana [m13]. Nesse grupo, o terceiro quartil é 20 vezes o primeiro (R$ 22,28 contra
 R$ 1,11), sinal de que "unidade" ali quer dizer coisas diferentes, e com essa distância entre
 os quartis o 3 não alcança o valor. Como erro de unidade foi a causa mais comum nos dois
-sorteios, a proposta para a fase 1 é uma verificação de unidade ao lado da regra: preço vezes
-a capacidade da embalagem perto da mediana do grupo (R$ 0,83 por fardo de 64 rolos é preço de
-rolo), ou quantidade 1 com valor de lote. Essa verificação ainda não foi medida.
+sorteios, a fase 1 traz uma verificação de unidade ao lado da regra (decisão de 26/11/2026):
+preço vezes a capacidade da embalagem perto da mediana do grupo (R$ 0,83 por fardo de 64 rolos
+é preço de rolo), ou quantidade 1 com valor de lote. O preço que cair nela recebe a marca
+"unidade a conferir" e continua no grupo, nas estatísticas e na tabela; a marca não exclui
+nada. Quantos preços ela marca e quantos acerta ainda não foi medido.
 
 É uma descrição estatística. A página explica a regra e lista as causas na ordem em que
 apareceram na amostra: unidade diferente da informada, inclusive lote registrado como uma
@@ -344,6 +392,9 @@ Limites lidos na documentação em 13/11/2026:
   aviso acima de 50 MiB e bloqueio acima de 100 MiB por arquivo.
 - [Cloudflare Pages](https://developers.cloudflare.com/pages/platform/limits/), plano
   gratuito: 20 mil arquivos por site, 25 MiB por arquivo e 500 publicações por mês.
+- [GitHub, anexos de versão](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases),
+  lido em 26/11/2026: cada arquivo abaixo de 2 GiB, até 1.000 anexos por versão e nenhum limite
+  de tamanho total nem de banda.
 
 O que isso decide:
 
@@ -359,10 +410,11 @@ O que isso decide:
   índice único com os 346 mil itens do catálogo [m06] ficaria pesado para carregar no celular;
   o tamanho dele não foi medido.
 - **Dados fora do repositório de código.** Os arquivos gerados vão direto para a publicação
-  e não entram no histórico do Git. Falta decidir onde o acervo tratado fica entre uma
-  publicação e a seguinte, já que a coleta é incremental: o cache do Actions some depois de
-  dias sem uso, e anexos de versão (release) ou a minha máquina são as outras opções. Fica
-  para o começo da fase 1.
+  e não entram no histórico do Git. Entre uma publicação e a seguinte, o acervo tratado fica
+  em anexos de versão (release) do GitHub, cada um com a soma de verificação ao lado (decisão
+  de 26/11/2026). Só vai para lá dado já mascarado; a coleta bruta nunca sai da minha máquina
+  ou do executor do Actions. Pelo limite de 2 GiB por anexo, mesmo o acervo inteiro no limite
+  superior da estimativa (405 MB em Parquet) caberia num anexo só.
 
 ## Decisões de 25 de novembro de 2026
 
@@ -376,8 +428,19 @@ O que isso decide:
   documento de fornecedor antes dele.
 - **Hospedagem.** GitHub Pages, publicado pelo GitHub Actions, sem dados no histórico do Git.
   O site recebe resumos JSON por PDM e o acervo em Parquet por classe e ano.
-- **Valor atípico.** Múltiplo 3, pelo resultado da medição 13 (seção "Regra de valores
-  atípicos").
+- **Valor atípico.** Múltiplo 3. É uma decisão, não um resultado medido: na medição 13 os
+  intervalos dos dois múltiplos se sobrepõem, com 30 preços de cada lado (seção "Regra de
+  valores atípicos").
+
+## Decisões de 26 de novembro de 2026
+
+- **Acervo entre publicações.** Anexos de versão (release) do GitHub, com soma de verificação
+  de cada arquivo. Só dado já mascarado; a coleta bruta nunca sai da máquina ou do executor do
+  Actions. Num repositório público o anexo é público como o site, então vale para ele tudo o
+  que vale para o site.
+- **Verificação de unidade.** Entra na fase 1 como a marca "unidade a conferir", sem excluir o
+  preço.
+- **README.** Descreve a cobertura real da primeira versão, sem prometer "todas as compras".
 
 ## Escopo da primeira versão
 
@@ -386,7 +449,7 @@ Entra:
 - materiais com código de catálogo comprados pelo Compras.gov.br, a partir da pesquisa de
   preços, começando pelas classes com mais registros e publicando classe por classe;
 - página do item com mediana, quartis, distribuição, evolução mensal, UF, valores atípicos,
-  link para cada compra e exportação em CSV;
+  marca de unidade a conferir, link para cada compra e exportação em CSV;
 - busca por nome, filtros por unidade, UF, esfera e período;
 - fornecedor pessoa jurídica com nome e CNPJ, só depois do cruzamento com a base de CNPJ;
 - metodologia pública e canal para reportar erro.
@@ -433,8 +496,12 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - A regra da razão social para empresário individual foi medida numa amostra, e um caso pode
   escapar. Por isso o nome só aparece depois do cruzamento com a natureza jurídica do
   cadastro do CNPJ, que entra na fase 1. O canal de erro precisa permitir pedido de retirada.
-- O endereço atual dos arquivos do CNPJ não foi localizado na sondagem [m10]. Sem ele, a fase
-  1 publica preços sem fornecedor.
+- O endereço dos arquivos do CNPJ já mudou uma vez sem aviso. O atual foi localizado [m14],
+  e a página do gov.br sobre esses dados pede autenticação. Se ele sumir de novo, a fase 1
+  publica preços sem fornecedor.
+- Empresário individual e MEI não são os únicos CNPJs com nome de pessoa: a tabela de naturezas
+  tem outros cinco códigos de uma pessoa só, e a sociedade limitada unipessoal não tem código
+  próprio (seção 6) [m14].
 - Nome de sócio fica fora do projeto.
 
 **Segurança**
@@ -464,9 +531,9 @@ decisões de 25/11/2026.
 - **Fase 1: materiais com código.** A fonte passa a ser a pesquisa de preços, pelo motivo da
   seção 2. O mascaramento de fornecedor e o cruzamento com a base de CNPJ da Receita entram
   aqui, e não na fase 5, porque a fonte entrega CPF e nome de pessoa física e só o cadastro
-  diz quem é MEI. Entrega: coleta, normalização de unidades, regra de valores atípicos com
-  múltiplo 3, busca, página do item, filtros, exportação e publicação no GitHub Pages.
-  Proposta, ainda sem medição: verificação de unidade ao lado da regra.
+  diz quem é MEI. Os arquivos do CNPJ já foram localizados (seção 6) [m14]. Entrega: coleta,
+  normalização de unidades, regra de valores atípicos com múltiplo 3, marca de unidade a
+  conferir, busca, página do item, filtros, exportação e publicação no GitHub Pages.
 - **Fase 2: contexto.** Correção pelo IPCA, comparação entre órgãos parecidos, páginas de
   órgãos e indicador de qualidade dos dados publicados. O indicador mede a publicação
   (campos preenchidos, unidade utilizável, atraso), nunca a conduta do órgão.
@@ -508,3 +575,7 @@ decisões de 25/11/2026.
   caso gravada no script; "valor crível" depende de conhecer o preço do produto, e "preço
   real" quer dizer que o registro não mostra erro, não que o preço tenha sido conferido com o
   órgão.
+- **Arquivos do CNPJ.** A medição 14 lista pastas e lê só a tabela de naturezas. As bases não
+  foram baixadas, as colunas não foram conferidas e o `cnpj.tar.gz` não foi aberto. O
+  redirecionamento da raiz do domínio veio do cache de 13/11; a listagem de 26/11, feita com o
+  mesmo identificador de compartilhamento, mostra que ele continuava valendo.

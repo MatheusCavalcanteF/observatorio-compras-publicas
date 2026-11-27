@@ -1,0 +1,721 @@
+{
+ "script": "Medição 14: onde estão os arquivos abertos do CNPJ da Receita Federal e o que eles pesam.",
+ "semente": 20261113,
+ "respostas_usadas": 7,
+ "coleta_inicio": "2026-11-13T22:39:29Z",
+ "coleta_fim": "2026-11-27T01:25:31Z",
+ "tipo": "listagem do compartilhamento (contagem) e leitura de uma tabela de 1,6 KB; as bases não foram baixadas",
+ "endereco_inicial": "https://arquivos.receitafederal.gov.br/",
+ "redireciona_para": "https://arquivos.receitafederal.gov.br/index.php/s/gn672Ad4CF8N6TK",
+ "pasta_webdav": "https://arquivos.receitafederal.gov.br/public.php/dav/files/gn672Ad4CF8N6TK/Dados/Cadastros/CNPJ/",
+ "meses_publicados": {
+  "quantidade": 43,
+  "primeiro": "2023-05",
+  "ultimo": "2026-11"
+ },
+ "outros_itens_da_pasta": [
+  {
+   "nome": "cnpj.tar.gz",
+   "pasta": false,
+   "bytes": 63954782749,
+   "modificado_em": "2026-01-28T15:22:29Z"
+  }
+ ],
+ "mes_mais_recente": {
+  "pasta": "2026-11",
+  "bytes": 7870490248,
+  "modificado_em": "2026-11-16T10:10:13Z",
+  "arquivos": 37
+ },
+ "soma_de_verificacao_publicada": 0,
+ "grupos": [
+  {
+   "grupo": "Cnaes",
+   "arquivos": 1,
+   "bytes": 22078,
+   "uso": "não usado na fase 1: tabela auxiliar"
+  },
+  {
+   "grupo": "Empresas",
+   "arquivos": 10,
+   "bytes": 1396430924,
+   "uso": "cruzamento: natureza jurídica de cada CNPJ básico"
+  },
+  {
+   "grupo": "Estabelecimentos",
+   "arquivos": 10,
+   "bytes": 5461217867,
+   "uso": "não usado na fase 1: endereço e situação de cada estabelecimento"
+  },
+  {
+   "grupo": "Motivos",
+   "arquivos": 1,
+   "bytes": 1180,
+   "uso": "não usado na fase 1: tabela auxiliar"
+  },
+  {
+   "grupo": "Municipios",
+   "arquivos": 1,
+   "bytes": 43443,
+   "uso": "não usado na fase 1: tabela auxiliar"
+  },
+  {
+   "grupo": "Naturezas",
+   "arquivos": 1,
+   "bytes": 1585,
+   "uso": "cruzamento: nome de cada código de natureza jurídica"
+  },
+  {
+   "grupo": "Paises",
+   "arquivos": 1,
+   "bytes": 2745,
+   "uso": "não usado na fase 1: tabela auxiliar"
+  },
+  {
+   "grupo": "Qualificacoes",
+   "arquivos": 1,
+   "bytes": 980,
+   "uso": "não usado na fase 1: tabela auxiliar"
+  },
+  {
+   "grupo": "Simples",
+   "arquivos": 1,
+   "bytes": 313773702,
+   "uso": "cruzamento: opção pelo MEI"
+  },
+  {
+   "grupo": "Socios",
+   "arquivos": 10,
+   "bytes": 698995744,
+   "uso": "nunca baixado: nomes de sócios ficam fora do projeto"
+  }
+ ],
+ "bytes_para_o_cruzamento": 1710206211,
+ "arquivos": [
+  {
+   "nome": "Cnaes.zip",
+   "bytes": 22078,
+   "modificado_em": "2026-11-16T10:00:23Z",
+   "etag": "87d50b8d93ea716eeea7c8aaff13b795"
+  },
+  {
+   "nome": "Empresas0.zip",
+   "bytes": 580989288,
+   "modificado_em": "2026-11-16T10:01:04Z",
+   "etag": "634cb2ae4508d645449059ad35c83d4b"
+  },
+  {
+   "nome": "Empresas1.zip",
+   "bytes": 77906042,
+   "modificado_em": "2026-11-16T10:01:11Z",
+   "etag": "5a0fa9a947fb37d43fa89ce02161a907"
+  },
+  {
+   "nome": "Empresas2.zip",
+   "bytes": 79128361,
+   "modificado_em": "2026-11-16T10:01:17Z",
+   "etag": "5af8138a2c17168a6c089b4d8318f761"
+  },
+  {
+   "nome": "Empresas3.zip",
+   "bytes": 85101965,
+   "modificado_em": "2026-11-16T10:01:25Z",
+   "etag": "699a1eefc63db5d43c6d71c6c8f98d22"
+  },
+  {
+   "nome": "Empresas4.zip",
+   "bytes": 90215342,
+   "modificado_em": "2026-11-16T10:01:32Z",
+   "etag": "670aa8b9771fda43286da3d6187b3516"
+  },
+  {
+   "nome": "Empresas5.zip",
+   "bytes": 97296322,
+   "modificado_em": "2026-11-16T10:01:40Z",
+   "etag": "3bf3352292f28ffa030883743469ee75"
+  },
+  {
+   "nome": "Empresas6.zip",
+   "bytes": 94174592,
+   "modificado_em": "2026-11-16T10:01:47Z",
+   "etag": "d1aafba4c4c868cbe4d2fe01017dcff4"
+  },
+  {
+   "nome": "Empresas7.zip",
+   "bytes": 98646283,
+   "modificado_em": "2026-11-16T10:01:55Z",
+   "etag": "a63fbf67eb0641c902ec7a6a5173d343"
+  },
+  {
+   "nome": "Empresas8.zip",
+   "bytes": 98698336,
+   "modificado_em": "2026-11-16T10:02:03Z",
+   "etag": "bf073645d067216431ac824788ad5bf0"
+  },
+  {
+   "nome": "Empresas9.zip",
+   "bytes": 94274393,
+   "modificado_em": "2026-11-16T10:02:10Z",
+   "etag": "1a55272265998443ec12398dbc29a636"
+  },
+  {
+   "nome": "Estabelecimentos0.zip",
+   "bytes": 2321438760,
+   "modificado_em": "2026-11-16T10:04:47Z",
+   "etag": "bc3828140ddaf668f91dfe710722ac46"
+  },
+  {
+   "nome": "Estabelecimentos1.zip",
+   "bytes": 342021474,
+   "modificado_em": "2026-11-16T10:05:20Z",
+   "etag": "501ae905c155d69f92cad273c720f400"
+  },
+  {
+   "nome": "Estabelecimentos2.zip",
+   "bytes": 336210956,
+   "modificado_em": "2026-11-16T10:05:44Z",
+   "etag": "520a6ffbd90ad0103924d8576c39259e"
+  },
+  {
+   "nome": "Estabelecimentos3.zip",
+   "bytes": 369176602,
+   "modificado_em": "2026-11-16T10:06:10Z",
+   "etag": "9890ba187ff8f26f6ec15d8be58d1fb0"
+  },
+  {
+   "nome": "Estabelecimentos4.zip",
+   "bytes": 340015213,
+   "modificado_em": "2026-11-16T10:06:35Z",
+   "etag": "4cfcfdc6b13dae4b6d1c1653297053e9"
+  },
+  {
+   "nome": "Estabelecimentos5.zip",
+   "bytes": 337828592,
+   "modificado_em": "2026-11-16T10:06:59Z",
+   "etag": "dff12a83cbac914591644b144a4b00bd"
+  },
+  {
+   "nome": "Estabelecimentos6.zip",
+   "bytes": 368035905,
+   "modificado_em": "2026-11-16T10:07:25Z",
+   "etag": "f8e82ad407bcedceab81e34be0a37912"
+  },
+  {
+   "nome": "Estabelecimentos7.zip",
+   "bytes": 337438307,
+   "modificado_em": "2026-11-16T10:07:50Z",
+   "etag": "30c44928b3338820b6f3f119be090c27"
+  },
+  {
+   "nome": "Estabelecimentos8.zip",
+   "bytes": 351173799,
+   "modificado_em": "2026-11-16T10:08:16Z",
+   "etag": "3b42f090107e950ce0d383714e247fe9"
+  },
+  {
+   "nome": "Estabelecimentos9.zip",
+   "bytes": 357878259,
+   "modificado_em": "2026-11-16T10:08:41Z",
+   "etag": "bb891240222e1c9067647530359c148c"
+  },
+  {
+   "nome": "Motivos.zip",
+   "bytes": 1180,
+   "modificado_em": "2026-11-16T10:08:42Z",
+   "etag": "228dc9e31bc6e6ea9789d0a2808933f0"
+  },
+  {
+   "nome": "Municipios.zip",
+   "bytes": 43443,
+   "modificado_em": "2026-11-16T10:08:44Z",
+   "etag": "645d3e1a75b820a85deb5bc6082562e4"
+  },
+  {
+   "nome": "Naturezas.zip",
+   "bytes": 1585,
+   "modificado_em": "2026-11-16T10:08:45Z",
+   "etag": "eda7a71e7eb72509fb6dbf462c373b1b"
+  },
+  {
+   "nome": "Paises.zip",
+   "bytes": 2745,
+   "modificado_em": "2026-11-16T10:08:45Z",
+   "etag": "2b450c5ba79a1d3a623cbddb15f0b6af"
+  },
+  {
+   "nome": "Qualificacoes.zip",
+   "bytes": 980,
+   "modificado_em": "2026-11-16T10:08:47Z",
+   "etag": "a0129f49e49c5eeef2e30918e874344a"
+  },
+  {
+   "nome": "Simples.zip",
+   "bytes": 313773702,
+   "modificado_em": "2026-11-16T10:09:10Z",
+   "etag": "230f921aa8dcd189b6bfa59b02b25ed5"
+  },
+  {
+   "nome": "Socios0.zip",
+   "bytes": 255704600,
+   "modificado_em": "2026-11-16T10:09:29Z",
+   "etag": "7d73cad90622aa75b15262aae6f9e529"
+  },
+  {
+   "nome": "Socios1.zip",
+   "bytes": 49557823,
+   "modificado_em": "2026-11-16T10:09:33Z",
+   "etag": "808844693a73fc7cc0b5fdfaf19dc5f2"
+  },
+  {
+   "nome": "Socios2.zip",
+   "bytes": 49062173,
+   "modificado_em": "2026-11-16T10:09:38Z",
+   "etag": "e23fecb1da9ccbc857e959ba9d077079"
+  },
+  {
+   "nome": "Socios3.zip",
+   "bytes": 49029338,
+   "modificado_em": "2026-11-16T10:09:42Z",
+   "etag": "50d9b2f8af6b631be51d4cd1505838d8"
+  },
+  {
+   "nome": "Socios4.zip",
+   "bytes": 49569340,
+   "modificado_em": "2026-11-16T10:09:46Z",
+   "etag": "11dd0ca6b7eafc11f5341cd3e2a9746e"
+  },
+  {
+   "nome": "Socios5.zip",
+   "bytes": 49052806,
+   "modificado_em": "2026-11-16T10:09:51Z",
+   "etag": "038467e16020fe60a2d042ec489c6218"
+  },
+  {
+   "nome": "Socios6.zip",
+   "bytes": 49138696,
+   "modificado_em": "2026-11-16T10:09:55Z",
+   "etag": "4142b2ec6063072fd4bc61299d99c951"
+  },
+  {
+   "nome": "Socios7.zip",
+   "bytes": 49324881,
+   "modificado_em": "2026-11-16T10:09:59Z",
+   "etag": "f5f4db4b66d319b1fa861c9bdcb6d86d"
+  },
+  {
+   "nome": "Socios8.zip",
+   "bytes": 49387258,
+   "modificado_em": "2026-11-16T10:10:04Z",
+   "etag": "35a3d466800cf78b32b6063c455b41b1"
+  },
+  {
+   "nome": "Socios9.zip",
+   "bytes": 49168829,
+   "modificado_em": "2026-11-16T10:10:08Z",
+   "etag": "fb36bcdc9bd267cb9dd9d926c34ed4fd"
+  }
+ ],
+ "naturezas_juridicas": {
+  "quantidade": 92,
+  "uma_pessoa_so": [
+   {
+    "codigo": "4014",
+    "descricao": "Empresa Individual Imobiliária"
+   },
+   {
+    "codigo": "4090",
+    "descricao": "Candidato a Cargo Político Eletivo"
+   },
+   {
+    "codigo": "4120",
+    "descricao": "Produtor Rural (Pessoa Física)"
+   },
+   {
+    "codigo": "2135",
+    "descricao": "Empresário (Individual)"
+   },
+   {
+    "codigo": "2305",
+    "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Empresária)"
+   },
+   {
+    "codigo": "2313",
+    "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Simples)"
+   },
+   {
+    "codigo": "2321",
+    "descricao": "Sociedade Unipessoal de Advocacia"
+   }
+  ],
+  "tabela": [
+   {
+    "codigo": "0000",
+    "descricao": "Natureza Jurídica não informada"
+   },
+   {
+    "codigo": "3271",
+    "descricao": "Órgão de Direção Local de Partido Político"
+   },
+   {
+    "codigo": "3280",
+    "descricao": "Comitê Financeiro de Partido Político"
+   },
+   {
+    "codigo": "3298",
+    "descricao": "Frente Plebiscitária ou Referendária"
+   },
+   {
+    "codigo": "3301",
+    "descricao": "Organização Social (OS)"
+   },
+   {
+    "codigo": "3999",
+    "descricao": "Associação Privada"
+   },
+   {
+    "codigo": "4014",
+    "descricao": "Empresa Individual Imobiliária"
+   },
+   {
+    "codigo": "4090",
+    "descricao": "Candidato a Cargo Político Eletivo"
+   },
+   {
+    "codigo": "4120",
+    "descricao": "Produtor Rural (Pessoa Física)"
+   },
+   {
+    "codigo": "5010",
+    "descricao": "Organização Internacional"
+   },
+   {
+    "codigo": "5029",
+    "descricao": "Representação Diplomática Estrangeira"
+   },
+   {
+    "codigo": "1015",
+    "descricao": "Órgão Público do Poder Executivo Federal"
+   },
+   {
+    "codigo": "1023",
+    "descricao": "Órgão Público do Poder Executivo Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1031",
+    "descricao": "Órgão Público do Poder Executivo Municipal"
+   },
+   {
+    "codigo": "1040",
+    "descricao": "Órgão Público do Poder Legislativo Federal"
+   },
+   {
+    "codigo": "1058",
+    "descricao": "Órgão Público do Poder Legislativo Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1066",
+    "descricao": "Órgão Público do Poder Legislativo Municipal"
+   },
+   {
+    "codigo": "1074",
+    "descricao": "Órgão Público do Poder Judiciário Federal"
+   },
+   {
+    "codigo": "1082",
+    "descricao": "Órgão Público do Poder Judiciário Estadual"
+   },
+   {
+    "codigo": "1104",
+    "descricao": "Autarquia Federal"
+   },
+   {
+    "codigo": "1112",
+    "descricao": "Autarquia Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1120",
+    "descricao": "Autarquia Municipal"
+   },
+   {
+    "codigo": "1139",
+    "descricao": "Fundação Pública de Direito Público Federal"
+   },
+   {
+    "codigo": "1147",
+    "descricao": "Fundação Pública de Direito Público Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1155",
+    "descricao": "Fundação Pública de Direito Público Municipal"
+   },
+   {
+    "codigo": "1163",
+    "descricao": "Órgão Público Autônomo Federal"
+   },
+   {
+    "codigo": "1171",
+    "descricao": "Órgão Público Autônomo Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1180",
+    "descricao": "Órgão Público Autônomo Municipal"
+   },
+   {
+    "codigo": "1198",
+    "descricao": "Comissão Polinacional"
+   },
+   {
+    "codigo": "1210",
+    "descricao": "Consórcio Público de Direito Público (Associação Pública)"
+   },
+   {
+    "codigo": "1228",
+    "descricao": "Consórcio Público de Direito Privado"
+   },
+   {
+    "codigo": "1236",
+    "descricao": "Estado ou Distrito Federal"
+   },
+   {
+    "codigo": "1244",
+    "descricao": "Município"
+   },
+   {
+    "codigo": "1252",
+    "descricao": "Fundação Pública de Direito Privado Federal"
+   },
+   {
+    "codigo": "1260",
+    "descricao": "Fundação Pública de Direito Privado Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1279",
+    "descricao": "Fundação Pública de Direito Privado Municipal"
+   },
+   {
+    "codigo": "1287",
+    "descricao": "Fundo Público da Administração Indireta Federal"
+   },
+   {
+    "codigo": "1295",
+    "descricao": "Fundo Público da Administração Indireta Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1309",
+    "descricao": "Fundo Público da Administração Indireta Municipal"
+   },
+   {
+    "codigo": "1317",
+    "descricao": "Fundo Público da Administração Direta Federal"
+   },
+   {
+    "codigo": "1325",
+    "descricao": "Fundo Público da Administração Direta Estadual ou do Distrito Federal"
+   },
+   {
+    "codigo": "1333",
+    "descricao": "Fundo Público da Administração Direta Municipal"
+   },
+   {
+    "codigo": "1341",
+    "descricao": "União"
+   },
+   {
+    "codigo": "2011",
+    "descricao": "Empresa Pública"
+   },
+   {
+    "codigo": "2038",
+    "descricao": "Sociedade de Economia Mista"
+   },
+   {
+    "codigo": "2046",
+    "descricao": "Sociedade Anônima Aberta"
+   },
+   {
+    "codigo": "2054",
+    "descricao": "Sociedade Anônima Fechada"
+   },
+   {
+    "codigo": "2062",
+    "descricao": "Sociedade Empresária Limitada"
+   },
+   {
+    "codigo": "2070",
+    "descricao": "Sociedade Empresária em Nome Coletivo"
+   },
+   {
+    "codigo": "2089",
+    "descricao": "Sociedade Empresária em Comandita Simples"
+   },
+   {
+    "codigo": "2097",
+    "descricao": "Sociedade Empresária em Comandita por Ações"
+   },
+   {
+    "codigo": "2100",
+    "descricao": "Sociedade Mercantil de Capital e Indústria"
+   },
+   {
+    "codigo": "2127",
+    "descricao": "Sociedade em Conta de Participação"
+   },
+   {
+    "codigo": "2135",
+    "descricao": "Empresário (Individual)"
+   },
+   {
+    "codigo": "2143",
+    "descricao": "Cooperativa"
+   },
+   {
+    "codigo": "2151",
+    "descricao": "Consórcio de Sociedades"
+   },
+   {
+    "codigo": "2160",
+    "descricao": "Grupo de Sociedades"
+   },
+   {
+    "codigo": "2178",
+    "descricao": "Estabelecimento, no Brasil, de Sociedade Estrangeira"
+   },
+   {
+    "codigo": "2194",
+    "descricao": "Estabelecimento, no Brasil, de Empresa Binacional Argentino-Brasileira"
+   },
+   {
+    "codigo": "2216",
+    "descricao": "Empresa Domiciliada no Exterior"
+   },
+   {
+    "codigo": "2224",
+    "descricao": "Clube/Fundo de Investimento"
+   },
+   {
+    "codigo": "2232",
+    "descricao": "Sociedade Simples Pura"
+   },
+   {
+    "codigo": "2240",
+    "descricao": "Sociedade Simples Limitada"
+   },
+   {
+    "codigo": "2259",
+    "descricao": "Sociedade Simples em Nome Coletivo"
+   },
+   {
+    "codigo": "2267",
+    "descricao": "Sociedade Simples em Comandita Simples"
+   },
+   {
+    "codigo": "2275",
+    "descricao": "Empresa Binacional"
+   },
+   {
+    "codigo": "2283",
+    "descricao": "Consórcio de Empregadores"
+   },
+   {
+    "codigo": "2291",
+    "descricao": "Consórcio Simples"
+   },
+   {
+    "codigo": "2305",
+    "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Empresária)"
+   },
+   {
+    "codigo": "2313",
+    "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Simples)"
+   },
+   {
+    "codigo": "2321",
+    "descricao": "Sociedade Unipessoal de Advocacia"
+   },
+   {
+    "codigo": "2330",
+    "descricao": "Cooperativas de Consumo"
+   },
+   {
+    "codigo": "2348",
+    "descricao": "Empresa Simples de Inovação"
+   },
+   {
+    "codigo": "3034",
+    "descricao": "Serviço Notarial e Registral (Cartório)"
+   },
+   {
+    "codigo": "3069",
+    "descricao": "Fundação Privada"
+   },
+   {
+    "codigo": "3077",
+    "descricao": "Serviço Social Autônomo"
+   },
+   {
+    "codigo": "3085",
+    "descricao": "Condomínio Edilício"
+   },
+   {
+    "codigo": "3107",
+    "descricao": "Comissão de Conciliação Prévia"
+   },
+   {
+    "codigo": "3115",
+    "descricao": "Entidade de Mediação e Arbitragem"
+   },
+   {
+    "codigo": "3131",
+    "descricao": "Entidade Sindical"
+   },
+   {
+    "codigo": "3204",
+    "descricao": "Estabelecimento, no Brasil, de Fundação ou Associação Estrangeiras"
+   },
+   {
+    "codigo": "3212",
+    "descricao": "Fundação ou Associação Domiciliada no Exterior"
+   },
+   {
+    "codigo": "3220",
+    "descricao": "Organização Religiosa"
+   },
+   {
+    "codigo": "3239",
+    "descricao": "Comunidade Indígena"
+   },
+   {
+    "codigo": "3247",
+    "descricao": "Fundo Privado"
+   },
+   {
+    "codigo": "3255",
+    "descricao": "Órgão de Direção Nacional de Partido Político"
+   },
+   {
+    "codigo": "3263",
+    "descricao": "Órgão de Direção Regional de Partido Político"
+   },
+   {
+    "codigo": "5037",
+    "descricao": "Outras Instituições Extraterritoriais"
+   },
+   {
+    "codigo": "3328",
+    "descricao": "Plano de Benefícios de Previdência Complementar Fechada"
+   },
+   {
+    "codigo": "1350",
+    "descricao": "ENTIDADE PÚBLICA SOB REGIME ESPECIAL"
+   },
+   {
+    "codigo": "3310",
+    "descricao": "DEMAIS CONDOMÍNIOS"
+   },
+   {
+    "codigo": "8885",
+    "descricao": "Natureza Jurídica não informada"
+   }
+  ]
+ }
+}

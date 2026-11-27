@@ -20,11 +20,13 @@ class Falso:
     def __init__(self, respostas):
         self.respostas = list(respostas)
         self.chamadas = []
+        self.pedidos = []
         self.esperas = []
         self.agora = 100.0
 
-    def transporte(self, url, cabecalhos, tempo_limite):
+    def transporte(self, url, cabecalhos, tempo_limite, metodo="GET", corpo=None):
         self.chamadas.append((url, cabecalhos))
+        self.pedidos.append((metodo, corpo))
         self.agora += 0.25
         status, corpo = self.respostas.pop(0) if self.respostas else (200, b"{}")
         cabecalhos_resposta = {}
@@ -178,3 +180,63 @@ def test_registro_de_chamadas_e_gravado(tmp_path):
     coletor.obter(URL)
     linhas = (tmp_path / "_registro.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(linhas[0])["status"] == 200
+
+
+LISTAGEM = b'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"></d:multistatus>'
+CORPO_PROPFIND = b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>'
+
+
+def test_propfind_envia_metodo_corpo_e_profundidade_e_guarda_a_listagem(tmp_path):
+    coletor, falso = novo(tmp_path, [(207, LISTAGEM)])
+    resposta = coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "1"}, corpo=CORPO_PROPFIND)
+    assert resposta.status == 207 and resposta.corpo == LISTAGEM
+    assert falso.pedidos == [("PROPFIND", CORPO_PROPFIND)]
+    assert falso.chamadas[0][1]["Depth"] == "1"
+    repetida = coletor.obter(URL, metodo="PROPFIND", cabecalhos={"depth": "1"}, corpo=CORPO_PROPFIND)
+    assert repetida.do_cache and len(falso.chamadas) == 1
+
+
+def test_propfind_e_get_da_mesma_url_tem_caches_separados(tmp_path):
+    coletor, falso = novo(tmp_path, [(207, LISTAGEM), (200, b"pagina")])
+    coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "1"}, corpo=CORPO_PROPFIND)
+    assert coletor.obter(URL).corpo == b"pagina"
+    assert [m for m, _ in falso.pedidos] == ["PROPFIND", "GET"]
+    assert coletor.orcamento()["fonte.exemplo.gov.br"]["requisicoes"] == 2
+
+
+def test_profundidade_diferente_nao_reaproveita_o_cache(tmp_path):
+    coletor, falso = novo(tmp_path, [(207, LISTAGEM), (207, LISTAGEM)])
+    coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "0"}, corpo=CORPO_PROPFIND)
+    coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "1"}, corpo=CORPO_PROPFIND)
+    assert len(falso.chamadas) == 2
+
+
+def test_get_simples_mantem_a_chave_de_cache_antiga(tmp_path):
+    import hashlib
+    coletor, _ = novo(tmp_path, [(200, b"ok")])
+    coletor.obter(URL)
+    chave = hashlib.sha256(URL.encode("utf-8")).hexdigest()
+    assert (tmp_path / "fonte.exemplo.gov.br" / f"{chave}.corpo").read_bytes() == b"ok"
+
+
+@pytest.mark.parametrize("metodo", ["POST", "PUT", "DELETE", "MKCOL", "MOVE", "PATCH"])
+def test_metodo_de_escrita_e_recusado_sem_rede(tmp_path, metodo):
+    coletor, falso = novo(tmp_path)
+    with pytest.raises(coleta.ErroDeColeta):
+        coletor.obter(URL, metodo=metodo, corpo=b"x")
+    assert falso.chamadas == []
+
+
+@pytest.mark.parametrize("cabecalho", ["User-Agent", "Authorization", "Cookie", "Destination"])
+def test_cabecalho_fora_da_lista_e_recusado_sem_rede(tmp_path, cabecalho):
+    coletor, falso = novo(tmp_path)
+    with pytest.raises(coleta.ErroDeColeta):
+        coletor.obter(URL, metodo="PROPFIND", cabecalhos={cabecalho: "x"})
+    assert falso.chamadas == []
+
+
+def test_registro_anota_o_metodo(tmp_path):
+    coletor, _ = novo(tmp_path, [(207, LISTAGEM)])
+    coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "1"})
+    linha = json.loads((tmp_path / "_registro.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert (linha["metodo"], linha["status"]) == ("PROPFIND", 207)

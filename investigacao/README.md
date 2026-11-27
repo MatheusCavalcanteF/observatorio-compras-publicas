@@ -45,6 +45,7 @@ gravaram, então rode na ordem dos números.
 | `m11_volume_e_tamanho` | Bytes por registro e projeção contra os limites de hospedagem | Medida e projeção |
 | `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
 | `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
+| `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e a tabela de naturezas jurídicas (início da fase 1) | Contagem |
 
 ## Desenho das amostras
 
@@ -58,7 +59,8 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 
 ## Módulos de apoio
 
-- `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada.
+- `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada. Só faz
+  pedidos de leitura: GET e PROPFIND, este para listar pastas WebDAV.
 - `amostra.py`: sorteios com semente fixa e intervalo por reamostragem de páginas.
 - `privacidade.py`: mascaramento de pessoa física e empresário individual.
 - `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.

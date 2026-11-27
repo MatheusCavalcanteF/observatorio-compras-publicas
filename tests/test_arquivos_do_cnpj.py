@@ -1,0 +1,159 @@
+"""Testes da medição 14 (arquivos do CNPJ). Sem rede: as listagens e o zip são montados aqui."""
+import io
+import unicodedata
+import zipfile
+
+import pytest
+
+from investigacao import m14_arquivos_do_cnpj as m14
+
+TOKEN = "Ab12Cd34Ef56Gh7"
+PASTA = m14.endereco_webdav(TOKEN, "Dados/Cadastros/CNPJ")
+
+
+def resposta(href, pasta=False, tamanho=None, data="Sun, 16 Nov 2026 10:01:04 GMT", status="HTTP/1.1 200 OK"):
+    tipo = "<d:resourcetype><d:collection/></d:resourcetype>" if pasta else "<d:resourcetype/>"
+    tam = f"<d:getcontentlength>{tamanho}</d:getcontentlength>" if tamanho is not None else ""
+    return (f"<d:response><d:href>{href}</d:href><d:propstat><d:prop>{tipo}{tam}"
+            f"<d:getlastmodified>{data}</d:getlastmodified><d:getetag>&quot;abc123&quot;</d:getetag></d:prop>"
+            f"<d:status>{status}</d:status></d:propstat>"
+            f"<d:propstat><d:prop><oc:checksums/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>"
+            f"</d:response>")
+
+
+def listagem(*respostas):
+    return ('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">'
+            + "".join(respostas) + "</d:multistatus>").encode("utf-8")
+
+
+BASE = f"/public.php/dav/files/{TOKEN}/Dados/Cadastros/CNPJ/"
+
+
+def test_listagem_le_pastas_e_arquivos_sem_a_propria_pasta():
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "2026-11/", pasta=True),
+                     resposta(BASE + "Empresas0.zip", tamanho=580989288))
+    entradas = m14.ler_listagem(corpo, PASTA)
+    assert [e["nome"] for e in entradas] == ["2026-11", "Empresas0.zip"]
+    assert entradas[0]["pasta"] and not entradas[1]["pasta"]
+    assert entradas[1]["bytes"] == 580989288
+    assert entradas[1]["modificado_em"] == "2026-11-16T10:01:04Z"
+    assert entradas[1]["etag"] == "abc123" and entradas[1]["soma"] is None
+
+
+def test_pasta_com_acento_codificada_na_url_e_aceita():
+    pasta = m14.endereco_webdav(TOKEN, "Documentos/Técnicos")
+    assert pasta.endswith("/Documentos/T%C3%A9cnicos/")
+    base = f"/public.php/dav/files/{TOKEN}/Documentos/T%C3%A9cnicos/"
+    entradas = m14.ler_listagem(listagem(resposta(base, pasta=True), resposta(base + "Split%20Payment/", pasta=True)), pasta)
+    assert [e["nome"] for e in entradas] == ["Split Payment"]
+
+
+def test_forma_unicode_decomposta_na_resposta_bate_com_a_composta_do_pedido():
+    pasta = m14.endereco_webdav(TOKEN, "Técnicos")
+    decomposto = unicodedata.normalize("NFD", "Técnicos")
+    base = f"/public.php/dav/files/{TOKEN}/{decomposto}/"
+    entradas = m14.ler_listagem(listagem(resposta(base, pasta=True), resposta(base + "a.pdf", tamanho=1)), pasta)
+    assert [e["nome"] for e in entradas] == ["a.pdf"]
+
+
+def test_listagem_com_declaracao_de_entidade_e_recusada():
+    corpo = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><d:multistatus xmlns:d="DAV:"/>'
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(corpo, PASTA)
+
+
+def test_entrada_fora_da_pasta_pedida_e_recusada():
+    corpo = listagem(resposta(BASE, pasta=True), resposta(f"/public.php/dav/files/{TOKEN}/Outra/x.zip", tamanho=1))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(corpo, PASTA)
+
+
+@pytest.mark.parametrize("nome", ["%3Cscript%3E.zip", "a%22b.zip", "sub/arquivo.zip", "%0Anome.zip", "_oculto.zip"])
+def test_nome_fora_do_padrao_e_recusado(nome):
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + nome, tamanho=1))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(corpo, PASTA)
+
+
+def test_raiz_inesperada_e_xml_quebrado_sao_recusados():
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(b"<html><body>login</body></html>", PASTA)
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(b"<d:multistatus xmlns:d='DAV:'>", PASTA)
+
+
+def test_data_ilegivel_e_recusada():
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, data="ontem"))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(corpo, PASTA)
+
+
+def test_entrada_sem_propriedades_validas_e_recusada():
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, status="HTTP/1.1 403 Forbidden"))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_listagem(corpo, PASTA)
+
+
+def test_token_sai_do_endereco_final_do_redirecionamento():
+    assert m14.token_do_compartilhamento(f"https://arquivos.receitafederal.gov.br/index.php/s/{TOKEN}") == TOKEN
+    for ruim in ["https://arquivos.receitafederal.gov.br/", f"https://arquivos.receitafederal.gov.br/index.php/s/{TOKEN}/x",
+                 "https://arquivos.receitafederal.gov.br/index.php/s/a b"]:
+        with pytest.raises(m14.ListagemInvalida):
+            m14.token_do_compartilhamento(ruim)
+
+
+def test_mes_mais_recente_ignora_arquivo_solto_e_pasta_com_outro_nome():
+    entradas = [{"nome": "2026-10", "pasta": True}, {"nome": "2026-11", "pasta": True},
+                {"nome": "2027-13", "pasta": True}, {"nome": "temp", "pasta": True},
+                {"nome": "2026-12", "pasta": False}]
+    assert m14.mes_mais_recente(entradas)["nome"] == "2026-11"
+    with pytest.raises(m14.ListagemInvalida):
+        m14.mes_mais_recente([{"nome": "cnpj.tar.gz", "pasta": False}])
+
+
+def test_grupos_somam_tamanho_e_dizem_o_uso():
+    arquivos = [{"nome": "Empresas0.zip", "bytes": 10}, {"nome": "Empresas1.zip", "bytes": 5},
+                {"nome": "Simples.zip", "bytes": 7}, {"nome": "Socios3.zip", "bytes": 2},
+                {"nome": "Cnaes.zip", "bytes": 1}, {"nome": "leia-me.txt", "bytes": 1}]
+    grupos = {g["grupo"]: g for g in m14.resumir_arquivos(arquivos)}
+    assert (grupos["Empresas"]["arquivos"], grupos["Empresas"]["bytes"]) == (2, 15)
+    assert grupos["Socios"]["uso"].startswith("nunca baixado")
+    assert grupos["Simples"]["uso"].startswith("cruzamento")
+    assert grupos["outro"]["arquivos"] == 1
+
+
+def zip_com(nome, conteudo: bytes, extra=None):
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w") as arquivo:
+        arquivo.writestr(nome, conteudo)
+        if extra:
+            arquivo.writestr(*extra)
+    return saida.getvalue()
+
+
+def test_tabela_de_naturezas_em_latin1_e_lida():
+    conteudo = '"2135";"Empresário (Individual)"\r\n"2062";"Sociedade Empresária Limitada"\r\n'.encode("latin-1")
+    naturezas = m14.ler_naturezas(zip_com("F.K03200$Z.D51108.NATJUCSV", conteudo))
+    assert naturezas == [{"codigo": "2135", "descricao": "Empresário (Individual)"},
+                         {"codigo": "2062", "descricao": "Sociedade Empresária Limitada"}]
+
+
+def test_tabela_de_naturezas_fora_do_padrao_e_recusada():
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_naturezas(b"isto nao e zip")
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_naturezas(zip_com("a.csv", b'"2135";"x"\n', extra=("b.csv", b"")))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_naturezas(zip_com("a.csv", b'"codigo";"descricao"\n'))
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_naturezas(zip_com("a.csv", b"0" * (m14.LIMITE_TABELA + 1)))
+
+
+def test_filtro_de_pessoa_pega_individual_unipessoal_pessoa_fisica_e_candidato():
+    naturezas = [{"codigo": "2135", "descricao": "Empresário (Individual)"},
+                 {"codigo": "2321", "descricao": "Sociedade Unipessoal de Advocacia"},
+                 {"codigo": "4120", "descricao": "Produtor Rural (Pessoa Física)"},
+                 {"codigo": "4090", "descricao": "Candidato a Cargo Político Eletivo"},
+                 {"codigo": "2062", "descricao": "Sociedade Empresária Limitada"},
+                 {"codigo": "2143", "descricao": "Cooperativa"}]
+    assert [n["codigo"] for n in m14.naturezas_com_nome_de_pessoa(naturezas)] == ["2135", "2321", "4120", "4090"]

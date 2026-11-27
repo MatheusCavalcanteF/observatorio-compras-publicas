@@ -33,8 +33,9 @@ class Medicao:
         self.primeira = None
         self.ultima = None
 
-    def obter(self, base: str, parametros: dict | None = None) -> Resposta:
-        resposta = self.coletor.obter(base, parametros)
+    def obter(self, base: str, parametros: dict | None = None, **pedido) -> Resposta:
+        """`pedido` vai direto ao coletor: método, cabeçalhos e corpo de um PROPFIND."""
+        resposta = self.coletor.obter(base, parametros, **pedido)
         self.respostas += 1
         self.da_rede += 0 if resposta.do_cache else 1
         self.primeira = min(filter(None, [self.primeira, resposta.coletado_em]))

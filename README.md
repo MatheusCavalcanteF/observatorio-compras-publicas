@@ -1,10 +1,14 @@
 # Observatório de Compras Públicas
 
-Nome provisório. Projeto em fase de investigação: ainda não há site publicado.
+Nome provisório. Projeto em construção: ainda não há site publicado.
 
-A ideia é reunir compras públicas brasileiras de todas as categorias e esferas e
-responder a duas perguntas sobre cada item comprado: esse preço faz sentido perto do
-que outros órgãos pagaram, e quem forneceu.
+A primeira versão vai mostrar preços de materiais com código de catálogo comprados pelo
+Compras.gov.br, o sistema de compras do governo federal, que também atende parte dos estados
+e municípios. Para cada item, ela vai responder a duas perguntas: esse preço faz sentido perto
+do que outros órgãos pagaram, e quem forneceu.
+
+Ela não vai cobrir as compras feitas em outros sistemas, que são a maior parte das
+municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/plano.md`.
 
 ## O que existe hoje
 
@@ -13,11 +17,12 @@ que outros órgãos pagaram, e quem forneceu.
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
-  fornecedor, do escape de texto, do resumo de preços e da página de prova.
+  fornecedor, do escape de texto, do resumo de preços, da página de prova e da leitura da
+  listagem de arquivos do CNPJ.
 
 ## O que a investigação encontrou
 
-Medições de 13 de novembro de 2026, detalhadas no plano:
+Medições de 13 a 26 de novembro de 2026, detalhadas no plano:
 
 - O Compras.gov.br tinha de 16% a 25% das contratações que o PNCP recebeu em três dias
   sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
@@ -31,6 +36,9 @@ Medições de 13 de novembro de 2026, detalhadas no plano:
   critério confirmado como preço unitário; um valor desconhecido interrompe a coleta.
 - A fonte publica o CPF de fornecedores pessoa física. O projeto mascara pessoa física e
   empresário individual antes de gerar qualquer arquivo publicável.
+- Os arquivos abertos do CNPJ, que dizem a natureza jurídica de cada empresa, estão num
+  compartilhamento de arquivos da Receita, uma pasta por mês. Para ler a natureza
+  jurídica e a opção pelo MEI bastam 1,71 GB dos 7,87 GB publicados em novembro de 2026.
 
 ## Como rodar
 
