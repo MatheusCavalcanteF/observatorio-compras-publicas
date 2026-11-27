@@ -468,12 +468,15 @@ O que isso decide:
 - **CNPJ alfanumérico.** Desde 31/07/2026 a Receita emite CNPJ com letras: 14 posições, as 12
   primeiras de 0 a 9 ou de A a Z e os 2 verificadores numéricos; o MEI continua numérico por
   enquanto. Uma função só normaliza o documento, tirando ponto, barra, hífen e espaço e passando
-  para maiúsculas, e o valida pelo dígito verificador do módulo 11 da Receita, com o valor de
-  cada caractere igual ao código ASCII menos 48 (`investigacao/documento.py`). Qualquer outro
-  caractere torna o documento inválido, e documento inválido fica mascarado. O CNPJ básico do
-  cruzamento tem 8 posições de 0 a 9 ou de A a Z.
+  as letras de a a z para maiúsculas, e o valida pelo dígito verificador do módulo 11 da Receita,
+  com o valor de cada caractere igual ao código ASCII menos 48 (`investigacao/documento.py`).
+  Qualquer outro caractere torna o documento inválido, e documento inválido fica mascarado. O
+  CNPJ zerado fecha a conta do verificador, mas é recusado. O CNPJ básico do cruzamento tem 8
+  posições de 0 a 9 ou de A a Z.
 - **Natureza jurídica numa regra só.** Inteiro vira texto de 4 dígitos (0 vira "0000"); None,
-  vazio e só espaços são natureza ausente (`normalizar_natureza`). O mascaramento, a contagem de
+  vazio e só espaços são natureza ausente; o formato "206-2" perde o hífen; qualquer outro valor,
+  como número negativo, decimal ou texto com ponto, fica como veio e cai fora da tabela
+  (`normalizar_natureza`). O mascaramento, a contagem de
   natureza fora da tabela e a contagem de natureza ausente da medição 7 usam a mesma regra.
 
 - **Três ampliações, confirmadas.** A mesma regra vale para a sociedade simples limitada (2240),

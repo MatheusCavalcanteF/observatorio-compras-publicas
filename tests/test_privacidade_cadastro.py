@@ -94,6 +94,9 @@ def test_natureza_fora_da_tabela_e_mascarada(codigo):
 
 @pytest.mark.parametrize("natureza,fora", [
     ("9999", True), ("21", True), ("abcd", True), ("２０６２", True), (9999, True), (62, True),
+    # Sinal, ponto decimal e pontuação solta não podem virar um código da tabela.
+    (-2054, True), (205.4, True), (2054.0, True), ("20.54", True), ("-2054", True), ("2-054", True),
+    ("-", True), ("...", True), (True, True),
     ("2062", False), ("206-2", False), (" 2054 ", False), (2135, False), ("0000", False),
     (0, False),                                 # inteiro 0 é "0000", natureza não informada da tabela
     ("", False), ("  ", False), (None, False),  # ausente, contada à parte
@@ -135,7 +138,8 @@ def test_listas_de_codigos_batem_com_a_tabela_da_receita():
 
 @pytest.mark.parametrize("valor,codigo", [
     (0, "0000"), (62, "0062"), (2062, "2062"), ("2062", "2062"), (" 2062 ", "2062"), ("206-2", "2062"),
-    ("20.62", "2062"), ("abcd", "ABCD"), (True, "TRUE"), (None, None), ("", None), ("   ", None),
+    (" 206-2 ", "2062"), ("20.62", "20.62"), ("20 62", "20 62"), ("abcd", "abcd"), (True, "True"),
+    (-2054, "-2054"), (205.4, "205.4"), ("-", "-"), (None, None), ("", None), ("   ", None),
 ])
 def test_natureza_normalizada_num_lugar_so(valor, codigo):
     assert p.normalizar_natureza(valor) == codigo
@@ -163,6 +167,7 @@ def test_cnpj_alfanumerico_valido_nao_e_pessoa_fisica(documento):
     "abc11222333000181",    # letras a mais não somem
     "11222333000182",       # numérico com dígito verificador errado
     "12ABC34501DE35\n",
+    "00.000.000/0000-00",   # zerado: fecha a conta do verificador, mas não é CNPJ
 ])
 def test_documento_que_nao_e_cnpj_valido_fica_mascarado(documento):
     publico = p.fornecedor_publico(documento, "EXEMPLO S.A.", cadastro=Cadastro(natureza="2054"))

@@ -29,9 +29,9 @@ NATUREZA_EMPRESARIO_INDIVIDUAL = "2135"
 
 def formato_do_documento(valor) -> str:
     """Descreve o formato do identificador do fornecedor sem guardar o identificador."""
-    normalizado = normalizar_documento(valor)
-    if not normalizado.strip():
+    if valor is None or not str(valor).strip():
         return "vazio"
+    normalizado = normalizar_documento(valor)
     if "*" in normalizado:
         return "mascarado na fonte"
     if tem_formato_de_cpf(normalizado):

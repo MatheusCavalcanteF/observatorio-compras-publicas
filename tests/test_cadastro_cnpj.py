@@ -320,7 +320,7 @@ def test_pasta_de_destino_fica_fora_do_git():
 def test_cnpj_basico_alfanumerico_mantem_as_letras():
     assert cad.cnpj_basico("12.ABC.345/01DE-35") == "12ABC345"
     assert cad.cnpj_basico("12.abc.345/01de-35") == "12ABC345"
-    for invalido in ("12.ABC.345/01DE-36", "abc11222333000181", "11222333000182"):
+    for invalido in ("12.ABC.345/01DE-36", "abc11222333000181", "11222333000182", "00.000.000/0000-00"):
         assert cad.cnpj_basico(invalido) is None
 
 

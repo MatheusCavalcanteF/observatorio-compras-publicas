@@ -95,19 +95,27 @@ class Cadastro:
 FORA_DA_BASE = Cadastro(natureza=None)
 
 
+_NATUREZA_COM_HIFEN = re.compile(r"[0-9]{3}-[0-9]")
+
+
 def normalizar_natureza(valor) -> str | None:
     """Código de natureza jurídica em texto, ou None quando ausente. Única regra do projeto para isso.
 
-    Inteiro vira texto de 4 dígitos: 0 vira "0000", 2062 vira "2062". None, texto vazio e texto só
-    de espaços são natureza ausente. Do texto saem só espaços, pontos e hífens ("206-2" vira "2062")
-    e ele passa para maiúsculas; qualquer outro caractere fica e deixa o código fora da tabela.
+    Inteiro não negativo vira texto de 4 dígitos: 0 vira "0000", 2062 vira "2062". None, texto
+    vazio e texto só de espaços são natureza ausente. Texto perde os espaços das pontas, e o
+    formato com dígito separado perde o hífen ("206-2" vira "2062"). Qualquer outro valor fica como
+    veio, sem tirar sinal, ponto ou letra, e cai fora da tabela: -2054, 205.4, "20.62", True.
     """
     if valor is None:
         return None
     if isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0:
         return f"{valor:04d}"
-    texto = re.sub(r"[\s.\-]", "", str(valor)).upper()
-    return texto or None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+    if _NATUREZA_COM_HIFEN.fullmatch(texto):
+        return texto.replace("-", "")
+    return texto
 
 
 def classe_pelo_cadastro(cadastro: Cadastro) -> str:

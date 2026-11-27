@@ -35,6 +35,8 @@ def test_linhas_sem_identificador_nao_viram_um_fornecedor():
     ("12.ABC.345/01DE-35", "CNPJ válido, com letras"),
     ("12.ABC.345/01DE-36", "formato de CNPJ, dígito verificador errado"),
     ("abc11222333000181", "outro"),
+    ("---", "outro"), ("./-", "outro"),          # só separadores não é vazio
+    ("00.000.000/0000-00", "formato de CNPJ, dígito verificador errado"),
 ])
 def test_formato_do_documento(valor, formato):
     assert m07.formato_do_documento(valor) == formato

@@ -53,7 +53,7 @@ from collections import Counter, defaultdict
 from investigacao import estatistica
 from investigacao.amostra import SEMENTE, gerador
 from investigacao.comum import COMPRAS, PASTA_RESULTADOS, Medicao, gravar, proporcao
-from investigacao.documento import cnpj_valido
+from investigacao.documento import cnpj_valido, normalizar_documento
 from investigacao.m05_precos import PRECO_UNITARIO, baixar_precos, classe_do_criterio, unidade_de
 from investigacao.m09_prova_de_conceito import link_da_compra
 from investigacao.texto import gerar_csv, url_segura
@@ -195,8 +195,8 @@ CAUSAS: dict[str, tuple[str, str]] = {
                                "manuais do mesmo órgão. O registro não diz se é ferramenta maior ou especial."),
 }
 
-# CNPJ do órgão (numérico ou alfanumérico), "-1-", sequencial de 6 dígitos e ano.
-_NUMERO_DE_CONTROLE = re.compile(r"([0-9A-Z]{12}[0-9]{2})-[0-9]+-([0-9]{6})/([0-9]{4})")
+# CNPJ do órgão (numérico ou alfanumérico, em qualquer caixa), "-1-", sequencial de 6 dígitos e ano.
+_NUMERO_DE_CONTROLE = re.compile(r"([0-9A-Za-z]{12}[0-9]{2})-[0-9]+-([0-9]{6})/([0-9]{4})")
 # CNPJ ou CPF, com ou sem pontuação.
 _DOCUMENTO_NO_TEXTO = re.compile(r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2}")
 
@@ -299,10 +299,12 @@ def registro_original(m: Medicao, registro: dict) -> dict | None:
 
 
 def link_do_pncp(numero_de_controle) -> str | None:
+    """Link da compra no PNCP. O CNPJ do órgão passa pela normalização comum e precisa ser válido."""
     correspondencia = _NUMERO_DE_CONTROLE.fullmatch(str(numero_de_controle or ""))
     if not correspondencia or not cnpj_valido(correspondencia.group(1)):
         return None
-    cnpj, sequencial, ano = correspondencia.groups()
+    _, sequencial, ano = correspondencia.groups()
+    cnpj = normalizar_documento(correspondencia.group(1))
     return url_segura(f"https://pncp.gov.br/app/editais/{cnpj}/{ano}/{int(sequencial)}", ("pncp.gov.br",))
 
 

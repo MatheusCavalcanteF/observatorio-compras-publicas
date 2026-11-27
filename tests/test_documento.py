@@ -37,6 +37,8 @@ def test_letra_minuscula_vira_maiuscula():
     "12\tABC34501DE35",
     "12_ABC34501DE35",
     "12ÀBC34501DE35",          # letra acentuada
+    "00.000.000/0000-00",      # zerado: fecha a conta do verificador, mas não é CNPJ
+    "00000000000000",
     "12ABC34501DE3５",         # dígito de largura cheia
     "", None,
 ])
@@ -60,3 +62,21 @@ def test_cpf_continua_com_onze_digitos():
 def test_base_fora_do_formato_e_recusada(base):
     with pytest.raises(ValueError):
         d.digitos_verificadores_cnpj(base)
+
+
+@pytest.mark.parametrize("estranho,ascii_", [("ß", "SS"), ("ı", "I"), ("ﬁ", "FI"), ("ſ", "S")])
+def test_so_letras_de_a_a_z_viram_maiusculas(estranho, ascii_):
+    # Monta um CNPJ que seria válido se o caractere estranho virasse letra ASCII ao subir a caixa.
+    base = ("12A" + ascii_ + "34501DE")[:12].ljust(12, "0")
+    valido = base + d.digitos_verificadores_cnpj(base)
+    disfarcado = valido.replace(ascii_, estranho, 1)
+    assert d.cnpj_valido(valido) and disfarcado != valido
+    assert disfarcado.upper() == valido  # o str.upper() do Python aceitaria o disfarce
+    assert d.normalizar_documento(disfarcado) == disfarcado
+    assert not d.cnpj_valido(disfarcado)
+
+
+def test_base_zerada_e_o_unico_cnpj_de_um_caractere_repetido_que_fecha_a_conta():
+    repetidos = [c * 12 for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+    fecham = [base for base in repetidos if d.digitos_verificadores_cnpj(base) == base[:2]]
+    assert fecham == ["0" * 12]
