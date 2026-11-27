@@ -17,12 +17,13 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
-  fornecedor, do escape de texto, do resumo de preços, da página de prova e da leitura da
-  listagem de arquivos do CNPJ.
+  fornecedor (com cada código de natureza jurídica), do escape de texto, do resumo de preços,
+  da página de prova, da leitura da listagem de arquivos do CNPJ e da leitura em fluxo do
+  arquivo de sócios.
 
 ## O que a investigação encontrou
 
-Medições de 13 a 26 de novembro de 2026, detalhadas no plano:
+Medições de 13 a 26 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
 
 - O Compras.gov.br tinha de 16% a 25% das contratações que o PNCP recebeu em três dias
   sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
@@ -39,6 +40,11 @@ Medições de 13 a 26 de novembro de 2026, detalhadas no plano:
 - Os arquivos abertos do CNPJ, que dizem a natureza jurídica de cada empresa, estão num
   compartilhamento de arquivos da Receita, uma pasta por mês. Para ler a natureza
   jurídica e a opção pelo MEI bastam 1,71 GB dos 7,87 GB publicados em novembro de 2026.
+- A tabela de naturezas jurídicas tem sete códigos de uma pessoa só, entre eles o empresário
+  individual, e a sociedade limitada de um sócio não tem código próprio. Esses fornecedores
+  ficam sem nome, como a pessoa física e o MEI.
+  Para achar a limitada de um sócio, o arquivo de sócios é lido em fluxo e só o número e o
+  tipo de sócio por CNPJ ficam; nome de sócio nunca é guardado.
 
 ## Como rodar
 

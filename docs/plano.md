@@ -5,7 +5,8 @@ entregam de verdade, o que dá para construir com elas a custo zero e em que ord
 
 Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros originais em 25 de
 novembro de 2026, e a medição 14, primeira da fase 1, listou os arquivos do CNPJ em 26 de
-novembro de 2026. Todo número abaixo sai de um script de
+novembro de 2026; a regra de mascaramento pelo cadastro foi decidida em 27 de novembro.
+Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
 estimativa, com o tamanho ao lado.
@@ -199,10 +200,11 @@ domínio de arquivos:
 | Simples | 1 | 314 MB | Cruzamento: opção pelo MEI |
 | Naturezas | 1 | 1,6 KB | Cruzamento: nome de cada código de natureza jurídica |
 | Estabelecimentos | 10 | 5,46 GB | Não usado: endereço e situação de cada estabelecimento |
-| Sócios | 10 | 699 MB | Nunca baixado: nomes de sócios ficam fora do projeto |
+| Sócios | 10 | 699 MB | Cruzamento: número e tipo de sócio por CNPJ, lido em fluxo, sem gravar nome nem documento |
 | Outras tabelas | 5 | 70 KB | Não usado |
 
-O cruzamento precisa de 1,71 GB por mês [m14]. A listagem traz tamanho, data e etag de cada
+O cruzamento precisa de 2,41 GB por mês: 1,71 GB para natureza jurídica e opção pelo MEI e
+699 MB de sócios [m14]. A listagem traz tamanho, data e etag de cada
 arquivo, mas nenhuma soma de verificação [m14]. A conferência do download fica com o tamanho
 da listagem e com o CRC que cada arquivo zip já guarda.
 
@@ -210,8 +212,9 @@ A tabela de naturezas tem 92 códigos, e sete descrevem uma pessoa só [m14]: 21
 (Individual), 2305 e 2313 Empresa Individual de Responsabilidade Limitada, 2321 Sociedade
 Unipessoal de Advocacia, 4014 Empresa Individual Imobiliária, 4090 Candidato a Cargo Político
 Eletivo e 4120 Produtor Rural (Pessoa Física). A regra decidida em 25/11 fala em empresário
-individual e MEI, o que cobre o 2135 e a opção pelo MEI, não os outros cinco. A sociedade
+individual e MEI, o que cobre o 2135 e a opção pelo MEI, não os outros seis. A sociedade
 limitada unipessoal não tem código próprio: fica dentro de 2062, Sociedade Empresária Limitada.
+A regra de 27/11 cobre os sete códigos e a sociedade limitada de um sócio só (ver "Decisões").
 
 O dicionário de colunas não estava nas pastas de documentos listadas (`Documentos`, `Manuais` e
 `Técnicos`). As colunas de natureza jurídica e de opção pelo MEI serão conferidas nos próprios
@@ -301,7 +304,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `marca` | `marca` | Texto livre, sempre escapado |
 | `unidade_a_conferir` | verificação de unidade | Marca do preço que parece de embalagem ou de lote. O preço continua nas estatísticas |
 | `criterio` | `criterioJulgamento` e `percentualMaiorDesconto` | Preço unitário (V, 1 sem percentual de desconto), maior desconto (D, 2, ou V e 1 com percentual acima de zero) ou critério não confirmado (0, vazio, com ou sem percentual). Só o preço unitário entra nas estatísticas. Valor fora da lista interrompe a coleta |
-| `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento e cadastro do CNPJ | Nome e documento só para pessoa jurídica que o cadastro do CNPJ confirma como não sendo empresário individual nem MEI. Sem o cruzamento, nenhum nome |
+| `fornecedor_classe`, `fornecedor_documento`, `fornecedor_nome` | regra de mascaramento e cadastro do CNPJ | Nome e documento só para pessoa jurídica que o cadastro do CNPJ confirma como não sendo de uma pessoa só, pela regra de 27/11/2026. Sem o cruzamento, nenhum nome |
 
 Conciliação a cada coleta: total de registros que a API informa por PDM contra o total
 gravado, e soma de preço vezes quantidade por PDM antes e depois do tratamento.
@@ -442,6 +445,28 @@ O que isso decide:
   preço.
 - **README.** Descreve a cobertura real da primeira versão, sem prometer "todas as compras".
 
+## Decisões de 27 de novembro de 2026
+
+- **Mascaramento pelo cadastro do CNPJ.** Ficam sem nome e sem documento: as naturezas 2135,
+  2305, 2313, 2321, 4014, 4090 e 4120; a opção pelo MEI; a natureza não informada (0000 e
+  8885); e o CNPJ que não aparece na base. Cada código tem teste (`investigacao/privacidade.py`).
+- **Sociedade limitada de um sócio só.** O arquivo de sócios é baixado, mas nome de sócio nunca
+  é guardado. Ele é lido em fluxo, direto da resposta, sem passar pelo disco nem pelo cache, e
+  dele só sai, para cada CNPJ básico de fornecedor, o número de linhas no quadro de sócios e o
+  tipo do sócio (`investigacao/cadastro_cnpj.py`). A limitada fica mascarada quando tem um sócio
+  só pessoa física ou quando não tem quadro de sócios. Isto substitui a regra anterior, de nunca
+  baixar o arquivo de sócios: baixar, sim; guardar nome, nunca.
+- **Download.** O primeiro download roda numa máquina local, não no Actions, para conferir as
+  colunas antes de automatizar. Os arquivos vão para `dados/cnpj/`, que fica fora do Git; o de
+  sócios não é gravado.
+
+Três ajustes feitos na implementação, todos no sentido de mascarar mais, a confirmar: a mesma
+regra vale para a sociedade simples limitada (2240), que também pode ter um sócio só; o sócio
+único estrangeiro também mascara, porque pode ser pessoa física; e natureza fora da tabela lida
+em 26/11 fica mascarada até ser conferida. Uma lacuna continua aberta: a contagem inclui
+administradores que não são sócios, porque o tipo de sócio não os separa, então uma limitada de
+um sócio com um administrador contratado conta dois e tem o nome exibido.
+
 ## Escopo da primeira versão
 
 Entra:
@@ -500,9 +525,12 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
   e a página do gov.br sobre esses dados pede autenticação. Se ele sumir de novo, a fase 1
   publica preços sem fornecedor.
 - Empresário individual e MEI não são os únicos CNPJs com nome de pessoa: a tabela de naturezas
-  tem outros cinco códigos de uma pessoa só, e a sociedade limitada unipessoal não tem código
-  próprio (seção 6) [m14].
-- Nome de sócio fica fora do projeto.
+  tem outros seis códigos de uma pessoa só, e a sociedade limitada unipessoal não tem código
+  próprio (seção 6) [m14]. A regra de 27/11 mascara todos, e a limitada de um sócio só sai do
+  arquivo de sócios. Ela ainda deixa passar a limitada de um sócio com administrador que não é
+  sócio (ver "Decisões de 27 de novembro").
+- Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
+  sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 
 **Segurança**
 
@@ -576,6 +604,7 @@ decisões de 25/11/2026.
   real" quer dizer que o registro não mostra erro, não que o preço tenha sido conferido com o
   órgão.
 - **Arquivos do CNPJ.** A medição 14 lista pastas e lê só a tabela de naturezas. As bases não
-  foram baixadas, as colunas não foram conferidas e o `cnpj.tar.gz` não foi aberto. O
+  foram baixadas, as colunas não foram conferidas e o `cnpj.tar.gz` não foi aberto. A leitura em
+  fluxo do arquivo de sócios foi testada só com arquivos fictícios. O
   redirecionamento da raiz do domínio veio do cache de 13/11; a listagem de 26/11, feita com o
   mesmo identificador de compartilhamento, mostra que ele continuava valendo.

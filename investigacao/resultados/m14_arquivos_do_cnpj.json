@@ -87,10 +87,10 @@
    "grupo": "Socios",
    "arquivos": 10,
    "bytes": 698995744,
-   "uso": "nunca baixado: nomes de sócios ficam fora do projeto"
+   "uso": "cruzamento: número e tipo de sócio por CNPJ básico, lido em fluxo, sem gravar nome nem documento"
   }
  ],
- "bytes_para_o_cruzamento": 1710206211,
+ "bytes_para_o_cruzamento": 2409201955,
  "arquivos": [
   {
    "nome": "Cnaes.zip",

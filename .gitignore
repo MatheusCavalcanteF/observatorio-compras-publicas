@@ -8,6 +8,9 @@ build/
 # Dados brutos e cache das coletas: ficam só na máquina.
 # A pasta inteira fica fora; o que for publicável sai de scripts para outras pastas.
 dados/
+# Arquivos do CNPJ baixados da Receita (Empresas, Simples, Naturezas). Já cobertos pela linha
+# de cima; a regra explícita continua valendo se a de cima mudar. Sócios nunca são gravados.
+dados/cnpj/
 cache/
 .cache/
 *.parquet

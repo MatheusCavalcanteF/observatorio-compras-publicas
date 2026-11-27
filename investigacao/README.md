@@ -14,6 +14,7 @@ em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da am
 - A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS.
 - Na mesma fonte, um script por vez. Em fontes diferentes, podem rodar juntos.
 - Os resultados em `resultados/` não trazem nome nem documento de fornecedor.
+- Os arquivos do CNPJ baixados vão para `dados/cnpj/`, fora do Git. O de sócios não é gravado.
 
 ## Como rodar
 
@@ -62,6 +63,9 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 - `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada. Só faz
   pedidos de leitura: GET e PROPFIND, este para listar pastas WebDAV.
 - `amostra.py`: sorteios com semente fixa e intervalo por reamostragem de páginas.
-- `privacidade.py`: mascaramento de pessoa física e empresário individual.
+- `privacidade.py`: mascaramento de pessoa física, MEI e CNPJ de uma pessoa só, pela natureza
+  jurídica e pelo quadro de sócios do cadastro do CNPJ.
+- `cadastro_cnpj.py`: leitura em fluxo do arquivo de sócios da Receita. Só o número e o tipo de
+  sócio por CNPJ de fornecedor saem dela; nome e documento não são guardados nem gravados.
 - `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.
 - `estatistica.py`: quartis e regra de valor atípico.

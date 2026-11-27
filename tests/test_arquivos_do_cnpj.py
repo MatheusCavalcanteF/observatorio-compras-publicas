@@ -117,7 +117,7 @@ def test_grupos_somam_tamanho_e_dizem_o_uso():
                 {"nome": "Cnaes.zip", "bytes": 1}, {"nome": "leia-me.txt", "bytes": 1}]
     grupos = {g["grupo"]: g for g in m14.resumir_arquivos(arquivos)}
     assert (grupos["Empresas"]["arquivos"], grupos["Empresas"]["bytes"]) == (2, 15)
-    assert grupos["Socios"]["uso"].startswith("nunca baixado")
+    assert grupos["Socios"]["uso"].startswith("cruzamento") and "sem gravar nome" in grupos["Socios"]["uso"]
     assert grupos["Simples"]["uso"].startswith("cruzamento")
     assert grupos["outro"]["arquivos"] == 1
 
@@ -157,3 +157,82 @@ def test_filtro_de_pessoa_pega_individual_unipessoal_pessoa_fisica_e_candidato()
                  {"codigo": "2062", "descricao": "Sociedade Empresária Limitada"},
                  {"codigo": "2143", "descricao": "Cooperativa"}]
     assert [n["codigo"] for n in m14.naturezas_com_nome_de_pessoa(naturezas)] == ["2135", "2321", "4120", "4090"]
+
+
+def test_declaracao_em_utf16_e_recusada_pelo_parser():
+    """Uma busca nos bytes não acha "<!DOCTYPE" em UTF-16; o expat acha."""
+    xml = ('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aaaa">]>'
+           '<d:multistatus xmlns:d="DAV:"><d:response><d:href>&a;</d:href></d:response></d:multistatus>')
+    corpo = xml.encode("utf-16")
+    assert b"<!DOCTYPE" not in corpo
+    with pytest.raises(m14.ListagemInvalida, match="declaração"):
+        m14.ler_listagem(corpo, PASTA)
+    sem_entidade = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x SYSTEM "http://exemplo.invalid/x.dtd"><x/>'
+    with pytest.raises(m14.ListagemInvalida, match="declaração"):
+        m14.ler_listagem(sem_entidade.encode("utf-16"), PASTA)
+
+
+def test_listagem_valida_em_utf16_e_lida():
+    texto = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=3)).decode("utf-8")
+    corpo = texto.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-16"?>').encode("utf-16")
+    assert [e["nome"] for e in m14.ler_listagem(corpo, PASTA)] == ["a.zip"]
+
+
+def test_data_com_fuso_vira_utc_e_data_sem_fuso_e_recusada():
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, data="Sun, 16 Nov 2026 10:01:04 +0300"))
+    assert m14.ler_listagem(corpo, PASTA)[0]["modificado_em"] == "2026-11-16T07:01:04Z"
+    for sem_fuso in ["Sun, 16 Nov 2026 10:01:04 -0000", "Sun, 16 Nov 2026 10:01:04"]:
+        corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, data=sem_fuso))
+        with pytest.raises(m14.ListagemInvalida, match="fuso"):
+            m14.ler_listagem(corpo, PASTA)
+
+
+def test_propriedades_de_varios_propstat_200_sao_juntadas():
+    entrada = (f"<d:response><d:href>{BASE}a.zip</d:href>"
+               "<d:propstat><d:prop><d:resourcetype/><d:getetag>&quot;e1&quot;</d:getetag></d:prop>"
+               "<d:status>HTTP/1.1 200 OK</d:status></d:propstat>"
+               "<d:propstat><d:prop><d:getcontentlength>42</d:getcontentlength>"
+               "<d:getlastmodified>Sun, 16 Nov 2026 10:01:04 GMT</d:getlastmodified></d:prop>"
+               "<d:status>HTTP/1.1 200 OK</d:status></d:propstat>"
+               "<d:propstat><d:prop><d:getcontentlength>99</d:getcontentlength></d:prop>"
+               "<d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>")
+    [lida] = m14.ler_listagem(listagem(resposta(BASE, pasta=True), entrada), PASTA)
+    assert (lida["bytes"], lida["etag"], lida["modificado_em"], lida["pasta"]) == (42, "e1", "2026-11-16T10:01:04Z", False)
+
+
+def _troca(dados: bytes, posicao: int, novo: bytes) -> bytes:
+    return dados[:posicao] + novo + dados[posicao + len(novo):]
+
+
+def _posicao_do_central(dados: bytes) -> int:
+    return dados.index(b"PK\x01\x02")
+
+
+def test_zip_de_naturezas_corrompido_vira_listagem_invalida():
+    conteudo = '"2135";"Empresário (Individual)"\r\n'.encode("latin-1") * 50
+    dados = zip_com("n.csv", conteudo)
+    # CRC errado no diretório central e no cabeçalho local.
+    crc_errado = _troca(_troca(dados, 14, b"\x00\x00\x00\x00"), _posicao_do_central(dados) + 16, b"\x00\x00\x00\x00")
+    # Dado compactado ilegível logo depois do cabeçalho local.
+    deflate_quebrado = _troca(dados, 30 + len("n.csv"), b"\xff\xff\xff\xff")
+    # Tamanho declarado menor que o real: o zipfile corta a leitura e o CRC não fecha.
+    tamanho_falso = _troca(_troca(dados, 22, b"\x05\x00\x00\x00"), _posicao_do_central(dados) + 24, b"\x05\x00\x00\x00")
+    for corrompido in (crc_errado, deflate_quebrado, tamanho_falso):
+        with pytest.raises(m14.ListagemInvalida, match="ilegível"):
+            m14.ler_naturezas(corrompido)
+
+
+def test_membro_maior_que_o_limite_e_recusado_mesmo_com_tamanho_falso(monkeypatch):
+    monkeypatch.setattr(m14, "LIMITE_TABELA", 100)
+    dados = zip_com("n.csv", b'"2135";"x"\r\n' * 50)
+    central = _posicao_do_central(dados)
+    falso = _troca(dados, central + 24, b"\x0a\x00\x00\x00")  # diretório central diz 10 bytes
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_naturezas(falso)
+
+
+def test_tabela_de_naturezas_vazia_e_recusada():
+    with pytest.raises(m14.ListagemInvalida, match="sem nenhuma linha"):
+        m14.ler_naturezas(zip_com("n.csv", b""))
+    with pytest.raises(m14.ListagemInvalida, match="sem nenhuma linha"):
+        m14.ler_naturezas(zip_com("n.csv", b"\r\n\r\n"))

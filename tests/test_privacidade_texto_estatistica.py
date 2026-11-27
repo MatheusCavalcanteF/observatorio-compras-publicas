@@ -44,8 +44,11 @@ def test_sem_natureza_juridica_e_sem_marca_de_sociedade_fica_mascarado(nome):
 
 
 def test_natureza_juridica_informada_decide():
-    publico = privacidade.fornecedor_publico("11222333000181", "MERCADO EXEMPLO", natureza_juridica="2062")
+    publico = privacidade.fornecedor_publico("11222333000181", "MERCADO EXEMPLO", natureza_juridica="2054")
     assert publico["classe"] == privacidade.PESSOA_JURIDICA and publico["nome"] == "MERCADO EXEMPLO"
+    # Limitada sem o quadro de sócios pode ser de um sócio só: fica mascarada (test_privacidade_cadastro).
+    limitada = privacidade.fornecedor_publico("11222333000181", "MERCADO EXEMPLO", natureza_juridica="2062")
+    assert limitada["classe"] == privacidade.SEM_CONFIRMACAO and limitada["nome"] is None
     individual = privacidade.fornecedor_publico("11222333000181", "COMERCIAL EXEMPLO LTDA", natureza_juridica="2135")
     assert individual == {"classe": privacidade.MEI, "documento": None, "nome": None}
 

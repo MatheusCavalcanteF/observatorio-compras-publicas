@@ -6,8 +6,9 @@ segue o endereço da Receita até o compartilhamento de arquivos, lista as pasta
 (PROPFIND), grava nome, tamanho e data de cada arquivo do mês mais recente e lê a tabela de
 naturezas jurídicas, um arquivo de 1,6 KB.
 
-A listagem é texto vindo de fora: o XML é recusado se trouxer declaração de tipo ou entidade, e
-nomes de pasta e arquivo só entram no resultado se forem nomes simples.
+A listagem é texto vindo de fora: o XML passa primeiro pelo expat, que recusa declaração de tipo
+(DTD) ou de entidade em qualquer codificação, e nomes de pasta e arquivo só entram no resultado se
+forem nomes simples.
 
 Rodar: python -m investigacao.m14_arquivos_do_cnpj
 """
@@ -19,8 +20,11 @@ import re
 import unicodedata
 import urllib.parse
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
+from datetime import timezone
 from email.utils import parsedate_to_datetime
+from xml.parsers import expat
 
 from investigacao.coleta import ErroDeColeta
 from investigacao.comum import Medicao, gravar
@@ -51,7 +55,7 @@ USO = {
     "Simples": "cruzamento: opção pelo MEI",
     "Naturezas": "cruzamento: nome de cada código de natureza jurídica",
     "Estabelecimentos": "não usado na fase 1: endereço e situação de cada estabelecimento",
-    "Socios": "nunca baixado: nomes de sócios ficam fora do projeto",
+    "Socios": "cruzamento: número e tipo de sócio por CNPJ básico, lido em fluxo, sem gravar nome nem documento",
 }
 USO_PADRAO = "não usado na fase 1: tabela auxiliar"
 
@@ -84,14 +88,31 @@ def _caminho_decodificado(caminho: str) -> str:
     return unicodedata.normalize("NFC", urllib.parse.unquote(caminho))
 
 
+def _recusar_declaracoes(corpo: bytes) -> None:
+    """Lê o XML com o expat e para na primeira declaração de tipo (DTD) ou de entidade.
+
+    O expat decodifica o documento antes de chamar os manipuladores, então a recusa vale em UTF-8,
+    UTF-16 ou outra codificação que ele aceite. Uma busca nos bytes deixaria passar o UTF-16.
+    """
+    def recusar(*_):
+        raise ListagemInvalida("Listagem com declaração de tipo ou entidade")
+
+    leitor = expat.ParserCreate()
+    leitor.StartDoctypeDeclHandler = recusar
+    leitor.EntityDeclHandler = recusar
+    try:
+        leitor.Parse(corpo, True)
+    except expat.ExpatError as erro:
+        raise ListagemInvalida(f"XML ilegível: {erro}") from erro
+
+
 def ler_listagem(corpo: bytes, pasta: str) -> list[dict]:
     """Entradas de uma resposta 207 de PROPFIND com profundidade 1, sem a própria pasta.
 
     `pasta` é o caminho da pasta pedida, como em `endereco_webdav`. Cada entrada traz nome,
     se é pasta, tamanho em bytes, data de modificação em UTC, etag e soma de verificação.
     """
-    if re.search(rb"<!(DOCTYPE|ENTITY)", corpo, re.IGNORECASE):
-        raise ListagemInvalida("Listagem com declaração de tipo ou entidade")
+    _recusar_declaracoes(corpo)
     try:
         raiz = ET.fromstring(corpo)
     except ET.ParseError as erro:
@@ -109,28 +130,39 @@ def ler_listagem(corpo: bytes, pasta: str) -> list[dict]:
             continue
         if "/" in resto or not _NOME_SIMPLES.fullmatch(resto):
             raise ListagemInvalida(f"Nome fora do padrão: {resto[:120]!r}")
-        prop = None
-        for propstat in resposta.findall("d:propstat", NS):
-            if (_texto(propstat, "d:status") or "").split(" ")[1:2] == ["200"]:
-                prop = propstat.find("d:prop", NS)
-        if prop is None:
+        # O servidor pode repartir as propriedades achadas entre vários propstat com status 200.
+        props = [prop for propstat in resposta.findall("d:propstat", NS)
+                 if (_texto(propstat, "d:status") or "").split(" ")[1:2] == ["200"]
+                 and (prop := propstat.find("d:prop", NS)) is not None]
+        if not props:
             raise ListagemInvalida(f"Entrada sem propriedades: {resto!r}")
-        e_pasta = prop.find("d:resourcetype/d:collection", NS) is not None
-        tamanho = _texto(prop, "d:getcontentlength") or _texto(prop, "oc:size")
-        data = _texto(prop, "d:getlastmodified")
-        try:
-            data = parsedate_to_datetime(data).strftime("%Y-%m-%dT%H:%M:%SZ") if data else None
-        except (TypeError, ValueError) as erro:
-            raise ListagemInvalida(f"Data ilegível em {resto!r}: {data[:60]!r}") from erro
+
+        def propriedade(caminho: str):
+            return next((valor for prop in props if (valor := _texto(prop, caminho))), None)
+
+        tamanho = propriedade("d:getcontentlength") or propriedade("oc:size")
         entradas.append({
             "nome": resto,
-            "pasta": e_pasta,
+            "pasta": any(prop.find("d:resourcetype/d:collection", NS) is not None for prop in props),
             "bytes": int(tamanho) if tamanho and tamanho.isdigit() else None,
-            "modificado_em": data,
-            "etag": (_texto(prop, "d:getetag") or "").strip('"') or None,
-            "soma": _texto(prop, "oc:checksums/oc:checksum"),
+            "modificado_em": _data_utc(propriedade("d:getlastmodified"), resto),
+            "etag": (propriedade("d:getetag") or "").strip('"') or None,
+            "soma": propriedade("oc:checksums/oc:checksum"),
         })
     return sorted(entradas, key=lambda entrada: entrada["nome"])
+
+
+def _data_utc(data: str | None, nome: str) -> str | None:
+    """Data HTTP convertida para UTC. Data sem fuso horário é recusada: não dá para saber a hora certa."""
+    if not data:
+        return None
+    try:
+        momento = parsedate_to_datetime(data)
+    except (TypeError, ValueError) as erro:
+        raise ListagemInvalida(f"Data ilegível em {nome!r}: {data[:60]!r}") from erro
+    if momento.tzinfo is None:
+        raise ListagemInvalida(f"Data sem fuso horário em {nome!r}: {data[:60]!r}")
+    return momento.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def listar(m: Medicao, token: str, caminho: str = "") -> list[dict]:
@@ -170,15 +202,23 @@ def resumir_arquivos(arquivos: list[dict]) -> list[dict]:
 
 
 def ler_naturezas(corpo: bytes) -> list[dict]:
-    """Tabela de naturezas jurídicas: um zip com um único CSV, separado por ponto e vírgula, em latin-1."""
+    """Tabela de naturezas jurídicas: um zip com um único CSV, separado por ponto e vírgula, em latin-1.
+
+    O tamanho declarado no zip pode ser falso, então a leitura para em LIMITE_TABELA + 1 bytes. Zip
+    corrompido, compressão desconhecida, CRC errado ou membro cifrado viram ListagemInvalida.
+    """
     try:
-        arquivo = zipfile.ZipFile(io.BytesIO(corpo))
-    except zipfile.BadZipFile as erro:
-        raise ListagemInvalida(f"Naturezas.zip ilegível: {erro}") from erro
-    membros = arquivo.infolist()
-    if len(membros) != 1 or membros[0].file_size > LIMITE_TABELA:
-        raise ListagemInvalida(f"Naturezas.zip fora do esperado: {[(m.filename, m.file_size) for m in membros][:5]}")
-    texto = arquivo.read(membros[0]).decode("latin-1")
+        with zipfile.ZipFile(io.BytesIO(corpo)) as arquivo:
+            membros = arquivo.infolist()
+            conteudo = None
+            if len(membros) == 1 and membros[0].file_size <= LIMITE_TABELA:
+                with arquivo.open(membros[0]) as membro:
+                    conteudo = membro.read(LIMITE_TABELA + 1)
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as erro:
+        raise ListagemInvalida(f"Naturezas.zip ilegível: {type(erro).__name__}: {str(erro)[:120]}") from erro
+    if conteudo is None or len(conteudo) > LIMITE_TABELA:
+        raise ListagemInvalida(f"Naturezas.zip fora do esperado: {[(m.filename[:60], m.file_size) for m in membros][:5]}")
+    texto = conteudo.decode("latin-1")
     linhas = []
     for celulas in csv.reader(io.StringIO(texto), delimiter=";", quotechar='"'):
         if not celulas:
@@ -186,6 +226,8 @@ def ler_naturezas(corpo: bytes) -> list[dict]:
         if len(celulas) != 2 or not celulas[0].strip().isdigit():
             raise ListagemInvalida(f"Linha fora do padrão em Naturezas.zip: {celulas[:3]!r}")
         linhas.append({"codigo": celulas[0].strip(), "descricao": celulas[1].strip()})
+    if not linhas:
+        raise ListagemInvalida("Naturezas.zip sem nenhuma linha")
     return linhas
 
 
