@@ -10,9 +10,10 @@ A ordem da decisão:
 2. com o cruzamento com a base do CNPJ da Receita (`Cadastro`), decidido em 27/11/2026:
    - opção pelo MEI ou natureza 2135 (empresário individual): mascarado como empresário individual;
    - naturezas de uma pessoa só (2305, 2313, 2321, 4014, 4090 e 4120): mascarado como CNPJ de uma pessoa;
-   - sociedade limitada (2062 ou 2240) com um sócio só, pessoa física ou estrangeiro: CNPJ de uma pessoa;
-   - sociedade limitada sem quadro de sócios, natureza não informada (0000 e 8885), natureza fora
-     da tabela de 26/11/2026 ou CNPJ que não está na base: sem confirmação de pessoa jurídica;
+   - sociedade limitada (2062 ou 2240) com um sócio só que não é pessoa jurídica: CNPJ de uma pessoa;
+   - sociedade limitada sem quadro de sócios, sem nenhum sócio ou com quadro em forma inesperada,
+     natureza não informada (0000 e 8885), natureza fora da tabela de 26/11/2026 ou CNPJ que não
+     está na base: sem confirmação de pessoa jurídica;
    - as demais: exibidas;
 3. sem o cruzamento, com natureza jurídica informada pela fonte: a mesma regra, sem quadro de
    sócios; sociedade limitada fica mascarada;
@@ -62,10 +63,11 @@ NATUREZAS_NAO_INFORMADAS = frozenset({"0000", "8885"})
 # Sociedade empresária limitada e sociedade simples limitada. Desde 2019 a limitada pode ter um
 # sócio só (sociedade limitada unipessoal), e não há código próprio para isso.
 LIMITADAS = frozenset({"2062", "2240"})
-# Tipo de sócio na base da Receita: 1 pessoa jurídica, 2 pessoa física, 3 estrangeiro.
-# O estrangeiro pode ser pessoa física, então sócio único estrangeiro também mascara.
-SOCIO_PESSOA_FISICA = "2"
-SOCIO_ESTRANGEIRO = "3"
+# Tipo de sócio na base da Receita: 1 pessoa jurídica, 2 pessoa física, 3 estrangeiro, e "misto"
+# quando o CNPJ tem sócios de mais de um tipo (cadastro_cnpj.contar_socios). Sócio único só deixa
+# exibir quando é pessoa jurídica; o estrangeiro pode ser pessoa física e também mascara.
+SOCIO_PESSOA_JURIDICA = "1"
+TIPOS_DE_QUADRO = frozenset({"1", "2", "3", "misto"})
 
 _COMECA_COM_RAIZ_CNPJ = re.compile(r"^\s*\d{2}\.?\d{3}\.?\d{3}\s+\D")
 _TERMINA_COM_CPF = re.compile(r"(^|\D)\d{3}\.?\d{3}\.?\d{3}-?\d{2}\s*$")
@@ -80,9 +82,8 @@ class Cadastro:
     """O que o cruzamento com a base do CNPJ diz sobre um CNPJ básico. Não guarda nome nem documento.
 
     `natureza` é o código de 4 dígitos, ou None quando o CNPJ não está na base. `mei` é a opção
-    pelo MEI. `socios` é (número de linhas no quadro de sócios, tipo do sócio), com o tipo "misto"
-    quando há sócios de mais de um tipo, como sai de `cadastro_cnpj.contar_socios`; None quando o
-    CNPJ não tem quadro de sócios.
+    pelo MEI. `socios` é (número de sócios, tipo do sócio), como sai de `cadastro_cnpj.contar_socios`,
+    já sem administradores; None quando o CNPJ não tem quadro de sócios.
     """
     natureza: str | None
     mei: bool = False
@@ -106,11 +107,21 @@ def classe_pelo_cadastro(cadastro: Cadastro) -> str:
     if natureza in NATUREZAS_DE_UMA_PESSOA:
         return UMA_PESSOA
     if natureza in LIMITADAS:
-        if cadastro.socios is None:
-            return SEM_CONFIRMACAO
-        quantidade, tipo = cadastro.socios
-        if quantidade == 1 and tipo in (SOCIO_PESSOA_FISICA, SOCIO_ESTRANGEIRO):
-            return UMA_PESSOA
+        return _classe_da_limitada(cadastro.socios)
+    return PESSOA_JURIDICA
+
+
+def _classe_da_limitada(socios) -> str:
+    """Na dúvida, esconde: quadro ausente, vazio ou fora da forma (número, tipo) não exibe nome."""
+    try:
+        quantidade, tipo = socios
+    except (TypeError, ValueError):
+        return SEM_CONFIRMACAO
+    if (not isinstance(quantidade, int) or isinstance(quantidade, bool) or quantidade < 1
+            or not isinstance(tipo, str) or tipo not in TIPOS_DE_QUADRO):
+        return SEM_CONFIRMACAO
+    if quantidade == 1 and tipo != SOCIO_PESSOA_JURIDICA:
+        return UMA_PESSOA
     return PESSOA_JURIDICA
 
 

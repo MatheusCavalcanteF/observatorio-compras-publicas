@@ -60,6 +60,23 @@ def test_sociedade_limitada_depende_do_quadro_de_socios(codigo, socios, esperada
     assert classe(Cadastro(natureza=codigo, socios=socios)) == esperada
 
 
+@pytest.mark.parametrize("codigo", ["2062", "2240"])
+@pytest.mark.parametrize("socios", [
+    (0, ""), (0, "nenhum"),          # nenhum sócio
+    (1, 2), (1, "x"), (2, 1),         # tipo fora de "1", "2", "3" e "misto", ou em número
+    (2, "indeterminado"),             # qualificação fora da tabela
+    (True, "1"), ("1", "1"), (-1, "1"), (1.0, "1"),  # quantidade que não é inteiro positivo
+    (1,), (1, "1", 1), "12", 7,       # fora da forma (número, tipo)
+])
+def test_quadro_de_socios_inesperado_fica_mascarado(codigo, socios):
+    assert classe(Cadastro(natureza=codigo, socios=socios)) == p.SEM_CONFIRMACAO
+
+
+@pytest.mark.parametrize("tipo", ["2", "3", "misto"])
+def test_um_socio_so_mascara_qualquer_tipo_que_nao_seja_pessoa_juridica(tipo):
+    assert classe(Cadastro(natureza="2062", socios=(1, tipo))) == p.UMA_PESSOA
+
+
 def test_limitada_sem_cruzamento_fica_mascarada():
     assert p.classificar_fornecedor(CNPJ, "MERCADO EXEMPLO LTDA", natureza_juridica="2062") == p.SEM_CONFIRMACAO
 

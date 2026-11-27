@@ -46,7 +46,7 @@ gravaram, então rode na ordem dos números.
 | `m11_volume_e_tamanho` | Bytes por registro e projeção contra os limites de hospedagem | Medida e projeção |
 | `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
 | `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
-| `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e a tabela de naturezas jurídicas (início da fase 1) | Contagem |
+| `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e as tabelas de naturezas jurídicas e de qualificações de sócio (início da fase 1) | Contagem |
 
 ## Desenho das amostras
 
@@ -66,6 +66,7 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 - `privacidade.py`: mascaramento de pessoa física, MEI e CNPJ de uma pessoa só, pela natureza
   jurídica e pelo quadro de sócios do cadastro do CNPJ.
 - `cadastro_cnpj.py`: leitura em fluxo do arquivo de sócios da Receita. Só o número e o tipo de
-  sócio por CNPJ de fornecedor saem dela; nome e documento não são guardados nem gravados.
+  sócio por CNPJ de fornecedor saem dela, contando só as qualificações de sócio ou titular; nome
+  e documento não são guardados nem gravados.
 - `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.
 - `estatistica.py`: quartis e regra de valor atípico.

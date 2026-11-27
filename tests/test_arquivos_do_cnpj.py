@@ -236,3 +236,28 @@ def test_tabela_de_naturezas_vazia_e_recusada():
         m14.ler_naturezas(zip_com("n.csv", b""))
     with pytest.raises(m14.ListagemInvalida, match="sem nenhuma linha"):
         m14.ler_naturezas(zip_com("n.csv", b"\r\n\r\n"))
+
+
+def test_tabela_de_qualificacoes_e_lida_e_filtrada():
+    conteudo = ('"05";"Administrador"\r\n"22";"Sócio"\r\n"49";"Sócio-Administrador"\r\n'
+                '"20";"Sociedade Consorciada"\r\n"65";"Titular Pessoa Física Residente ou Domiciliado no Brasil"\r\n'
+                '"69";"Beneficiário Final"\r\n"74";"Sócio-Administrador Residente ou Domiciliado no Exterior"\r\n'
+                ).encode("latin-1")
+    qualificacoes = m14.ler_qualificacoes(zip_com("F.K03200$Z.D51108.QUALSCSV", conteudo))
+    assert qualificacoes[1] == {"codigo": "22", "descricao": "Sócio"}
+    assert [q["codigo"] for q in m14.qualificacoes_de_socio(qualificacoes)] == ["22", "49", "65", "74"]
+    grupos = {g["grupo"]: g for g in m14.resumir_arquivos([{"nome": "Qualificacoes.zip", "bytes": 980}])}
+    assert grupos["Qualificacoes"]["uso"].startswith("cruzamento")
+
+
+def test_csv_ilegivel_na_tabela_vira_listagem_invalida():
+    # Campo maior que o limite do módulo csv (131.072 caracteres).
+    conteudo = b'"2135";"x"\r\n"2062";"' + b"x" * 200_000 + b'"\r\n'
+    with pytest.raises(m14.ListagemInvalida, match="ilegível na linha 2"):
+        m14.ler_naturezas(zip_com("n.csv", conteudo))
+
+
+@pytest.mark.parametrize("conteudo", [b'"22";"S\xf3cio"\r\n"22";"Outro"\r\n', b'"\xb2\xb3";"x"\r\n', b'"12345";"x"\r\n'])
+def test_tabela_com_codigo_repetido_ou_fora_do_padrao_e_recusada(conteudo):
+    with pytest.raises(m14.ListagemInvalida):
+        m14.ler_qualificacoes(zip_com("q.csv", conteudo))

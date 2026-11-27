@@ -23,7 +23,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 
 ## O que a investigação encontrou
 
-Medições de 13 a 26 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
+Medições de 13 a 27 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
 
 - O Compras.gov.br tinha de 16% a 25% das contratações que o PNCP recebeu em três dias
   sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
@@ -44,7 +44,8 @@ Medições de 13 a 26 de novembro de 2026, detalhadas no plano, e decisões até
   individual, e a sociedade limitada de um sócio não tem código próprio. Esses fornecedores
   ficam sem nome, como a pessoa física e o MEI.
   Para achar a limitada de um sócio, o arquivo de sócios é lido em fluxo e só o número e o
-  tipo de sócio por CNPJ ficam; nome de sócio nunca é guardado.
+  tipo de sócio por CNPJ ficam, sem contar administrador e diretor; nome de sócio nunca é
+  guardado.
 
 ## Como rodar
 

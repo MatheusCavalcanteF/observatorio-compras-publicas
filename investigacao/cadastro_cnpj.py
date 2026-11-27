@@ -6,13 +6,17 @@ dos dois:
 
 - o zip é lido em fluxo, na ordem em que os bytes chegam da resposta, sem ser gravado em disco
   nem no cache;
-- de cada linha só saem o CNPJ básico e o tipo do sócio, e só para os CNPJs de interesse (os dos
-  fornecedores). As outras colunas são descartadas na mesma volta do laço;
+- de cada linha só saem o CNPJ básico, o tipo do sócio e a qualificação, e só para os CNPJs de
+  interesse (os dos fornecedores). As outras colunas são descartadas na mesma volta do laço;
+- só conta a linha cuja qualificação é de sócio ou titular. Administrador, diretor, procurador e
+  as demais qualificações da tabela são descartados. Qualificação fora da tabela deixa o CNPJ
+  indeterminado, e ele é mascarado;
 - mensagens de erro dizem o número da linha e a quantidade de colunas, nunca o conteúdo.
 
 As posições das colunas seguem o leiaute da Receita e ainda não foram conferidas no arquivo real;
 a conferência é o primeiro passo do download. Linha com outro número de colunas, CNPJ básico que
-não tem 8 dígitos ou tipo de sócio fora de 1, 2 e 3 interrompe a leitura.
+não tem 8 dígitos, tipo de sócio fora de 1, 2 e 3 ou qualificação que não tem um ou dois dígitos
+interrompe a leitura.
 """
 from __future__ import annotations
 
@@ -34,11 +38,32 @@ PASTA_DESTINO = PASTA_DADOS / "cnpj"
 # 3 estrangeiro), nome, documento, qualificação, data de entrada, país, documento, nome e
 # qualificação do representante legal, faixa etária.
 COLUNAS_SOCIOS = 11
+COLUNA_QUALIFICACAO = 4
 TIPOS_DE_SOCIO = frozenset({"1", "2", "3"})
 TIPO_MISTO = "misto"
+# CNPJ cujas linhas no quadro são todas de administrador, diretor e afins: zero sócio.
+SEM_SOCIO = "nenhum"
+# CNPJ com uma linha de qualificação fora da tabela. Não é um tipo de sócio, e o CNPJ é mascarado.
+TIPO_INDETERMINADO = "indeterminado"
 LIMITE_DESCOMPACTADO = 16 * 1024 ** 3
 TAMANHO_DO_BLOCO = 1024 * 1024
-_CNPJ_BASICO = re.compile(r"\d{8}")
+_CNPJ_BASICO = re.compile(r"[0-9]{8}")
+_QUALIFICACAO = re.compile(r"[0-9]{1,2}")
+
+# Tabela de qualificações do quadro de sócios, lida em 27/11/2026 pela medição 14 (68 códigos).
+QUALIFICACOES_CONHECIDAS = frozenset({
+    "00", "05", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21",
+    "22", "23", "24", "25", "26", "28", "29", "30", "31", "32", "33", "34", "35", "37", "38", "39",
+    "40", "41", "42", "43", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57",
+    "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73",
+    "74", "75", "78", "79",
+})
+# As 28 cuja descrição é de sócio ou de titular: Sócio, Sócio-Administrador, Sócio Comanditário,
+# Titular Pessoa Física e afins. Ficar de fora só diminui a contagem, e contagem menor mascara mais.
+QUALIFICACOES_DE_SOCIO = frozenset({
+    "22", "23", "24", "25", "26", "28", "29", "30", "31", "34", "37", "38", "47", "48", "49", "52",
+    "53", "55", "56", "57", "58", "65", "66", "67", "68", "74", "78", "79",
+})
 
 _CABECALHO_LOCAL = b"PK\x03\x04"
 _DIRETORIO_CENTRAL = b"PK\x01\x02"
@@ -87,13 +112,22 @@ class _Bytes:
         return b"".join(partes)
 
 
-def _tamanho_zip64(extra: bytes) -> int | None:
-    """Tamanho descompactado no campo extra ZIP64 (id 1) do cabeçalho local, se houver."""
-    while len(extra) >= 4:
-        identificador, tamanho = struct.unpack("<HH", extra[:4])
-        if identificador == 1 and tamanho >= 8:
-            return struct.unpack("<Q", extra[4:12])[0]
-        extra = extra[4 + tamanho:]
+def _campo_zip64(extra: bytes) -> bytes | None:
+    """Conteúdo do campo extra ZIP64 (id 1) do cabeçalho local, ou None quando ele não existe.
+
+    A presença do campo, mesmo vazio, diz que o descritor de dados usa tamanhos de 8 bytes. Campo
+    que declara mais bytes do que tem é recusado. Sobra de menos de 4 bytes no fim é ignorada,
+    como faz o zipfile do Python.
+    """
+    posicao = 0
+    while len(extra) - posicao >= 4:
+        identificador, tamanho = struct.unpack_from("<HH", extra, posicao)
+        inicio, fim = posicao + 4, posicao + 4 + tamanho
+        if fim > len(extra):
+            raise ArquivoInvalido("Campo extra do zip truncado")
+        if identificador == 1:
+            return extra[inicio:fim]
+        posicao = fim
     return None
 
 
@@ -116,12 +150,13 @@ def membro_unico(blocos: Iterable[bytes], limite: int = LIMITE_DESCOMPACTADO) ->
         raise ArquivoInvalido(f"Compressão {metodo} não suportada; só deflate (8)")
     fonte.exatos(tamanho_do_nome)
     extra = fonte.exatos(tamanho_do_extra)
-    zip64 = _tamanho_zip64(extra)
+    zip64 = _campo_zip64(extra)
     com_descritor = bool(bits & 0x8)
     if not com_descritor and tamanho == _SEM_TAMANHO:
-        if zip64 is None:
+        # No cabeçalho local, o tamanho descompactado é o primeiro valor do campo ZIP64.
+        if zip64 is None or len(zip64) < 8:
             raise ArquivoInvalido("Zip sem o tamanho do arquivo")
-        tamanho = zip64
+        tamanho = struct.unpack("<Q", zip64[:8])[0]
 
     descompressor = zlib.decompressobj(-zlib.MAX_WBITS)
     crc_lido, total, pendente = 0, 0, b""
@@ -189,47 +224,73 @@ class _Fluxo(io.RawIOBase):
         return quantidade
 
 
+def _somar(anterior: tuple[int, str], novo: tuple[int, str]) -> tuple[int, str]:
+    """Junta duas contagens do mesmo CNPJ. Indeterminado prevalece; zero sócio não muda o tipo."""
+    (socios_a, tipo_a), (socios_b, tipo_b) = anterior, novo
+    if TIPO_INDETERMINADO in (tipo_a, tipo_b):
+        tipo = TIPO_INDETERMINADO
+    elif socios_a == 0 or socios_b == 0:
+        tipo = tipo_b if socios_a == 0 else tipo_a
+    else:
+        tipo = tipo_a if tipo_a == tipo_b else TIPO_MISTO
+    return socios_a + socios_b, tipo
+
+
+def _contagem_da_linha(tipo: str, qualificacao: str) -> tuple[int, str]:
+    codigo = qualificacao.zfill(2)
+    if codigo in QUALIFICACOES_DE_SOCIO:
+        return 1, tipo
+    if codigo in QUALIFICACOES_CONHECIDAS:
+        return 0, SEM_SOCIO
+    return 0, TIPO_INDETERMINADO
+
+
 def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
                   limite: int = LIMITE_DESCOMPACTADO) -> dict[str, tuple[int, str]]:
-    """Número de linhas no quadro de sócios e tipo do sócio, por CNPJ básico de interesse.
+    """Número de sócios e tipo do sócio, por CNPJ básico de interesse.
 
     `blocos` é o zip de um arquivo de sócios, em blocos de bytes na ordem em que chegam.
-    O tipo é o código da Receita (1, 2 ou 3), ou "misto" quando o CNPJ tem sócios de mais de
-    um tipo. CNPJ de interesse que não aparece no arquivo fica fora do resultado. A contagem só
-    é devolvida se o arquivo inteiro for lido e o CRC conferir.
+    Só contam as linhas de qualificação de sócio ou titular (QUALIFICACOES_DE_SOCIO). O tipo é o
+    código da Receita (1, 2 ou 3) ou "misto", quando o CNPJ tem sócios de mais de um tipo. CNPJ só
+    com administradores e afins sai como (0, "nenhum"); CNPJ com qualificação fora da tabela sai
+    com o tipo "indeterminado". CNPJ de interesse que não aparece no arquivo fica fora do
+    resultado. A contagem só é devolvida se o arquivo inteiro for lido, o CRC conferir e houver
+    pelo menos uma linha.
     """
-    if any(not _CNPJ_BASICO.fullmatch(str(cnpj)) for cnpj in interesse):
-        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 dígitos")
+    if not isinstance(interesse, (set, frozenset)) or any(
+            not (isinstance(cnpj, str) and _CNPJ_BASICO.fullmatch(cnpj)) for cnpj in interesse):
+        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 dígitos, em texto")
     contagem: dict[str, tuple[int, str]] = {}
     conteudo = membro_unico(blocos, limite)
     texto = io.TextIOWrapper(io.BufferedReader(_Fluxo(conteudo)), encoding="latin-1", newline="")
-    numero = 0
+    numero = linhas = 0
     try:
         for numero, celulas in enumerate(csv.reader(texto, delimiter=";", quotechar='"'), 1):
             colunas = len(celulas)
-            cnpj, tipo = (celulas[0], celulas[1]) if colunas == COLUNAS_SOCIOS else ("", "")
+            if colunas == COLUNAS_SOCIOS:
+                cnpj, tipo, qualificacao = celulas[0], celulas[1], celulas[COLUNA_QUALIFICACAO]
+            else:
+                cnpj = tipo = qualificacao = ""
             celulas = None  # nome e documento do sócio não passam desta linha
             if colunas == 0:
                 continue
-            if not (_CNPJ_BASICO.fullmatch(cnpj) and tipo in TIPOS_DE_SOCIO):
-                cnpj = tipo = None
+            if not (_CNPJ_BASICO.fullmatch(cnpj) and tipo in TIPOS_DE_SOCIO and _QUALIFICACAO.fullmatch(qualificacao)):
+                cnpj = tipo = qualificacao = None
                 raise ArquivoInvalido(f"Linha {numero} do arquivo de sócios fora do leiaute ({colunas} colunas)")
+            linhas += 1
             if cnpj in interesse:
-                quantidade, anterior = contagem.get(cnpj, (0, tipo))
-                contagem[cnpj] = (quantidade + 1, anterior if anterior == tipo else TIPO_MISTO)
+                contagem[cnpj] = _somar(contagem.get(cnpj, (0, SEM_SOCIO)), _contagem_da_linha(tipo, qualificacao))
     except csv.Error:
         raise ArquivoInvalido(f"Linha {numero + 1} do arquivo de sócios ilegível") from None
     finally:
         texto.close()
         conteudo.close()
+    if not linhas:
+        raise ArquivoInvalido("Arquivo de sócios sem nenhuma linha")
     return contagem
 
 
 def juntar_contagens(total: dict[str, tuple[int, str]], parte: dict[str, tuple[int, str]]) -> None:
     """Soma em `total` a contagem de mais um arquivo de sócios (a Receita reparte em dez)."""
-    for cnpj, (quantidade, tipo) in parte.items():
-        anterior = total.get(cnpj)
-        if anterior is None:
-            total[cnpj] = (quantidade, tipo)
-        else:
-            total[cnpj] = (anterior[0] + quantidade, anterior[1] if anterior[1] == tipo else TIPO_MISTO)
+    for cnpj, contagem in parte.items():
+        total[cnpj] = _somar(total[cnpj], contagem) if cnpj in total else contagem

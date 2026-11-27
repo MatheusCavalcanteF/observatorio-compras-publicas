@@ -3,8 +3,8 @@
 Primeiro passo da fase 1. O cruzamento com o cadastro do CNPJ decide quem é empresário individual
 ou MEI, e só depois dele o site pode exibir nome de fornecedor. Este script não baixa as bases:
 segue o endereço da Receita até o compartilhamento de arquivos, lista as pastas por WebDAV
-(PROPFIND), grava nome, tamanho e data de cada arquivo do mês mais recente e lê a tabela de
-naturezas jurídicas, um arquivo de 1,6 KB.
+(PROPFIND), grava nome, tamanho e data de cada arquivo do mês mais recente e lê duas tabelas
+pequenas: naturezas jurídicas (1,6 KB) e qualificações de sócio (980 bytes).
 
 A listagem é texto vindo de fora: o XML passa primeiro pelo expat, que recusa declaração de tipo
 (DTD) ou de entidade em qualquer codificação, e nomes de pasta e arquivo só entram no resultado se
@@ -49,11 +49,13 @@ _NOME_SIMPLES = re.compile(r"[^\W_][\w .,()-]{0,150}")
 CAMINHO_CNPJ = ("Dados", "Cadastros", "CNPJ")
 _MES = re.compile(r"20\d\d-(0[1-9]|1[0-2])")
 _ARQUIVO = re.compile(r"([A-Za-z]+?)\d*\.zip")
+_CODIGO = re.compile(r"[0-9]{1,4}")
 LIMITE_TABELA = 1_000_000
 USO = {
     "Empresas": "cruzamento: natureza jurídica de cada CNPJ básico",
     "Simples": "cruzamento: opção pelo MEI",
     "Naturezas": "cruzamento: nome de cada código de natureza jurídica",
+    "Qualificacoes": "cruzamento: quais qualificações do quadro de sócios são de sócio",
     "Estabelecimentos": "não usado na fase 1: endereço e situação de cada estabelecimento",
     "Socios": "cruzamento: número e tipo de sócio por CNPJ básico, lido em fluxo, sem gravar nome nem documento",
 }
@@ -201,11 +203,13 @@ def resumir_arquivos(arquivos: list[dict]) -> list[dict]:
     return sorted(grupos.values(), key=lambda linha: linha["grupo"])
 
 
-def ler_naturezas(corpo: bytes) -> list[dict]:
-    """Tabela de naturezas jurídicas: um zip com um único CSV, separado por ponto e vírgula, em latin-1.
+def ler_tabela(corpo: bytes, nome: str) -> list[dict]:
+    """Tabela auxiliar da Receita (código e descrição): um zip com um único CSV, separado por ponto e
+    vírgula, em latin-1. `nome` é o nome do arquivo, usado nas mensagens.
 
     O tamanho declarado no zip pode ser falso, então a leitura para em LIMITE_TABELA + 1 bytes. Zip
-    corrompido, compressão desconhecida, CRC errado ou membro cifrado viram ListagemInvalida.
+    corrompido, compressão desconhecida, CRC errado, membro cifrado ou CSV ilegível viram
+    ListagemInvalida.
     """
     try:
         with zipfile.ZipFile(io.BytesIO(corpo)) as arquivo:
@@ -215,20 +219,33 @@ def ler_naturezas(corpo: bytes) -> list[dict]:
                 with arquivo.open(membros[0]) as membro:
                     conteudo = membro.read(LIMITE_TABELA + 1)
     except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as erro:
-        raise ListagemInvalida(f"Naturezas.zip ilegível: {type(erro).__name__}: {str(erro)[:120]}") from erro
+        raise ListagemInvalida(f"{nome} ilegível: {type(erro).__name__}: {str(erro)[:120]}") from erro
     if conteudo is None or len(conteudo) > LIMITE_TABELA:
-        raise ListagemInvalida(f"Naturezas.zip fora do esperado: {[(m.filename[:60], m.file_size) for m in membros][:5]}")
+        raise ListagemInvalida(f"{nome} fora do esperado: {[(m.filename[:60], m.file_size) for m in membros][:5]}")
     texto = conteudo.decode("latin-1")
     linhas = []
-    for celulas in csv.reader(io.StringIO(texto), delimiter=";", quotechar='"'):
-        if not celulas:
-            continue
-        if len(celulas) != 2 or not celulas[0].strip().isdigit():
-            raise ListagemInvalida(f"Linha fora do padrão em Naturezas.zip: {celulas[:3]!r}")
-        linhas.append({"codigo": celulas[0].strip(), "descricao": celulas[1].strip()})
+    try:
+        for celulas in csv.reader(io.StringIO(texto), delimiter=";", quotechar='"'):
+            if not celulas:
+                continue
+            if len(celulas) != 2 or not _CODIGO.fullmatch(celulas[0].strip()):
+                raise ListagemInvalida(f"Linha fora do padrão em {nome}: {celulas[0][:20]!r}, {len(celulas)} colunas")
+            linhas.append({"codigo": celulas[0].strip(), "descricao": celulas[1].strip()})
+    except csv.Error as erro:
+        raise ListagemInvalida(f"{nome} ilegível na linha {len(linhas) + 1}: {str(erro)[:120]}") from None
     if not linhas:
-        raise ListagemInvalida("Naturezas.zip sem nenhuma linha")
+        raise ListagemInvalida(f"{nome} sem nenhuma linha")
+    if len({linha["codigo"] for linha in linhas}) != len(linhas):
+        raise ListagemInvalida(f"{nome} com código repetido")
     return linhas
+
+
+def ler_naturezas(corpo: bytes) -> list[dict]:
+    return ler_tabela(corpo, "Naturezas.zip")
+
+
+def ler_qualificacoes(corpo: bytes) -> list[dict]:
+    return ler_tabela(corpo, "Qualificacoes.zip")
 
 
 def naturezas_com_nome_de_pessoa(naturezas: list[dict]) -> list[dict]:
@@ -239,6 +256,16 @@ def naturezas_com_nome_de_pessoa(naturezas: list[dict]) -> list[dict]:
     """
     return [n for n in naturezas
             if re.search(r"individual|unipessoal|pessoa fisica|candidato", sem_acentos(n["descricao"]), re.IGNORECASE)]
+
+
+def qualificacoes_de_socio(qualificacoes: list[dict]) -> list[dict]:
+    """Qualificações do quadro de sócios que são de sócio: a descrição fala em sócio ou em titular.
+
+    Administrador, diretor, procurador, presidente, conselheiro e as demais ficam de fora. Ficar de
+    fora só pode diminuir a contagem de sócios, e uma contagem menor mascara mais, nunca menos.
+    """
+    return [q for q in qualificacoes
+            if re.search(r"\bsocio|^titular\b", sem_acentos(q["descricao"]), re.IGNORECASE)]
 
 
 def main() -> None:
@@ -263,11 +290,15 @@ def main() -> None:
     if resposta.status != 200:
         raise ListagemInvalida(f"Naturezas.zip devolveu {resposta.status}")
     naturezas = ler_naturezas(resposta.corpo)
+    resposta = m.obter(pasta_do_mes + "Qualificacoes.zip")
+    if resposta.status != 200:
+        raise ListagemInvalida(f"Qualificacoes.zip devolveu {resposta.status}")
+    qualificacoes = ler_qualificacoes(resposta.corpo)
 
     grupos = resumir_arquivos(arquivos)
     necessarios = [g for g in grupos if g["uso"].startswith("cruzamento")]
     gravar("m14_arquivos_do_cnpj", __doc__.splitlines()[0], m, {
-        "tipo": "listagem do compartilhamento (contagem) e leitura de uma tabela de 1,6 KB; as bases não foram baixadas",
+        "tipo": "listagem do compartilhamento (contagem) e leitura de duas tabelas de 1,6 KB e 980 bytes; as bases não foram baixadas",
         "endereco_inicial": RAIZ_RECEITA,
         "redireciona_para": inicial.url,
         "pasta_webdav": endereco_webdav(token, caminho),
@@ -282,6 +313,8 @@ def main() -> None:
         "arquivos": [{k: a[k] for k in ("nome", "bytes", "modificado_em", "etag")} for a in arquivos],
         "naturezas_juridicas": {"quantidade": len(naturezas), "uma_pessoa_so": naturezas_com_nome_de_pessoa(naturezas),
                                 "tabela": naturezas},
+        "qualificacoes": {"quantidade": len(qualificacoes), "de_socio": qualificacoes_de_socio(qualificacoes),
+                          "tabela": qualificacoes},
     })
 
 

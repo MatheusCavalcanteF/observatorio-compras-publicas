@@ -5,8 +5,8 @@ entregam de verdade, o que dá para construir com elas a custo zero e em que ord
 
 Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros originais em 25 de
 novembro de 2026, e a medição 14, primeira da fase 1, listou os arquivos do CNPJ em 26 de
-novembro de 2026; a regra de mascaramento pelo cadastro foi decidida em 27 de novembro.
-Todo número abaixo sai de um script de
+novembro de 2026; em 27 de novembro foi decidida a regra de mascaramento pelo cadastro, e a
+mesma medição leu a tabela de qualificações de sócio. Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
 estimativa, com o tamanho ao lado.
@@ -201,7 +201,8 @@ domínio de arquivos:
 | Naturezas | 1 | 1,6 KB | Cruzamento: nome de cada código de natureza jurídica |
 | Estabelecimentos | 10 | 5,46 GB | Não usado: endereço e situação de cada estabelecimento |
 | Sócios | 10 | 699 MB | Cruzamento: número e tipo de sócio por CNPJ, lido em fluxo, sem gravar nome nem documento |
-| Outras tabelas | 5 | 70 KB | Não usado |
+| Qualificações | 1 | 980 bytes | Cruzamento: quais linhas do quadro de sócios são de sócio |
+| Outras tabelas | 4 | 69 KB | Não usado |
 
 O cruzamento precisa de 2,41 GB por mês: 1,71 GB para natureza jurídica e opção pelo MEI e
 699 MB de sócios [m14]. A listagem traz tamanho, data e etag de cada
@@ -215,6 +216,10 @@ Eletivo e 4120 Produtor Rural (Pessoa Física). A regra decidida em 25/11 fala e
 individual e MEI, o que cobre o 2135 e a opção pelo MEI, não os outros seis. A sociedade
 limitada unipessoal não tem código próprio: fica dentro de 2062, Sociedade Empresária Limitada.
 A regra de 27/11 cobre os sete códigos e a sociedade limitada de um sócio só (ver "Decisões").
+
+O quadro de sócios lista também quem não é sócio. A tabela de qualificações tem 68 códigos, e 28
+descrevem sócio ou titular, como Sócio, Sócio-Administrador e Titular Pessoa Física; os outros 40
+são administrador, diretor, procurador, conselheiro, beneficiário final e afins [m14].
 
 O dicionário de colunas não estava nas pastas de documentos listadas (`Documentos`, `Manuais` e
 `Técnicos`). As colunas de natureza jurídica e de opção pelo MEI serão conferidas nos próprios
@@ -452,20 +457,28 @@ O que isso decide:
   8885); e o CNPJ que não aparece na base. Cada código tem teste (`investigacao/privacidade.py`).
 - **Sociedade limitada de um sócio só.** O arquivo de sócios é baixado, mas nome de sócio nunca
   é guardado. Ele é lido em fluxo, direto da resposta, sem passar pelo disco nem pelo cache, e
-  dele só sai, para cada CNPJ básico de fornecedor, o número de linhas no quadro de sócios e o
-  tipo do sócio (`investigacao/cadastro_cnpj.py`). A limitada fica mascarada quando tem um sócio
-  só pessoa física ou quando não tem quadro de sócios. Isto substitui a regra anterior, de nunca
-  baixar o arquivo de sócios: baixar, sim; guardar nome, nunca.
+  dele só sai, para cada CNPJ básico de fornecedor, o número de sócios e o tipo do sócio
+  (`investigacao/cadastro_cnpj.py`). A limitada fica mascarada quando tem um sócio só pessoa
+  física ou quando não tem quadro de sócios. Isto substitui a regra anterior, de nunca baixar o
+  arquivo de sócios: baixar, sim; guardar nome, nunca.
 - **Download.** O primeiro download roda numa máquina local, não no Actions, para conferir as
   colunas antes de automatizar. Os arquivos vão para `dados/cnpj/`, que fica fora do Git; o de
   sócios não é gravado.
 
-Três ajustes feitos na implementação, todos no sentido de mascarar mais, a confirmar: a mesma
-regra vale para a sociedade simples limitada (2240), que também pode ter um sócio só; o sócio
-único estrangeiro também mascara, porque pode ser pessoa física; e natureza fora da tabela lida
-em 26/11 fica mascarada até ser conferida. Uma lacuna continua aberta: a contagem inclui
-administradores que não são sócios, porque o tipo de sócio não os separa, então uma limitada de
-um sócio com um administrador contratado conta dois e tem o nome exibido.
+- **Três ampliações, confirmadas.** A mesma regra vale para a sociedade simples limitada (2240),
+  que também pode ter um sócio só; o sócio único estrangeiro também mascara, porque pode ser
+  pessoa física; e natureza fora da tabela lida em 26/11 fica mascarada até ser conferida. A
+  medição do cruzamento conta quantos fornecedores caem em natureza fora da tabela, para essa
+  lista não crescer sem ninguém ver.
+- **Só sócio conta.** Do quadro de sócios contam só as linhas com qualificação de sócio ou
+  titular, pela tabela de qualificações da Receita (`QUALIFICACOES_DE_SOCIO`, com teste contra a
+  tabela gravada [m14]). A qualificação é lida junto com o CNPJ básico e o tipo; nome e documento
+  continuam sem sair da linha. Administrador e as demais qualificações da tabela são descartados,
+  e qualificação fora da tabela mascara o CNPJ. A limitada de um sócio com administrador
+  contratado passa a contar um sócio e fica mascarada.
+- **Na dúvida, esconde.** Quadro de sócios sem nenhum sócio, com quantidade que não é inteiro
+  positivo ou com tipo fora de 1, 2, 3 e "misto" mascara a limitada. Com um sócio só, qualquer
+  tipo que não seja pessoa jurídica mascara.
 
 ## Escopo da primeira versão
 
@@ -527,8 +540,9 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - Empresário individual e MEI não são os únicos CNPJs com nome de pessoa: a tabela de naturezas
   tem outros seis códigos de uma pessoa só, e a sociedade limitada unipessoal não tem código
   próprio (seção 6) [m14]. A regra de 27/11 mascara todos, e a limitada de um sócio só sai do
-  arquivo de sócios. Ela ainda deixa passar a limitada de um sócio com administrador que não é
-  sócio (ver "Decisões de 27 de novembro").
+  arquivo de sócios, contando só as linhas com qualificação de sócio ou titular. A lista de
+  qualificações foi lida da tabela da Receita, mas ainda não foi comparada com o quadro de
+  sócios real.
 - Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
   sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 
@@ -603,7 +617,8 @@ decisões de 25/11/2026.
   caso gravada no script; "valor crível" depende de conhecer o preço do produto, e "preço
   real" quer dizer que o registro não mostra erro, não que o preço tenha sido conferido com o
   órgão.
-- **Arquivos do CNPJ.** A medição 14 lista pastas e lê só a tabela de naturezas. As bases não
+- **Arquivos do CNPJ.** A medição 14 lista pastas e lê só as tabelas de naturezas e de
+  qualificações. As bases não
   foram baixadas, as colunas não foram conferidas e o `cnpj.tar.gz` não foi aberto. A leitura em
   fluxo do arquivo de sócios foi testada só com arquivos fictícios. O
   redirecionamento da raiz do domínio veio do cache de 13/11; a listagem de 26/11, feita com o
