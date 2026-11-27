@@ -163,8 +163,14 @@
   "natureza_fora_da_tabela": {
    "regra": "natureza informada pela fonte que não está na tabela da Receita lida em 26/11/2026 (medição 14); o fornecedor fica mascarado",
    "linhas": 0,
-   "fornecedores": 0,
-   "fornecedores_de_pessoa_juridica": 3887,
+   "fornecedores": {
+    "distintos": 0,
+    "linhas_sem_cnpj_valido": 0
+   },
+   "fornecedores_de_pessoa_juridica": {
+    "distintos": 3887,
+    "linhas_sem_cnpj_valido": 0
+   },
    "codigos": {}
   },
   "pessoa_fisica_mais_empresario_individual_sobre_o_total": 0.1137

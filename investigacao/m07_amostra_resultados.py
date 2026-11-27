@@ -25,6 +25,7 @@ MESES = meses_entre("2025-11", "2026-10")
 PAGINAS = 40
 TAMANHO = 500
 NATUREZA_EMPRESARIO_INDIVIDUAL = "2135"
+_CNPJ = re.compile(r"[0-9]{14}")
 
 
 def formato_do_documento(valor) -> str:
@@ -36,6 +37,22 @@ def formato_do_documento(valor) -> str:
         return "mascarado na fonte"
     digitos = re.sub(r"\D", "", texto)
     return {11: "11 dígitos (formato de CPF)", 14: "14 dígitos (formato de CNPJ)"}.get(len(digitos), "outro")
+
+
+def contar_fornecedores(linhas) -> dict:
+    """Fornecedores distintos pelo CNPJ de 14 dígitos, e linhas sem CNPJ válido contadas à parte.
+
+    Linha com identificador vazio, mascarado ou com outro número de dígitos não vira fornecedor:
+    não dá para saber se duas delas são o mesmo. Só os totais saem daqui, nunca o documento.
+    """
+    distintos, sem_cnpj = set(), 0
+    for linha in linhas:
+        documento = privacidade.so_digitos(linha.get("niFornecedor"))
+        if _CNPJ.fullmatch(documento):
+            distintos.add(documento)
+        else:
+            sem_cnpj += 1
+    return {"distintos": len(distintos), "linhas_sem_cnpj_valido": sem_cnpj}
 
 
 def main() -> None:
@@ -74,12 +91,8 @@ def main() -> None:
     def e_individual(linha) -> bool:
         return str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL
 
-    # Natureza fora da tabela da Receita mascara o fornecedor (decisão de 27/11/2026). O documento
-    # só serve para contar fornecedores distintos e não vai para o resultado.
+    # Natureza fora da tabela da Receita mascara o fornecedor (decisão de 27/11/2026).
     fora_da_tabela = [linha for linha in juridicas if privacidade.natureza_fora_da_tabela(linha.get("naturezaJuridicaId"))]
-
-    def fornecedores(grupo) -> int:
-        return len({privacidade.so_digitos(linha.get("niFornecedor")) for linha in grupo})
 
     classes = {id(linha): sem_natureza(linha) for linha in juridicas}
     exibidos = [linha for linha in juridicas if classes[id(linha)] == privacidade.PESSOA_JURIDICA]
@@ -125,8 +138,8 @@ def main() -> None:
                 "regra": "natureza informada pela fonte que não está na tabela da Receita lida em 26/11/2026 "
                          "(medição 14); o fornecedor fica mascarado",
                 "linhas": len(fora_da_tabela),
-                "fornecedores": fornecedores(fora_da_tabela),
-                "fornecedores_de_pessoa_juridica": fornecedores(juridicas),
+                "fornecedores": contar_fornecedores(fora_da_tabela),
+                "fornecedores_de_pessoa_juridica": contar_fornecedores(juridicas),
                 "codigos": dict(Counter(privacidade.so_digitos(linha.get("naturezaJuridicaId")) or "sem dígitos"
                                         for linha in fora_da_tabela).most_common()),
             },

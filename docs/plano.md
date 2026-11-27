@@ -470,8 +470,9 @@ O que isso decide:
   pessoa física; e natureza fora da tabela lida em 26/11 fica mascarada até ser conferida. As
   medições contam quantos fornecedores caem em natureza fora da tabela, para essa lista não
   crescer sem ninguém ver. Na natureza que a fonte informa, nenhum dos 3.887 fornecedores pessoa
-  jurídica, que somam 19.006 dos 19.608 resultados da amostra, cai fora da tabela [m07]. A
-  medição do cruzamento repete a conta com a natureza do cadastro.
+  jurídica, que somam 19.006 dos 19.608 resultados da amostra, cai fora da tabela, e todas essas
+  linhas trazem CNPJ de 14 dígitos [m07]. A medição do cruzamento repete a conta com a natureza
+  do cadastro.
 - **Só sócio conta.** Do quadro de sócios contam só as linhas com qualificação de sócio ou
   titular, pela tabela de qualificações da Receita (`QUALIFICACOES_DE_SOCIO`, com teste contra a
   tabela gravada [m14]). A qualificação é lida junto com o CNPJ básico e o tipo; nome e documento
