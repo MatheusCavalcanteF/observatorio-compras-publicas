@@ -93,9 +93,10 @@ def test_natureza_fora_da_tabela_e_mascarada(codigo):
 
 
 @pytest.mark.parametrize("natureza,fora", [
-    ("9999", True), ("21", True), ("abcd", True), ("２０６２", True), (9999, True),
+    ("9999", True), ("21", True), ("abcd", True), ("２０６２", True), (9999, True), (62, True),
     ("2062", False), ("206-2", False), (" 2054 ", False), (2135, False), ("0000", False),
-    ("", False), ("  ", False), (None, False),  # vazia é natureza não informada, contada à parte
+    (0, False),                                 # inteiro 0 é "0000", natureza não informada da tabela
+    ("", False), ("  ", False), (None, False),  # ausente, contada à parte
 ])
 def test_contagem_de_natureza_fora_da_tabela(natureza, fora):
     assert p.natureza_fora_da_tabela(natureza) is fora
@@ -130,3 +131,44 @@ def test_listas_de_codigos_batem_com_a_tabela_da_receita():
     assert uma_pessoa == p.NATUREZAS_DE_UMA_PESSOA | {p.NATUREZA_EMPRESARIO_INDIVIDUAL}
     assert all("não informada" in tabela[codigo] for codigo in p.NATUREZAS_NAO_INFORMADAS)
     assert all("Limitada" in tabela[codigo] and "Individual" not in tabela[codigo] for codigo in p.LIMITADAS)
+
+
+@pytest.mark.parametrize("valor,codigo", [
+    (0, "0000"), (62, "0062"), (2062, "2062"), ("2062", "2062"), (" 2062 ", "2062"), ("206-2", "2062"),
+    ("20.62", "2062"), ("abcd", "ABCD"), (True, "TRUE"), (None, None), ("", None), ("   ", None),
+])
+def test_natureza_normalizada_num_lugar_so(valor, codigo):
+    assert p.normalizar_natureza(valor) == codigo
+
+
+def test_natureza_inteiro_zero_e_nao_informada_e_mascara():
+    assert p.classificar_fornecedor(CNPJ, "EXEMPLO S.A.", natureza_juridica=0) == p.SEM_CONFIRMACAO
+    assert classe(Cadastro(natureza=0)) == p.SEM_CONFIRMACAO
+    assert classe(Cadastro(natureza=2054)) == p.PESSOA_JURIDICA
+
+
+# --- CNPJ alfanumérico (a Receita emite desde 31/07/2026) ---
+
+ALFANUMERICO = "12.ABC.345/01DE-35"  # exemplo publicado pela Receita
+
+
+@pytest.mark.parametrize("documento", [ALFANUMERICO, "12.abc.345/01de-35", "12ABC34501DE35"])
+def test_cnpj_alfanumerico_valido_nao_e_pessoa_fisica(documento):
+    publico = p.fornecedor_publico(documento, "EXEMPLO S.A.", cadastro=Cadastro(natureza="2054"))
+    assert publico == {"classe": p.PESSOA_JURIDICA, "documento": "12ABC34501DE35", "nome": "EXEMPLO S.A."}
+
+
+@pytest.mark.parametrize("documento", [
+    "12.ABC.345/01DE-36",   # dígito verificador errado
+    "abc11222333000181",    # letras a mais não somem
+    "11222333000182",       # numérico com dígito verificador errado
+    "12ABC34501DE35\n",
+])
+def test_documento_que_nao_e_cnpj_valido_fica_mascarado(documento):
+    publico = p.fornecedor_publico(documento, "EXEMPLO S.A.", cadastro=Cadastro(natureza="2054"))
+    assert publico == {"classe": p.PESSOA_FISICA, "documento": None, "nome": None}
+
+
+def test_cpf_continua_com_onze_digitos_e_cnpj_numerico_continua_valido():
+    assert p.classificar_fornecedor("00011122233", "EXEMPLO S.A.") == p.PESSOA_FISICA
+    assert p.fornecedor_publico("11.222.333/0001-81", "EXEMPLO S.A.")["documento"] == CNPJ

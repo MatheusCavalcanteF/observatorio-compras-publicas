@@ -313,3 +313,25 @@ def test_pasta_de_destino_fica_fora_do_git():
     regras = (raiz / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert cad.PASTA_DESTINO == raiz / "dados" / "cnpj"
     assert "dados/cnpj/" in regras
+
+
+# --- CNPJ alfanumérico (a Receita emite desde 31/07/2026) ---
+
+def test_cnpj_basico_alfanumerico_mantem_as_letras():
+    assert cad.cnpj_basico("12.ABC.345/01DE-35") == "12ABC345"
+    assert cad.cnpj_basico("12.abc.345/01de-35") == "12ABC345"
+    for invalido in ("12.ABC.345/01DE-36", "abc11222333000181", "11222333000182"):
+        assert cad.cnpj_basico(invalido) is None
+
+
+def test_socio_de_cnpj_alfanumerico_e_contado():
+    dados = zip_com(("s.csv", CSV + linha("12ABC345", "2").encode("latin-1")))
+    assert cad.contar_socios([dados], INTERESSE | {"12ABC345"}) == {**ESPERADO, "12ABC345": (1, "2")}
+
+
+def test_cnpj_basico_em_minuscula_e_recusado_no_interesse_e_no_arquivo():
+    with pytest.raises(ValueError):
+        cad.contar_socios([zip_com(("s.csv", CSV))], {"12abc345"})
+    with pytest.raises(cad.ArquivoInvalido, match="Linha 2"):
+        cad.contar_socios([zip_com(("s.csv", (linha("11222333", "2") + linha("12abc345", "2")).encode("latin-1")))],
+                          INTERESSE)

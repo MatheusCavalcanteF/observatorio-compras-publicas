@@ -463,16 +463,27 @@ O que isso decide:
   arquivo de sócios: baixar, sim; guardar nome, nunca.
 - **Download.** O primeiro download roda numa máquina local, não no Actions, para conferir as
   colunas antes de automatizar. Os arquivos vão para `dados/cnpj/`, que fica fora do Git; o de
-  sócios não é gravado.
+  sócios não é gravado. O primeiro passo é contar quantos CNPJ básicos com letra aparecem em
+  Empresas, Simples e Sócios, sem imprimir nenhum.
+- **CNPJ alfanumérico.** Desde 31/07/2026 a Receita emite CNPJ com letras: 14 posições, as 12
+  primeiras de 0 a 9 ou de A a Z e os 2 verificadores numéricos; o MEI continua numérico por
+  enquanto. Uma função só normaliza o documento, tirando ponto, barra, hífen e espaço e passando
+  para maiúsculas, e o valida pelo dígito verificador do módulo 11 da Receita, com o valor de
+  cada caractere igual ao código ASCII menos 48 (`investigacao/documento.py`). Qualquer outro
+  caractere torna o documento inválido, e documento inválido fica mascarado. O CNPJ básico do
+  cruzamento tem 8 posições de 0 a 9 ou de A a Z.
+- **Natureza jurídica numa regra só.** Inteiro vira texto de 4 dígitos (0 vira "0000"); None,
+  vazio e só espaços são natureza ausente (`normalizar_natureza`). O mascaramento, a contagem de
+  natureza fora da tabela e a contagem de natureza ausente da medição 7 usam a mesma regra.
 
 - **Três ampliações, confirmadas.** A mesma regra vale para a sociedade simples limitada (2240),
   que também pode ter um sócio só; o sócio único estrangeiro também mascara, porque pode ser
   pessoa física; e natureza fora da tabela lida em 26/11 fica mascarada até ser conferida. As
   medições contam quantos fornecedores caem em natureza fora da tabela, para essa lista não
   crescer sem ninguém ver. Na natureza que a fonte informa, nenhum dos 3.887 fornecedores pessoa
-  jurídica, que somam 19.006 dos 19.608 resultados da amostra, cai fora da tabela, e todas essas
-  linhas trazem CNPJ de 14 dígitos [m07]. A medição do cruzamento repete a conta com a natureza
-  do cadastro.
+  jurídica, que somam 19.006 dos 19.608 resultados da amostra, cai fora da tabela. Todas essas
+  linhas trazem CNPJ válido só de dígitos, com o dígito verificador conferido; nenhuma traz CNPJ
+  alfanumérico [m07]. A medição do cruzamento repete a conta com a natureza do cadastro.
 - **Só sócio conta.** Do quadro de sócios contam só as linhas com qualificação de sócio ou
   titular, pela tabela de qualificações da Receita (`QUALIFICACOES_DE_SOCIO`, com teste contra a
   tabela gravada [m14]). A qualificação é lida junto com o CNPJ básico e o tipo; nome e documento

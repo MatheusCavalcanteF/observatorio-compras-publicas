@@ -13,46 +13,60 @@ Rodar: python -m investigacao.m07_amostra_resultados
 """
 from __future__ import annotations
 
-import re
 from collections import Counter, defaultdict
 
 from investigacao import estatistica, privacidade
 from investigacao.amostra import SEMENTE, meses_entre, sortear_dias, sortear_paginas
 from investigacao.comum import RESULTADOS, Medicao, gravar, proporcao
+from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cnpj, tem_formato_de_cpf
 from investigacao.m03_amostra_itens import dias_entre
 
 MESES = meses_entre("2025-11", "2026-10")
 PAGINAS = 40
 TAMANHO = 500
 NATUREZA_EMPRESARIO_INDIVIDUAL = "2135"
-_CNPJ = re.compile(r"[0-9]{14}")
 
 
 def formato_do_documento(valor) -> str:
     """Descreve o formato do identificador do fornecedor sem guardar o identificador."""
-    texto = str(valor or "")
-    if not texto:
+    normalizado = normalizar_documento(valor)
+    if not normalizado.strip():
         return "vazio"
-    if "*" in texto:
+    if "*" in normalizado:
         return "mascarado na fonte"
-    digitos = re.sub(r"\D", "", texto)
-    return {11: "11 dígitos (formato de CPF)", 14: "14 dígitos (formato de CNPJ)"}.get(len(digitos), "outro")
+    if tem_formato_de_cpf(normalizado):
+        return "11 dígitos (formato de CPF)"
+    if cnpj_valido(normalizado):
+        return "CNPJ válido, só dígitos" if normalizado.isdigit() else "CNPJ válido, com letras"
+    if tem_formato_de_cnpj(normalizado):
+        return "formato de CNPJ, dígito verificador errado"
+    return "outro"
 
 
 def contar_fornecedores(linhas) -> dict:
-    """Fornecedores distintos pelo CNPJ de 14 dígitos, e linhas sem CNPJ válido contadas à parte.
+    """Fornecedores distintos pelo CNPJ válido, numérico ou alfanumérico, e linhas sem CNPJ válido à parte.
 
-    Linha com identificador vazio, mascarado ou com outro número de dígitos não vira fornecedor:
-    não dá para saber se duas delas são o mesmo. Só os totais saem daqui, nunca o documento.
+    Linha com identificador vazio, mascarado, com caractere estranho, com outro tamanho ou com
+    dígito verificador errado não vira fornecedor: não dá para saber se duas delas são o mesmo.
+    Só os totais saem daqui, nunca o documento.
     """
     distintos, sem_cnpj = set(), 0
     for linha in linhas:
-        documento = privacidade.so_digitos(linha.get("niFornecedor"))
-        if _CNPJ.fullmatch(documento):
-            distintos.add(documento)
+        cnpj = normalizar_documento(linha.get("niFornecedor"))
+        if cnpj_valido(cnpj):
+            distintos.add(cnpj)
         else:
             sem_cnpj += 1
     return {"distintos": len(distintos), "linhas_sem_cnpj_valido": sem_cnpj}
+
+
+def e_individual(linha) -> bool:
+    return privacidade.normalizar_natureza(linha.get("naturezaJuridicaId")) == NATUREZA_EMPRESARIO_INDIVIDUAL
+
+
+def sem_natureza_juridica(linha) -> bool:
+    """Mesma regra de ausência de `privacidade.normalizar_natureza`: None, vazio e só espaços."""
+    return privacidade.normalizar_natureza(linha.get("naturezaJuridicaId")) is None
 
 
 def main() -> None:
@@ -82,14 +96,11 @@ def main() -> None:
 
     # Concordância entre a regra por razão social e a natureza jurídica (só pessoa jurídica).
     juridicas = [linha for linha in linhas if linha.get("tipoPessoa") == "PJ"]
-    individual = [linha for linha in juridicas if str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL]
+    individual = [linha for linha in juridicas if e_individual(linha)]
 
     def sem_natureza(linha) -> str:
         """A classe que o fornecedor receberia numa fonte que não informa a natureza jurídica."""
         return privacidade.classificar_fornecedor(linha.get("niFornecedor"), linha.get("nomeRazaoSocialFornecedor"))
-
-    def e_individual(linha) -> bool:
-        return str(linha.get("naturezaJuridicaId") or "") == NATUREZA_EMPRESARIO_INDIVIDUAL
 
     # Natureza fora da tabela da Receita mascara o fornecedor (decisão de 27/11/2026).
     fora_da_tabela = [linha for linha in juridicas if privacidade.natureza_fora_da_tabela(linha.get("naturezaJuridicaId"))]
@@ -133,14 +144,14 @@ def main() -> None:
                 "parcela_das_demais_pessoas_juridicas_exibida": proporcao(
                     len(exibidos) - individuais_exibidos, nao_individuais),
             },
-            "sem_natureza_juridica": sum(1 for linha in juridicas if not linha.get("naturezaJuridicaId")),
+            "sem_natureza_juridica": sum(1 for linha in juridicas if sem_natureza_juridica(linha)),
             "natureza_fora_da_tabela": {
                 "regra": "natureza informada pela fonte que não está na tabela da Receita lida em 26/11/2026 "
                          "(medição 14); o fornecedor fica mascarado",
                 "linhas": len(fora_da_tabela),
                 "fornecedores": contar_fornecedores(fora_da_tabela),
                 "fornecedores_de_pessoa_juridica": contar_fornecedores(juridicas),
-                "codigos": dict(Counter(privacidade.so_digitos(linha.get("naturezaJuridicaId")) or "sem dígitos"
+                "codigos": dict(Counter(privacidade.normalizar_natureza(linha.get("naturezaJuridicaId"))[:20]
                                         for linha in fora_da_tabela).most_common()),
             },
             "pessoa_fisica_mais_empresario_individual_sobre_o_total": proporcao(

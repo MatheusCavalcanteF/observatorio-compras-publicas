@@ -70,7 +70,14 @@ def test_registro_original_sem_item_devolve_none():
 
 def test_link_do_pncp_so_com_numero_de_controle_valido():
     assert causas.link_do_pncp("00394452000103-1-019688/2026") == "https://pncp.gov.br/app/editais/00394452000103/2026/19688"
-    for invalido in (None, "", "00394452000103-1-019688/2026/../x", "javascript:alert(1)", "1-1-1/2026"):
+    for invalido in (None, "", "00394452000103-1-019688/2026/../x", "javascript:alert(1)", "1-1-1/2026",
+                     "00394452000103-1-019688/2026\n", "00394452000104-1-019688/2026"):
+        assert causas.link_do_pncp(invalido) is None
+
+
+def test_link_do_pncp_aceita_orgao_com_cnpj_alfanumerico():
+    assert causas.link_do_pncp("12ABC34501DE35-1-000007/2026") == "https://pncp.gov.br/app/editais/12ABC34501DE35/2026/7"
+    for invalido in ("12ABC34501DE36-1-000007/2026", "12abc34501de35-1-000007/2026"):
         assert causas.link_do_pncp(invalido) is None
 
 

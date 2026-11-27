@@ -6,7 +6,8 @@ nome da pessoa, às vezes acompanhado do CPF. Na dúvida, o fornecedor é mascar
 
 A ordem da decisão:
 
-1. documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física;
+1. documento com 11 dígitos, documento mascarado, tipo de pessoa "PF" ou documento que não é CNPJ
+   válido, numérico ou alfanumérico, com o dígito verificador conferido (`documento.py`): pessoa física;
 2. com o cruzamento com a base do CNPJ da Receita (`Cadastro`), decidido em 27/11/2026:
    - opção pelo MEI ou natureza 2135 (empresário individual): mascarado como empresário individual;
    - naturezas de uma pessoa só (2305, 2313, 2321, 4014, 4090 e 4120): mascarado como CNPJ de uma pessoa;
@@ -33,6 +34,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cpf
 from investigacao.texto import sem_acentos
 
 PESSOA_FISICA = "pessoa física"
@@ -93,13 +95,24 @@ class Cadastro:
 FORA_DA_BASE = Cadastro(natureza=None)
 
 
-def so_digitos(valor) -> str:
-    return re.sub(r"\D", "", str(valor or ""))
+def normalizar_natureza(valor) -> str | None:
+    """Código de natureza jurídica em texto, ou None quando ausente. Única regra do projeto para isso.
+
+    Inteiro vira texto de 4 dígitos: 0 vira "0000", 2062 vira "2062". None, texto vazio e texto só
+    de espaços são natureza ausente. Do texto saem só espaços, pontos e hífens ("206-2" vira "2062")
+    e ele passa para maiúsculas; qualquer outro caractere fica e deixa o código fora da tabela.
+    """
+    if valor is None:
+        return None
+    if isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0:
+        return f"{valor:04d}"
+    texto = re.sub(r"[\s.\-]", "", str(valor)).upper()
+    return texto or None
 
 
 def classe_pelo_cadastro(cadastro: Cadastro) -> str:
     """Classe de um CNPJ pelo cruzamento: PESSOA_JURIDICA ou uma das classes mascaradas."""
-    natureza = so_digitos(cadastro.natureza) if cadastro.natureza is not None else None
+    natureza = normalizar_natureza(cadastro.natureza)
     if cadastro.mei or natureza == NATUREZA_EMPRESARIO_INDIVIDUAL:
         return MEI
     if natureza is None or natureza not in NATUREZAS_CONHECIDAS or natureza in NATUREZAS_NAO_INFORMADAS:
@@ -114,11 +127,12 @@ def classe_pelo_cadastro(cadastro: Cadastro) -> str:
 def natureza_fora_da_tabela(natureza) -> bool:
     """Natureza informada que não está na tabela de 26/11/2026 e por isso mascara o fornecedor.
 
-    Vazia não entra: é natureza não informada. As medições contam esses casos, para a lista de
-    naturezas mascaradas não crescer sem ninguém ver (decisão de 27/11/2026).
+    Ausente, pela regra de `normalizar_natureza`, não entra: é contada à parte. As medições contam
+    esses casos, para a lista de naturezas mascaradas não crescer sem ninguém ver (decisão de
+    27/11/2026).
     """
-    texto = "" if natureza is None else str(natureza).strip()
-    return bool(texto) and so_digitos(texto) not in NATUREZAS_CONHECIDAS
+    codigo = normalizar_natureza(natureza)
+    return codigo is not None and codigo not in NATUREZAS_CONHECIDAS
 
 
 def _classe_da_limitada(socios) -> str:
@@ -142,21 +156,21 @@ def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza
     `cadastro` é o resultado do cruzamento com a base do CNPJ (FORA_DA_BASE quando o CNPJ não
     foi achado). Sem ele, vale a natureza jurídica informada pela fonte e, sem ela, a razão social.
     """
-    documento_texto = str(documento or "").strip()
-    digitos = so_digitos(documento_texto)
+    normalizado = normalizar_documento(documento)
     nome = str(nome or "").strip()
     tipo = str(tipo_pessoa or "").strip().upper()
-    natureza = str(natureza_juridica or "").strip()
-    if tipo == "PF" or "*" in documento_texto or len(digitos) == 11:
+    natureza = normalizar_natureza(natureza_juridica)
+    if tipo == "PF" or "*" in normalizado or tem_formato_de_cpf(normalizado):
         return PESSOA_FISICA
-    if not digitos and not nome:
+    if not normalizado.strip() and not nome:
         return NAO_IDENTIFICADO
-    if len(digitos) != 14:
-        # Documento ausente ou em formato que não é CNPJ: não dá para afirmar que é empresa.
+    if not cnpj_valido(normalizado):
+        # Documento ausente, com caractere estranho, com outro tamanho ou com dígito verificador
+        # errado: não dá para afirmar que é empresa.
         return PESSOA_FISICA
     if cadastro is not None:
         return classe_pelo_cadastro(cadastro)
-    if natureza:
+    if natureza is not None:
         # A fonte não informa o quadro de sócios: sociedade limitada fica mascarada.
         return classe_pelo_cadastro(Cadastro(natureza=natureza))
     if _COMECA_COM_RAIZ_CNPJ.search(nome) or _TERMINA_COM_CPF.search(nome):
@@ -171,7 +185,7 @@ def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_jur
     """O que pode ser exibido sobre um fornecedor. As classes mascaradas saem sem nome e sem documento."""
     classe = classificar_fornecedor(documento, nome, tipo_pessoa, natureza_juridica, cadastro)
     if classe == PESSOA_JURIDICA:
-        return {"classe": classe, "documento": so_digitos(documento), "nome": str(nome or "").strip()}
+        return {"classe": classe, "documento": normalizar_documento(documento), "nome": str(nome or "").strip()}
     return {"classe": classe, "documento": None, "nome": None}
 
 

@@ -63,6 +63,8 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 - `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada. Só faz
   pedidos de leitura: GET e PROPFIND, este para listar pastas WebDAV.
 - `amostra.py`: sorteios com semente fixa e intervalo por reamostragem de páginas.
+- `documento.py`: normalização e validação de CNPJ, numérico ou alfanumérico, com dígito
+  verificador, e do formato de CPF. É a única regra do projeto para o documento do fornecedor.
 - `privacidade.py`: mascaramento de pessoa física, MEI e CNPJ de uma pessoa só, pela natureza
   jurídica e pelo quadro de sócios do cadastro do CNPJ.
 - `cadastro_cnpj.py`: leitura em fluxo do arquivo de sócios da Receita. Só o número e o tipo de

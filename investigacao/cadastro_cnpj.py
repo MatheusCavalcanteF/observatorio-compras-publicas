@@ -15,8 +15,8 @@ dos dois:
 
 As posições das colunas seguem o leiaute da Receita e ainda não foram conferidas no arquivo real;
 a conferência é o primeiro passo do download. Linha com outro número de colunas, CNPJ básico que
-não tem 8 dígitos, tipo de sócio fora de 1, 2 e 3 ou qualificação que não tem um ou dois dígitos
-interrompe a leitura.
+não tem 8 posições de 0 a 9 ou de A a Z (o CNPJ alfanumérico existe desde 31/07/2026), tipo de
+sócio fora de 1, 2 e 3 ou qualificação que não tem um ou dois dígitos interrompe a leitura.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ from collections.abc import Iterable, Iterator
 
 from investigacao.coleta import ErroDeColeta
 from investigacao.comum import PASTA_DADOS
+from investigacao.documento import cnpj_valido, normalizar_documento
 
 # Destino dos arquivos baixados (Empresas, Simples e Naturezas), fora do Git pelo .gitignore.
 # Os arquivos de sócios nunca vão para lá: são lidos direto da resposta.
@@ -47,7 +48,7 @@ SEM_SOCIO = "nenhum"
 TIPO_INDETERMINADO = "indeterminado"
 LIMITE_DESCOMPACTADO = 16 * 1024 ** 3
 TAMANHO_DO_BLOCO = 1024 * 1024
-_CNPJ_BASICO = re.compile(r"[0-9]{8}")
+_CNPJ_BASICO = re.compile(r"[0-9A-Z]{8}")
 _QUALIFICACAO = re.compile(r"[0-9]{1,2}")
 
 # Tabela de qualificações do quadro de sócios, lida em 27/11/2026 pela medição 14 (68 códigos).
@@ -76,9 +77,10 @@ class ArquivoInvalido(ErroDeColeta):
 
 
 def cnpj_basico(documento) -> str | None:
-    """Os 8 primeiros dígitos de um CNPJ, que identificam a empresa na base da Receita."""
-    digitos = re.sub(r"\D", "", str(documento or ""))
-    return digitos[:8] if len(digitos) == 14 else None
+    """As 8 primeiras posições de um CNPJ válido, numérico ou alfanumérico, que identificam a
+    empresa na base da Receita. Documento que não é CNPJ válido devolve None."""
+    normalizado = normalizar_documento(documento)
+    return normalizado[:8] if cnpj_valido(normalizado) else None
 
 
 class _Bytes:
@@ -259,7 +261,7 @@ def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
     """
     if not isinstance(interesse, (set, frozenset)) or any(
             not (isinstance(cnpj, str) and _CNPJ_BASICO.fullmatch(cnpj)) for cnpj in interesse):
-        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 dígitos, em texto")
+        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 posições (0-9 ou A-Z), em texto")
     contagem: dict[str, tuple[int, str]] = {}
     conteudo = membro_unico(blocos, limite)
     texto = io.TextIOWrapper(io.BufferedReader(_Fluxo(conteudo)), encoding="latin-1", newline="")

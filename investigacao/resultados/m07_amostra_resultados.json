@@ -130,15 +130,14 @@
  },
  "formato_do_documento_por_tipo_de_pessoa": {
   "PE": {
-   "outro": 170,
-   "11 dígitos (formato de CPF)": 2,
-   "14 dígitos (formato de CNPJ)": 2
+   "outro": 159,
+   "formato de CNPJ, dígito verificador errado": 15
   },
   "PF": {
    "11 dígitos (formato de CPF)": 428
   },
   "PJ": {
-   "14 dígitos (formato de CNPJ)": 19006
+   "CNPJ válido, só dígitos": 19006
   }
  },
  "por_porte": {

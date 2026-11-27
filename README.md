@@ -17,7 +17,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
-  fornecedor (com cada código de natureza jurídica), do escape de texto, do resumo de preços,
+  fornecedor (com cada código de natureza jurídica), da validação de CNPJ numérico e
+  alfanumérico, do escape de texto, do resumo de preços,
   da página de prova, da leitura da listagem de arquivos do CNPJ e da leitura em fluxo do
   arquivo de sócios.
 
