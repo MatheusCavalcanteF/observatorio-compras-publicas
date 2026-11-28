@@ -211,6 +211,11 @@ def test_classes_novas_saem_agregadas_sem_nome():
     ([(None, "EXEMPLO SA"), ("2024-05-05", "EXEMPLO S.A.")], None, ("EXEMPLO S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
     ([("2025-01-10", "EXEMPLO B LTDA"), ("2025-01-10", "EXEMPLO A LTDA")], None,
      ("EXEMPLO B LTDA", p.RESSALVA_SEM_NOME_NO_CADASTRO)),  # empate de data: a última em ordem alfabética
+    # Data fora de AAAA-MM-DD conta como a mais antiga, mesmo que o texto seja "maior".
+    ([("2026-02-01", "EXEMPLO NOVA S.A."), ("25/03/2021", "EXEMPLO ANTIGA S.A.")], None,
+     ("EXEMPLO NOVA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2026-02-01T10:00:00", "EXEMPLO NOVA S.A."), ("sem data", "EXEMPLO ANTIGA S.A.")], None,
+     ("EXEMPLO NOVA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
 ])
 def test_nome_para_exibir(pares, cadastro, esperado):
     assert p.nome_para_exibir(pares, cadastro) == esperado
@@ -222,6 +227,8 @@ def test_nome_para_exibir(pares, cadastro, esperado):
     ([("2025-01-10", "EXEMPLO LTDA"), ("2026-02-01", "EXEMPLO COMERCIO LTDA")], "FULANA DE EXEMPLO 00011122233"),
     ([("2025-01-10", "FULANA DE EXEMPLO 00011122233")], None),
     ([("2025-01-10", "  ")], None),
+    # Uma razão social só na compra, mas a do cadastro tem o sinal: mascara do mesmo jeito.
+    ([("2025-01-10", "EXEMPLO COMERCIO LTDA")], "11.222.333 FULANA DE EXEMPLO"),
 ])
 def test_nome_para_exibir_mascara_com_sinal_em_qualquer_variante(pares, cadastro):
     assert p.nome_para_exibir(pares, cadastro) == (None, None)

@@ -90,10 +90,10 @@
    }
   },
   "nomes": {
-   "segundos": 87.3,
+   "segundos": 83.6,
    "memoria": {
-    "pico_mib": 89.6,
-    "atual_mib": 83.0
+    "pico_mib": 89.7,
+    "atual_mib": 82.2
    }
   },
   "conferido_contra_a_medicao_15": {
@@ -277,7 +277,7 @@
   "fornecedores_com_mais_de_uma_razao_social": {
    "fornecedores": 205,
    "registros": 1817,
-   "visiveis": 20,
+   "visiveis_antes_da_regra_do_nome": 20,
    "depois_de_tirar_acento_pontuacao_e_caixa": 202,
    "com_sinal_em_uma_razao_social_e_nao_em_outra": 37,
    "maximo_de_razoes_sociais_por_fornecedor": 3
@@ -345,13 +345,16 @@
   }
  },
  "nome_exibido": {
-  "regra": "decisão de 28/11/2026: com mais de uma razão social na compra, vale a do cadastro de 2026-11; sem ela, a da compra mais recente, com ressalva; sinal de uma pessoa só em qualquer variante, inclusive a do cadastro, mascara (privacidade.nome_para_exibir)",
+  "regra": "decisão de 28/11/2026: com mais de uma razão social na compra, vale a do cadastro de 2026-11; sem ela, a da compra mais recente, com ressalva; sinal de uma pessoa só em qualquer variante, inclusive a do cadastro, mascara, mesmo com uma razão social só na compra (privacidade.nome_para_exibir)",
   "aplicada": true,
-  "visiveis_com_mais_de_uma_razao_social": 20,
-  "nome_do_cadastro": 20,
-  "nome_da_compra_mais_recente_por_falta_no_cadastro": 0,
-  "mascarados_pela_razao_social_do_cadastro": 0,
-  "nome_do_cadastro_igual_a_um_da_compra": 18,
+  "exibidos_mascarados_pela_razao_social_do_cadastro": 0,
+  "com_mais_de_uma_razao_social": {
+   "visiveis_antes_da_regra_do_nome": 20,
+   "nome_do_cadastro": 20,
+   "nome_da_compra_mais_recente_por_falta_no_cadastro": 0,
+   "mascarados_pela_razao_social_do_cadastro": 0,
+   "nome_do_cadastro_igual_a_um_da_compra": 18
+  },
   "todos_os_exibidos_antes_da_regra_do_nome": {
    "cnpjs_basicos": 1353,
    "sem_razao_social_no_cadastro": 0,

@@ -200,7 +200,8 @@ def test_razao_social_sinal_e_mais_de_uma_por_fornecedor():
     assert (rs["fornecedores_com_o_sinal"], rs["o_cadastro_ja_mascarava"], rs["so_a_razao_social_mascarou"],
             rs["registros_dos_que_so_a_razao_social_mascarou"]) == (2, 1, 1, 2)
     assert rs["fornecedores_com_mais_de_uma_razao_social"] == {
-        "fornecedores": 2, "registros": 32, "visiveis": 1, "depois_de_tirar_acento_pontuacao_e_caixa": 1,
+        "fornecedores": 2, "registros": 32, "visiveis_antes_da_regra_do_nome": 1,
+        "depois_de_tirar_acento_pontuacao_e_caixa": 1,
         "com_sinal_em_uma_razao_social_e_nao_em_outra": 1, "maximo_de_razoes_sociais_por_fornecedor": 2}
     # A razão social sozinha exibiria A (LTDA), D e E; o cadastro mascara os três. Cada transição
     # diz fornecedores e registros, que são unidades diferentes.
@@ -263,9 +264,28 @@ def test_regra_do_nome_mascara_quando_a_razao_social_do_cadastro_tem_sinal():
         "fornecedores": 1, "registros": 30}
     assert classe_de[B] == p.PESSOA_JURIDICA  # a classe devolvida é a de antes da regra do nome
     assert medido["nome_exibido"] | {"regra": None} == {
-        "regra": None, "aplicada": True, "visiveis_com_mais_de_uma_razao_social": 1, "nome_do_cadastro": 0,
-        "nome_da_compra_mais_recente_por_falta_no_cadastro": 0, "mascarados_pela_razao_social_do_cadastro": 1,
-        "nome_do_cadastro_igual_a_um_da_compra": 0}
+        "regra": None, "aplicada": True, "exibidos_mascarados_pela_razao_social_do_cadastro": 1,
+        "com_mais_de_uma_razao_social": {
+            "visiveis_antes_da_regra_do_nome": 1, "nome_do_cadastro": 0,
+            "nome_da_compra_mais_recente_por_falta_no_cadastro": 0, "mascarados_pela_razao_social_do_cadastro": 1,
+            "nome_do_cadastro_igual_a_um_da_compra": 0}}
+    # A contagem de mais de uma razão social diz que é de antes da regra do nome.
+    assert medido["razao_social"]["fornecedores_com_mais_de_uma_razao_social"]["visiveis_antes_da_regra_do_nome"] == 1
+
+
+def test_regra_do_nome_vale_para_quem_tem_uma_razao_social_so():
+    f1 = cnpj("771112220001")
+    lidos = m16.juntar_registros([("teste", [_registro(1, f1, "SUPERMERCADO EXEMPLO LTDA")])])
+    fornecedores = m16.agrupar_fornecedores(lidos["registros"])
+    natureza, socios = {"77111222": "2062"}, {"77111222": [2, "2"]}
+    _, classe_de = m16.medir(lidos, fornecedores, natureza, {}, socios)
+    visiveis = m16._visiveis(classe_de, fornecedores)
+    marcas = m16.marcar_nomes(visiveis, lidos["registros"], {"77111222": "77.111.222 FULANA DE EXEMPLO"})
+    assert marcas == {f1: {"mascarado": True, "ressalva": False, "igual_a_um_da_compra": False}}
+    medido, _ = m16.medir(lidos, fornecedores, natureza, {}, socios, nomes_do_cadastro=marcas)
+    assert medido["fornecedores"]["por_classe"] == {p.MEI: 1}
+    assert medido["nome_exibido"]["exibidos_mascarados_pela_razao_social_do_cadastro"] == 1
+    assert medido["nome_exibido"]["com_mais_de_uma_razao_social"]["visiveis_antes_da_regra_do_nome"] == 0
 
 
 def test_regra_do_nome_para_sem_a_marca_do_passo_nomes():
@@ -454,7 +474,7 @@ def test_resultado_grava_so_agregados(monkeypatch, tmp_path):
     assert conteudo["registros_lidos"]["data_da_compra"]["mais_antiga"] == "2022-01-05"
     assert conteudo["registros_lidos"]["respostas_no_cache_que_nenhuma_medicao_le"] is None
     assert conteudo["registros_lidos"]["chave_idCompraItem_na_medicao_11"]["registros_que_a_medicao_11_deixa_de_fora"] == 1
-    assert conteudo["nome_exibido"]["nome_do_cadastro"] == 1
+    assert conteudo["nome_exibido"]["com_mais_de_uma_razao_social"]["nome_do_cadastro"] == 1
     assert conteudo["nome_exibido"]["todos_os_exibidos_antes_da_regra_do_nome"]["cnpjs_basicos"] == 1
 
 

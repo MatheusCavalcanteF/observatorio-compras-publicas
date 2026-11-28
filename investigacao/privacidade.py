@@ -249,6 +249,13 @@ def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_jur
 
 
 RESSALVA_SEM_NOME_NO_CADASTRO = "razão social da compra mais recente: o cadastro do CNPJ não traz a razão social"
+_DATA_ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _data_comparavel(valor) -> str:
+    """Os 10 primeiros caracteres da data no formato AAAA-MM-DD; qualquer outra coisa vira vazio."""
+    texto = str(valor or "").strip()[:10]
+    return texto if _DATA_ISO.fullmatch(texto) else ""
 
 
 def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None, str | None]:
@@ -257,11 +264,12 @@ def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None
     `nomes_da_compra` traz (data da compra, razão social) de cada registro. Com uma razão social
     só, vale ela. Com mais de uma, vale a do cadastro do CNPJ; se o cadastro não trouxer, vale a da
     compra mais recente, com a ressalva RESSALVA_SEM_NOME_NO_CADASTRO. Devolve (None, None) quando
-    alguma variante, inclusive a do cadastro que seria exibida, tem o sinal de uma pessoa só: aí o
-    fornecedor fica mascarado. Data ausente conta como a mais antiga; no empate de data, vale a
-    última em ordem alfabética, para a escolha não depender da ordem dos registros.
+    alguma variante tem o sinal de uma pessoa só, inclusive a razão social do cadastro, mesmo com
+    uma razão social só na compra: aí o fornecedor fica mascarado. Data ausente ou fora do formato
+    AAAA-MM-DD conta como a mais antiga; no empate de data, vale a última em ordem alfabética, para
+    a escolha não depender da ordem dos registros.
     """
-    pares = [(str(data or ""), str(nome or "").strip()) for data, nome in nomes_da_compra]
+    pares = [(_data_comparavel(data), str(nome or "").strip()) for data, nome in nomes_da_compra]
     nomes = {nome for _, nome in pares if nome}
     if not nomes:
         return None, None
@@ -272,7 +280,7 @@ def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None
         escolhido, ressalva = cadastro, None
     else:
         escolhido, ressalva = max((data, nome) for data, nome in pares if nome)[1], RESSALVA_SEM_NOME_NO_CADASTRO
-    variantes = nomes | ({cadastro} if len(nomes) > 1 and cadastro else set())
+    variantes = nomes | ({cadastro} if cadastro else set())
     if any(sinal_de_uma_pessoa(nome=nome) is not None for nome in variantes):
         return None, None
     return escolhido, ressalva
