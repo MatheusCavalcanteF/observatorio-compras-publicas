@@ -335,3 +335,21 @@ def test_cnpj_basico_em_minuscula_e_recusado_no_interesse_e_no_arquivo():
     with pytest.raises(cad.ArquivoInvalido, match="Linha 2"):
         cad.contar_socios([zip_com(("s.csv", (linha("11222333", "2") + linha("12abc345", "2")).encode("latin-1")))],
                           INTERESSE)
+
+
+# --- Razão social do cadastro, só para quem a regra exibe (decisão de 28/11/2026) ---
+
+EMPRESAS = ('"11222333";"  EXEMPLO COMERCIO S.A. ";"2054";"10";"1,00";"05";""\r\n'
+            '"44555666";"FULANA DE EXEMPLO";"2135";"50";"1,00";"01";""\r\n'
+            '"77888999";"";"2062";"49";"1,00";"01";""\r\n').encode("latin-1")
+
+
+def test_razao_social_so_dos_cnpjs_pedidos():
+    lidos = cad.razoes_sociais(em_blocos(zip_com(("e.csv", EMPRESAS)), 7), {"11222333", "77888999", "99999999"})
+    assert lidos == {"11222333": "EXEMPLO COMERCIO S.A.", "77888999": ""}
+
+
+def test_razao_social_de_cnpj_pedido_repetido_para_sem_mostrar_o_conteudo():
+    with pytest.raises(cad.ArquivoInvalido, match="Linha 2") as erro:
+        cad.razoes_sociais([zip_com(("e.csv", EMPRESAS[:EMPRESAS.index(b"\r\n") + 2] * 2))], {"11222333"})
+    assert "EXEMPLO" not in str(erro.value)

@@ -13,11 +13,16 @@ EMPRESA = {"documento": "11222333000181", "nome": "DISTRIBUIDORA EXEMPLO LTDA", 
     {"documento": "***.111.222-**", "nome": "FULANA DE EXEMPLO", "tipo_pessoa": "PF"},
     {"documento": "00011122233", "nome": "FULANA DE EXEMPLO"},
     {"documento": "", "nome": "FULANA DE EXEMPLO", "tipo_pessoa": "PF"},
-    {"documento": "123", "nome": "FULANA DE EXEMPLO"},
+    {"documento": "", "nome": "FULANA DE EXEMPLO"},
 ])
 def test_pessoa_fisica_sai_sem_nome_e_sem_documento(registro):
     publico = privacidade.fornecedor_publico(**registro)
     assert publico == {"classe": privacidade.PESSOA_FISICA, "documento": None, "nome": None}
+
+
+def test_documento_curto_sai_sem_nome_como_nao_reconhecido():
+    publico = privacidade.fornecedor_publico("123", "FULANA DE EXEMPLO")
+    assert publico == {"classe": privacidade.NAO_RECONHECIDO, "documento": None, "nome": None}
 
 
 @pytest.mark.parametrize("registro", [

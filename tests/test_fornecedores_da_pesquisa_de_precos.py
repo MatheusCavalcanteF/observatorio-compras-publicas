@@ -87,7 +87,7 @@ NOMES = ["MERCADO EXEMPLO LTDA", "Industria Exemplo S.A.", "INDUSTRIA EXEMPLO S/
          "EXEMPLO FOREIGN INC", "BELTRANA DE EXEMPLO", "66.777.888 BELTRANO DE EXEMPLO"]
 
 
-def _registros():
+def _registros(origem="teste"):
     registros, chave = [], iter(range(1, 1000))
     registros += [_registro(next(chave), A, NOMES[0], codigo=100) for _ in range(10)]
     registros += [_registro(next(chave), B, NOMES[1], codigo=100) for _ in range(5)]
@@ -103,7 +103,7 @@ def _registros():
                   _registro(next(chave), "ESTRANGEIRO", NOMES[8], codigo=300),
                   _registro(next(chave), "***.456.789-**", NOMES[9], codigo=300),
                   _registro(next(chave), I, NOMES[10], codigo=300)]
-    return m16.juntar_registros([("teste", registros)])
+    return m16.juntar_registros([(origem, registros)])
 
 
 def _medir():
@@ -128,8 +128,8 @@ def test_classes_e_grupos_do_motivo():
     _, _, medido, classe_de = _medir()
     f = medido["fornecedores"]
     assert (f["distintos"], f["visiveis"], f["mascarados"]) == (9, 1, 8)
-    assert f["por_classe"] == {p.PESSOA_FISICA: 3, p.MEI: 2, p.SEM_CONFIRMACAO: 2, p.PESSOA_JURIDICA: 1,
-                               p.UMA_PESSOA: 1}
+    assert f["por_classe"] == {p.PESSOA_FISICA: 2, p.MEI: 2, p.SEM_CONFIRMACAO: 2, p.PESSOA_JURIDICA: 1,
+                               p.UMA_PESSOA: 1, p.ESTRANGEIRO: 1}
     assert f["por_grupo_do_motivo"] == {
         m16.VISIVEL: {"fornecedores": 1, "registros": 30},
         m16.PELO_CADASTRO: {"fornecedores": 2, "registros": 11},
@@ -138,13 +138,14 @@ def test_classes_e_grupos_do_motivo():
         m16.REPETIDO: {"fornecedores": 1, "registros": 1},
         "CPF": {"fornecedores": 1, "registros": 1},
         "mascarado na fonte": {"fornecedores": 1, "registros": 1},
-        "identificador em outro formato": {"fornecedores": 1, "registros": 1},
+        m16.MARCADOR: {"fornecedores": 1, "registros": 1},
     }
     motivos = {(m["classe"], m["motivo"]): (m["fornecedores"], m["registros"]) for m in f["por_motivo"]}
     assert motivos[(p.MEI, "o cadastro exibiria; razão social no formato de firma individual")] == (1, 2)
     assert motivos[(p.UMA_PESSOA, "limitada com um sócio só, tipo 2")] == (1, 10)
     estrangeiro, = (chave for chave in classe_de if chave.startswith("ESTRANGEIRO#"))
-    assert classe_de[B] == p.PESSOA_JURIDICA and classe_de[estrangeiro] == p.PESSOA_FISICA
+    assert classe_de[B] == p.PESSOA_JURIDICA and classe_de[estrangeiro] == p.ESTRANGEIRO
+    assert p.PESSOA_FISICA not in {classe_de[c] for c in classe_de if c.startswith("ESTRANGEIRO")}
 
 
 def test_identificador_que_nao_aponta_um_fornecedor_conta_cada_registro():
@@ -201,11 +202,111 @@ def test_razao_social_sinal_e_mais_de_uma_por_fornecedor():
     assert rs["fornecedores_com_mais_de_uma_razao_social"] == {
         "fornecedores": 2, "registros": 32, "visiveis": 1, "depois_de_tirar_acento_pontuacao_e_caixa": 1,
         "com_sinal_em_uma_razao_social_e_nao_em_outra": 1, "maximo_de_razoes_sociais_por_fornecedor": 2}
-    # A razão social sozinha exibiria A (LTDA) e D; o cadastro mascara os dois.
+    # A razão social sozinha exibiria A (LTDA), D e E; o cadastro mascara os três. Cada transição
+    # diz fornecedores e registros, que são unidades diferentes.
     transicoes = rs["classe_so_pela_razao_social_contra_classe_com_o_cadastro"]
-    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.UMA_PESSOA}"] == 1
-    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.SEM_CONFIRMACAO}"] == 2
-    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.PESSOA_JURIDICA}"] == 1
+    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.UMA_PESSOA}"] == {"fornecedores": 1, "registros": 10}
+    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.SEM_CONFIRMACAO}"] == {"fornecedores": 2, "registros": 3}
+    assert transicoes[f"{p.PESSOA_JURIDICA} -> {p.PESSOA_JURIDICA}"] == {"fornecedores": 1, "registros": 30}
+    assert rs["liberados_pelo_cadastro"]["fornecedores"] == 0
+
+
+def test_liberados_pelo_cadastro_saem_por_natureza_quadro_e_palavra_de_empresa():
+    f1, f2, f3 = cnpj("771112220001"), cnpj("772223330001"), cnpj("773334440001")
+    registros = [_registro(1, f1, "SUPERMERCADO EXEMPLO"), _registro(2, f2, "FULANO BELTRANO"),
+                 _registro(3, f3, "COMERCIAL EXEMPLO DE ALIMENTOS"), _registro(4, B, NOMES[1])]
+    lidos = m16.juntar_registros([("teste", registros)])
+    natureza = {**NATUREZA, "77111222": "2062", "77222333": "2062", "77333444": "2143"}
+    socios = {**SOCIOS, "77111222": [2, "2"], "77222333": [3, "2"]}
+    medido, _ = m16.medir(lidos, m16.agrupar_fornecedores(lidos["registros"]), natureza, {}, socios)
+    liberados = medido["razao_social"]["liberados_pelo_cadastro"]
+    assert liberados["fornecedores"] == 3
+    assert liberados["por_natureza"] == {"2062": 2, "2143": 1}
+    assert liberados["por_quadro_de_socios"] == {"2 sócio(s), tipo 2": 1, "3+ sócio(s), tipo 2": 1, "sem quadro": 1}
+    assert liberados["por_razao_social"] == {"com palavra de ramo ou de empresa": 2,
+                                             "sem palavra de ramo ou de empresa": 1}
+    # B ("Industria Exemplo S.A.") já era visível pela razão social e traz INDUSTRIA.
+    assert liberados["visiveis_pelas_duas_regras_por_razao_social"] == {"com palavra de ramo ou de empresa": 1}
+
+
+# --- Regra do nome exibido (decisão de 28/11/2026) ---
+
+def _visiveis_e_registros():
+    lidos = _registros()
+    fornecedores = m16.agrupar_fornecedores(lidos["registros"])
+    _, classe_de = m16.medir(lidos, fornecedores, NATUREZA, OPCAO_MEI, SOCIOS, REPETIDOS)
+    return lidos, fornecedores, m16._visiveis(classe_de, fornecedores)
+
+
+@pytest.mark.parametrize("do_cadastro,marca", [
+    ({"22333444": "INDUSTRIA EXEMPLO SOCIEDADE ANONIMA"}, {"mascarado": False, "ressalva": False,
+                                                           "igual_a_um_da_compra": False}),
+    ({"22333444": "Indústria Exemplo S/A"}, {"mascarado": False, "ressalva": False, "igual_a_um_da_compra": True}),
+    ({}, {"mascarado": False, "ressalva": True, "igual_a_um_da_compra": False}),
+    ({"22333444": "22.333.444 FULANA DE EXEMPLO"}, {"mascarado": True, "ressalva": False,
+                                                    "igual_a_um_da_compra": False}),
+])
+def test_marcar_nomes_so_para_quem_tem_mais_de_uma_razao_social(do_cadastro, marca):
+    lidos, _, visiveis = _visiveis_e_registros()
+    assert [dados["documento"] for dados in visiveis.values()] == [B]
+    marcas = m16.marcar_nomes(visiveis, lidos["registros"], do_cadastro)
+    assert marcas == {B: marca}
+    assert not any(nome in json.dumps(marcas) for nome in NOMES + list(do_cadastro.values()))
+
+
+def test_regra_do_nome_mascara_quando_a_razao_social_do_cadastro_tem_sinal():
+    lidos, fornecedores, _ = _visiveis_e_registros()
+    marcas = {B: {"mascarado": True, "ressalva": False, "igual_a_um_da_compra": False}}
+    medido, classe_de = m16.medir(lidos, fornecedores, NATUREZA, OPCAO_MEI, SOCIOS, REPETIDOS, nomes_do_cadastro=marcas)
+    assert medido["fornecedores"]["visiveis"] == 0
+    assert medido["fornecedores"]["por_grupo_do_motivo"][m16.PELA_RAZAO_SOCIAL_DO_CADASTRO] == {
+        "fornecedores": 1, "registros": 30}
+    assert classe_de[B] == p.PESSOA_JURIDICA  # a classe devolvida é a de antes da regra do nome
+    assert medido["nome_exibido"] | {"regra": None} == {
+        "regra": None, "aplicada": True, "visiveis_com_mais_de_uma_razao_social": 1, "nome_do_cadastro": 0,
+        "nome_da_compra_mais_recente_por_falta_no_cadastro": 0, "mascarados_pela_razao_social_do_cadastro": 1,
+        "nome_do_cadastro_igual_a_um_da_compra": 0}
+
+
+def test_regra_do_nome_para_sem_a_marca_do_passo_nomes():
+    lidos, fornecedores, _ = _visiveis_e_registros()
+    with pytest.raises(m16.MedicaoInterrompida, match="sem marca do passo 'nomes'"):
+        m16.medir(lidos, fornecedores, NATUREZA, OPCAO_MEI, SOCIOS, REPETIDOS, nomes_do_cadastro={})
+
+
+def test_respostas_do_cache_que_nenhuma_consulta_le(tmp_path):
+    def transporte(url, cabecalhos, tempo_limite, metodo="GET", corpo=None):
+        return 200, {}, json.dumps({"resultado": [_registro(1, "a", "b"), _registro(2, "a", "b")]}).encode("utf-8")
+
+    sonda = Medicao(_coletor(tmp_path, transporte))
+    sonda.json(m16.PRECO_MATERIAL, {"tipo": "x", "codigo": 1})  # resposta guardada por outra consulta
+    m = m16.MedicaoAnotada(_coletor(tmp_path, transporte))
+    m.json(m16.PRECO_MATERIAL, {"tipo": "codigoPdm", "codigo": 2})
+    assert m16.respostas_fora_das_medicoes(m) == {"respostas_por_status": {"200": 1}, "linhas_nas_respostas_200": 2}
+    assert m16.respostas_fora_das_medicoes(sonda) is None
+
+
+@pytest.mark.parametrize("nomes,natureza,socios", [
+    (["33.444.555 FULANA DE EXEMPLO", "FULANA DE EXEMPLO LTDA"], "2062", [2, "misto"]),
+    (["FULANA DE EXEMPLO ME", "FULANA DE EXEMPLO 00011122233"], "2062", [3, "2"]),
+    (["EXEMPLO S.A.", "33444555 FULANA DE EXEMPLO", "EXEMPLO SA"], "2054", None),
+])
+def test_sinal_em_uma_razao_social_mascara_o_fornecedor_em_todos_os_registros(nomes, natureza, socios):
+    registros = [_registro(i, C, nome) for i, nome in enumerate(nomes * 2, 1)]
+    lidos = m16.juntar_registros([("teste", registros)])
+    medido, _ = m16.medir(lidos, m16.agrupar_fornecedores(lidos["registros"]), {"33444555": natureza}, {},
+                          {"33444555": socios} if socios else {})
+    assert medido["fornecedores"]["por_classe"] == {p.MEI: 1}
+    assert medido["registros_de_preco"]["com_fornecedor_mascarado"] == len(registros)
+    assert medido["razao_social"]["fornecedores_com_mais_de_uma_razao_social"][
+        "com_sinal_em_uma_razao_social_e_nao_em_outra"] == 1
+
+
+def test_medicao_para_se_o_sinal_numa_razao_social_deixar_o_fornecedor_visivel(monkeypatch):
+    lidos = m16.juntar_registros([("teste", [_registro(1, C, NOMES[3]), _registro(2, C, NOMES[4])])])
+    monkeypatch.setattr(m16.m15, "_classe_final", lambda *a: (p.PESSOA_JURIDICA, "x", p.PESSOA_JURIDICA, "x"))
+    with pytest.raises(m16.MedicaoInterrompida, match="ficou visível"):
+        m16.medir(lidos, m16.agrupar_fornecedores(lidos["registros"]), NATUREZA, OPCAO_MEI, SOCIOS)
 
 
 def test_fora_da_base_por_ano_usa_o_ano_mais_recente_com_data():
@@ -296,10 +397,12 @@ def test_ler_registros_sem_cache_para_sem_ir_a_rede(monkeypatch, tmp_path):
 # --- Passos com pastas temporárias ---
 
 def _pastas(monkeypatch, tmp_path, interesse_dos_socios=None):
-    lidos = _registros()
+    lidos = _registros(origem="medição 5: teste")
     lidos["medicao"] = Medicao(_coletor(tmp_path, m16._sem_rede))
     registro_de_e, = (r for r in lidos["registros"].values() if r["niFornecedor"] == E)
     registro_de_e["dataCompra"] = "01/03/2025"  # fora do formato da fonte
+    registro_de_d = next(r for r in lidos["registros"].values() if r["niFornecedor"] == D)
+    registro_de_e["idCompraItem"] = registro_de_d["idCompraItem"]  # mesmo item, dois fornecedores
     fornecedores = m16.agrupar_fornecedores(lidos["registros"])
     basicos = sorted(m16.interesse(fornecedores))
     monkeypatch.setattr(m16, "ler_registros", lambda m=None: lidos)
@@ -316,6 +419,12 @@ def _pastas(monkeypatch, tmp_path, interesse_dos_socios=None):
         "interesse": interesse_dos_socios if interesse_dos_socios is not None else basicos, "contagem": SOCIOS,
         "requisicoes_a_receita": 10, "segundos": 2.0, "memoria_antes": {}, "memoria_depois": {},
         "arquivos": [{"lido_em": "2026-11-28T04:00:00Z"}]}), encoding="utf-8")
+    monkeypatch.setattr(m16, "NOMES", tmp_path / "precos_nomes.json")
+    (tmp_path / "precos_nomes.json").write_text(json.dumps({
+        "interesse": ["22333444"], "segundos": 3.0, "memoria": {"pico_mib": 1.0},
+        "marcas": {B: {"mascarado": False, "ressalva": False, "igual_a_um_da_compra": True}},
+        "todos_os_exibidos": {"sem_razao_social_no_cadastro": 0, "com_sinal_na_razao_social_do_cadastro": 0}}),
+        encoding="utf-8")
     return fornecedores
 
 
@@ -343,6 +452,51 @@ def test_resultado_grava_so_agregados(monkeypatch, tmp_path):
     sem_data = sum(conteudo["registros_de_preco"]["por_ano_da_compra"].get("sem data", {}).values())
     assert conteudo["registros_lidos"]["data_da_compra"]["sem_data"] == sem_data == 2
     assert conteudo["registros_lidos"]["data_da_compra"]["mais_antiga"] == "2022-01-05"
+    assert conteudo["registros_lidos"]["respostas_no_cache_que_nenhuma_medicao_le"] is None
+    assert conteudo["registros_lidos"]["chave_idCompraItem_na_medicao_11"]["registros_que_a_medicao_11_deixa_de_fora"] == 1
+    assert conteudo["nome_exibido"]["nome_do_cadastro"] == 1
+    assert conteudo["nome_exibido"]["todos_os_exibidos_antes_da_regra_do_nome"]["cnpjs_basicos"] == 1
+
+
+def test_resultado_para_se_os_exibidos_mudaram_depois_do_passo_nomes(monkeypatch, tmp_path):
+    _pastas(monkeypatch, tmp_path)
+    nomes = json.loads((tmp_path / "precos_nomes.json").read_text(encoding="utf-8"))
+    (tmp_path / "precos_nomes.json").write_text(json.dumps({**nomes, "interesse": ["11222333"]}), encoding="utf-8")
+    monkeypatch.setattr(m16, "gravar", lambda *a, **k: pytest.fail("gravou"))
+    with pytest.raises(m16.MedicaoInterrompida, match="rode 'nomes' de novo"):
+        m16.resultado()
+
+
+def test_passo_nomes_grava_marcas_sem_razao_social(monkeypatch, tmp_path):
+    _pastas(monkeypatch, tmp_path)
+    (tmp_path / "precos_nomes.json").unlink()
+    monkeypatch.setattr(m16.m15, "_arquivos_do_grupo", lambda manifesto, grupo: [
+        {"nome": "Empresas0.zip", "sha256": "a"}, {"nome": "Empresas1.zip", "sha256": "b"}])
+    monkeypatch.setattr(m16.m15, "_caminho_do_registro", lambda registro: tmp_path / registro["nome"])
+    monkeypatch.setattr(m16.m15, "ler_conferido", lambda caminho, sha, leitor: leitor(iter(())))
+    pedidos = []
+
+    def razoes(blocos, basicos, nome):
+        pedidos.append(basicos)
+        return {"22333444": "INDUSTRIA EXEMPLO SOCIEDADE ANONIMA"} if nome == "Empresas1.zip" else {}
+
+    monkeypatch.setattr(m16, "razoes_sociais", razoes)
+    m16.nomes()
+    assert pedidos == [frozenset({"22333444"})] * 2  # só os exibidos
+    gravado = (tmp_path / "precos_nomes.json").read_text(encoding="utf-8")
+    assert json.loads(gravado)["marcas"] == {B: {"mascarado": False, "ressalva": False, "igual_a_um_da_compra": False}}
+    assert "INDUSTRIA" not in gravado.upper() and not any(nome.upper() in gravado.upper() for nome in NOMES)
+
+
+def test_passo_nomes_para_se_o_cnpj_aparece_em_dois_arquivos(monkeypatch, tmp_path):
+    _pastas(monkeypatch, tmp_path)
+    monkeypatch.setattr(m16.m15, "_arquivos_do_grupo", lambda manifesto, grupo: [
+        {"nome": "Empresas0.zip", "sha256": "a"}, {"nome": "Empresas1.zip", "sha256": "b"}])
+    monkeypatch.setattr(m16.m15, "_caminho_do_registro", lambda registro: tmp_path / registro["nome"])
+    monkeypatch.setattr(m16.m15, "ler_conferido", lambda caminho, sha, leitor: leitor(iter(())))
+    monkeypatch.setattr(m16, "razoes_sociais", lambda blocos, basicos, nome: {"22333444": "EXEMPLO S.A."})
+    with pytest.raises(m16.MedicaoInterrompida, match="dois arquivos de Empresas"):
+        m16.nomes()
 
 
 def _conferir(monkeypatch, tmp_path, linhas_de_empresas=71):
@@ -400,4 +554,4 @@ def test_socios_le_o_interesse_dos_precos_e_grava_fora_do_git(monkeypatch, tmp_p
 
 def test_passo_desconhecido_nao_roda_nada(capsys):
     assert m16.main(["tudo"]) == 2 and m16.main([]) == 2
-    assert "conferir|socios|resultado" in capsys.readouterr().err
+    assert "conferir|socios|nomes|resultado" in capsys.readouterr().err

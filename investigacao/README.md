@@ -50,7 +50,7 @@ gravaram, então rode na ordem dos números.
 | `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
 | `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e as tabelas de naturezas jurídicas e de qualificações de sócio (início da fase 1) | Contagem |
 | `m15_cruzamento_do_cnpj` | Download do CNPJ de 2026-11, leiaute conferido nos arquivos, CNPJ com letra e classes de mascaramento dos fornecedores da medição 7. Roda em cinco passos, nesta ordem: `baixar` (rede), `conferir`, `repetidos`, `socios` (rede) e `resultado` | Contagem e amostra |
-| `m16_fornecedores_da_pesquisa_de_precos` | Forma do identificador dos fornecedores da pesquisa de preços, classes e motivos do mascaramento com o cadastro de 2026-11 e quantos registros de preço ficam com fornecedor mascarado. Lê os registros das medições 5 e 6 só do cache e os arquivos baixados pela 15. Três passos: `conferir`, `socios` (rede) e `resultado` | Contagem |
+| `m16_fornecedores_da_pesquisa_de_precos` | Forma do identificador dos fornecedores da pesquisa de preços, classes e motivos do mascaramento com o cadastro de 2026-11 e quantos registros de preço ficam com fornecedor mascarado. Lê os registros das medições 5 e 6 só do cache e os arquivos baixados pela 15. Também aplica a regra do nome exibido e conta as respostas do cache que nenhuma medição lê. Quatro passos: `conferir`, `socios` (rede), `nomes` e `resultado` | Contagem |
 
 ## Desenho das amostras
 
@@ -71,11 +71,15 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 - `documento.py`: normalização e validação de CNPJ, numérico ou alfanumérico, com dígito
   verificador, e do formato de CPF. É a única regra do projeto para o documento do fornecedor.
 - `privacidade.py`: mascaramento de pessoa física, MEI e CNPJ de uma pessoa só, pela natureza
-  jurídica e pelo quadro de sócios do cadastro do CNPJ.
+  jurídica e pelo quadro de sócios do cadastro do CNPJ; classes sem nome para fornecedor
+  estrangeiro e identificador não reconhecido; e o nome exibido quando a compra traz mais de uma
+  razão social.
 - `cadastro_cnpj.py`: leitura em fluxo dos arquivos de Empresas, Simples e Sócios da Receita.
   Saem só a natureza jurídica, a opção pelo MEI e o número e o tipo de sócio por CNPJ de
   fornecedor, contando só as qualificações de sócio ou titular, e contagens da forma de cada
-  campo. Razão social, nome e documento não são guardados nem gravados.
+  campo. Razão social, nome e documento não são guardados nem gravados. A exceção é a razão
+  social do cadastro dos fornecedores que a regra já exibe, para o nome exibido; ela fica só na
+  memória do passo que a usa.
 - `arquivos_cnpj.py`: download dos arquivos do CNPJ por arquivo `.parcial`, conferido pelo
   tamanho da listagem e pelo CRC do zip, com manifesto e SHA-256; e leitura sem gravar, para os
   sócios.

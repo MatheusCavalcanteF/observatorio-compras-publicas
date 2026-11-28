@@ -280,13 +280,17 @@ pessoa. Fora o cadastro, o único sinal de uma pessoa só que ela dá é a razã
 16 cruzou com o cadastro de 2026-11 os registros que as medições 5 e 6 já tinham lido, sem nova
 consulta ao Compras.gov.br: 15.005 registros distintos, de compras de 01/12/2021 a 11/11/2026
 [m16]. A chave do registro é `idItemCompra`. `idCompraItem` se repete em 90 itens de compra que
-têm mais de um fornecedor.
+têm mais de um registro.
 
 - **Identificador.** 14.801 registros trazem CNPJ válido, todos numéricos (4.908 CNPJs). 197 trazem
   CPF (122 distintos). Sete trazem outra coisa: em cinco, a palavra ESTRANGEIRO no lugar do
   documento; num, duas letras e nove dígitos; noutro, nove dígitos. Nenhum veio vazio nem
-  mascarado. A regra atual mascara os sete como pessoa física. Como ESTRANGEIRO não aponta um
-  fornecedor só, cada registro conta como um.
+  mascarado. Pela decisão de 28/11, os cinco são fornecedor estrangeiro e os outros dois,
+  identificador não reconhecido, os dois sem nome e nenhum como pessoa física. Como ESTRANGEIRO
+  não aponta um fornecedor só, cada registro conta como um. Na amostra de resultados do módulo de
+  contratações, que informa o tipo de pessoa, todo identificador fora de CNPJ válido e de CPF é de
+  pessoa estrangeira: 174 resultados [m07]. Os dois não reconhecidos da pesquisa de preços
+  provavelmente também são, mas ela não informa o tipo de pessoa.
 - **Cadastro.** Os 4.873 CNPJs básicos estão todos no arquivo de Empresas. Nenhum tem natureza fora
   da tabela, nenhum é o CNPJ repetido, e todas as limitadas têm quadro de sócios.
 
@@ -301,7 +305,8 @@ Dos 5.037 fornecedores, 1.383 (27%) ficam visíveis e 3.654 mascarados [m16]:
 | Empresário individual | Opção pelo MEI com natureza 2062 | 1 | 2 |
 | Empresário individual | O cadastro exibiria; razão social de firma individual | 5 | 9 |
 | Pessoa física | CPF | 122 | 197 |
-| Pessoa física | Identificador em outro formato | 7 | 7 |
+| Fornecedor estrangeiro | ESTRANGEIRO no lugar do documento | 5 | 5 |
+| Identificador não reconhecido | Duas letras e nove dígitos, ou nove dígitos | 2 | 2 |
 | Pessoa jurídica | Limitada com mais de um sócio | 1.163 | 3.431 |
 | Pessoa jurídica | Limitada cujo único sócio é pessoa jurídica | 91 | 226 |
 | Pessoa jurídica | Outras naturezas | 129 | 355 |
@@ -314,20 +319,35 @@ poucos nomes e uma linha grande de "CNPJ de uma pessoa (n)".
 
 A razão social pesou pouco. 274 fornecedores têm razão social no formato de firma individual, e
 o cadastro já mascarava 269 deles. Ela sozinha mascarou 5 fornecedores e 9 registros. A regra
-que a prova de conceito usa hoje, só pela razão social, exibiria 4.012 fornecedores. Com o
-cadastro, 2.670 deles viram CNPJ de uma pessoa, quase todos limitadas de um sócio só com marca
-de sociedade na razão social, e 3 viram empresário individual. Na outra direção, 44 que a razão social
-deixava sem confirmação ficam visíveis [m16].
+que a prova de conceito usa hoje, só pela razão social, exibiria 4.012 fornecedores, com 12.396
+registros. Com o cadastro, 2.670 deles viram CNPJ de uma pessoa, quase todos limitadas de um
+sócio só com marca de sociedade na razão social, e 3 viram empresário individual [m16]. O número
+4.012 aparece duas vezes por coincidência: são 4.012 fornecedores pela regra antiga e 4.012
+registros com fornecedor visível pela regra atual.
+
+O cadastro também libera nomes. 44 fornecedores que a regra só pela razão social deixava sem
+confirmação, porque a razão social não tem marca de sociedade, ficam visíveis: 34 limitadas de
+dois ou mais sócios, 4 associações, 3 cooperativas, 2 sociedades anônimas e 1 órgão do
+legislativo municipal [m16]. Em 19 deles a razão social traz uma palavra de ramo ou de empresa,
+como comércio ou supermercado, de uma lista fixa do script; em 25, não. Sem essa palavra, só
+lendo a razão social dá para saber se ela é nome de pessoa, e a leitura não foi feita, porque o
+script não mostra razão social. Entre os 1.339 que as duas regras exibem, 367 também não têm
+essa palavra [m16]. A regra de 27/11 exibe a limitada de vários sócios mesmo quando a razão
+social traz o nome deles.
 
 205 CNPJs aparecem com mais de uma razão social, 202 mesmo depois de tirar acento, pontuação e
-caixa. Vinte deles ficam visíveis, e para esses o site precisa escolher qual nome mostrar. Em 37,
-uma razão social tem formato de firma individual e a outra não; a regra mascara esses
-fornecedores em todos os registros [m16].
+caixa. Em 37, uma razão social tem formato de firma individual e a outra não; a regra mascara
+esses fornecedores em todos os registros, e a medição para se algum deles ficar visível. Vinte
+ficam visíveis e, pela decisão de 28/11, mostram a razão social do cadastro de 2026-11. Todos os
+20 a têm, nenhuma com sinal de uma pessoa só, e em 18 ela é igual a uma das da compra, tirando
+acento, pontuação e caixa. Nenhum dos 1.353 CNPJs básicos exibidos tem a razão social do
+cadastro no formato de firma individual [m16].
 
 O passo local, que lê Empresas e Simples em disco e confere o SHA-256, levou 16 minutos, com pico
 de 113 MiB. Os sócios foram lidos em fluxo em 246 segundos, com 10 requisições à Receita e pico
 de 83 MiB. Os dois passos rodaram ao mesmo tempo enquanto os sócios eram lidos, então o tempo
-do passo local pode ter subido um pouco [m16].
+do passo local pode ter subido um pouco. A leitura da razão social do cadastro, só para os
+exibidos, levou 87 segundos, com pico de 90 MiB [m16].
 
 ## O que já existe
 
@@ -618,6 +638,23 @@ O que isso decide:
   leitura com erro: aí o arquivo provavelmente está quebrado. O teto é um parâmetro
   (`cadastro_cnpj.TETO_DE_REPETIDOS`). No Simples, repetição com outra opção pelo MEI continua
   parando a leitura.
+- **Fornecedor estrangeiro e identificador não reconhecido.** A palavra ESTRANGEIRO no lugar do
+  documento vira "fornecedor estrangeiro". Qualquer outro identificador que não é CNPJ válido nem
+  CPF vira "identificador não reconhecido". Nenhum dos dois aparece como pessoa física, e os dois
+  saem sem nome na primeira versão. Documento ausente com nome continua como pessoa física.
+- **Nome exibido quando a compra traz mais de uma razão social.** Vale a razão social do
+  cadastro do CNPJ do mês usado. Se o cadastro não trouxer, vale a da compra mais recente, com
+  uma ressalva junto do nome. Sinal de uma pessoa só em qualquer variante, inclusive na razão
+  social do cadastro, mascara o fornecedor (`privacidade.nome_para_exibir`). A razão social do
+  cadastro só é lida para quem a regra já exibe e fica na memória do passo que a usa.
+- **Lista de quem fornece.** A regra da limitada de um sócio só continua na primeira versão. Na
+  página do item, só os fornecedores visíveis aparecem com nome. Os mascarados ficam numa linha
+  por classe, com quantos fornecedores são e que parcela dos preços eles têm. Os preços entram
+  inteiros nas estatísticas, com ou sem nome. Antes de publicar, uma tela de exemplo de um dos 48
+  códigos em que mais da metade dos preços tem fornecedor mascarado passa por revisão [m16]. Contar
+  fornecedores, e não registros, exige o identificador na montagem do site, sem publicá-lo;
+  onde ele não aponta um fornecedor só (ESTRANGEIRO, documento ausente), cada registro conta
+  como um. Hoje `privacidade.agregar_fornecedores` conta registros e muda na montagem do site.
 
 ## Escopo da primeira versão
 
@@ -755,6 +792,21 @@ decisões de 25/11/2026.
   com código.
 - **Reprodução.** Os scripts refazem os números a partir das respostas guardadas no cache
   local. Sem o cache, eles consultam as fontes de novo e podem encontrar dados diferentes.
+- **Respostas sem script no cache.** O cache guarda 4 respostas da pesquisa de preços, com 518
+  linhas, e 3 respostas de erro 400 que nenhum script versionado gera, e nenhuma medição as lê
+  [m16]. Pelo registro de chamadas, são
+  sondagens de 13/11/2026 (03:07 e 03:57 UTC), feitas antes das medições para ver o formato da
+  resposta e quais valores de `tipo` a consulta aceita, e duas escolhas de PDM ("pneu bicicleta"
+  e "cimento branco") de uma versão da medição 5 anterior ao primeiro commit dela, quando a regra
+  de escolha era outra. Elas ficam no cache e fora das medições.
+- **Chave na medição 11, pendente.** A medição 11 junta os registros da pesquisa de preços por
+  `idCompraItem`, mas a chave do registro é `idItemCompra`. Nas consultas que ela lê, isso deixa
+  de fora 102 dos 14.656 registros (0,7%) [m16]. O tamanho médio por registro, que é o que ela
+  projeta, quase não muda; a correção é trocar a chave e rodar de novo do cache.
+- **Classes guardadas antes de 28/11.** As medições 3, 5 e 9 guardam contagens por classe de
+  fornecedor feitas antes das classes "fornecedor estrangeiro" e "identificador não
+  reconhecido": nelas, esses casos ainda aparecem como pessoa física. O plano não cita essas
+  contagens. Elas mudam quando as medições rodarem de novo do cache.
 - **PNCP.** Três dias e 80 contratações para os itens. Serve para ordem de grandeza.
 - **Dez materiais.** Escolhidos por nome, não sorteados, e com até 500 registros cada.
 - **Causas de valor atípico.** São 30 preços por múltiplo, concentrados em 14 e 13 códigos;

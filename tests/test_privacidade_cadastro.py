@@ -170,8 +170,61 @@ def test_cnpj_alfanumerico_valido_nao_e_pessoa_fisica(documento):
     "00.000.000/0000-00",   # zerado: fecha a conta do verificador, mas não é CNPJ
 ])
 def test_documento_que_nao_e_cnpj_valido_fica_mascarado(documento):
+    # Decisão de 28/11/2026: não é CNPJ nem CPF, então não é afirmado como pessoa física.
     publico = p.fornecedor_publico(documento, "EXEMPLO S.A.", cadastro=Cadastro(natureza="2054"))
-    assert publico == {"classe": p.PESSOA_FISICA, "documento": None, "nome": None}
+    assert publico == {"classe": p.NAO_RECONHECIDO, "documento": None, "nome": None}
+
+
+@pytest.mark.parametrize("documento", ["ESTRANGEIRO", "estrangeiro", " Estrangeiro "])
+def test_marcador_de_estrangeiro_sai_sem_nome_e_nunca_como_pessoa_fisica(documento):
+    publico = p.fornecedor_publico(documento, "EXEMPLO FOREIGN INC", cadastro=Cadastro(natureza="2054"))
+    assert publico == {"classe": p.ESTRANGEIRO, "documento": None, "nome": None}
+
+
+@pytest.mark.parametrize("documento,tipo,classe", [
+    ("", None, p.PESSOA_FISICA),                  # sem documento, com nome: como antes
+    ("ESTRANGEIRO", "PF", p.PESSOA_FISICA),       # o tipo de pessoa informado vence
+    ("123456789", None, p.NAO_RECONHECIDO),
+    ("EX123456789", None, p.NAO_RECONHECIDO),
+])
+def test_classe_de_quem_nao_tem_cnpj(documento, tipo, classe):
+    assert p.classificar_fornecedor(documento, "EXEMPLO FOREIGN INC", tipo_pessoa=tipo) == classe
+
+
+def test_classes_novas_saem_agregadas_sem_nome():
+    linhas = p.agregar_fornecedores([p.fornecedor_publico("ESTRANGEIRO", "EXEMPLO FOREIGN INC"),
+                                     p.fornecedor_publico("123456789", "OTHER EXAMPLE CORP")])
+    assert [linha["nome"] for linha in linhas] == ["fornecedor estrangeiro (1)", "identificador não reconhecido (1)"]
+    assert "EXAMPLE" not in str(linhas)
+
+
+# --- Nome exibido quando a compra traz mais de uma razão social (decisão de 28/11/2026) ---
+
+@pytest.mark.parametrize("pares,cadastro,esperado", [
+    ([("2025-01-10", "EXEMPLO S.A.")], "EXEMPLO SOCIEDADE ANONIMA", ("EXEMPLO S.A.", None)),
+    ([("2025-01-10", "EXEMPLO S.A."), ("2026-02-01", "EXEMPLO SA")], "EXEMPLO SOCIEDADE ANONIMA",
+     ("EXEMPLO SOCIEDADE ANONIMA", None)),
+    ([("2025-01-10", "EXEMPLO S.A."), ("2026-02-01", "EXEMPLO SA")], None,
+     ("EXEMPLO SA", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2025-01-10", "EXEMPLO S.A."), ("2026-02-01", "EXEMPLO SA")], "  ",
+     ("EXEMPLO SA", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([(None, "EXEMPLO SA"), ("2024-05-05", "EXEMPLO S.A.")], None, ("EXEMPLO S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2025-01-10", "EXEMPLO B LTDA"), ("2025-01-10", "EXEMPLO A LTDA")], None,
+     ("EXEMPLO B LTDA", p.RESSALVA_SEM_NOME_NO_CADASTRO)),  # empate de data: a última em ordem alfabética
+])
+def test_nome_para_exibir(pares, cadastro, esperado):
+    assert p.nome_para_exibir(pares, cadastro) == esperado
+    assert p.nome_para_exibir(list(reversed(pares)), cadastro) == esperado
+
+
+@pytest.mark.parametrize("pares,cadastro", [
+    ([("2025-01-10", "EXEMPLO LTDA"), ("2026-02-01", "11.222.333 FULANA DE EXEMPLO")], "EXEMPLO LTDA"),
+    ([("2025-01-10", "EXEMPLO LTDA"), ("2026-02-01", "EXEMPLO COMERCIO LTDA")], "FULANA DE EXEMPLO 00011122233"),
+    ([("2025-01-10", "FULANA DE EXEMPLO 00011122233")], None),
+    ([("2025-01-10", "  ")], None),
+])
+def test_nome_para_exibir_mascara_com_sinal_em_qualquer_variante(pares, cadastro):
+    assert p.nome_para_exibir(pares, cadastro) == (None, None)
 
 
 def test_cpf_continua_com_onze_digitos_e_cnpj_numerico_continua_valido():

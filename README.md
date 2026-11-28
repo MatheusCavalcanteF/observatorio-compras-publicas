@@ -38,7 +38,8 @@ Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até
   percentual de desconto não basta para separar o maior desconto. Só entra nas estatísticas o
   critério confirmado como preço unitário; um valor desconhecido interrompe a coleta.
 - A fonte publica o CPF de fornecedores pessoa física. O projeto mascara pessoa física e
-  empresário individual antes de gerar qualquer arquivo publicável.
+  empresário individual antes de gerar qualquer arquivo publicável. Fornecedor estrangeiro e
+  identificador que não é CNPJ nem CPF também saem sem nome, cada um na sua classe.
 - Os arquivos abertos do CNPJ, que dizem a natureza jurídica de cada empresa, estão num
   compartilhamento de arquivos da Receita, uma pasta por mês. Para ler a natureza
   jurídica e a opção pelo MEI bastam 1,71 GB dos 7,87 GB publicados em novembro de 2026.
@@ -58,7 +59,8 @@ Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até
 - Na pesquisa de preços, que é a fonte da primeira versão, 1.383 dos 5.037 fornecedores de
   15.005 registros ficam com nome visível. O preço continua aparecendo, mas 73% dos registros
   ficam com o fornecedor mascarado, a maioria por ser limitada de um sócio só. A razão social,
-  único sinal que essa fonte dá além do cadastro, mascarou sozinha 5 fornecedores.
+  único sinal que essa fonte dá além do cadastro, mascarou sozinha 5 fornecedores. Quando a
+  compra traz mais de uma razão social para o mesmo CNPJ, o site mostra a do cadastro.
 
 ## Como rodar
 

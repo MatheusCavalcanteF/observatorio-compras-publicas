@@ -6,8 +6,11 @@ nome da pessoa, às vezes acompanhado do CPF. Na dúvida, o fornecedor é mascar
 
 A ordem da decisão:
 
-1. documento com 11 dígitos, documento mascarado, tipo de pessoa "PF" ou documento que não é CNPJ
-   válido, numérico ou alfanumérico, com o dígito verificador conferido (`documento.py`): pessoa física;
+1. documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física. Documento
+   ausente, com nome: pessoa física. A palavra ESTRANGEIRO no lugar do documento: fornecedor
+   estrangeiro. Qualquer outro documento que não é CNPJ válido, numérico ou alfanumérico, com o
+   dígito verificador conferido (`documento.py`): identificador não reconhecido. As duas últimas
+   classes são da decisão de 28/11/2026 e também saem sem nome;
 2. com o cruzamento com a base do CNPJ da Receita (`Cadastro`), decidido em 27/11/2026:
    - CNPJ básico que aparece mais de uma vez no arquivo de empresas (decisão de 28/11/2026): sem
      confirmação de pessoa jurídica, porque não dá para saber qual linha vale;
@@ -51,9 +54,13 @@ PESSOA_FISICA = "pessoa física"
 MEI = "empresário individual"
 UMA_PESSOA = "CNPJ de uma pessoa"
 SEM_CONFIRMACAO = "sem confirmação de pessoa jurídica"
+ESTRANGEIRO = "fornecedor estrangeiro"
+NAO_RECONHECIDO = "identificador não reconhecido"
 NAO_IDENTIFICADO = "não identificado"
 PESSOA_JURIDICA = "pessoa jurídica"
-MASCARADOS = (PESSOA_FISICA, MEI, UMA_PESSOA, SEM_CONFIRMACAO, NAO_IDENTIFICADO)
+MASCARADOS = (PESSOA_FISICA, MEI, UMA_PESSOA, SEM_CONFIRMACAO, ESTRANGEIRO, NAO_RECONHECIDO, NAO_IDENTIFICADO)
+# Texto que a pesquisa de preços põe no lugar do documento de fornecedor estrangeiro (medição 16).
+MARCADOR_DE_ESTRANGEIRO = "ESTRANGEIRO"
 
 # Tabela de naturezas jurídicas da Receita, lida em 26/11/2026 pela medição 14 (92 códigos).
 # Código fora dela é mascarado até alguém conferir o que ele é.
@@ -207,10 +214,15 @@ def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza
         return PESSOA_FISICA
     if not normalizado.strip() and not nome:
         return NAO_IDENTIFICADO
-    if not cnpj_valido(normalizado):
-        # Documento ausente, com caractere estranho, com outro tamanho ou com dígito verificador
-        # errado: não dá para afirmar que é empresa.
+    if normalizado == MARCADOR_DE_ESTRANGEIRO:
+        return ESTRANGEIRO
+    if not normalizado.strip():
+        # Documento ausente, com nome: não dá para afirmar que é empresa.
         return PESSOA_FISICA
+    if not cnpj_valido(normalizado):
+        # Caractere estranho, outro tamanho ou dígito verificador errado: não dá para afirmar que é
+        # empresa nem que é pessoa (decisão de 28/11/2026).
+        return NAO_RECONHECIDO
     sinal = sinal_de_uma_pessoa(natureza, nome)
     if cadastro is not None:
         classe = classe_pelo_cadastro(cadastro)
@@ -234,6 +246,36 @@ def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_jur
     if classe == PESSOA_JURIDICA:
         return {"classe": classe, "documento": normalizar_documento(documento), "nome": str(nome or "").strip()}
     return {"classe": classe, "documento": None, "nome": None}
+
+
+RESSALVA_SEM_NOME_NO_CADASTRO = "razão social da compra mais recente: o cadastro do CNPJ não traz a razão social"
+
+
+def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None, str | None]:
+    """Nome de um fornecedor que a regra já exibe, e a ressalva, quando há (decisão de 28/11/2026).
+
+    `nomes_da_compra` traz (data da compra, razão social) de cada registro. Com uma razão social
+    só, vale ela. Com mais de uma, vale a do cadastro do CNPJ; se o cadastro não trouxer, vale a da
+    compra mais recente, com a ressalva RESSALVA_SEM_NOME_NO_CADASTRO. Devolve (None, None) quando
+    alguma variante, inclusive a do cadastro que seria exibida, tem o sinal de uma pessoa só: aí o
+    fornecedor fica mascarado. Data ausente conta como a mais antiga; no empate de data, vale a
+    última em ordem alfabética, para a escolha não depender da ordem dos registros.
+    """
+    pares = [(str(data or ""), str(nome or "").strip()) for data, nome in nomes_da_compra]
+    nomes = {nome for _, nome in pares if nome}
+    if not nomes:
+        return None, None
+    cadastro = str(nome_no_cadastro or "").strip()
+    if len(nomes) == 1:
+        escolhido, ressalva = next(iter(nomes)), None
+    elif cadastro:
+        escolhido, ressalva = cadastro, None
+    else:
+        escolhido, ressalva = max((data, nome) for data, nome in pares if nome)[1], RESSALVA_SEM_NOME_NO_CADASTRO
+    variantes = nomes | ({cadastro} if len(nomes) > 1 and cadastro else set())
+    if any(sinal_de_uma_pessoa(nome=nome) is not None for nome in variantes):
+        return None, None
+    return escolhido, ressalva
 
 
 def agregar_fornecedores(fornecedores: list[dict]) -> list[dict]:

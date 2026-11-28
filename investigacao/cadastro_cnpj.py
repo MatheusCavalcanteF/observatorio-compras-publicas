@@ -19,6 +19,10 @@ Ele traz nome e documento de cada sócio, e o projeto não guarda nenhum dos doi
   indeterminado, e ele é mascarado;
 - mensagens de erro dizem o número da linha e a quantidade de colunas, nunca o conteúdo.
 
+Uma exceção, da decisão de 28/11/2026: `razoes_sociais` devolve a razão social do cadastro, só
+para os CNPJs básicos que quem chama passa, e quem chama passa só fornecedores que a regra de
+mascaramento já exibe. O texto fica na memória e não é gravado nem impresso.
+
 As posições das colunas seguem o leiaute da Receita; a medição 15 as confere nos arquivos de
 2026-11. Linha com outro número de colunas ou com um campo usado fora do formato interrompe a
 leitura: CNPJ básico que não tem 8 posições de 0 a 9 ou de A a Z (o CNPJ alfanumérico existe
@@ -334,6 +338,31 @@ def linhas_dos_cnpjs(blocos: Iterable[bytes], basicos: set[str] | frozenset[str]
                                 "impressoes": [hashlib.sha256(c.encode("utf-8")).hexdigest() for c in celulas]})
             celulas = None
     return achados
+
+
+COLUNA_RAZAO_SOCIAL = 1
+
+
+def razoes_sociais(blocos: Iterable[bytes], basicos: set[str] | frozenset[str], nome: str = "Empresas",
+                   limite: int = LIMITE_DESCOMPACTADO) -> dict[str, str]:
+    """Razão social de cada CNPJ básico dado, de um arquivo Empresas*.zip, sem espaços nas pontas.
+
+    Só para fornecedores que a regra de mascaramento já exibe (decisão de 28/11/2026: com mais de
+    uma razão social na compra, o site mostra a do cadastro). Quem chama guarda o texto só na
+    memória. CNPJ básico dado que aparece duas vezes no arquivo para a leitura, sem dizer qual.
+    """
+    _conferir_interesse(basicos)
+    rotulo = f"de {nome}"
+    resultado: dict[str, str] = {}
+    with contextlib.closing(_linhas(blocos, rotulo, COLUNAS_EMPRESAS, limite, None)) as linhas:
+        for numero, celulas in linhas:
+            cnpj = celulas[0]
+            if cnpj in basicos:
+                if cnpj in resultado:
+                    raise ArquivoInvalido(f"Linha {numero} {rotulo}: CNPJ básico pedido aparece duas vezes")
+                resultado[cnpj] = celulas[COLUNA_RAZAO_SOCIAL].strip()
+            celulas = None
+    return resultado
 
 
 def ler_simples(blocos: Iterable[bytes], interesse: set[str] | frozenset[str], nome: str = "Simples",
