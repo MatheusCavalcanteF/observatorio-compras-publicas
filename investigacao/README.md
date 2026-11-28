@@ -49,7 +49,7 @@ gravaram, então rode na ordem dos números.
 | `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
 | `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
 | `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e as tabelas de naturezas jurídicas e de qualificações de sócio (início da fase 1) | Contagem |
-| `m15_cruzamento_do_cnpj` | Download do CNPJ de 2026-11, leiaute conferido nos arquivos, CNPJ com letra e classes de mascaramento dos fornecedores da medição 7. Roda em quatro passos: `baixar`, `conferir`, `socios` e `resultado` | Contagem e amostra |
+| `m15_cruzamento_do_cnpj` | Download do CNPJ de 2026-11, leiaute conferido nos arquivos, CNPJ com letra e classes de mascaramento dos fornecedores da medição 7. Roda em cinco passos, nesta ordem: `baixar` (rede), `conferir`, `repetidos`, `socios` (rede) e `resultado` | Contagem e amostra |
 
 ## Desenho das amostras
 

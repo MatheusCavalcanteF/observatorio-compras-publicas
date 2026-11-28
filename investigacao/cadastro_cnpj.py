@@ -75,6 +75,9 @@ COLUNA_NATUREZA = 2
 COLUNAS_SIMPLES = 7
 COLUNA_OPCAO_MEI = 4
 OPCOES = frozenset({"S", "N", ""})
+# Quantos CNPJs básicos distintos podem se repetir no arquivo de empresas de um mês antes de a
+# leitura parar. Em 2026-11 foi um só (medição 15).
+TETO_DE_REPETIDOS = 100
 
 # Tabela de qualificações do quadro de sócios, lida em 27/11/2026 pela medição 14 (68 códigos).
 QUALIFICACOES_CONHECIDAS = frozenset({
@@ -145,13 +148,22 @@ class Perfil:
 
 class Vistos:
     """CNPJs básicos já lidos num grupo de arquivos, para achar chave repetida sem guardar 60 milhões
-    de textos: um bit por número de 8 dígitos (12,5 MB) e um conjunto para os alfanuméricos."""
+    de textos: um bit por número de 8 dígitos (12,5 MB) e um conjunto para os alfanuméricos.
 
-    def __init__(self):
+    Mais de `teto_de_repetidos` CNPJs básicos distintos repetidos para a leitura: aí o arquivo
+    provavelmente está quebrado (decisão de 28/11/2026). None desliga o teto.
+    """
+
+    def __init__(self, teto_de_repetidos: int | None = TETO_DE_REPETIDOS, rotulo: str = "no grupo de arquivos"):
+        if teto_de_repetidos is not None and (not isinstance(teto_de_repetidos, int)
+                                              or isinstance(teto_de_repetidos, bool) or teto_de_repetidos < 0):
+            raise ValueError("O teto de repetidos é um inteiro não negativo ou None")
         self._bits = bytearray(10 ** 8 // 8)
         self._alfanumericos: set[str] = set()
+        self.teto_de_repetidos = teto_de_repetidos
+        self.rotulo = rotulo
         self.repetidos = 0
-        # Só os repetidos, para achar as linhas deles numa segunda leitura. Nunca impresso.
+        # Só os repetidos, para mascarar e para achar as linhas deles numa segunda leitura. Nunca impresso.
         self.basicos_repetidos: set[str] = set()
 
     def marcar(self, cnpj: str) -> bool:
@@ -167,6 +179,10 @@ class Vistos:
         self.repetidos += repetido
         if repetido:
             self.basicos_repetidos.add(cnpj)
+            if self.teto_de_repetidos is not None and len(self.basicos_repetidos) > self.teto_de_repetidos:
+                raise ArquivoInvalido(
+                    f"Mais de {self.teto_de_repetidos} CNPJs básicos repetidos {self.rotulo}: o arquivo "
+                    "provavelmente está quebrado. Confira o download antes de mudar o teto.")
         return repetido
 
 
@@ -243,9 +259,12 @@ def _forma(valor: str, padrao: re.Pattern) -> str:
     return "no formato" if padrao.fullmatch(valor) else "outro"
 
 
-def _guardar(resultado: dict, cnpj: str, valor, numero: int, rotulo: str) -> None:
-    """Guarda o valor de um CNPJ de interesse. O mesmo CNPJ com outro valor no mesmo arquivo para a leitura."""
+def _guardar(resultado: dict, cnpj: str, valor, numero: int, rotulo: str, tolerados=frozenset()) -> None:
+    """Guarda o valor de um CNPJ de interesse. O mesmo CNPJ com outro valor no mesmo arquivo para a
+    leitura, a não ser que ele esteja em `tolerados`: aí fica o primeiro valor, e quem chama mascara."""
     if resultado.get(cnpj, valor) != valor:
+        if cnpj in tolerados:
+            return
         raise ArquivoInvalido(f"Linha {numero} {rotulo}: CNPJ básico repetido com outro valor")
     resultado[cnpj] = valor
 
@@ -263,7 +282,9 @@ def ler_empresas(blocos: Iterable[bytes], interesse: set[str] | frozenset[str], 
 
     A razão social não sai da linha. Natureza fora de 4 dígitos interrompe a leitura; natureza
     fora da tabela não, porque é uma decisão do mascaramento. `vistos` acumula os CNPJs lidos nos
-    dez arquivos, para contar chave repetida.
+    dez arquivos, para contar chave repetida. Com `vistos`, um CNPJ repetido com outra natureza não
+    para a leitura: fica em `vistos.basicos_repetidos`, e quem chama o mascara como sem
+    confirmação (decisão de 28/11/2026). Sem `vistos`, a repetição com outro valor para.
     """
     _conferir_interesse(interesse)
     rotulo = f"de {nome}"
@@ -289,7 +310,8 @@ def ler_empresas(blocos: Iterable[bytes], interesse: set[str] | frozenset[str], 
             if vistos is not None:
                 vistos.marcar(cnpj)
             if cnpj in interesse:
-                _guardar(resultado, cnpj, natureza, numero, rotulo)
+                _guardar(resultado, cnpj, natureza, numero, rotulo,
+                         vistos.basicos_repetidos if vistos is not None else frozenset())
     if not lidas:
         raise ArquivoInvalido(f"{nome} sem nenhuma linha")
     return resultado

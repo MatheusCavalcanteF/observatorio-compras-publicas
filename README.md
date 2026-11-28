@@ -50,10 +50,10 @@ Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até
 - Os arquivos de novembro de 2026 foram baixados e conferidos pela forma de cada campo:
   71 milhões de linhas de empresas, 51 milhões do Simples e 29 milhões de sócios, todas no
   leiaute esperado e nenhuma com CNPJ alfanumérico. Dos 3.887 fornecedores de uma amostra de
-  resultados, a regra de 27 de novembro deixa 1.413 (36%) com nome visível; 1.996 são
-  sociedades limitadas de um sócio só pessoa física. Sete dos visíveis têm, no registro da
-  compra, razão social no formato de firma de empresário individual, e esse caso ainda não
-  tem regra.
+  resultados, 1.405 (36%) ficam com nome visível; 1.996 são sociedades limitadas de um sócio
+  só pessoa física. Basta um sinal de uma pessoa só para mascarar: o cadastro, a natureza
+  informada na compra ou a razão social no formato de firma individual. Esses dois últimos
+  sinais mascaram 8 fornecedores que o cadastro sozinho exibiria.
 
 ## Como rodar
 

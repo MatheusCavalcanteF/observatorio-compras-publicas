@@ -111,6 +111,49 @@ def test_mesmo_cnpj_com_outro_valor_no_mesmo_arquivo_para():
     assert vistos.repetidos == 1
 
 
+def test_com_vistos_o_repetido_com_outra_natureza_nao_para_e_fica_marcado():
+    # Decisão de 28/11/2026: quem chama mascara o repetido como sem confirmação.
+    repetido = empresa("44555666") + empresa("11222333") + empresa("11222333", "2135", porte="05")
+    vistos = cad.Vistos()
+    assert cad.ler_empresas([zip_com(repetido.encode("latin-1"))], {"11222333", "44555666"}, vistos=vistos) == {
+        "11222333": "2062", "44555666": "2062"}
+    assert vistos.basicos_repetidos == {"11222333"} and vistos.repetidos == 1
+    # Repetido em outro arquivo também fica marcado.
+    cad.ler_empresas([zip_com(empresa("44555666", "2054").encode("latin-1"))], {"44555666"}, vistos=vistos)
+    assert vistos.basicos_repetidos == {"11222333", "44555666"}
+
+
+def test_simples_com_opcao_diferente_para_mesmo_com_vistos():
+    repetido = simples("11222333", "S") + simples("11222333", "N")
+    with pytest.raises(cad.ArquivoInvalido, match="Linha 2 de Simples.*repetido com outro valor"):
+        cad.ler_simples([zip_com(repetido.encode("latin-1"))], {"11222333"}, vistos=cad.Vistos(None))
+
+
+@pytest.mark.parametrize("teto", [0, 1, 3])
+def test_teto_de_repetidos_para_com_erro_claro(teto):
+    conteudo = "".join(empresa(f"1122233{i}") * 2 for i in range(teto + 1)).encode("latin-1")
+    with pytest.raises(cad.ArquivoInvalido, match=rf"Mais de {teto} CNPJs básicos repetidos em Empresas") as erro:
+        cad.ler_empresas([zip_com(conteudo)], set(), vistos=cad.Vistos(teto, rotulo="em Empresas"))
+    assert "1122233" not in str(erro.value)
+    # No teto exato, a leitura vai até o fim.
+    conteudo = "".join(empresa(f"1122233{i}") * 2 for i in range(teto)).encode("latin-1")
+    vistos = cad.Vistos(teto)
+    cad.ler_empresas([zip_com(conteudo + empresa("99999999").encode("latin-1"))], set(), vistos=vistos)
+    assert len(vistos.basicos_repetidos) == teto
+
+
+def test_teto_de_repetidos_padrao_e_configuravel():
+    assert cad.TETO_DE_REPETIDOS == 100 and cad.Vistos().teto_de_repetidos == 100
+    sem_teto = cad.Vistos(None)
+    for i in range(150):
+        sem_teto.marcar(f"{i:08d}")
+        sem_teto.marcar(f"{i:08d}")
+    assert len(sem_teto.basicos_repetidos) == 150
+    for invalido in (-1, 1.5, "100", True):
+        with pytest.raises(ValueError):
+            cad.Vistos(invalido)
+
+
 def test_vistos_acha_repetido_entre_arquivos_numerico_e_alfanumerico():
     vistos = cad.Vistos()
     cad.ler_empresas([zip_com(EMPRESAS.encode("latin-1"))], set(), vistos=vistos)

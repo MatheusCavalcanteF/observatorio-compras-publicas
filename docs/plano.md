@@ -238,16 +238,19 @@ O dicionário de colunas não estava nas pastas de documentos listadas (`Documen
   36; nenhum de 0x80 a 0x9F e nenhum formando UTF-8 válido, o que é compatível com latin-1.
 - **CNPJ com letra.** Nenhum CNPJ básico alfanumérico em Empresas, no Simples ou nos sócios
   de 2026-11.
-- **Chave.** Nenhum CNPJ básico se repete no Simples; em Empresas, um se repete
-  (REPETIDO_DETALHE).
+- **Chave.** Nenhum CNPJ básico se repete no Simples. Em Empresas, um aparece em duas linhas
+  seguidas do mesmo arquivo, com razão social, natureza jurídica, qualificação do responsável e
+  porte diferentes; ele não está na amostra. Pela decisão de 28/11, CNPJ básico repetido fica
+  mascarado como sem confirmação de pessoa jurídica (ver "Decisões").
 - **Fora da tabela, sem efeito no mascaramento.** A qualificação do responsável, em Empresas,
   traz o código 36 em 1.605 linhas, e ele não está na tabela de qualificações.
 - **Sócios em fluxo.** Os 10 arquivos (699 MB) foram lidos direto da resposta, sem gravar, em
   211 segundos. A memória do processo foi de 31 MiB antes da leitura a 45 MiB no pico.
 
 Com esse cadastro, a medição 15 classificou os 3.887 CNPJs distintos da amostra de resultados
-da medição 7 (3.860 CNPJs básicos). Todos estão na base, nenhum com natureza fora da tabela.
-Pela regra de 27/11, 1.413 (36%) ficam visíveis e 2.474 mascarados [m15]:
+da medição 7 (3.860 CNPJs básicos). Todos estão na base, nenhum com natureza fora da tabela e
+nenhum entre os CNPJs repetidos. Pelas regras de 27 e 28/11, 1.405 (36%) ficam visíveis e
+2.482 mascarados [m15]:
 
 | Classe | Motivo | Fornecedores |
 |---|---|---|
@@ -255,16 +258,19 @@ Pela regra de 27/11, 1.413 (36%) ficam visíveis e 2.474 mascarados [m15]:
 | Empresário individual | Natureza 2135 sem opção pelo MEI | 245 |
 | Empresário individual | Natureza 2135 com opção pelo MEI | 232 |
 | Empresário individual | Opção pelo MEI com natureza 2062 | 1 |
-| Pessoa jurídica | Limitada com mais de um sócio | 1.071 |
+| Empresário individual | O cadastro exibiria; natureza 2135 na compra e razão social de firma individual | 6 |
+| Empresário individual | O cadastro exibiria; natureza 2135 na compra | 1 |
+| Empresário individual | O cadastro exibiria; razão social de firma individual | 1 |
+| Pessoa jurídica | Limitada com mais de um sócio | 1.063 |
 | Pessoa jurídica | Limitada cujo único sócio é pessoa jurídica | 89 |
 | Pessoa jurídica | Outras naturezas | 253 |
 
 A natureza informada no registro da compra bate com a do cadastro em 3.843 fornecedores e
-difere em 44; em 36 deles, era 2135 na compra e é 2062 no cadastro. Sete dos 1.413 visíveis
-têm, no registro da compra, razão social no padrão de firma de empresário individual (raiz do
-CNPJ no começo ou 11 dígitos no fim); seis deles eram 2135 na data da compra e hoje são
-limitada com mais de um sócio ou com sócio pessoa jurídica. Como o nome exibido sai do
-registro da compra, a regra de 27/11 mostraria esses sete nomes (ver "Riscos").
+difere em 44; em 36 deles, era 2135 na compra e é 2062 no cadastro. Só pelo cadastro, 1.413
+ficariam visíveis. Oito deles têm sinal de uma pessoa só no registro da compra: sete eram
+2135 na data da compra e hoje são limitada com mais de um sócio ou com sócio pessoa jurídica,
+e um tem razão social no formato de firma individual. Como o nome exibido sai do registro da
+compra, a regra de 28/11 mascara os oito.
 
 ## O que já existe
 
@@ -539,6 +545,23 @@ O que isso decide:
   positivo ou com tipo fora de 1, 2, 3 e "misto" mascara a limitada. Com um sócio só, qualquer
   tipo que não seja pessoa jurídica mascara.
 
+## Decisões de 28 de novembro de 2026
+
+- **Qualquer sinal de uma pessoa só mascara.** São três sinais: o cadastro do CNPJ, a natureza
+  informada no registro da compra (2135 ou uma das seis de uma pessoa só) e a razão social no
+  formato de firma individual (raiz do CNPJ no começo ou 11 dígitos no fim). Basta um. O
+  motivo é que o cadastro é o de hoje e o nome exibido vem do registro da compra, que pode ser
+  de quando a empresa era empresário individual. Natureza informada de limitada, não informada
+  ou fora da tabela não é sinal de uma pessoa só; aí vale o cadastro
+  (`privacidade.sinal_de_uma_pessoa`). Na medição, o fornecedor fica mascarado se qualquer
+  registro dele ficar.
+- **CNPJ básico repetido no arquivo de empresas.** Fica mascarado como sem confirmação de
+  pessoa jurídica, porque não dá para saber qual linha vale, e entra na contagem com o nome das
+  colunas que diferem, sem o conteúdo. Mais de 100 CNPJs básicos repetidos num mês param a
+  leitura com erro: aí o arquivo provavelmente está quebrado. O teto é um parâmetro
+  (`cadastro_cnpj.TETO_DE_REPETIDOS`). No Simples, repetição com outra opção pelo MEI continua
+  parando a leitura.
+
 ## Escopo da primeira versão
 
 Entra:
@@ -602,9 +625,12 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
   arquivo de sócios, contando só as linhas com qualificação de sócio ou titular. Todas as
   qualificações do quadro de sócios de 2026-11 estão na tabela da Receita [m15].
 - O cadastro é de hoje, e o nome exibido vem do registro da compra. Uma empresa que era
-  empresário individual na data da compra e virou limitada de vários sócios aparece pela regra
-  de 27/11 com o nome da época, que costuma ser o da pessoa. Na amostra, são sete dos 1.413
-  fornecedores visíveis [m15]. A regra ainda não trata esse caso; a decisão está pendente.
+  empresário individual na data da compra e virou limitada de vários sócios apareceria só pelo
+  cadastro com o nome da época, que costuma ser o da pessoa. Na amostra, eram oito dos 1.413
+  que o cadastro exibiria [m15]. A regra de 28/11 mascara qualquer sinal de uma pessoa só no
+  registro da compra. Continua escapando a firma individual cuja compra não informa a
+  natureza (caso da pesquisa de preços) e cuja razão social não tem a raiz do CNPJ nem 11
+  dígitos.
 - Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
   sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 

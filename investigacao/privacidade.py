@@ -9,6 +9,8 @@ A ordem da decisão:
 1. documento com 11 dígitos, documento mascarado, tipo de pessoa "PF" ou documento que não é CNPJ
    válido, numérico ou alfanumérico, com o dígito verificador conferido (`documento.py`): pessoa física;
 2. com o cruzamento com a base do CNPJ da Receita (`Cadastro`), decidido em 27/11/2026:
+   - CNPJ básico que aparece mais de uma vez no arquivo de empresas (decisão de 28/11/2026): sem
+     confirmação de pessoa jurídica, porque não dá para saber qual linha vale;
    - opção pelo MEI ou natureza 2135 (empresário individual): mascarado como empresário individual;
    - naturezas de uma pessoa só (2305, 2313, 2321, 4014, 4090 e 4120): mascarado como CNPJ de uma pessoa;
    - sociedade limitada (2062 ou 2240) com um sócio só que não é pessoa jurídica: CNPJ de uma pessoa;
@@ -24,6 +26,14 @@ A ordem da decisão:
    - razão social com marca de sociedade ou entidade (LTDA, EIRELI, S.A., cooperativa, associação
      e outras da lista abaixo): exibida;
    - qualquer outra: mascarada como "sem confirmação de pessoa jurídica".
+
+Qualquer sinal de uma pessoa só mascara (decisão de 28/11/2026). O cadastro é o de hoje, e o
+nome exibido vem do registro da compra, que pode ser de quando a empresa era empresário
+individual. Por isso, nos passos 2 e 3, o registro da compra também decide: natureza informada
+2135 ou de uma pessoa só, ou razão social no formato de firma individual (a regra do passo 4),
+mascaram o fornecedor mesmo quando o cadastro o exibiria (`sinal_de_uma_pessoa`). Natureza
+informada de limitada, não informada ou fora da tabela não é sinal de uma pessoa só: aí vale o
+cadastro.
 
 Pela decisão de 25/11/2026, nenhum nome vai para o site antes do cruzamento (passo 2). Os
 passos 3 e 4 servem às medições e à prova de conceito local. A medição 7 compara o passo 4
@@ -85,11 +95,13 @@ class Cadastro:
 
     `natureza` é o código de 4 dígitos, ou None quando o CNPJ não está na base. `mei` é a opção
     pelo MEI. `socios` é (número de sócios, tipo do sócio), como sai de `cadastro_cnpj.contar_socios`,
-    já sem administradores; None quando o CNPJ não tem quadro de sócios.
+    já sem administradores; None quando o CNPJ não tem quadro de sócios. `repetido` diz que o CNPJ
+    básico aparece em mais de uma linha do arquivo de empresas.
     """
     natureza: str | None
     mei: bool = False
     socios: tuple[int, str] | None = None
+    repetido: bool = False
 
 
 FORA_DA_BASE = Cadastro(natureza=None)
@@ -121,6 +133,8 @@ def normalizar_natureza(valor) -> str | None:
 def classe_pelo_cadastro(cadastro: Cadastro) -> str:
     """Classe de um CNPJ pelo cruzamento: PESSOA_JURIDICA ou uma das classes mascaradas."""
     natureza = normalizar_natureza(cadastro.natureza)
+    if cadastro.repetido is not False:
+        return SEM_CONFIRMACAO
     if cadastro.mei or natureza == NATUREZA_EMPRESARIO_INDIVIDUAL:
         return MEI
     if natureza is None or natureza not in NATUREZAS_CONHECIDAS or natureza in NATUREZAS_NAO_INFORMADAS:
@@ -157,12 +171,33 @@ def _classe_da_limitada(socios) -> str:
     return PESSOA_JURIDICA
 
 
+def sinal_de_uma_pessoa(natureza_juridica=None, nome=None) -> str | None:
+    """Classe mascarada que o próprio registro da compra indica, sem olhar o cadastro; None se nenhuma.
+
+    Natureza informada 2135 dá empresário individual; natureza informada de uma pessoa só
+    (NATUREZAS_DE_UMA_PESSOA), CNPJ de uma pessoa; razão social que começa com a raiz de um CNPJ ou
+    termina com 11 dígitos, empresário individual. Natureza de limitada, não informada ou fora da
+    tabela não é sinal de uma pessoa só.
+    """
+    natureza = normalizar_natureza(natureza_juridica)
+    if natureza == NATUREZA_EMPRESARIO_INDIVIDUAL:
+        return MEI
+    if natureza in NATUREZAS_DE_UMA_PESSOA:
+        return UMA_PESSOA
+    nome = str(nome or "").strip()
+    if _COMECA_COM_RAIZ_CNPJ.search(nome) or _TERMINA_COM_CPF.search(nome):
+        return MEI
+    return None
+
+
 def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza_juridica=None,
                            cadastro: Cadastro | None = None) -> str:
     """Devolve PESSOA_JURIDICA ou uma das classes mascaradas (MASCARADOS).
 
     `cadastro` é o resultado do cruzamento com a base do CNPJ (FORA_DA_BASE quando o CNPJ não
     foi achado). Sem ele, vale a natureza jurídica informada pela fonte e, sem ela, a razão social.
+    Com cadastro ou com natureza informada, um sinal de uma pessoa só no registro da compra
+    (`sinal_de_uma_pessoa`) mascara o fornecedor que seria exibido.
     """
     normalizado = normalizar_documento(documento)
     nome = str(nome or "").strip()
@@ -176,16 +211,20 @@ def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza
         # Documento ausente, com caractere estranho, com outro tamanho ou com dígito verificador
         # errado: não dá para afirmar que é empresa.
         return PESSOA_FISICA
+    sinal = sinal_de_uma_pessoa(natureza, nome)
     if cadastro is not None:
-        return classe_pelo_cadastro(cadastro)
-    if natureza is not None:
+        classe = classe_pelo_cadastro(cadastro)
+    elif natureza is not None:
         # A fonte não informa o quadro de sócios: sociedade limitada fica mascarada.
-        return classe_pelo_cadastro(Cadastro(natureza=natureza))
-    if _COMECA_COM_RAIZ_CNPJ.search(nome) or _TERMINA_COM_CPF.search(nome):
-        return MEI
-    if _MARCA_DE_SOCIEDADE.search(sem_acentos(nome).upper()):
+        classe = classe_pelo_cadastro(Cadastro(natureza=natureza))
+    elif sinal is not None:
+        return sinal
+    elif _MARCA_DE_SOCIEDADE.search(sem_acentos(nome).upper()):
         return PESSOA_JURIDICA
-    return SEM_CONFIRMACAO
+    else:
+        return SEM_CONFIRMACAO
+    # Qualquer sinal de uma pessoa só mascara, mesmo que o cadastro ou a natureza exibam.
+    return sinal if classe == PESSOA_JURIDICA and sinal is not None else classe
 
 
 def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_juridica=None,

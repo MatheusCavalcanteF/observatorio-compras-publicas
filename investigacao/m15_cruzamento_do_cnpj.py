@@ -18,6 +18,7 @@ Os fornecedores são os CNPJs válidos distintos da amostra da medição 7, lido
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -31,11 +32,11 @@ from pathlib import Path
 
 from investigacao import m07_amostra_resultados as m07
 from investigacao import privacidade as p
-from investigacao.arquivos_cnpj import (FOLGA_EM_DISCO, baixar_arquivo, conferir_espaco, gravar_manifesto,
-                                        ja_baixado, ler_manifesto, ler_sem_gravar)
-from investigacao.cadastro_cnpj import (COLUNAS_EMPRESAS, PASTA_DESTINO, TIPO_INDETERMINADO, ArquivoInvalido,
-                                        Perfil, Vistos, cnpj_basico, contar_socios, juntar_contagens, ler_empresas,
-                                        ler_simples, linhas_dos_cnpjs)
+from investigacao.arquivos_cnpj import (FOLGA_EM_DISCO, baixar_arquivo, conferir_espaco, destino_seguro,
+                                        gravar_manifesto, ja_baixado, ler_manifesto, ler_sem_gravar)
+from investigacao.cadastro_cnpj import (COLUNAS_EMPRESAS, PASTA_DESTINO, TETO_DE_REPETIDOS, TIPO_INDETERMINADO,
+                                        ArquivoInvalido, Perfil, Vistos, cnpj_basico, contar_socios, juntar_contagens,
+                                        ler_empresas, ler_simples, linhas_dos_cnpjs)
 from investigacao.coleta import Coletor, ErroDeColeta
 from investigacao.comum import PASTA_RESULTADOS, Medicao, gravar
 from investigacao.documento import cnpj_valido, normalizar_documento
@@ -112,12 +113,11 @@ def _sem_rede(*args, **kwargs):
 
 
 def fornecedores_da_amostra() -> dict:
-    """CNPJs válidos distintos da amostra da medição 7, com a natureza informada pela fonte e o número de linhas.
+    """CNPJs válidos distintos da amostra da medição 7, com o que cada registro da compra informa.
 
-    Devolve {"linhas": n, "fornecedores": {cnpj: {"naturezas": {...}, "linhas": n, "tipos": {...},
-    "nome_no_padrao_de_empresario_individual": bool}}}. A razão social não é guardada: dela só sai
-    se alguma linha tem o padrão de firma de empresário individual (raiz do CNPJ no começo ou 11
-    dígitos no fim, regra de `privacidade`). Fica só na memória.
+    Devolve {"linhas": n, "fornecedores": {cnpj: {"registros": {(natureza, razão social), ...},
+    "naturezas": {...}, "linhas": n, "tipos": {...}}}}. A razão social fica só na memória, para a
+    regra de mascaramento ler o formato de firma individual; nunca é gravada nem impressa.
     """
     linhas = m07.coletar(Medicao(Coletor(transporte=_sem_rede, transporte_em_fluxo=_sem_rede)))[0]
     fornecedores: dict[str, dict] = {}
@@ -125,13 +125,12 @@ def fornecedores_da_amostra() -> dict:
         cnpj = normalizar_documento(linha.get("niFornecedor"))
         if not cnpj_valido(cnpj):
             continue
-        dados = fornecedores.setdefault(cnpj, {"naturezas": set(), "linhas": 0, "tipos": set(),
-                                               "nome_no_padrao_de_empresario_individual": False})
+        dados = fornecedores.setdefault(cnpj, {"registros": set(), "naturezas": set(), "linhas": 0, "tipos": set()})
+        natureza = p.normalizar_natureza(linha.get("naturezaJuridicaId"))
         dados["linhas"] += 1
-        dados["naturezas"].add(p.normalizar_natureza(linha.get("naturezaJuridicaId")))
+        dados["naturezas"].add(natureza)
+        dados["registros"].add((natureza, str(linha.get("nomeRazaoSocialFornecedor") or "")))
         dados["tipos"].add(linha.get("tipoPessoa") or "não informado")
-        if p.classificar_fornecedor(cnpj, linha.get("nomeRazaoSocialFornecedor")) == p.MEI:
-            dados["nome_no_padrao_de_empresario_individual"] = True
     return {"linhas": len(linhas), "fornecedores": fornecedores}
 
 
@@ -163,49 +162,78 @@ def listar_mes(m: Medicao) -> tuple[str, list[dict], str]:
 
 
 def baixar() -> None:
+    """Lista a pasta do mês e baixa o que falta. A execução e as requisições ficam no manifesto
+    mesmo quando o passo para no meio, para a conta de requisições não perder nenhuma."""
     m = Medicao()
     antes = requisicoes_a_receita(m.coletor)
-    endereco, listagem, listado_em = listar_mes(m)
-    alvo = [e for e in listagem if grupo_do_arquivo(e["nome"]) in GRUPOS_BAIXADOS]
     manifesto = ler_manifesto(MANIFESTO) or {"mes": MES, "arquivos": {}, "execucoes": []}
     if manifesto.get("mes") != MES:
         raise MedicaoInterrompida(f"O manifesto em {MANIFESTO} é de outro mês")
-    pendentes = [e for e in alvo if not ja_baixado(e, manifesto["arquivos"].get(e["nome"]), PASTA_DO_MES)]
-    livre = conferir_espaco(PASTA_DO_MES, sum(e["bytes"] for e in pendentes)) if pendentes else None
-
-    manifesto.update({"pasta_webdav": endereco, "listado_em": listado_em, "listagem": listagem})
-    gravar_manifesto(MANIFESTO, manifesto)
-    for indice, entrada in enumerate(pendentes, 1):
-        print(f"[{indice}/{len(pendentes)}] {entrada['nome']}: {entrada['bytes'] / 1024 ** 2:.1f} MiB", file=sys.stderr)
-        registro = baixar_arquivo(m.coletor, endereco + urllib.parse.quote(entrada["nome"]), entrada, PASTA_DO_MES)
-        manifesto["arquivos"][entrada["nome"]] = {**registro, "listado_em": listado_em}
+    execucao = {"quando": _agora(), "baixados": [], "ja_estavam": None, "espaco_livre_gib": None,
+                "folga_exigida_gib": FOLGA_EM_DISCO / 1024 ** 3, "parou_em": None}
+    try:
+        endereco, listagem, listado_em = listar_mes(m)
+        alvo = [e for e in listagem if grupo_do_arquivo(e["nome"]) in GRUPOS_BAIXADOS]
+        pendentes = [e for e in alvo if not ja_baixado(e, manifesto["arquivos"].get(e["nome"]), PASTA_DO_MES)]
+        execucao["ja_estavam"] = len(alvo) - len(pendentes)
+        if pendentes:
+            livre = conferir_espaco(PASTA_DO_MES, sum(e["bytes"] for e in pendentes))
+            execucao["espaco_livre_gib"] = round(livre / 1024 ** 3, 1)
+        manifesto.update({"pasta_webdav": endereco, "listado_em": listado_em, "listagem": listagem})
         gravar_manifesto(MANIFESTO, manifesto)
-        print(f"    {registro['segundos']} s, {registro['tentativas']} tentativa(s), "
-              f"{registro['bytes_descompactados'] / 1024 ** 2:.1f} MiB descompactados", file=sys.stderr)
-    depois = requisicoes_a_receita(m.coletor)
-    manifesto["execucoes"].append({"quando": _agora(), "baixados": [e["nome"] for e in pendentes],
-                                   "ja_estavam": len(alvo) - len(pendentes),
-                                   "espaco_livre_gib": round(livre / 1024 ** 3, 1) if livre else None,
-                                   "folga_exigida_gib": FOLGA_EM_DISCO / 1024 ** 3,
-                                   "requisicoes_a_receita": depois - antes})
-    gravar_manifesto(MANIFESTO, manifesto)
-    print(f"Baixados {len(pendentes)}, já estavam {len(alvo) - len(pendentes)}; "
-          f"{depois - antes} requisições à Receita nesta execução.", file=sys.stderr)
+        for indice, entrada in enumerate(pendentes, 1):
+            print(f"[{indice}/{len(pendentes)}] {entrada['nome']}: {entrada['bytes'] / 1024 ** 2:.1f} MiB", file=sys.stderr)
+            registro = baixar_arquivo(m.coletor, endereco + urllib.parse.quote(entrada["nome"]), entrada, PASTA_DO_MES)
+            manifesto["arquivos"][entrada["nome"]] = {**registro, "listado_em": listado_em}
+            execucao["baixados"].append(entrada["nome"])
+            gravar_manifesto(MANIFESTO, manifesto)
+            print(f"    {registro['segundos']} s, {registro['tentativas']} tentativa(s), "
+                  f"{registro['bytes_descompactados'] / 1024 ** 2:.1f} MiB descompactados", file=sys.stderr)
+    except BaseException as erro:
+        execucao["parou_em"] = type(erro).__name__
+        raise
+    finally:
+        execucao["requisicoes_a_receita"] = requisicoes_a_receita(m.coletor) - antes
+        manifesto["execucoes"].append(execucao)
+        gravar_manifesto(MANIFESTO, manifesto)
+        print(f"Baixados {len(execucao['baixados'])}, já estavam {execucao['ja_estavam']}; "
+              f"{execucao['requisicoes_a_receita']} requisições à Receita nesta execução"
+              + (f"; parou em {execucao['parou_em']}." if execucao["parou_em"] else "."), file=sys.stderr)
 
 
 # ---------- passo 2: conferir (sem rede) ----------
 
-def _blocos_do_arquivo(caminho: Path, soma) -> Iterator[bytes]:
+def _blocos_do_arquivo(caminho: Path, soma=None, tamanho_do_bloco: int = TAMANHO_DO_BLOCO) -> Iterator[bytes]:
     with caminho.open("rb") as arquivo:
-        while bloco := arquivo.read(TAMANHO_DO_BLOCO):
-            soma.update(bloco)
+        while bloco := arquivo.read(tamanho_do_bloco):
+            if soma is not None:
+                soma.update(bloco)
             yield bloco
 
 
-def _juntar_valores(total: dict, parte: dict, grupo: str) -> None:
-    """Junta o resultado de mais um arquivo do grupo. O mesmo CNPJ com outro valor em outro arquivo para."""
+def ler_conferido(caminho: Path, sha256: str, leitor, tamanho_do_bloco: int = TAMANHO_DO_BLOCO):
+    """Passa o arquivo em disco ao leitor e confere o SHA-256 do arquivo inteiro contra o do manifesto.
+
+    O leitor de zip para no começo do diretório central; o resto do arquivo é lido aqui antes da
+    conferência, e o arquivo é fechado mesmo quando o leitor para com erro.
+    """
+    soma = hashlib.sha256()
+    with contextlib.closing(_blocos_do_arquivo(caminho, soma, tamanho_do_bloco)) as blocos:
+        resultado = leitor(blocos)
+        for _ in blocos:
+            pass
+    if soma.hexdigest() != sha256:
+        raise MedicaoInterrompida(f"{caminho.name}: o SHA-256 em disco difere do calculado no download")
+    return resultado
+
+
+def _juntar_valores(total: dict, parte: dict, grupo: str, tolerados=frozenset()) -> None:
+    """Junta o resultado de mais um arquivo do grupo. O mesmo CNPJ com outro valor em outro arquivo
+    para, a não ser que esteja em `tolerados` (repetidos de Empresas, mascarados como sem confirmação)."""
     for cnpj, valor in parte.items():
         if total.get(cnpj, valor) != valor:
+            if cnpj in tolerados:
+                continue
             raise MedicaoInterrompida(f"Um CNPJ básico da amostra aparece em dois arquivos de {grupo} com valores diferentes")
         total[cnpj] = valor
 
@@ -218,17 +246,24 @@ def _arquivos_do_grupo(manifesto: dict, grupo: str) -> list[dict]:
     return arquivos
 
 
-def _ler_grupo(manifesto: dict, grupo: str, leitor, interesse: set[str]) -> dict:
-    perfil, vistos, valores, arquivos = Perfil(), Vistos(), {}, []
+def _caminho_do_registro(registro: dict) -> Path:
+    caminho = destino_seguro(PASTA_DO_MES, registro["nome"])
+    if not caminho.is_file() or caminho.stat().st_size != registro["bytes"]:
+        raise MedicaoInterrompida(f"{registro['nome']} ausente ou com outro tamanho: rode o passo 'baixar'")
+    return caminho
+
+
+def _ler_grupo(manifesto: dict, grupo: str, leitor, interesse: set[str], vistos: Vistos) -> dict:
+    """Lê os arquivos de um grupo em disco. Em Empresas, os CNPJs repetidos ficam em `vistos`, e o
+    valor deles na amostra não para a leitura: eles são mascarados como sem confirmação."""
+    perfil, valores, arquivos = Perfil(), {}, []
+    tolerados = vistos.basicos_repetidos if leitor is ler_empresas else frozenset()
     for registro in _arquivos_do_grupo(manifesto, grupo):
-        caminho = PASTA_DO_MES / registro["nome"]
-        if not caminho.is_file() or caminho.stat().st_size != registro["bytes"]:
-            raise MedicaoInterrompida(f"{registro['nome']} ausente ou com outro tamanho: rode o passo 'baixar'")
-        soma, parcial, inicio = hashlib.sha256(), Perfil(), time.perf_counter()
-        parte = leitor(_blocos_do_arquivo(caminho, soma), interesse, nome=registro["nome"], perfil=parcial, vistos=vistos)
-        if soma.hexdigest() != registro["sha256"]:
-            raise MedicaoInterrompida(f"{registro['nome']}: o SHA-256 em disco difere do calculado no download")
-        _juntar_valores(valores, parte, grupo)
+        caminho = _caminho_do_registro(registro)
+        parcial, inicio = Perfil(), time.perf_counter()
+        parte = ler_conferido(caminho, registro["sha256"], lambda blocos: leitor(
+            blocos, interesse, nome=registro["nome"], perfil=parcial, vistos=vistos))
+        _juntar_valores(valores, parte, grupo, tolerados)
         perfil.somar(parcial)
         arquivos.append({"nome": registro["nome"], "linhas": parcial.linhas, "bytes_descompactados": parcial.bytes,
                          "segundos": round(time.perf_counter() - inicio, 1), "sha256_confere": True})
@@ -242,11 +277,13 @@ def conferir() -> None:
     inicio = time.perf_counter()
     amostra = fornecedores_da_amostra()
     interesse = interesse_da_amostra(amostra)
-    empresas = _ler_grupo(manifesto, "Empresas", ler_empresas, interesse)
-    simples = _ler_grupo(manifesto, "Simples", ler_simples, interesse)
+    repetidos_em_empresas = Vistos(TETO_DE_REPETIDOS, rotulo="em Empresas")
+    empresas = _ler_grupo(manifesto, "Empresas", ler_empresas, interesse, repetidos_em_empresas)
+    # No Simples, repetição com outra opção pelo MEI para a leitura; sem teto, só contada.
+    simples = _ler_grupo(manifesto, "Simples", ler_simples, interesse, Vistos(None, rotulo="no Simples"))
 
     naturezas_reg, = _arquivos_do_grupo(manifesto, "Naturezas")
-    corpo = (PASTA_DO_MES / naturezas_reg["nome"]).read_bytes()
+    corpo = _caminho_do_registro(naturezas_reg).read_bytes()
     if hashlib.sha256(corpo).hexdigest() != naturezas_reg["sha256"]:
         raise MedicaoInterrompida("Naturezas.zip: o SHA-256 em disco difere do calculado no download")
     naturezas = ler_naturezas(corpo)
@@ -261,6 +298,9 @@ def conferir() -> None:
                       "tabela": naturezas},
         "amostra": {"linhas": amostra["linhas"], "fornecedores": len(amostra["fornecedores"]),
                     "interesse": sorted(interesse), "natureza": empresas["valores"], "opcao_mei": simples["valores"]},
+        # Fica só neste arquivo local: o passo 'repetidos' acha as linhas deles, e o 'resultado' os mascara.
+        "teto_de_repetidos": TETO_DE_REPETIDOS,
+        "basicos_repetidos_em_empresas": sorted(repetidos_em_empresas.basicos_repetidos),
     })
     for grupo, dados in (("Empresas", empresas), ("Simples", simples)):
         resumo = dados["perfil"]
@@ -279,37 +319,42 @@ NOMES_DAS_COLUNAS_DE_EMPRESAS = ("cnpj_basico", "razao_social", "natureza_juridi
 
 
 def repetidos() -> None:
-    """Duas leituras de Empresas: a primeira acha os CNPJs básicos repetidos; a segunda, as linhas deles.
+    """Onde estão as linhas dos CNPJs básicos que o passo 'conferir' achou repetidos em Empresas.
 
-    Grava só o arquivo e o número de cada linha e o nome das colunas que mudam entre elas. O CNPJ
-    e o conteúdo das colunas não são gravados nem impressos.
+    Só relê os arquivos quando há repetido, conferindo o SHA-256 de cada um. Grava só o arquivo e
+    o número de cada linha e o nome das colunas que mudam entre elas. O CNPJ e o conteúdo das
+    colunas não são gravados nem impressos.
     """
     manifesto = _ler_json(MANIFESTO, "baixar")
     conferencia = _ler_json(CONFERENCIA, "conferir")
     inicio = time.perf_counter()
-    arquivos = _arquivos_do_grupo(manifesto, "Empresas")
-    vistos = Vistos()
-    for registro in arquivos:
-        ler_empresas(_blocos_do_arquivo(PASTA_DO_MES / registro["nome"], hashlib.sha256()), set(),
-                     nome=registro["nome"], vistos=vistos)
+    basicos = frozenset(conferencia["basicos_repetidos_em_empresas"])
     achados = []
-    if vistos.basicos_repetidos:
-        for registro in arquivos:
-            for achado in linhas_dos_cnpjs(_blocos_do_arquivo(PASTA_DO_MES / registro["nome"], hashlib.sha256()),
-                                           frozenset(vistos.basicos_repetidos), registro["nome"], COLUNAS_EMPRESAS):
-                achados.append({**achado, "arquivo": registro["nome"]})
+    if basicos:
+        for registro in _arquivos_do_grupo(manifesto, "Empresas"):
+            linhas_do_arquivo = ler_conferido(_caminho_do_registro(registro), registro["sha256"], lambda blocos: (
+                linhas_dos_cnpjs(blocos, basicos, registro["nome"], COLUNAS_EMPRESAS)))
+            achados += [{**achado, "arquivo": registro["nome"]} for achado in linhas_do_arquivo]
     interesse = set(conferencia["amostra"]["interesse"])
     detalhe = []
-    for cnpj in sorted(vistos.basicos_repetidos):
+    for cnpj in sorted(basicos):
         linhas = [a for a in achados if a["cnpj"] == cnpj]
+        if len(linhas) < 2:
+            raise MedicaoInterrompida(f"Um CNPJ básico que o passo 'conferir' achou repetido aparece {len(linhas)} "
+                                      "vez(es) agora: os arquivos mudaram? Rode 'conferir' de novo")
         diferentes = [nome for indice, nome in enumerate(NOMES_DAS_COLUNAS_DE_EMPRESAS)
                       if len({a["impressoes"][indice] for a in linhas}) > 1]
         detalhe.append({"ocorrencias": [{"arquivo": a["arquivo"], "linha": a["linha"]} for a in linhas],
                         "colunas_diferentes": diferentes,
                         "na_amostra_da_medicao_7": cnpj in interesse})
+    # Contadas aqui, nas linhas achadas, e conferidas contra a contagem do passo 'conferir'.
+    repeticoes = sum(len(d["ocorrencias"]) - 1 for d in detalhe)
+    if repeticoes != conferencia["Empresas"]["cnpjs_basicos_repetidos"]:
+        raise MedicaoInterrompida(f"O passo 'repetidos' achou {repeticoes} repetições e o 'conferir' contou "
+                                  f"{conferencia['Empresas']['cnpjs_basicos_repetidos']}: rode 'conferir' de novo")
     _gravar_json(REPETIDOS, {"mes": MES, "feito_em": _agora(), "segundos": round(time.perf_counter() - inicio, 1),
-                             "repetidos": vistos.repetidos, "cnpjs_basicos": len(detalhe), "detalhe": detalhe})
-    print(f"Empresas: {vistos.repetidos} repetição(ões) em {len(detalhe)} CNPJ(s) básico(s): "
+                             "repetidos": repeticoes, "cnpjs_basicos": len(detalhe), "detalhe": detalhe})
+    print(f"Empresas: {repeticoes} repetição(ões) em {len(detalhe)} CNPJ(s) básico(s): "
           f"{json.dumps([forma_da_repeticao(d) for d in detalhe], ensure_ascii=False)}", file=sys.stderr)
 
 
@@ -318,6 +363,8 @@ def repetidos() -> None:
 def socios() -> None:
     manifesto = _ler_json(MANIFESTO, "baixar")
     conferencia = _ler_json(CONFERENCIA, "conferir")
+    if "listagem" not in manifesto or "pasta_webdav" not in manifesto:
+        raise MedicaoInterrompida("O manifesto não tem a listagem da pasta: rode o passo 'baixar' até o fim")
     interesse = frozenset(conferencia["amostra"]["interesse"])
     entradas = sorted((e for e in manifesto["listagem"] if grupo_do_arquivo(e["nome"]) == "Socios"),
                       key=lambda e: e["nome"])
@@ -358,6 +405,8 @@ def socios() -> None:
 def motivo(cadastro: p.Cadastro) -> tuple[str, str]:
     """(classe, motivo), na ordem de `privacidade.classe_pelo_cadastro`. A classe é conferida contra a regra."""
     natureza = p.normalizar_natureza(cadastro.natureza)
+    if cadastro.repetido is not False:
+        return p.SEM_CONFIRMACAO, "CNPJ básico repetido em Empresas"
     if cadastro.mei:
         if natureza is None:
             return p.MEI, "opção pelo MEI, fora de Empresas"
@@ -389,36 +438,85 @@ def motivo(cadastro: p.Cadastro) -> tuple[str, str]:
     return p.PESSOA_JURIDICA, "demais naturezas"
 
 
+REPETIDO_EM_EMPRESAS = "repetido em Empresas"
+
+
 def _ordenado(contagem: Counter) -> dict:
     return dict(sorted(contagem.items(), key=lambda par: (-par[1], str(par[0]))))
 
 
-def classificar_amostra(amostra: dict, natureza: dict, opcao_mei: dict, socios_por_cnpj: dict) -> dict:
-    """Classes e motivos dos fornecedores distintos da amostra, só em contagens."""
+def _classe_final(cnpj: str, cadastro: p.Cadastro, registros) -> tuple[str, str, str, str]:
+    """Classe e motivo do fornecedor pela regra inteira, mais a classe e o motivo só pelo cadastro.
+
+    Cada registro da compra é classificado por `privacidade.classificar_fornecedor`, com a natureza
+    informada e a razão social; o fornecedor fica mascarado se qualquer registro dele ficar. Os
+    motivos são conferidos contra essa classificação.
+    """
+    so_cadastro, porque_cadastro = motivo(cadastro)
+    if so_cadastro != p.classificar_fornecedor(cnpj, cadastro=cadastro):
+        raise MedicaoInterrompida("A tabela de motivos discorda de privacidade.classificar_fornecedor")
+    classes = {p.classificar_fornecedor(cnpj, nome, natureza_juridica=informada, cadastro=cadastro)
+               for informada, nome in registros}
+    naturezas = sorted({n for n, _ in registros if p.sinal_de_uma_pessoa(natureza_juridica=n)})
+    pela_razao_social = any(p.sinal_de_uma_pessoa(nome=nome) for _, nome in registros)
+    if so_cadastro != p.PESSOA_JURIDICA:
+        if classes != {so_cadastro}:
+            raise MedicaoInterrompida("Com o cadastro mascarando, todo registro deveria ter a classe do cadastro")
+        return so_cadastro, porque_cadastro, so_cadastro, porque_cadastro
+    mascaradas = classes - {p.PESSOA_JURIDICA}
+    if bool(mascaradas) != bool(naturezas or pela_razao_social):
+        raise MedicaoInterrompida("Os sinais da compra discordam de privacidade.classificar_fornecedor")
+    if not mascaradas:
+        return p.PESSOA_JURIDICA, porque_cadastro, so_cadastro, porque_cadastro
+    sinais = ([f"natureza {'/'.join(naturezas)} informada na compra"] if naturezas else []) + (
+        ["razão social no formato de firma individual"] if pela_razao_social else [])
+    classe = next(c for c in p.MASCARADOS if c in mascaradas)
+    return classe, "o cadastro exibiria; " + " e ".join(sinais), so_cadastro, porque_cadastro
+
+
+def classificar_amostra(amostra: dict, natureza: dict, opcao_mei: dict, socios_por_cnpj: dict,
+                        repetidos=frozenset()) -> dict:
+    """Classes e motivos dos fornecedores distintos da amostra, só em contagens.
+
+    A regra é a de 28/11/2026: o cadastro de 2026-11, com os CNPJs básicos repetidos em Empresas
+    mascarados como sem confirmação, e qualquer sinal de uma pessoa só no registro da compra.
+    `pelo_cadastro_so` mostra o que o cadastro sozinho decidiria.
+    """
     classes, motivos, linhas_por_classe = Counter(), Counter(), Counter()
+    so_cadastro, sinais = Counter(), Counter()
     por_natureza: dict[str, Counter] = {}
     concordancia, fonte_para_cadastro, trocas = Counter(), Counter(), Counter()
-    opcoes, tamanho_do_quadro, nome_de_pessoa = Counter(), Counter(), Counter()
+    opcoes, tamanho_do_quadro = Counter(), Counter()
     for cnpj, dados in amostra["fornecedores"].items():
         basico = cnpj_basico(cnpj)
         socios = socios_por_cnpj.get(basico)
         cadastro = p.Cadastro(natureza=natureza.get(basico), mei=opcao_mei.get(basico) == "S",
-                              socios=tuple(socios) if socios is not None else None)
-        classe, porque = motivo(cadastro)
-        if classe != p.classificar_fornecedor(cnpj, cadastro=cadastro):
-            raise MedicaoInterrompida("A tabela de motivos discorda de privacidade.classificar_fornecedor")
+                              socios=tuple(socios) if socios is not None else None, repetido=basico in repetidos)
+        classe, porque, classe_cadastro, _ = _classe_final(cnpj, cadastro, dados["registros"])
+        so_cadastro[classe_cadastro] += 1
+        if classe_cadastro == p.PESSOA_JURIDICA and classe != p.PESSOA_JURIDICA:
+            sinais[porque.removeprefix("o cadastro exibiria; ")] += 1
         classes[classe] += 1
         motivos[(classe, porque)] += 1
         linhas_por_classe[classe] += dados["linhas"]
+        opcoes[opcao_mei.get(basico, "fora do Simples")] += 1
+        informadas = {n for n in dados["naturezas"] if n is not None}
+        pela_fonte = p.classificar_fornecedor(cnpj, natureza_juridica=next(iter(informadas))) if len(informadas) == 1 \
+            else "natureza informada ausente ou múltipla"
+        fonte_para_cadastro[f"{pela_fonte} -> {classe_cadastro}"] += 1
+        if basico in repetidos:
+            # A natureza guardada é a da primeira linha, que não vale mais que a outra: fica fora dos
+            # agregados por natureza, por quadro de sócios e da comparação com a compra.
+            por_natureza.setdefault(REPETIDO_EM_EMPRESAS, Counter())[classe] += 1
+            concordancia[REPETIDO_EM_EMPRESAS] += 1
+            continue
         chave = natureza.get(basico) or "fora da base"
         por_natureza.setdefault(chave, Counter())[classe] += 1
-        opcoes[opcao_mei.get(basico, "fora do Simples")] += 1
         if chave in p.LIMITADAS:
             tamanho_do_quadro["sem quadro" if socios is None else
                               f"{min(socios[0], 3)}{'+' if socios[0] >= 3 else ''} sócio(s), tipo {socios[1]}"] += 1
 
         # Natureza informada pela fonte (medição 7) contra a do cadastro.
-        informadas = {n for n in dados["naturezas"] if n is not None}
         if natureza.get(basico) is None:
             concordancia["fora da base"] += 1
         elif not informadas:
@@ -428,17 +526,18 @@ def classificar_amostra(amostra: dict, natureza: dict, opcao_mei: dict, socios_p
         else:
             concordancia["diferente"] += 1
             trocas[f"{'/'.join(sorted(informadas))} -> {natureza[basico]}"] += 1
-        pela_fonte = p.classificar_fornecedor(cnpj, natureza_juridica=next(iter(informadas))) if len(informadas) == 1 \
-            else "natureza informada ausente ou múltipla"
-        fonte_para_cadastro[f"{pela_fonte} -> {classe}"] += 1
-        if dados["nome_no_padrao_de_empresario_individual"]:
-            nome_de_pessoa[f"{pela_fonte} -> {classe}"] += 1
 
     total = sum(classes.values())
     return {
+        "regra": "cadastro de 2026-11 (decisão de 27/11/2026), CNPJ básico repetido em Empresas sem confirmação "
+                 "e qualquer sinal de uma pessoa só no registro da compra (decisões de 28/11/2026); o fornecedor "
+                 "fica mascarado se qualquer registro dele ficar",
         "fornecedores_distintos": total,
         "visiveis": classes[p.PESSOA_JURIDICA],
         "mascarados": total - classes[p.PESSOA_JURIDICA],
+        "pelo_cadastro_so": {"visiveis": so_cadastro[p.PESSOA_JURIDICA], "por_classe": _ordenado(so_cadastro)},
+        "mascarados_por_sinal_da_compra": _ordenado(sinais),
+        "repetidos_em_empresas_na_amostra": sum(1 for cnpj in amostra["fornecedores"] if cnpj_basico(cnpj) in repetidos),
         "por_classe": _ordenado(classes),
         "por_motivo": [{"classe": classe, "motivo": porque, "fornecedores": n}
                        for (classe, porque), n in sorted(motivos.items(), key=lambda par: (-par[1], par[0]))],
@@ -451,11 +550,7 @@ def classificar_amostra(amostra: dict, natureza: dict, opcao_mei: dict, socios_p
         "limitadas_por_quadro_de_socios": _ordenado(tamanho_do_quadro),
         "natureza_da_fonte_contra_a_do_cadastro": _ordenado(concordancia),
         "naturezas_que_mudaram": _ordenado(trocas),
-        "classe_pela_natureza_da_fonte_contra_classe_pelo_cadastro": _ordenado(fonte_para_cadastro),
-        # Razão social do registro da compra com raiz do CNPJ no começo ou 11 dígitos no fim.
-        "com_nome_no_padrao_de_empresario_individual_na_fonte": _ordenado(nome_de_pessoa),
-        "visiveis_com_nome_no_padrao_de_empresario_individual_na_fonte": sum(
-            n for chave, n in nome_de_pessoa.items() if chave.endswith(f"-> {p.PESSOA_JURIDICA}")),
+        "classe_pela_natureza_da_fonte_contra_classe_so_pelo_cadastro": _ordenado(fonte_para_cadastro),
     }
 
 
@@ -490,7 +585,8 @@ def resultado() -> None:
     if len(amostra["fornecedores"]) != conferencia["amostra"]["fornecedores"]:
         raise MedicaoInterrompida("A amostra da medição 7 mudou depois do passo 'conferir'")
     classes = classificar_amostra(amostra, conferencia["amostra"]["natureza"], conferencia["amostra"]["opcao_mei"],
-                                  leitura_de_socios["contagem"])
+                                  leitura_de_socios["contagem"],
+                                  repetidos=frozenset(conferencia["basicos_repetidos_em_empresas"]))
     descricao = {n["codigo"]: n["descricao"] for n in conferencia["Naturezas"]["tabela"]}
     classes["por_natureza"] = {codigo: {"descricao": descricao.get(codigo), **contagem}
                                for codigo, contagem in classes["por_natureza"].items()}
@@ -511,6 +607,7 @@ def resultado() -> None:
     if repetidos_em_empresas["repetidos"] != leiaute["Empresas"]["cnpjs_basicos_repetidos"]:
         raise MedicaoInterrompida("Os passos 'conferir' e 'repetidos' contaram repetições diferentes em Empresas")
     leiaute["Empresas"]["repetidos_sem_o_cnpj"] = [forma_da_repeticao(d) for d in repetidos_em_empresas["detalhe"]]
+    leiaute["Empresas"]["teto_de_repetidos"] = conferencia["teto_de_repetidos"]
 
     requisicoes = {
         "downloads_e_listagem": sum(e["requisicoes_a_receita"] for e in manifesto["execucoes"]),
@@ -561,6 +658,8 @@ def resultado() -> None:
             "A memória é a do processo inteiro do passo 'socios', medida pelo sistema operacional (pico do conjunto de trabalho no Windows).",
             "Os tempos dependem da conexão e da máquina em que o script rodou.",
             "A Receita não publica soma de verificação: o SHA-256 foi calculado aqui, no download.",
+            "O formato de firma individual na razão social é a regra da privacidade (raiz do CNPJ no começo ou "
+            "11 dígitos no fim): uma firma individual com outro formato não é pega por esse sinal.",
         ],
     })
 

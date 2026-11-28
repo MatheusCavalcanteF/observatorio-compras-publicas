@@ -1,4 +1,5 @@
 """Testes do cliente de coleta. Nenhum deles usa rede: o transporte é falso."""
+import http.client
 import json
 
 import pytest
@@ -464,3 +465,61 @@ def test_transporte_em_fluxo_urllib_le_aos_pedacos_sem_rede(monkeypatch):
     status, _, blocos, _ = coleta.transporte_em_fluxo_urllib(URL, {}, 9)
     assert (status, list(blocos)) == (0, [])
     assert pedidos == [("GET", URL, 9)] * 3
+
+
+class _AbridorQueFalha:
+    """Abridor do urllib que levanta, na ordem, as exceções dadas e depois devolve `corpo`."""
+
+    def __init__(self, erros, corpo=None):
+        self.erros, self.corpo, self.aberturas = list(erros), corpo, 0
+
+    def open(self, pedido, timeout):
+        self.aberturas += 1
+        if self.erros:
+            raise self.erros.pop(0)
+        return self.corpo
+
+
+class _Corpo:
+    status = 200
+    headers = {"Content-Length": "2"}
+
+    def __init__(self, dados=b"ok"):
+        self.dados = dados
+
+    def read(self, quantidade=None):
+        parte, self.dados = (self.dados, b"") if quantidade is None else (self.dados[:quantidade], self.dados[quantidade:])
+        return parte
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+@pytest.mark.parametrize("erro", [http.client.BadStatusLine("x"), http.client.IncompleteRead(b""),
+                                  http.client.RemoteDisconnected("caiu")])
+def test_excecao_do_http_na_abertura_vira_status_zero(monkeypatch, erro):
+    monkeypatch.setattr(coleta.urllib.request, "build_opener", lambda *a: _AbridorQueFalha([erro]))
+    status, cabecalhos, blocos, _ = coleta.transporte_em_fluxo_urllib(URL, {}, 9)
+    assert (status, cabecalhos, list(blocos)) == (0, {}, [])
+    monkeypatch.setattr(coleta.urllib.request, "build_opener", lambda *a: _AbridorQueFalha([erro]))
+    status, _, corpo = coleta.transporte_urllib(URL, {}, 9)
+    assert status == 0 and type(erro).__name__.encode() in corpo
+
+
+def test_excecao_do_http_na_abertura_tem_nova_tentativa_e_registro(tmp_path, monkeypatch):
+    abridor = _AbridorQueFalha([http.client.BadStatusLine("x")], _Corpo(b"zip"))
+    monkeypatch.setattr(coleta.urllib.request, "build_opener", lambda *a: abridor)
+    falso = FalsoFluxo([])
+    coletor = coleta.Coletor(catalogo=CATALOGO, pasta_cache=tmp_path, transporte=None, dormir=falso.dormir,
+                             relogio=falso.relogio)  # transporte em fluxo de verdade, com o abridor falso
+    with coletor.fluxo(URL) as resposta:
+        assert resposta.status == 200 and b"".join(resposta.blocos) == b"zip"
+    assert abridor.aberturas == 2
+    assert [linha["status"] for linha in _registro(tmp_path)] == [0, 200]
+    assert coletor.orcamento()["fonte.exemplo.gov.br"]["requisicoes"] == 2

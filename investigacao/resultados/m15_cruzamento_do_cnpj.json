@@ -158,10 +158,10 @@
   "segundos": 370.2
  },
  "conferencia_local": {
-  "segundos": 979.6,
+  "segundos": 1091.6,
   "memoria": {
-   "pico_mib": 79.4,
-   "atual_mib": 56.2
+   "pico_mib": 91.2,
+   "atual_mib": 69.2
   }
  },
  "leiaute": {
@@ -324,70 +324,70 @@
      "nome": "Empresas0.zip",
      "linhas": 30614846,
      "bytes_descompactados": 2395622476,
-     "segundos": 232.9,
+     "segundos": 291.8,
      "sha256_confere": true
     },
     {
      "nome": "Empresas1.zip",
      "linhas": 4494860,
      "bytes_descompactados": 325910903,
-     "segundos": 34.3,
+     "segundos": 38.5,
      "sha256_confere": true
     },
     {
      "nome": "Empresas2.zip",
      "linhas": 4494860,
      "bytes_descompactados": 344239541,
-     "segundos": 35.2,
+     "segundos": 39.0,
      "sha256_confere": true
     },
     {
      "nome": "Empresas3.zip",
      "linhas": 4494860,
      "bytes_descompactados": 349189888,
-     "segundos": 34.1,
+     "segundos": 37.8,
      "sha256_confere": true
     },
     {
      "nome": "Empresas4.zip",
      "linhas": 4494860,
      "bytes_descompactados": 353825570,
-     "segundos": 34.0,
+     "segundos": 36.6,
      "sha256_confere": true
     },
     {
      "nome": "Empresas5.zip",
      "linhas": 4494860,
      "bytes_descompactados": 352310814,
-     "segundos": 34.4,
+     "segundos": 35.8,
      "sha256_confere": true
     },
     {
      "nome": "Empresas6.zip",
      "linhas": 4494860,
      "bytes_descompactados": 357879773,
-     "segundos": 34.0,
+     "segundos": 35.6,
      "sha256_confere": true
     },
     {
      "nome": "Empresas7.zip",
      "linhas": 4494860,
      "bytes_descompactados": 355983757,
-     "segundos": 33.9,
+     "segundos": 36.9,
      "sha256_confere": true
     },
     {
      "nome": "Empresas8.zip",
      "linhas": 4494860,
      "bytes_descompactados": 356460999,
-     "segundos": 35.3,
+     "segundos": 37.6,
      "sha256_confere": true
     },
     {
      "nome": "Empresas9.zip",
      "linhas": 4494860,
      "bytes_descompactados": 362067732,
-     "segundos": 34.1,
+     "segundos": 40.3,
      "sha256_confere": true
     }
    ],
@@ -404,7 +404,8 @@
      ],
      "na_amostra_da_medicao_7": false
     }
-   ]
+   ],
+   "teto_de_repetidos": 100
   },
   "Simples": {
    "colunas": 7,
@@ -449,7 +450,7 @@
      "nome": "Simples.zip",
      "linhas": 51328896,
      "bytes_descompactados": 3233720448,
-     "segundos": 437.0,
+     "segundos": 461.1,
      "sha256_confere": true
     }
    ]
@@ -631,13 +632,28 @@
   "cnpjs_basicos": 3860,
   "em_empresas": 3860,
   "no_simples": 3146,
+  "regra": "cadastro de 2026-11 (decisão de 27/11/2026), CNPJ básico repetido em Empresas sem confirmação e qualquer sinal de uma pessoa só no registro da compra (decisões de 28/11/2026); o fornecedor fica mascarado se qualquer registro dele ficar",
   "fornecedores_distintos": 3887,
-  "visiveis": 1413,
-  "mascarados": 2474,
+  "visiveis": 1405,
+  "mascarados": 2482,
+  "pelo_cadastro_so": {
+   "visiveis": 1413,
+   "por_classe": {
+    "CNPJ de uma pessoa": 1996,
+    "pessoa jurídica": 1413,
+    "empresário individual": 478
+   }
+  },
+  "mascarados_por_sinal_da_compra": {
+   "natureza 2135 informada na compra e razão social no formato de firma individual": 6,
+   "natureza 2135 informada na compra": 1,
+   "razão social no formato de firma individual": 1
+  },
+  "repetidos_em_empresas_na_amostra": 0,
   "por_classe": {
    "CNPJ de uma pessoa": 1996,
-   "pessoa jurídica": 1413,
-   "empresário individual": 478
+   "pessoa jurídica": 1405,
+   "empresário individual": 486
   },
   "por_motivo": [
    {
@@ -648,7 +664,7 @@
    {
     "classe": "pessoa jurídica",
     "motivo": "limitada com mais de um sócio",
-    "fornecedores": 1071
+    "fornecedores": 1063
    },
    {
     "classe": "pessoa jurídica",
@@ -672,6 +688,21 @@
    },
    {
     "classe": "empresário individual",
+    "motivo": "o cadastro exibiria; natureza 2135 informada na compra e razão social no formato de firma individual",
+    "fornecedores": 6
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "o cadastro exibiria; natureza 2135 informada na compra",
+    "fornecedores": 1
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "o cadastro exibiria; razão social no formato de firma individual",
+    "fornecedores": 1
+   },
+   {
+    "classe": "empresário individual",
     "motivo": "opção pelo MEI, natureza 2062",
     "fornecedores": 1
    }
@@ -680,15 +711,15 @@
   "natureza_fora_da_tabela": 0,
   "linhas_da_amostra_por_classe": {
    "CNPJ de uma pessoa": 11169,
-   "pessoa jurídica": 6162,
-   "empresário individual": 1675
+   "pessoa jurídica": 6142,
+   "empresário individual": 1695
   },
   "por_natureza": {
    "2062": {
     "descricao": "Sociedade Empresária Limitada",
     "CNPJ de uma pessoa": 1993,
-    "empresário individual": 1,
-    "pessoa jurídica": 1150
+    "empresário individual": 9,
+    "pessoa jurídica": 1142
    },
    "2135": {
     "descricao": "Empresário (Individual)",
@@ -793,7 +824,7 @@
    "2062 -> 2054": 2,
    "2232 -> 2062": 1
   },
-  "classe_pela_natureza_da_fonte_contra_classe_pelo_cadastro": {
+  "classe_pela_natureza_da_fonte_contra_classe_so_pelo_cadastro": {
    "sem confirmação de pessoa jurídica -> CNPJ de uma pessoa": 1963,
    "sem confirmação de pessoa jurídica -> pessoa jurídica": 1154,
    "empresário individual -> empresário individual": 478,
@@ -801,22 +832,14 @@
    "empresário individual -> CNPJ de uma pessoa": 28,
    "empresário individual -> pessoa jurídica": 7,
    "natureza informada ausente ou múltipla -> CNPJ de uma pessoa": 5
-  },
-  "com_nome_no_padrao_de_empresario_individual_na_fonte": {
-   "empresário individual -> empresário individual": 280,
-   "empresário individual -> CNPJ de uma pessoa": 21,
-   "sem confirmação de pessoa jurídica -> CNPJ de uma pessoa": 11,
-   "empresário individual -> pessoa jurídica": 6,
-   "natureza informada ausente ou múltipla -> CNPJ de uma pessoa": 4,
-   "sem confirmação de pessoa jurídica -> pessoa jurídica": 1
-  },
-  "visiveis_com_nome_no_padrao_de_empresario_individual_na_fonte": 7
+  }
  },
  "ressalvas": [
   "A amostra da medição 7 cobre resultados de 2025-11 a 2026-10; o cadastro é o de 2026-11. Um fornecedor pode ter mudado de natureza, de opção pelo MEI ou de quadro de sócios entre as duas datas.",
   "A amostra é por conglomerado (dias e páginas): as proporções valem para a amostra, não para o acervo.",
   "A memória é a do processo inteiro do passo 'socios', medida pelo sistema operacional (pico do conjunto de trabalho no Windows).",
   "Os tempos dependem da conexão e da máquina em que o script rodou.",
-  "A Receita não publica soma de verificação: o SHA-256 foi calculado aqui, no download."
+  "A Receita não publica soma de verificação: o SHA-256 foi calculado aqui, no download.",
+  "O formato de firma individual na razão social é a regra da privacidade (raiz do CNPJ no começo ou 11 dígitos no fim): uma firma individual com outro formato não é pega por esse sinal."
  ]
 }

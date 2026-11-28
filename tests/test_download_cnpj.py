@@ -96,8 +96,43 @@ def test_ja_baixado_exige_mesmo_tamanho_em_disco_e_mesmo_etag_no_manifesto(tmp_p
     assert arq.ja_baixado(entrada(), registro, pasta)
     assert not arq.ja_baixado(entrada(etag="outro"), registro, pasta)
     assert not arq.ja_baixado(entrada(), None, pasta)
+    assert not arq.ja_baixado(entrada(), {**registro, "sha256": None}, pasta)
     (pasta / "Empresas0.zip").write_bytes(ZIP[:-1])
     assert not arq.ja_baixado(entrada(), registro, pasta)
+
+
+def test_arquivo_alterado_com_o_mesmo_tamanho_e_baixado_de_novo(tmp_path):
+    coletor, falso = novo(tmp_path, [ok(), ok()])
+    pasta = tmp_path / "cnpj"
+    registro = arq.baixar_arquivo(coletor, URL, entrada(), pasta)
+    alterado = bytearray(ZIP)
+    alterado[40] ^= 0xFF
+    (pasta / "Empresas0.zip").write_bytes(bytes(alterado))
+    assert (pasta / "Empresas0.zip").stat().st_size == registro["bytes"]
+    assert not arq.ja_baixado(entrada(), registro, pasta)
+    novo_registro = arq.baixar_arquivo(coletor, URL, entrada(), pasta)
+    assert (pasta / "Empresas0.zip").read_bytes() == ZIP and novo_registro["sha256"] == registro["sha256"]
+    assert arq.ja_baixado(entrada(), novo_registro, pasta) and falso.chamadas == 2
+
+
+@pytest.mark.parametrize("nome", [
+    "../Empresas0.zip", "..\\Empresas0.zip", "sub/Empresas0.zip", "sub\\Empresas0.zip", "C:Empresas0.zip",
+    "/tmp/Empresas0.zip", ".zip", ".Empresas0.zip", "Empresas0.zip.parcial", "Empresas0.exe", "CON.zip", "nul.zip",
+    "Empresas 0.zip", "", None, "Empresas0.zip\n",
+])
+def test_nome_que_nao_e_arquivo_simples_e_recusado_sem_rede(tmp_path, nome):
+    coletor, falso = novo(tmp_path, [ok()])
+    with pytest.raises(arq.DownloadInvalido, match="Nome de arquivo fora do padrão"):
+        arq.baixar_arquivo(coletor, URL, {**entrada(), "nome": nome}, tmp_path / "cnpj")
+    with pytest.raises(arq.DownloadInvalido):
+        arq.ja_baixado({**entrada(), "nome": nome}, {"etag": "abc123", "bytes": len(ZIP), "sha256": "x"}, tmp_path)
+    assert falso.chamadas == 0
+    assert sorted(p.name for p in tmp_path.rglob("*")) == []
+
+
+def test_destino_seguro_fica_dentro_da_pasta(tmp_path):
+    assert arq.destino_seguro(tmp_path, "Empresas0.zip") == tmp_path / "Empresas0.zip"
+    assert arq.destino_seguro(tmp_path, "Simples.zip").parent == tmp_path
 
 
 def test_resposta_maior_que_a_listagem_para_sem_deixar_arquivo(tmp_path):

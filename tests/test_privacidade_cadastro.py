@@ -177,3 +177,67 @@ def test_documento_que_nao_e_cnpj_valido_fica_mascarado(documento):
 def test_cpf_continua_com_onze_digitos_e_cnpj_numerico_continua_valido():
     assert p.classificar_fornecedor("00011122233", "EXEMPLO S.A.") == p.PESSOA_FISICA
     assert p.fornecedor_publico("11.222.333/0001-81", "EXEMPLO S.A.")["documento"] == CNPJ
+
+
+# --- Qualquer sinal de uma pessoa só mascara (decisão de 28/11/2026) ---
+# Três sinais: o cadastro, a natureza informada na compra e a razão social no formato de firma
+# individual. Os nomes são fictícios.
+
+EXIBE = Cadastro(natureza="2062", socios=(2, "2"))       # limitada de dois sócios: o cadastro exibe
+UMA_SO = Cadastro(natureza="2062", socios=(1, "2"))      # limitada de um sócio pessoa física
+NOME_COMUM = "MERCADO EXEMPLO LTDA"
+COM_RAIZ = "11.222.333 FULANA DE EXEMPLO"
+COM_CPF = "FULANA DE EXEMPLO 12345678901"
+
+
+@pytest.mark.parametrize("cadastro,natureza,nome,esperada", [
+    # Nenhum sinal: exibe.
+    (EXIBE, None, NOME_COMUM, p.PESSOA_JURIDICA),
+    # Só o cadastro.
+    (UMA_SO, None, NOME_COMUM, p.UMA_PESSOA),
+    (Cadastro(natureza="2135"), None, NOME_COMUM, p.MEI),
+    # Só a natureza informada na compra.
+    (EXIBE, "2135", NOME_COMUM, p.MEI),
+    (EXIBE, "2305", NOME_COMUM, p.UMA_PESSOA),
+    (EXIBE, "4120", NOME_COMUM, p.UMA_PESSOA),
+    # Só a razão social.
+    (EXIBE, None, COM_RAIZ, p.MEI),
+    (EXIBE, None, COM_CPF, p.MEI),
+    (EXIBE, "2062", COM_CPF, p.MEI),
+    # Combinados: o cadastro, quando mascara, dá o rótulo; senão, a natureza vem antes do nome.
+    (EXIBE, "2135", COM_RAIZ, p.MEI),
+    (EXIBE, "2305", COM_CPF, p.UMA_PESSOA),
+    (UMA_SO, "2135", NOME_COMUM, p.UMA_PESSOA),
+    (UMA_SO, None, COM_CPF, p.UMA_PESSOA),
+    (UMA_SO, "2135", COM_RAIZ, p.UMA_PESSOA),
+    (Cadastro(natureza="2135", mei=True), "2305", COM_CPF, p.MEI),
+])
+def test_qualquer_sinal_de_uma_pessoa_mascara(cadastro, natureza, nome, esperada):
+    publico = p.fornecedor_publico(CNPJ, nome, natureza_juridica=natureza, cadastro=cadastro)
+    assert publico["classe"] == esperada
+    if esperada != p.PESSOA_JURIDICA:
+        assert publico["nome"] is None and publico["documento"] is None
+
+
+@pytest.mark.parametrize("natureza", ["2062", "2240", "2054", "0000", "8885", "9999", None, ""])
+def test_natureza_que_nao_e_de_uma_pessoa_nao_e_sinal(natureza):
+    # Natureza de limitada, não informada ou fora da tabela não mascara o que o cadastro exibe.
+    assert p.sinal_de_uma_pessoa(natureza_juridica=natureza) is None
+    assert p.classificar_fornecedor(CNPJ, NOME_COMUM, natureza_juridica=natureza, cadastro=EXIBE) == p.PESSOA_JURIDICA
+
+
+def test_sinal_tambem_vale_sem_cadastro_com_natureza_informada():
+    # Natureza que a fonte informa e que exibiria (sociedade anônima), com razão social de firma individual.
+    assert p.classificar_fornecedor(CNPJ, "EXEMPLO S.A.", natureza_juridica="2054") == p.PESSOA_JURIDICA
+    assert p.classificar_fornecedor(CNPJ, COM_CPF, natureza_juridica="2054") == p.MEI
+    # Sem cadastro e sem natureza, a regra da razão social não mudou.
+    assert p.classificar_fornecedor(CNPJ, COM_RAIZ) == p.MEI
+    assert p.classificar_fornecedor(CNPJ, NOME_COMUM) == p.PESSOA_JURIDICA
+    assert p.classificar_fornecedor(CNPJ, NOME) == p.SEM_CONFIRMACAO
+
+
+def test_cnpj_basico_repetido_no_cadastro_fica_sem_confirmacao():
+    for cadastro in (Cadastro(natureza="2054", repetido=True), Cadastro(natureza="2062", socios=(3, "1"), repetido=True),
+                     Cadastro(natureza="2135", mei=True, repetido=True), Cadastro(natureza="2054", repetido=None)):
+        assert classe(cadastro) == p.SEM_CONFIRMACAO
+    assert classe(Cadastro(natureza="2054", repetido=False)) == p.PESSOA_JURIDICA

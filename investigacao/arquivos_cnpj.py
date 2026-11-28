@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 import zipfile
@@ -29,6 +30,7 @@ from investigacao.coleta import Coletor, ErroDeColeta, FalhaDeRede
 FOLGA_EM_DISCO = 5 * 1024 ** 3
 MAX_TENTATIVAS = 3
 GIB = 1024 ** 3
+TAMANHO_DO_BLOCO = 1024 * 1024
 
 
 class EspacoInsuficiente(ErroDeColeta):
@@ -70,11 +72,44 @@ def gravar_manifesto(caminho: Path, manifesto: dict) -> None:
     os.replace(provisorio, caminho)
 
 
+# Nome de arquivo da Receita: letras, dígitos, sublinhado e hífen, terminando em .zip. Sem pasta,
+# sem ponto no começo, sem dois-pontos (unidade ou fluxo alternativo no Windows).
+_NOME_DE_ARQUIVO = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,60}\.zip")
+# Nomes reservados do Windows, que valem mesmo com extensão.
+_RESERVADOS = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                         *(f"LPT{i}" for i in range(1, 10))})
+
+
+def destino_seguro(pasta: Path, nome) -> Path:
+    """Caminho do arquivo dentro de `pasta`. Nome que não é um nome simples de zip, ou que sairia da
+    pasta, vira DownloadInvalido: o nome vem da listagem, que é texto de fora."""
+    if not isinstance(nome, str) or not _NOME_DE_ARQUIVO.fullmatch(nome) or nome[:-4].upper() in _RESERVADOS:
+        raise DownloadInvalido(f"Nome de arquivo fora do padrão na listagem: {str(nome)[:80]!r}")
+    destino = pasta / nome
+    if destino.resolve().parent != pasta.resolve():
+        raise DownloadInvalido(f"O arquivo {nome!r} ficaria fora da pasta de destino")
+    return destino
+
+
+def sha256_do_arquivo(caminho: Path) -> str:
+    soma = hashlib.sha256()
+    with caminho.open("rb") as arquivo:
+        while bloco := arquivo.read(TAMANHO_DO_BLOCO):
+            soma.update(bloco)
+    return soma.hexdigest()
+
+
 def ja_baixado(entrada: dict, registro: dict | None, pasta: Path) -> bool:
-    """O arquivo da listagem já está na pasta: mesmo tamanho em disco e, no manifesto, mesmo etag e tamanho."""
-    destino = pasta / entrada["nome"]
-    return (registro is not None and registro.get("etag") == entrada["etag"] and registro.get("bytes") == entrada["bytes"]
-            and destino.is_file() and destino.stat().st_size == entrada["bytes"])
+    """O arquivo da listagem já está na pasta, inteiro.
+
+    No manifesto, o mesmo etag e tamanho da listagem; em disco, o mesmo tamanho e o SHA-256 que o
+    manifesto guardou no download. Arquivo alterado, mesmo com o tamanho certo, é baixado de novo.
+    """
+    destino = destino_seguro(pasta, entrada["nome"])
+    if not (registro is not None and registro.get("etag") == entrada["etag"] and registro.get("bytes") == entrada["bytes"]
+            and registro.get("sha256") and destino.is_file() and destino.stat().st_size == entrada["bytes"]):
+        return False
+    return sha256_do_arquivo(destino) == registro["sha256"]
 
 
 def _sem_aspas(etag: str | None) -> str | None:
@@ -181,10 +216,11 @@ def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relog
     outra divergência para na hora. O nome final só aparece depois das conferências.
     """
     nome = entrada["nome"]
+    destino = destino_seguro(pasta, nome)
     if not entrada.get("bytes") or not entrada.get("etag"):
         raise DownloadInvalido(f"{nome}: a listagem não traz tamanho e etag")
     pasta.mkdir(parents=True, exist_ok=True)
-    destino, parcial = pasta / nome, pasta / f"{nome}.parcial"
+    parcial = pasta / f"{nome}.parcial"
     for tentativa in range(1, MAX_TENTATIVAS + 1):
         parcial.unlink(missing_ok=True)
         try:

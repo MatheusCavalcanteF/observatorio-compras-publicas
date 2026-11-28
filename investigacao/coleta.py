@@ -123,7 +123,7 @@ def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float, metodo: s
             return resposta.status, dict(resposta.headers.items()), resposta.read()
     except urllib.error.HTTPError as erro:
         return erro.code, dict(erro.headers.items()) if erro.headers else {}, erro.read() or b""
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as erro:
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as erro:
         return 0, {}, f"{type(erro).__name__}: {erro}".encode("utf-8")
 
 
@@ -142,7 +142,8 @@ def transporte_em_fluxo_urllib(url: str, cabecalhos: dict, tempo_limite: float,
         cabecalhos_do_erro = dict(erro.headers.items()) if erro.headers else {}
         erro.close()
         return erro.code, cabecalhos_do_erro, iter(()), lambda: None
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException):
+        # HTTPException (resposta sem linha de status válida, por exemplo) não herda de OSError.
         return 0, {}, iter(()), lambda: None
 
     def blocos():
