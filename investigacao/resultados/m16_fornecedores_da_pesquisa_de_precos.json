@@ -1,0 +1,523 @@
+{
+ "script": "Medição 16: fornecedores da pesquisa de preços cruzados com o cadastro do CNPJ de 2026-11.",
+ "semente": 20261113,
+ "respostas_usadas": 112,
+ "coleta_inicio": "2026-11-13T04:06:22Z",
+ "coleta_fim": "2026-11-13T04:14:12Z",
+ "tipo": "contagem nos registros da pesquisa de preços que as medições 5 e 6 leram (só do cache), cruzados com os arquivos inteiros do CNPJ de 2026-11",
+ "fontes": {
+  "pesquisa_de_precos": "Compras.gov.br, modulo-pesquisa-preco/1_consultarMaterial, lida do cache local",
+  "cadastro": "Receita Federal, dados abertos do CNPJ, pasta 2026-11 (Empresas, Simples, Naturezas em disco; Socios lido em fluxo)"
+ },
+ "cadastro_do_cnpj": {
+  "mes_de_referencia": "2026-11",
+  "arquivos_baixados_em": [
+   "2026-11-28T03:31:08Z",
+   "2026-11-28T03:36:09Z"
+  ],
+  "socios_lidos_em": [
+   "2026-11-28T18:57:07Z",
+   "2026-11-28T19:00:57Z"
+  ]
+ },
+ "requisicoes": {
+  "compras_gov_br_nesta_medicao": 0,
+  "receita_nesta_medicao": 10,
+  "receita_usadas_do_teto_do_catalogo": 48
+ },
+ "registros_lidos": {
+  "linhas": 15164,
+  "registros_distintos_por_idItemCompra": 15005,
+  "itens_de_compra_com_mais_de_um_registro": 90,
+  "data_da_compra": {
+   "mais_antiga": "2021-12-01",
+   "mais_recente": "2026-11-11",
+   "sem_data": 4
+  },
+  "por_origem": {
+   "medição 5: códigos da prova, inteiros": {
+    "codigos_ou_pdms": 2,
+    "linhas": 5410,
+    "registros_distintos": 5410
+   },
+   "medição 5: códigos sorteados, primeira página": {
+    "codigos_ou_pdms": 30,
+    "linhas": 5310,
+    "registros_distintos": 5310
+   },
+   "medição 5: materiais por PDM, primeira página": {
+    "codigos_ou_pdms": 10,
+    "linhas": 4095,
+    "registros_distintos": 4095
+   },
+   "medição 6: PDMs sorteados, 10 primeiros registros": {
+    "codigos_ou_pdms": 60,
+    "linhas": 349,
+    "registros_distintos": 349
+   }
+  }
+ },
+ "tempo_e_memoria": {
+  "conferir": {
+   "segundos": 981.4,
+   "memoria": {
+    "pico_mib": 113.4,
+    "atual_mib": 92.3
+   }
+  },
+  "socios": {
+   "segundos": 245.9,
+   "memoria_antes": {
+    "pico_mib": 77.6,
+    "atual_mib": 65.4
+   },
+   "memoria_depois": {
+    "pico_mib": 82.9,
+    "atual_mib": 73.0
+   }
+  },
+  "conferido_contra_a_medicao_15": {
+   "linhas_de_empresas": true,
+   "repetidos_em_empresas": true,
+   "linhas_do_simples": true
+  }
+ },
+ "regra": "privacidade.py com o cadastro de 2026-11 (decisões de 27 e 28/11/2026): qualquer sinal de uma pessoa só mascara, e o fornecedor fica mascarado se qualquer registro dele ficar. Mascarar tira o nome do fornecedor, não o preço",
+ "identificador_do_fornecedor": {
+  "regra": "documento.py: CNPJ com dígito verificador conferido, numérico ou alfanumérico; CPF é qualquer sequência de 11 dígitos; '*' no documento é mascarado na fonte; o resto é 'outro'",
+  "por_forma": {
+   "CNPJ válido numérico": {
+    "fornecedores": 4908,
+    "registros": 14801
+   },
+   "CNPJ válido alfanumérico": {
+    "fornecedores": 0,
+    "registros": 0
+   },
+   "CPF (11 dígitos)": {
+    "fornecedores": 122,
+    "registros": 197
+   },
+   "mascarado na fonte": {
+    "fornecedores": 0,
+    "registros": 0
+   },
+   "vazio": {
+    "fornecedores": 0,
+    "registros": 0
+   },
+   "outro": {
+    "fornecedores": 7,
+    "registros": 7
+   }
+  },
+  "outro_por_desenho_em_registros": {
+   "a palavra ESTRANGEIRO no lugar do documento": 5,
+   "11 posições: AA999999999": 1,
+   "9 posições: 999999999": 1
+  },
+  "sem_identificador_unico": {
+   "regra": "vazio, mascarado na fonte e marcador fixo não apontam um fornecedor só: cada registro conta como um fornecedor",
+   "registros": {
+    "a palavra ESTRANGEIRO no lugar do documento": 5
+   }
+  }
+ },
+ "fornecedores": {
+  "distintos": 5037,
+  "visiveis": 1383,
+  "mascarados": 3654,
+  "por_classe": {
+   "CNPJ de uma pessoa": 2886,
+   "pessoa jurídica": 1383,
+   "empresário individual": 639,
+   "pessoa física": 129
+  },
+  "por_grupo_do_motivo": {
+   "visível": {
+    "fornecedores": 1383,
+    "registros": 4012
+   },
+   "cadastro": {
+    "fornecedores": 3520,
+    "registros": 10780
+   },
+   "razão social (o cadastro exibiria)": {
+    "fornecedores": 5,
+    "registros": 9
+   },
+   "CPF": {
+    "fornecedores": 122,
+    "registros": 197
+   },
+   "identificador em outro formato": {
+    "fornecedores": 7,
+    "registros": 7
+   }
+  },
+  "por_motivo": [
+   {
+    "classe": "CNPJ de uma pessoa",
+    "grupo": "cadastro",
+    "motivo": "limitada com um sócio só, tipo 2",
+    "fornecedores": 2884,
+    "registros": 9284
+   },
+   {
+    "classe": "pessoa jurídica",
+    "grupo": "visível",
+    "motivo": "limitada com mais de um sócio",
+    "fornecedores": 1163,
+    "registros": 3431
+   },
+   {
+    "classe": "empresário individual",
+    "grupo": "cadastro",
+    "motivo": "natureza 2135 sem opção pelo MEI",
+    "fornecedores": 508,
+    "registros": 1310
+   },
+   {
+    "classe": "pessoa jurídica",
+    "grupo": "visível",
+    "motivo": "demais naturezas",
+    "fornecedores": 129,
+    "registros": 355
+   },
+   {
+    "classe": "empresário individual",
+    "grupo": "cadastro",
+    "motivo": "opção pelo MEI e natureza 2135",
+    "fornecedores": 125,
+    "registros": 182
+   },
+   {
+    "classe": "pessoa física",
+    "grupo": "CPF",
+    "motivo": "CPF",
+    "fornecedores": 122,
+    "registros": 197
+   },
+   {
+    "classe": "pessoa jurídica",
+    "grupo": "visível",
+    "motivo": "limitada com um sócio só, pessoa jurídica",
+    "fornecedores": 91,
+    "registros": 226
+   },
+   {
+    "classe": "pessoa física",
+    "grupo": "identificador em outro formato",
+    "motivo": "identificador em outro formato",
+    "fornecedores": 7,
+    "registros": 7
+   },
+   {
+    "classe": "empresário individual",
+    "grupo": "razão social (o cadastro exibiria)",
+    "motivo": "o cadastro exibiria; razão social no formato de firma individual",
+    "fornecedores": 5,
+    "registros": 9
+   },
+   {
+    "classe": "CNPJ de uma pessoa",
+    "grupo": "cadastro",
+    "motivo": "natureza de uma pessoa só (2305)",
+    "fornecedores": 2,
+    "registros": 2
+   },
+   {
+    "classe": "empresário individual",
+    "grupo": "cadastro",
+    "motivo": "opção pelo MEI, natureza 2062",
+    "fornecedores": 1,
+    "registros": 2
+   }
+  ]
+ },
+ "razao_social": {
+  "por_que": "a pesquisa de preços não informa natureza jurídica: além do cadastro, a razão social é o único sinal de uma pessoa só que a compra dá (raiz do CNPJ no começo ou 11 dígitos no fim)",
+  "fornecedores_com_o_sinal": 274,
+  "o_cadastro_ja_mascarava": 269,
+  "so_a_razao_social_mascarou": 5,
+  "registros_dos_que_so_a_razao_social_mascarou": 9,
+  "fornecedores_com_mais_de_uma_razao_social": {
+   "fornecedores": 205,
+   "registros": 1817,
+   "visiveis": 20,
+   "depois_de_tirar_acento_pontuacao_e_caixa": 202,
+   "com_sinal_em_uma_razao_social_e_nao_em_outra": 37,
+   "maximo_de_razoes_sociais_por_fornecedor": 3
+  },
+  "classe_so_pela_razao_social_contra_classe_com_o_cadastro": {
+   "pessoa jurídica -> CNPJ de uma pessoa": 2670,
+   "pessoa jurídica -> pessoa jurídica": 1339,
+   "sem confirmação de pessoa jurídica -> empresário individual": 444,
+   "empresário individual -> empresário individual": 192,
+   "sem confirmação de pessoa jurídica -> CNPJ de uma pessoa": 134,
+   "empresário individual -> CNPJ de uma pessoa": 82,
+   "sem confirmação de pessoa jurídica -> pessoa jurídica": 44,
+   "pessoa jurídica -> empresário individual": 3
+  }
+ },
+ "registros_de_preco": {
+  "distintos": 15005,
+  "com_fornecedor_visivel": 4012,
+  "com_fornecedor_mascarado": 10993,
+  "parcela_mascarada": 0.7326,
+  "por_classe_do_fornecedor": {
+   "CNPJ de uma pessoa": 9286,
+   "pessoa jurídica": 4012,
+   "empresário individual": 1503,
+   "pessoa física": 204
+  },
+  "por_criterio_de_julgamento": {
+   "preço unitário": {
+    "CNPJ de uma pessoa": 8611,
+    "pessoa jurídica": 3085,
+    "empresário individual": 1201,
+    "pessoa física": 7
+   },
+   "maior desconto": {
+    "pessoa jurídica": 321,
+    "CNPJ de uma pessoa": 164,
+    "empresário individual": 19
+   },
+   "critério não confirmado": {
+    "pessoa jurídica": 606,
+    "CNPJ de uma pessoa": 511,
+    "empresário individual": 283,
+    "pessoa física": 197
+   }
+  },
+  "preco_unitario": {
+   "registros": 12904,
+   "com_fornecedor_mascarado": 9819,
+   "parcela_mascarada": 0.7609
+  },
+  "por_ano_da_compra": {
+   "2021": {
+    "CNPJ de uma pessoa": 74,
+    "pessoa jurídica": 21,
+    "empresário individual": 11,
+    "pessoa física": 3
+   },
+   "2022": {
+    "CNPJ de uma pessoa": 856,
+    "pessoa jurídica": 315,
+    "empresário individual": 163
+   },
+   "2023": {
+    "CNPJ de uma pessoa": 987,
+    "pessoa jurídica": 309,
+    "empresário individual": 175
+   },
+   "2024": {
+    "CNPJ de uma pessoa": 1464,
+    "pessoa jurídica": 513,
+    "empresário individual": 205
+   },
+   "2025": {
+    "CNPJ de uma pessoa": 1967,
+    "pessoa jurídica": 933,
+    "empresário individual": 237,
+    "pessoa física": 18
+   },
+   "2026": {
+    "CNPJ de uma pessoa": 3937,
+    "pessoa jurídica": 1919,
+    "empresário individual": 711,
+    "pessoa física": 183
+   },
+   "sem data": {
+    "pessoa jurídica": 2,
+    "CNPJ de uma pessoa": 1,
+    "empresário individual": 1
+   }
+  },
+  "codigos_com_pelo_menos_20_precos_unitarios": {
+   "codigos": 55,
+   "parcela_mascarada_minima": 0.1826,
+   "parcela_mascarada_mediana": 0.7969,
+   "parcela_mascarada_maxima": 1.0,
+   "com_mais_da_metade_mascarada": 48,
+   "sem_nenhum_mascarado": 0
+  }
+ },
+ "fora_da_base_por_ano_da_compra": {
+  "registros": {
+   "2021": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 106
+   },
+   "2022": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 1334
+   },
+   "2023": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 1471
+   },
+   "2024": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 2182
+   },
+   "2025": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 3137
+   },
+   "2026": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 6567
+   },
+   "sem data": {
+    "fora_da_base": 0,
+    "com_cnpj_valido": 4
+   }
+  },
+  "fornecedores_pelo_ano_da_compra_mais_recente": {}
+ },
+ "cnpj_pelo_cadastro": {
+  "regra": "cadastro de 2026-11 (decisão de 27/11/2026), CNPJ básico repetido em Empresas sem confirmação e qualquer sinal de uma pessoa só no registro da compra (decisões de 28/11/2026); o fornecedor fica mascarado se qualquer registro dele ficar",
+  "fornecedores_distintos": 4908,
+  "visiveis": 1383,
+  "mascarados": 3525,
+  "pelo_cadastro_so": {
+   "visiveis": 1388,
+   "por_classe": {
+    "CNPJ de uma pessoa": 2886,
+    "pessoa jurídica": 1388,
+    "empresário individual": 634
+   }
+  },
+  "mascarados_por_sinal_da_compra": {
+   "razão social no formato de firma individual": 5
+  },
+  "repetidos_em_empresas_na_amostra": 0,
+  "por_classe": {
+   "CNPJ de uma pessoa": 2886,
+   "pessoa jurídica": 1383,
+   "empresário individual": 639
+  },
+  "por_motivo": [
+   {
+    "classe": "CNPJ de uma pessoa",
+    "motivo": "limitada com um sócio só, tipo 2",
+    "fornecedores": 2884
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "limitada com mais de um sócio",
+    "fornecedores": 1163
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "natureza 2135 sem opção pelo MEI",
+    "fornecedores": 508
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "demais naturezas",
+    "fornecedores": 129
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "opção pelo MEI e natureza 2135",
+    "fornecedores": 125
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "limitada com um sócio só, pessoa jurídica",
+    "fornecedores": 91
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "o cadastro exibiria; razão social no formato de firma individual",
+    "fornecedores": 5
+   },
+   {
+    "classe": "CNPJ de uma pessoa",
+    "motivo": "natureza de uma pessoa só (2305)",
+    "fornecedores": 2
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "opção pelo MEI, natureza 2062",
+    "fornecedores": 1
+   }
+  ],
+  "fora_da_base": 0,
+  "natureza_fora_da_tabela": 0,
+  "por_natureza": {
+   "2062": {
+    "descricao": "Sociedade Empresária Limitada",
+    "CNPJ de uma pessoa": 2882,
+    "empresário individual": 6,
+    "pessoa jurídica": 1254
+   },
+   "2135": {
+    "descricao": "Empresário (Individual)",
+    "empresário individual": 633
+   },
+   "2143": {
+    "descricao": "Cooperativa",
+    "pessoa jurídica": 65
+   },
+   "2054": {
+    "descricao": "Sociedade Anônima Fechada",
+    "pessoa jurídica": 29
+   },
+   "3999": {
+    "descricao": "Associação Privada",
+    "pessoa jurídica": 26
+   },
+   "2046": {
+    "descricao": "Sociedade Anônima Aberta",
+    "pessoa jurídica": 6
+   },
+   "2240": {
+    "descricao": "Sociedade Simples Limitada",
+    "CNPJ de uma pessoa": 2
+   },
+   "2305": {
+    "descricao": "Empresa Individual de Responsabilidade Limitada (de Natureza Empresária)",
+    "CNPJ de uma pessoa": 2
+   },
+   "1066": {
+    "descricao": "Órgão Público do Poder Legislativo Municipal",
+    "pessoa jurídica": 1
+   },
+   "1147": {
+    "descricao": "Fundação Pública de Direito Público Estadual ou do Distrito Federal",
+    "pessoa jurídica": 1
+   },
+   "3069": {
+    "descricao": "Fundação Privada",
+    "pessoa jurídica": 1
+   }
+  },
+  "opcao_pelo_mei": {
+   "N": 3938,
+   "fora do Simples": 844,
+   "S": 126
+  },
+  "limitadas_por_quadro_de_socios": {
+   "1 sócio(s), tipo 2": 2885,
+   "2 sócio(s), tipo 2": 884,
+   "3+ sócio(s), tipo 2": 199,
+   "1 sócio(s), tipo 1": 91,
+   "2 sócio(s), tipo misto": 35,
+   "3+ sócio(s), tipo misto": 23,
+   "2 sócio(s), tipo 1": 19,
+   "3+ sócio(s), tipo 1": 8
+  }
+ },
+ "ressalvas": [
+  "O cadastro é o de 2026-11 e as compras vão de 2021 a 2026. Natureza, opção pelo MEI e quadro de sócios podem ter mudado entre a compra e o cadastro: uma empresa que era firma individual na época da compra pode aparecer hoje como limitada de dois sócios, e o contrário.",
+  "Os registros não são uma amostra aleatória do acervo: são dois códigos inteiros, a primeira página (na ordem da API) de 30 códigos sorteados e de 10 materiais por PDM, e os 10 primeiros registros de 60 PDMs sorteados. As proporções valem para estes registros.",
+  "Fora da base é CNPJ com dígito verificador certo cuja raiz não está no arquivo de Empresas de 2026-11. O projeto não baixou o arquivo de Estabelecimentos, que traz a situação cadastral; por isso não dá para dizer se o CNPJ foi baixado, aberto depois ou digitado errado.",
+  "Identificador fora de CNPJ e CPF é mascarado como pessoa física pela regra atual, inclusive o marcador de fornecedor estrangeiro.",
+  "O formato de firma individual na razão social é a regra da privacidade (raiz do CNPJ no começo ou 11 dígitos no fim): uma firma individual com outro formato não é pega por esse sinal.",
+  "Os tempos dependem da máquina; a memória é a do processo inteiro de cada passo, incluída a leitura dos registros de preço do cache."
+ ]
+}

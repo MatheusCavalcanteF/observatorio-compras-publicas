@@ -363,9 +363,16 @@ def repetidos() -> None:
 def socios() -> None:
     manifesto = _ler_json(MANIFESTO, "baixar")
     conferencia = _ler_json(CONFERENCIA, "conferir")
+    leitura = ler_socios(manifesto, frozenset(conferencia["amostra"]["interesse"]))
+    _gravar_json(SOCIOS_DA_AMOSTRA, {"mes": MES, "feito_em": _agora(), **leitura})
+
+
+def ler_socios(manifesto: dict, interesse: frozenset[str]) -> dict:
+    """Lê em fluxo os 10 arquivos de sócios da listagem do manifesto, sem gravar, e conta os sócios
+    dos CNPJs básicos de interesse. Devolve só contagens, tempos, memória e requisições; quem chama
+    grava num arquivo local, fora do Git. Também serve à medição 16."""
     if "listagem" not in manifesto or "pasta_webdav" not in manifesto:
         raise MedicaoInterrompida("O manifesto não tem a listagem da pasta: rode o passo 'baixar' até o fim")
-    interesse = frozenset(conferencia["amostra"]["interesse"])
     entradas = sorted((e for e in manifesto["listagem"] if grupo_do_arquivo(e["nome"]) == "Socios"),
                       key=lambda e: e["nome"])
     if len(entradas) != ARQUIVOS_POR_GRUPO["Socios"]:
@@ -389,15 +396,13 @@ def socios() -> None:
               f"{registro['tentativas']} tentativa(s), memória {memoria()}", file=sys.stderr)
     segundos = round(time.perf_counter() - inicio, 1)
     depois = requisicoes_a_receita(coletor)
-    _gravar_json(SOCIOS_DA_AMOSTRA, {
-        "mes": MES, "feito_em": _agora(), "segundos": segundos, "memoria_antes": memoria_antes,
-        "memoria_depois": memoria(), "requisicoes_a_receita": depois - antes, "arquivos": arquivos,
-        "perfil": perfil.resumo(), "contagem": {cnpj: list(valor) for cnpj, valor in sorted(total.items())},
-    })
     resumo = perfil.resumo()
     print(f"Sócios: {resumo['linhas']} linhas em {segundos} s; CNPJ básico com letra em "
           f"{resumo['linhas_com_letra_no_cnpj_basico']} linhas ({resumo['cnpjs_basicos_distintos_com_letra']} distintos); "
-          f"{len(total)} CNPJs da amostra no quadro; {depois - antes} requisições à Receita.", file=sys.stderr)
+          f"{len(total)} CNPJs de interesse no quadro; {depois - antes} requisições à Receita.", file=sys.stderr)
+    return {"segundos": segundos, "memoria_antes": memoria_antes, "memoria_depois": memoria(),
+            "requisicoes_a_receita": depois - antes, "arquivos": arquivos, "perfil": resumo,
+            "contagem": {cnpj: list(valor) for cnpj, valor in sorted(total.items())}}
 
 
 # ---------- passo 4: resultado (sem rede) ----------

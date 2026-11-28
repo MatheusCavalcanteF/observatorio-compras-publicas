@@ -7,7 +7,8 @@ Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros orig
 novembro de 2026, e a medição 14, primeira da fase 1, listou os arquivos do CNPJ em 26 de
 novembro de 2026; em 27 de novembro foi decidida a regra de mascaramento pelo cadastro, e a
 mesma medição leu a tabela de qualificações de sócio. Em 28 de novembro, a medição 15 baixou os
-arquivos do CNPJ de 2026-11 e os cruzou com a amostra de fornecedores. Todo número abaixo sai de um script de
+arquivos do CNPJ de 2026-11 e os cruzou com a amostra de fornecedores, e a medição 16 cruzou com
+eles os fornecedores da pesquisa de preços já guardada no cache. Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
 estimativa, com o tamanho ao lado.
@@ -271,6 +272,62 @@ ficariam visíveis. Oito deles têm sinal de uma pessoa só no registro da compr
 2135 na data da compra e hoje são limitada com mais de um sócio ou com sócio pessoa jurídica,
 e um tem razão social no formato de firma individual. Como o nome exibido sai do registro da
 compra, a regra de 28/11 mascara os oito.
+
+### 7. Na pesquisa de preços, sete em cada dez preços ficam sem nome de fornecedor
+
+A pesquisa de preços é a fonte da primeira versão e não informa natureza jurídica nem tipo de
+pessoa. Fora o cadastro, o único sinal de uma pessoa só que ela dá é a razão social. A medição
+16 cruzou com o cadastro de 2026-11 os registros que as medições 5 e 6 já tinham lido, sem nova
+consulta ao Compras.gov.br: 15.005 registros distintos, de compras de 01/12/2021 a 11/11/2026
+[m16]. A chave do registro é `idItemCompra`. `idCompraItem` se repete em 90 itens de compra que
+têm mais de um fornecedor.
+
+- **Identificador.** 14.801 registros trazem CNPJ válido, todos numéricos (4.908 CNPJs). 197 trazem
+  CPF (122 distintos). Sete trazem outra coisa: em cinco, a palavra ESTRANGEIRO no lugar do
+  documento; num, duas letras e nove dígitos; noutro, nove dígitos. Nenhum veio vazio nem
+  mascarado. A regra atual mascara os sete como pessoa física. Como ESTRANGEIRO não aponta um
+  fornecedor só, cada registro conta como um.
+- **Cadastro.** Os 4.873 CNPJs básicos estão todos no arquivo de Empresas. Nenhum tem natureza fora
+  da tabela, nenhum é o CNPJ repetido, e todas as limitadas têm quadro de sócios.
+
+Dos 5.037 fornecedores, 1.383 (27%) ficam visíveis e 3.654 mascarados [m16]:
+
+| Classe | Motivo | Fornecedores | Registros de preço |
+|---|---|---|---|
+| CNPJ de uma pessoa | Limitada com um sócio só, pessoa física | 2.884 | 9.284 |
+| CNPJ de uma pessoa | Natureza 2305 | 2 | 2 |
+| Empresário individual | Natureza 2135 sem opção pelo MEI | 508 | 1.310 |
+| Empresário individual | Natureza 2135 com opção pelo MEI | 125 | 182 |
+| Empresário individual | Opção pelo MEI com natureza 2062 | 1 | 2 |
+| Empresário individual | O cadastro exibiria; razão social de firma individual | 5 | 9 |
+| Pessoa física | CPF | 122 | 197 |
+| Pessoa física | Identificador em outro formato | 7 | 7 |
+| Pessoa jurídica | Limitada com mais de um sócio | 1.163 | 3.431 |
+| Pessoa jurídica | Limitada cujo único sócio é pessoa jurídica | 91 | 226 |
+| Pessoa jurídica | Outras naturezas | 129 | 355 |
+
+Mascarar tira o nome, não o preço. Mesmo assim, 10.993 dos 15.005 registros (73%) ficam com
+fornecedor mascarado, e 9.819 dos 12.904 de preço unitário (76%). Há 55 códigos com pelo menos
+20 preços unitários. Neles, a parcela de preços com fornecedor mascarado vai de 18% a 100%, com
+mediana de 80%, e passa da metade em 48 [m16]. A lista de fornecedores de um item vai mostrar
+poucos nomes e uma linha grande de "CNPJ de uma pessoa (n)".
+
+A razão social pesou pouco. 274 fornecedores têm razão social no formato de firma individual, e
+o cadastro já mascarava 269 deles. Ela sozinha mascarou 5 fornecedores e 9 registros. A regra
+que a prova de conceito usa hoje, só pela razão social, exibiria 4.012 fornecedores. Com o
+cadastro, 2.670 deles viram CNPJ de uma pessoa, quase todos limitadas de um sócio só com marca
+de sociedade na razão social, e 3 viram empresário individual. Na outra direção, 44 que a razão social
+deixava sem confirmação ficam visíveis [m16].
+
+205 CNPJs aparecem com mais de uma razão social, 202 mesmo depois de tirar acento, pontuação e
+caixa. Vinte deles ficam visíveis, e para esses o site precisa escolher qual nome mostrar. Em 37,
+uma razão social tem formato de firma individual e a outra não; a regra mascara esses
+fornecedores em todos os registros [m16].
+
+O passo local, que lê Empresas e Simples em disco e confere o SHA-256, levou 16 minutos, com pico
+de 113 MiB. Os sócios foram lidos em fluxo em 246 segundos, com 10 requisições à Receita e pico
+de 83 MiB. Os dois passos rodaram ao mesmo tempo enquanto os sócios eram lidos, então o tempo
+do passo local pode ter subido um pouco [m16].
 
 ## O que já existe
 
@@ -630,7 +687,8 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
   que o cadastro exibiria [m15]. A regra de 28/11 mascara qualquer sinal de uma pessoa só no
   registro da compra. Continua escapando a firma individual cuja compra não informa a
   natureza (caso da pesquisa de preços) e cuja razão social não tem a raiz do CNPJ nem 11
-  dígitos.
+  dígitos. Na pesquisa de preços, a razão social mascarou 5 dos 1.388 fornecedores que o
+  cadastro exibiria [m16].
 - Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
   sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 
@@ -715,3 +773,8 @@ decisões de 25/11/2026.
 - **Cruzamento com a amostra.** As compras da medição 7 são de 2025-11 a 2026-10, e o cadastro
   é o de 2026-11: natureza, opção pelo MEI e quadro de sócios podem ter mudado entre as duas
   datas. A amostra é por conglomerado, então as proporções valem para ela, não para o acervo.
+- **Cruzamento com a pesquisa de preços.** As compras vão de 2021 a 2026, e o cadastro é o de
+  2026-11. Os registros não são amostra aleatória: dois códigos inteiros, a primeira página, na
+  ordem da API, de 30 códigos sorteados e de 10 materiais por PDM, e os 10 primeiros registros
+  de 60 PDMs sorteados. As parcelas valem para esses 15.005 registros [m16]. Sem o arquivo de
+  Estabelecimentos, que não foi baixado, não dá para saber a situação cadastral do fornecedor.

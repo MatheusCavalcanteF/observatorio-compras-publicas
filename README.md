@@ -19,8 +19,9 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
   fornecedor (com cada código de natureza jurídica), da validação de CNPJ numérico e
   alfanumérico, do escape de texto, do resumo de preços,
-  da página de prova, da leitura da listagem de arquivos do CNPJ, do download desses arquivos
-  e da leitura em fluxo de empresas, Simples e sócios.
+  da página de prova, da leitura da listagem de arquivos do CNPJ, do download desses arquivos,
+  da leitura em fluxo de empresas, Simples e sócios e da classificação dos fornecedores da
+  pesquisa de preços.
 
 ## O que a investigação encontrou
 
@@ -54,6 +55,10 @@ Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até
   só pessoa física. Basta um sinal de uma pessoa só para mascarar: o cadastro, a natureza
   informada na compra ou a razão social no formato de firma individual. Esses dois últimos
   sinais mascaram 8 fornecedores que o cadastro sozinho exibiria.
+- Na pesquisa de preços, que é a fonte da primeira versão, 1.383 dos 5.037 fornecedores de
+  15.005 registros ficam com nome visível. O preço continua aparecendo, mas 73% dos registros
+  ficam com o fornecedor mascarado, a maioria por ser limitada de um sócio só. A razão social,
+  único sinal que essa fonte dá além do cadastro, mascarou sozinha 5 fornecedores.
 
 ## Como rodar
 
