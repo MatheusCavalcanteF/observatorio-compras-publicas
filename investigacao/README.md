@@ -10,11 +10,13 @@ em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da am
   e não consulta a fonte outra vez.
 - Cada fonte tem um teto de requisições para a etapa inteira, intervalo de 1 segundo
   entre chamadas e parada na terceira resposta 429 ou 403 seguida. Os tetos estão em
-  `fontes.json`: 1.500 para o Compras.gov.br, 800 para o PNCP e 30 para cada outra fonte.
+  `fontes.json`: 1.500 para o Compras.gov.br, 800 para o PNCP, 60 para os arquivos do CNPJ da
+  Receita (22 arquivos por mês) e 30 para cada outra fonte.
 - A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS.
 - Na mesma fonte, um script por vez. Em fontes diferentes, podem rodar juntos.
 - Os resultados em `resultados/` não trazem nome nem documento de fornecedor.
-- Os arquivos do CNPJ baixados vão para `dados/cnpj/`, fora do Git. O de sócios não é gravado.
+- Os arquivos do CNPJ baixados vão para `dados/cnpj/`, fora do Git. O de sócios não é gravado:
+  é lido direto da resposta.
 
 ## Como rodar
 
@@ -47,6 +49,7 @@ gravaram, então rode na ordem dos números.
 | `m12_registro_de_chamadas` | Requisições, bloqueios e tempos de resposta | Contagem |
 | `m13_causas_de_valor_atipico` | Causa provável de 30 preços marcados com o múltiplo 1,5 e 30 com o 3, lida no registro original | Amostra e leitura |
 | `m14_arquivos_do_cnpj` | Onde estão os arquivos do CNPJ, quanto pesam e as tabelas de naturezas jurídicas e de qualificações de sócio (início da fase 1) | Contagem |
+| `m15_cruzamento_do_cnpj` | Download do CNPJ de 2026-11, leiaute conferido nos arquivos, CNPJ com letra e classes de mascaramento dos fornecedores da medição 7. Roda em quatro passos: `baixar`, `conferir`, `socios` e `resultado` | Contagem e amostra |
 
 ## Desenho das amostras
 
@@ -61,14 +64,19 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
 ## Módulos de apoio
 
 - `coleta.py`: cliente HTTP com catálogo de fontes, teto, intervalo, cache e parada. Só faz
-  pedidos de leitura: GET e PROPFIND, este para listar pastas WebDAV.
+  pedidos de leitura: GET e PROPFIND, este para listar pastas WebDAV. Arquivos grandes usam o
+  GET em fluxo, sem cache e sem guardar a resposta inteira na memória.
 - `amostra.py`: sorteios com semente fixa e intervalo por reamostragem de páginas.
 - `documento.py`: normalização e validação de CNPJ, numérico ou alfanumérico, com dígito
   verificador, e do formato de CPF. É a única regra do projeto para o documento do fornecedor.
 - `privacidade.py`: mascaramento de pessoa física, MEI e CNPJ de uma pessoa só, pela natureza
   jurídica e pelo quadro de sócios do cadastro do CNPJ.
-- `cadastro_cnpj.py`: leitura em fluxo do arquivo de sócios da Receita. Só o número e o tipo de
-  sócio por CNPJ de fornecedor saem dela, contando só as qualificações de sócio ou titular; nome
-  e documento não são guardados nem gravados.
+- `cadastro_cnpj.py`: leitura em fluxo dos arquivos de Empresas, Simples e Sócios da Receita.
+  Saem só a natureza jurídica, a opção pelo MEI e o número e o tipo de sócio por CNPJ de
+  fornecedor, contando só as qualificações de sócio ou titular, e contagens da forma de cada
+  campo. Razão social, nome e documento não são guardados nem gravados.
+- `arquivos_cnpj.py`: download dos arquivos do CNPJ por arquivo `.parcial`, conferido pelo
+  tamanho da listagem e pelo CRC do zip, com manifesto e SHA-256; e leitura sem gravar, para os
+  sócios.
 - `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.
 - `estatistica.py`: quartis e regra de valor atípico.

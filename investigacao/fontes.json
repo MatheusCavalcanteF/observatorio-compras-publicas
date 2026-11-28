@@ -1,5 +1,5 @@
 {
- "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a investigação inteira, da Etapa 0 às medições do começo da fase 1, e conta toda tentativa de rede, inclusive as que falham.",
+ "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a investigação inteira, da Etapa 0 às medições do começo da fase 1, e conta toda tentativa de rede, inclusive as que falham. A Receita tem teto de 60 porque o cruzamento do CNPJ baixa 22 arquivos por mês: 10 de empresas, 1 do Simples, 1 de naturezas e 10 de sócios, estes lidos em fluxo.",
  "intervalo_segundos": 1.0,
  "bloqueios_seguidos_para_parar": 3,
  "teto_padrao": 30,
@@ -10,7 +10,7 @@
   {"dominio": "www.gov.br", "nome": "Portal gov.br: páginas da ANP, da Anvisa (CMED) e do Ministério da Saúde (BPS)"},
   {"dominio": "www.caixa.gov.br", "nome": "Caixa, SINAPI"},
   {"dominio": "www.fipe.org.br", "nome": "FIPE, páginas institucionais"},
-  {"dominio": "arquivos.receitafederal.gov.br", "nome": "Receita Federal, dados abertos do CNPJ"},
+  {"dominio": "arquivos.receitafederal.gov.br", "nome": "Receita Federal, dados abertos do CNPJ", "teto": 60},
   {"dominio": "portaldatransparencia.gov.br", "nome": "Portal da Transparência (CEIS e CNEP)"},
   {"dominio": "api.portaldatransparencia.gov.br", "nome": "Portal da Transparência, API"},
   {"dominio": "transparencia.tce.sp.gov.br", "nome": "TCE-SP, portal da transparência municipal"},

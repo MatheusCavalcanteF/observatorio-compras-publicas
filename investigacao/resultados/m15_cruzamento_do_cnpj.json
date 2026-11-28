@@ -1,0 +1,822 @@
+{
+ "script": "Medição 15: download dos arquivos do CNPJ de 2026-11, conferência do leiaute e cruzamento com os fornecedores da medição 7.",
+ "semente": 20261113,
+ "respostas_usadas": 24,
+ "coleta_inicio": "2026-11-28T03:31:08Z",
+ "coleta_fim": "2026-11-28T04:01:04Z",
+ "tipo": "contagem nos arquivos inteiros do CNPJ de 2026-11; amostra da medição 7 (só do cache) para os fornecedores",
+ "fonte": "Receita Federal, dados abertos do CNPJ, pasta Dados/Cadastros/CNPJ/2026-11 de arquivos.receitafederal.gov.br",
+ "mes_de_referencia": "2026-11",
+ "listagem": {
+  "feita_em": "2026-11-28T03:40:28Z",
+  "arquivos": 37,
+  "bytes": 7870490248,
+  "etags_iguais_aos_da_medicao_14": 37
+ },
+ "requisicoes_a_receita": {
+  "downloads_e_listagem": 14,
+  "leitura_dos_socios": 10,
+  "execucoes_do_passo_baixar": 2
+ },
+ "download": {
+  "arquivos": [
+   {
+    "nome": "Empresas0.zip",
+    "bytes": 580989288,
+    "etag": "634cb2ae4508d645449059ad35c83d4b",
+    "modificado_em": "2026-11-16T10:01:04Z",
+    "sha256": "f36cb562cf6e21aaa54b5cabaa1f2590db8fc32c2974e6e6d7b384b2485fd395",
+    "bytes_descompactados": 2395622476,
+    "segundos": 114.4,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:31:08Z"
+   },
+   {
+    "nome": "Empresas1.zip",
+    "bytes": 77906042,
+    "etag": "5a0fa9a947fb37d43fa89ce02161a907",
+    "modificado_em": "2026-11-16T10:01:11Z",
+    "sha256": "5aaa6308485098878c8f0da9a66a63af09b3d50aaf5fccb4eb70479fb12951b9",
+    "bytes_descompactados": 325910903,
+    "segundos": 17.9,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:33:02Z"
+   },
+   {
+    "nome": "Empresas2.zip",
+    "bytes": 79128361,
+    "etag": "5af8138a2c17168a6c089b4d8318f761",
+    "modificado_em": "2026-11-16T10:01:17Z",
+    "sha256": "c4e99e15ba36ec0540259a2ac1811e2e471e92eb64739f962dfc9086e36284ef",
+    "bytes_descompactados": 344239541,
+    "segundos": 19.6,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:33:20Z"
+   },
+   {
+    "nome": "Empresas3.zip",
+    "bytes": 85101965,
+    "etag": "699a1eefc63db5d43c6d71c6c8f98d22",
+    "modificado_em": "2026-11-16T10:01:25Z",
+    "sha256": "f6325f66148a19070d82148f9a7c99128c05da30c0fcac3650194b43f4ed1b31",
+    "bytes_descompactados": 349189888,
+    "segundos": 18.9,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:33:40Z"
+   },
+   {
+    "nome": "Empresas4.zip",
+    "bytes": 90215342,
+    "etag": "670aa8b9771fda43286da3d6187b3516",
+    "modificado_em": "2026-11-16T10:01:32Z",
+    "sha256": "3b64f3e6363a562347000e637993b9019dbaabeb8f67d197069ee63d27792000",
+    "bytes_descompactados": 353825570,
+    "segundos": 21.5,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:33:58Z"
+   },
+   {
+    "nome": "Empresas5.zip",
+    "bytes": 97296322,
+    "etag": "3bf3352292f28ffa030883743469ee75",
+    "modificado_em": "2026-11-16T10:01:40Z",
+    "sha256": "17770d440a4d4368097bca90d0eed913213ae3e4f61e6ff12c2ec4d86ec4b167",
+    "bytes_descompactados": 352310814,
+    "segundos": 21.2,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:34:20Z"
+   },
+   {
+    "nome": "Empresas6.zip",
+    "bytes": 94174592,
+    "etag": "d1aafba4c4c868cbe4d2fe01017dcff4",
+    "modificado_em": "2026-11-16T10:01:47Z",
+    "sha256": "764cc83a399d2327114ab03f7e4080a4bbae2880c536030aefc2f1bd1b3a6c28",
+    "bytes_descompactados": 357879773,
+    "segundos": 21.2,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:34:41Z"
+   },
+   {
+    "nome": "Empresas7.zip",
+    "bytes": 98646283,
+    "etag": "a63fbf67eb0641c902ec7a6a5173d343",
+    "modificado_em": "2026-11-16T10:01:55Z",
+    "sha256": "cf0c88b5e7ef05a686655aae143d393d0376bccc52dfa8722d32bf347108d17c",
+    "bytes_descompactados": 355983757,
+    "segundos": 18.5,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:35:02Z"
+   },
+   {
+    "nome": "Empresas8.zip",
+    "bytes": 98698336,
+    "etag": "bf073645d067216431ac824788ad5bf0",
+    "modificado_em": "2026-11-16T10:02:03Z",
+    "sha256": "b652f1b0c63715488d512dc8bddfd4d2c0daf8216f4679e4943a79c8fccbefc7",
+    "bytes_descompactados": 356460999,
+    "segundos": 24.9,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:35:21Z"
+   },
+   {
+    "nome": "Empresas9.zip",
+    "bytes": 94274393,
+    "etag": "1a55272265998443ec12398dbc29a636",
+    "modificado_em": "2026-11-16T10:02:10Z",
+    "sha256": "d02267281980adb4cbc83d7f5d09832d8821d9e35cdfd83fc7906d97d455b581",
+    "bytes_descompactados": 362067732,
+    "segundos": 21.5,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:35:46Z"
+   },
+   {
+    "nome": "Naturezas.zip",
+    "bytes": 1585,
+    "etag": "eda7a71e7eb72509fb6dbf462c373b1b",
+    "modificado_em": "2026-11-16T10:08:45Z",
+    "sha256": "fa33129202f8447ae00181d9db59e8245c4260595ade21e90862c1a297f088ea",
+    "bytes_descompactados": 4215,
+    "segundos": 1.3,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:36:07Z"
+   },
+   {
+    "nome": "Simples.zip",
+    "bytes": 313773702,
+    "etag": "230f921aa8dcd189b6bfa59b02b25ed5",
+    "modificado_em": "2026-11-16T10:09:10Z",
+    "sha256": "50ca9bbd0d8a3947c52bc3cf6451337bde15b988cc06d39425cd7a3e6e6c880b",
+    "bytes_descompactados": 3233720448,
+    "segundos": 69.3,
+    "tentativas": 1,
+    "baixado_em": "2026-11-28T03:36:09Z"
+   }
+  ],
+  "bytes": 1710206211,
+  "bytes_descompactados": 8787216116,
+  "segundos": 370.2
+ },
+ "conferencia_local": {
+  "segundos": 979.6,
+  "memoria": {
+   "pico_mib": 79.4,
+   "atual_mib": 56.2
+  }
+ },
+ "leiaute": {
+  "Empresas": {
+   "colunas": 7,
+   "codificacao": "um byte por caractere, sem bytes de 0x80 a 0x9F: compatível com latin-1",
+   "bytes_descompactados": 5553491453,
+   "bytes_fora_do_ascii": 10243,
+   "bytes_de_controle_c1": 0,
+   "bytes_nulos": 0,
+   "valido_em_utf8": false,
+   "linhas": 71068586,
+   "linhas_com_letra_no_cnpj_basico": 0,
+   "cnpjs_basicos_distintos_com_letra": 0,
+   "campos": {
+    "capital_social": {
+     "no formato": 71068586
+    },
+    "ente_federativo": {
+     "preenchido": 74562,
+     "vazio": 70994024
+    },
+    "natureza_juridica": {
+     "0000": 7,
+     "1015": 908,
+     "1023": 2636,
+     "1031": 12066,
+     "1040": 8,
+     "1058": 73,
+     "1066": 5677,
+     "1074": 163,
+     "1082": 354,
+     "1104": 888,
+     "1112": 638,
+     "1120": 3340,
+     "1139": 95,
+     "1147": 325,
+     "1155": 2009,
+     "1163": 3,
+     "1171": 65,
+     "1180": 346,
+     "1198": 4,
+     "1210": 1689,
+     "1228": 41,
+     "1236": 29,
+     "1244": 5637,
+     "1252": 4,
+     "1260": 31,
+     "1279": 171,
+     "1287": 1,
+     "1295": 28,
+     "1309": 115,
+     "1317": 71,
+     "1325": 1139,
+     "1333": 36324,
+     "1341": 1,
+     "1350": 1,
+     "2011": 1480,
+     "2038": 781,
+     "2046": 3194,
+     "2054": 103949,
+     "2062": 16994150,
+     "2070": 17856,
+     "2089": 399,
+     "2097": 351,
+     "2100": 1394,
+     "2127": 73362,
+     "2135": 46137537,
+     "2143": 46984,
+     "2151": 27732,
+     "2160": 720,
+     "2178": 677,
+     "2216": 115210,
+     "2224": 101934,
+     "2232": 101693,
+     "2240": 810005,
+     "2259": 298,
+     "2267": 41,
+     "2275": 3,
+     "2283": 391,
+     "2291": 26,
+     "2305": 213288,
+     "2313": 3390,
+     "2321": 178123,
+     "2330": 269,
+     "2348": 29127,
+     "3034": 24275,
+     "3069": 14266,
+     "3077": 669,
+     "3085": 339211,
+     "3107": 38,
+     "3115": 628,
+     "3131": 44401,
+     "3204": 144,
+     "3212": 57799,
+     "3220": 139437,
+     "3239": 91,
+     "3247": 63,
+     "3255": 191,
+     "3263": 1185,
+     "3271": 144151,
+     "3280": 451,
+     "3298": 8,
+     "3301": 2276,
+     "3310": 4,
+     "3328": 1250,
+     "3999": 1438970,
+     "4014": 215749,
+     "4090": 2958545,
+     "4120": 643506,
+     "5010": 134,
+     "5029": 478,
+     "5037": 9,
+     "8885": 1406
+    },
+    "porte": {
+     "": 4463,
+     "01": 53928115,
+     "03": 2185410,
+     "05": 14950598
+    },
+    "qualificacao_do_responsavel": {
+     "00": 2560,
+     "05": 607566,
+     "10": 80233,
+     "11": 315,
+     "12": 17276,
+     "13": 3373,
+     "16": 1865697,
+     "17": 134979,
+     "19": 310235,
+     "23": 1371,
+     "24": 438,
+     "28": 230007,
+     "31": 2286,
+     "32": 12658,
+     "34": 215401,
+     "36": 1605,
+     "39": 186,
+     "40": 233,
+     "41": 135,
+     "42": 8514,
+     "43": 132102,
+     "46": 8,
+     "49": 17276917,
+     "50": 46119254,
+     "51": 2958546,
+     "54": 461,
+     "59": 643505,
+     "60": 51,
+     "61": 92,
+     "62": 9,
+     "64": 22257,
+     "65": 420316
+    }
+   },
+   "cnpjs_basicos_repetidos": 1,
+   "arquivos": [
+    {
+     "nome": "Empresas0.zip",
+     "linhas": 30614846,
+     "bytes_descompactados": 2395622476,
+     "segundos": 232.9,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas1.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 325910903,
+     "segundos": 34.3,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas2.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 344239541,
+     "segundos": 35.2,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas3.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 349189888,
+     "segundos": 34.1,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas4.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 353825570,
+     "segundos": 34.0,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas5.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 352310814,
+     "segundos": 34.4,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas6.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 357879773,
+     "segundos": 34.0,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas7.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 355983757,
+     "segundos": 33.9,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas8.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 356460999,
+     "segundos": 35.3,
+     "sha256_confere": true
+    },
+    {
+     "nome": "Empresas9.zip",
+     "linhas": 4494860,
+     "bytes_descompactados": 362067732,
+     "segundos": 34.1,
+     "sha256_confere": true
+    }
+   ],
+   "repetidos_sem_o_cnpj": [
+    {
+     "ocorrencias": 2,
+     "mesmo_arquivo": true,
+     "linhas_seguidas": true,
+     "colunas_diferentes": [
+      "razao_social",
+      "natureza_juridica",
+      "qualificacao_do_responsavel",
+      "porte"
+     ],
+     "na_amostra_da_medicao_7": false
+    }
+   ]
+  },
+  "Simples": {
+   "colunas": 7,
+   "codificacao": "só ASCII: compatível com latin-1 e com UTF-8",
+   "bytes_descompactados": 3233720448,
+   "bytes_fora_do_ascii": 0,
+   "bytes_de_controle_c1": 0,
+   "bytes_nulos": 0,
+   "valido_em_utf8": true,
+   "linhas": 51328896,
+   "linhas_com_letra_no_cnpj_basico": 0,
+   "cnpjs_basicos_distintos_com_letra": 0,
+   "campos": {
+    "data_de_exclusao_do_mei": {
+     "00000000": 30983866,
+     "no formato": 20345030
+    },
+    "data_de_exclusao_do_simples": {
+     "00000000": 25501029,
+     "no formato": 25827867
+    },
+    "data_de_opcao_pelo_mei": {
+     "00000000": 13485485,
+     "no formato": 37843411
+    },
+    "data_de_opcao_pelo_simples": {
+     "00000000": 2,
+     "no formato": 51328894
+    },
+    "opcao_pelo_mei": {
+     "N": 33482372,
+     "S": 17846524
+    },
+    "opcao_pelo_simples": {
+     "N": 24995499,
+     "S": 26333397
+    }
+   },
+   "cnpjs_basicos_repetidos": 0,
+   "arquivos": [
+    {
+     "nome": "Simples.zip",
+     "linhas": 51328896,
+     "bytes_descompactados": 3233720448,
+     "segundos": 437.0,
+     "sha256_confere": true
+    }
+   ]
+  },
+  "Socios": {
+   "colunas": 11,
+   "codificacao": "um byte por caractere, sem bytes de 0x80 a 0x9F: compatível com latin-1",
+   "bytes_descompactados": 2934633758,
+   "bytes_fora_do_ascii": 36,
+   "bytes_de_controle_c1": 0,
+   "bytes_nulos": 0,
+   "valido_em_utf8": false,
+   "linhas": 28671796,
+   "linhas_com_letra_no_cnpj_basico": 0,
+   "cnpjs_basicos_distintos_com_letra": 0,
+   "campos": {
+    "qualificacao": {
+     "00": 37,
+     "05": 827000,
+     "08": 15836,
+     "09": 14,
+     "10": 397248,
+     "13": 2,
+     "14": 10,
+     "15": 7,
+     "16": 1511291,
+     "17": 21,
+     "18": 2068,
+     "20": 71969,
+     "21": 268,
+     "22": 6177899,
+     "23": 379,
+     "24": 390,
+     "25": 212,
+     "26": 1006,
+     "28": 51157,
+     "29": 2170,
+     "30": 151124,
+     "31": 73796,
+     "33": 1392,
+     "37": 52360,
+     "38": 33463,
+     "47": 1,
+     "49": 18299706,
+     "50": 18,
+     "52": 86254,
+     "53": 30057,
+     "54": 2931,
+     "56": 2,
+     "57": 1,
+     "58": 1,
+     "59": 438191,
+     "63": 14492,
+     "64": 1,
+     "65": 426040,
+     "66": 145,
+     "67": 3,
+     "68": 28,
+     "69": 11,
+     "70": 292,
+     "71": 198,
+     "72": 650,
+     "73": 139,
+     "74": 194,
+     "75": 30,
+     "78": 1223,
+     "79": 69
+    },
+    "tipo_de_socio": {
+     "1": 752015,
+     "2": 27906977,
+     "3": 12804
+    }
+   }
+  }
+ },
+ "naturezas": {
+  "codigos": 92,
+  "fora_da_tabela_do_codigo": [],
+  "da_tabela_do_codigo_ausentes": []
+ },
+ "socios": {
+  "arquivos": [
+   {
+    "nome": "Socios0.zip",
+    "bytes": 255704600,
+    "bytes_descompactados": 1075392400,
+    "linhas": 10499446,
+    "segundos": 71.2,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios1.zip",
+    "bytes": 49557823,
+    "bytes_descompactados": 206185039,
+    "linhas": 2019150,
+    "segundos": 15.4,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios2.zip",
+    "bytes": 49062173,
+    "bytes_descompactados": 206394523,
+    "linhas": 2019150,
+    "segundos": 16.0,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios3.zip",
+    "bytes": 49029338,
+    "bytes_descompactados": 207188957,
+    "linhas": 2019150,
+    "segundos": 15.8,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios4.zip",
+    "bytes": 49569340,
+    "bytes_descompactados": 206567681,
+    "linhas": 2019150,
+    "segundos": 15.5,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios5.zip",
+    "bytes": 49052806,
+    "bytes_descompactados": 206261505,
+    "linhas": 2019150,
+    "segundos": 15.8,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios6.zip",
+    "bytes": 49138696,
+    "bytes_descompactados": 206845542,
+    "linhas": 2019150,
+    "segundos": 15.3,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios7.zip",
+    "bytes": 49324881,
+    "bytes_descompactados": 207048787,
+    "linhas": 2019150,
+    "segundos": 14.6,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios8.zip",
+    "bytes": 49387258,
+    "bytes_descompactados": 206215955,
+    "linhas": 2019150,
+    "segundos": 15.9,
+    "tentativas": 1
+   },
+   {
+    "nome": "Socios9.zip",
+    "bytes": 49168829,
+    "bytes_descompactados": 206533369,
+    "linhas": 2019150,
+    "segundos": 15.1,
+    "tentativas": 1
+   }
+  ],
+  "segundos": 210.6,
+  "memoria_antes": {
+   "pico_mib": 31.2,
+   "atual_mib": 28.8
+  },
+  "memoria_depois": {
+   "pico_mib": 45.2,
+   "atual_mib": 35.6
+  },
+  "cnpjs_da_amostra_com_quadro": 3368
+ },
+ "fornecedores_da_amostra_m07": {
+  "linhas_da_amostra": 19608,
+  "fornecedores_com_linha_pj": 3887,
+  "cnpjs_basicos": 3860,
+  "em_empresas": 3860,
+  "no_simples": 3146,
+  "fornecedores_distintos": 3887,
+  "visiveis": 1413,
+  "mascarados": 2474,
+  "por_classe": {
+   "CNPJ de uma pessoa": 1996,
+   "pessoa jurídica": 1413,
+   "empresário individual": 478
+  },
+  "por_motivo": [
+   {
+    "classe": "CNPJ de uma pessoa",
+    "motivo": "limitada com um sócio só, tipo 2",
+    "fornecedores": 1996
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "limitada com mais de um sócio",
+    "fornecedores": 1071
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "demais naturezas",
+    "fornecedores": 253
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "natureza 2135 sem opção pelo MEI",
+    "fornecedores": 245
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "opção pelo MEI e natureza 2135",
+    "fornecedores": 232
+   },
+   {
+    "classe": "pessoa jurídica",
+    "motivo": "limitada com um sócio só, pessoa jurídica",
+    "fornecedores": 89
+   },
+   {
+    "classe": "empresário individual",
+    "motivo": "opção pelo MEI, natureza 2062",
+    "fornecedores": 1
+   }
+  ],
+  "fora_da_base": 0,
+  "natureza_fora_da_tabela": 0,
+  "linhas_da_amostra_por_classe": {
+   "CNPJ de uma pessoa": 11169,
+   "pessoa jurídica": 6162,
+   "empresário individual": 1675
+  },
+  "por_natureza": {
+   "2062": {
+    "descricao": "Sociedade Empresária Limitada",
+    "CNPJ de uma pessoa": 1993,
+    "empresário individual": 1,
+    "pessoa jurídica": 1150
+   },
+   "2135": {
+    "descricao": "Empresário (Individual)",
+    "empresário individual": 477
+   },
+   "2054": {
+    "descricao": "Sociedade Anônima Fechada",
+    "pessoa jurídica": 80
+   },
+   "3999": {
+    "descricao": "Associação Privada",
+    "pessoa jurídica": 79
+   },
+   "3069": {
+    "descricao": "Fundação Privada",
+    "pessoa jurídica": 24
+   },
+   "2143": {
+    "descricao": "Cooperativa",
+    "pessoa jurídica": 22
+   },
+   "2046": {
+    "descricao": "Sociedade Anônima Aberta",
+    "pessoa jurídica": 16
+   },
+   "2240": {
+    "descricao": "Sociedade Simples Limitada",
+    "CNPJ de uma pessoa": 3,
+    "pessoa jurídica": 10
+   },
+   "2011": {
+    "descricao": "Empresa Pública",
+    "pessoa jurídica": 8
+   },
+   "1104": {
+    "descricao": "Autarquia Federal",
+    "pessoa jurídica": 4
+   },
+   "2232": {
+    "descricao": "Sociedade Simples Pura",
+    "pessoa jurídica": 4
+   },
+   "3131": {
+    "descricao": "Entidade Sindical",
+    "pessoa jurídica": 4
+   },
+   "2038": {
+    "descricao": "Sociedade de Economia Mista",
+    "pessoa jurídica": 3
+   },
+   "3077": {
+    "descricao": "Serviço Social Autônomo",
+    "pessoa jurídica": 3
+   },
+   "1074": {
+    "descricao": "Órgão Público do Poder Judiciário Federal",
+    "pessoa jurídica": 1
+   },
+   "1082": {
+    "descricao": "Órgão Público do Poder Judiciário Estadual",
+    "pessoa jurídica": 1
+   },
+   "1120": {
+    "descricao": "Autarquia Municipal",
+    "pessoa jurídica": 1
+   },
+   "1147": {
+    "descricao": "Fundação Pública de Direito Público Estadual ou do Distrito Federal",
+    "pessoa jurídica": 1
+   },
+   "1171": {
+    "descricao": "Órgão Público Autônomo Estadual ou do Distrito Federal",
+    "pessoa jurídica": 1
+   },
+   "3220": {
+    "descricao": "Organização Religiosa",
+    "pessoa jurídica": 1
+   }
+  },
+  "opcao_pelo_mei": {
+   "N": 2915,
+   "fora do Simples": 739,
+   "S": 233
+  },
+  "limitadas_por_quadro_de_socios": {
+   "1 sócio(s), tipo 2": 1997,
+   "2 sócio(s), tipo 2": 708,
+   "3+ sócio(s), tipo 2": 215,
+   "1 sócio(s), tipo 1": 89,
+   "2 sócio(s), tipo 1": 49,
+   "3+ sócio(s), tipo misto": 41,
+   "2 sócio(s), tipo misto": 33,
+   "3+ sócio(s), tipo 1": 25
+  },
+  "natureza_da_fonte_contra_a_do_cadastro": {
+   "igual": 3843,
+   "diferente": 44
+  },
+  "naturezas_que_mudaram": {
+   "2135 -> 2062": 36,
+   "2062/2135 -> 2062": 5,
+   "2062 -> 2054": 2,
+   "2232 -> 2062": 1
+  },
+  "classe_pela_natureza_da_fonte_contra_classe_pelo_cadastro": {
+   "sem confirmação de pessoa jurídica -> CNPJ de uma pessoa": 1963,
+   "sem confirmação de pessoa jurídica -> pessoa jurídica": 1154,
+   "empresário individual -> empresário individual": 478,
+   "pessoa jurídica -> pessoa jurídica": 252,
+   "empresário individual -> CNPJ de uma pessoa": 28,
+   "empresário individual -> pessoa jurídica": 7,
+   "natureza informada ausente ou múltipla -> CNPJ de uma pessoa": 5
+  },
+  "com_nome_no_padrao_de_empresario_individual_na_fonte": {
+   "empresário individual -> empresário individual": 280,
+   "empresário individual -> CNPJ de uma pessoa": 21,
+   "sem confirmação de pessoa jurídica -> CNPJ de uma pessoa": 11,
+   "empresário individual -> pessoa jurídica": 6,
+   "natureza informada ausente ou múltipla -> CNPJ de uma pessoa": 4,
+   "sem confirmação de pessoa jurídica -> pessoa jurídica": 1
+  },
+  "visiveis_com_nome_no_padrao_de_empresario_individual_na_fonte": 7
+ },
+ "ressalvas": [
+  "A amostra da medição 7 cobre resultados de 2025-11 a 2026-10; o cadastro é o de 2026-11. Um fornecedor pode ter mudado de natureza, de opção pelo MEI ou de quadro de sócios entre as duas datas.",
+  "A amostra é por conglomerado (dias e páginas): as proporções valem para a amostra, não para o acervo.",
+  "A memória é a do processo inteiro do passo 'socios', medida pelo sistema operacional (pico do conjunto de trabalho no Windows).",
+  "Os tempos dependem da conexão e da máquina em que o script rodou.",
+  "A Receita não publica soma de verificação: o SHA-256 foi calculado aqui, no download."
+ ]
+}

@@ -1,0 +1,230 @@
+"""Download dos arquivos do CNPJ da Receita para `dados/cnpj/`, fora do Git.
+
+A Receita não publica soma de verificação. O download se confere de três jeitos: o tamanho
+contra a listagem da pasta (e contra o Content-Length e o etag da resposta, quando vêm), o CRC
+que o próprio zip guarda, lido em fluxo enquanto os bytes chegam, e o diretório central do zip,
+que precisa ter um único arquivo, comprimido em deflate. Só depois disso o arquivo `.parcial`
+ganha o nome final.
+
+O download é idempotente: um arquivo que já está na pasta com o tamanho da listagem, e cujo
+manifesto registra o mesmo etag e o mesmo tamanho, não é baixado de novo. O manifesto guarda,
+para cada arquivo, nome, tamanho, etag e data da listagem, o SHA-256 calculado aqui e o tempo de
+download.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import time
+import zipfile
+from pathlib import Path
+
+from investigacao.cadastro_cnpj import ArquivoInvalido, membro_unico
+from investigacao.coleta import Coletor, ErroDeColeta, FalhaDeRede
+
+# Folga exigida além do que falta baixar. O cruzamento grava só os zips (1,7 GB em 2026-11): a
+# descompactação é em fluxo e não vai para o disco.
+FOLGA_EM_DISCO = 5 * 1024 ** 3
+MAX_TENTATIVAS = 3
+GIB = 1024 ** 3
+
+
+class EspacoInsuficiente(ErroDeColeta):
+    pass
+
+
+class DownloadInvalido(ErroDeColeta):
+    """O arquivo baixado não confere com a listagem ou não é o zip esperado."""
+
+
+class DownloadIncompleto(DownloadInvalido):
+    """A conexão terminou antes do tamanho da listagem. Pode ser tentado de novo."""
+
+
+def _gib(quantidade: int) -> str:
+    return f"{quantidade / GIB:.2f} GiB"
+
+
+def conferir_espaco(pasta: Path, necessario: int, folga: int = FOLGA_EM_DISCO, uso_do_disco=shutil.disk_usage) -> int:
+    """Confere se cabe o download na pasta, com folga. Devolve os bytes livres; se não couber, para."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    livre = uso_do_disco(pasta).free
+    if livre < necessario + folga:
+        raise EspacoInsuficiente(
+            f"Espaço livre insuficiente em {pasta}: {_gib(livre)} livres; o download precisa de "
+            f"{_gib(necessario)}, mais {_gib(folga)} de folga. Libere espaço e rode de novo.")
+    return livre
+
+
+def ler_manifesto(caminho: Path) -> dict | None:
+    return json.loads(caminho.read_text(encoding="utf-8")) if caminho.is_file() else None
+
+
+def gravar_manifesto(caminho: Path, manifesto: dict) -> None:
+    """Grava por arquivo provisório e troca de nome: um download interrompido não corrompe o manifesto."""
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    provisorio = caminho.with_name(caminho.name + ".tmp")
+    provisorio.write_text(json.dumps(manifesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    os.replace(provisorio, caminho)
+
+
+def ja_baixado(entrada: dict, registro: dict | None, pasta: Path) -> bool:
+    """O arquivo da listagem já está na pasta: mesmo tamanho em disco e, no manifesto, mesmo etag e tamanho."""
+    destino = pasta / entrada["nome"]
+    return (registro is not None and registro.get("etag") == entrada["etag"] and registro.get("bytes") == entrada["bytes"]
+            and destino.is_file() and destino.stat().st_size == entrada["bytes"])
+
+
+def _sem_aspas(etag: str | None) -> str | None:
+    if etag is None:
+        return None
+    etag = etag.strip()
+    if etag.startswith("W/"):
+        etag = etag[2:]
+    return etag.strip('"') or None
+
+
+def conferir_cabecalhos(resposta, entrada: dict) -> None:
+    """Status 200 e, quando vêm na resposta, Content-Length e etag iguais aos da listagem."""
+    nome = entrada["nome"]
+    if resposta.status != 200:
+        raise DownloadInvalido(f"{nome}: a Receita respondeu {resposta.status}")
+    declarado = resposta.cabecalho("content-length")
+    if declarado is not None and declarado.strip() != str(entrada["bytes"]):
+        raise DownloadInvalido(f"{nome}: Content-Length {declarado.strip()[:20]} difere dos {entrada['bytes']} bytes da listagem")
+    etag = _sem_aspas(resposta.cabecalho("etag"))
+    if etag is not None and etag != entrada["etag"]:
+        raise DownloadInvalido(f"{nome}: o etag da resposta difere do da listagem; o arquivo mudou depois da listagem")
+
+
+def _conferir_diretorio_central(caminho: Path, nome: str, descompactados: int) -> None:
+    try:
+        with zipfile.ZipFile(caminho) as arquivo:
+            membros = arquivo.infolist()
+    except (zipfile.BadZipFile, OSError) as erro:
+        raise DownloadInvalido(f"{nome}: diretório central ilegível ({type(erro).__name__})") from None
+    if len(membros) != 1:
+        raise DownloadInvalido(f"{nome}: o diretório central lista {len(membros)} arquivos, não 1")
+    membro = membros[0]
+    if membro.compress_type != zipfile.ZIP_DEFLATED or membro.flag_bits & 0x1:
+        raise DownloadInvalido(f"{nome}: o diretório central não descreve um arquivo deflate sem cifra")
+    if membro.file_size != descompactados:
+        raise DownloadInvalido(f"{nome}: o diretório central diz {membro.file_size} bytes descompactados, "
+                               f"a leitura deu {descompactados}")
+
+
+def _ate_o_tamanho(resposta, entrada: dict, ao_passar=None):
+    """Os blocos da resposta, parando se ela passar do tamanho da listagem."""
+    gravados = 0
+    for bloco in resposta.blocos:
+        gravados += len(bloco)
+        if gravados > entrada["bytes"]:
+            raise DownloadInvalido(f"{entrada['nome']}: a resposta passa dos {entrada['bytes']} bytes da listagem")
+        if ao_passar is not None:
+            ao_passar(bloco)
+        yield bloco
+
+
+def _consumir(resposta, entrada: dict, fonte, leitor):
+    """Passa o zip ao leitor e lê o resto da resposta. Separa resposta cortada de zip errado.
+
+    O CRC é conferido antes do diretório central chegar, e um erro de leiaute pode vir antes do
+    fim: só depois de ler o resto dá para saber se a resposta veio cortada.
+    """
+    try:
+        resultado = leitor(fonte)
+    except ArquivoInvalido as erro:
+        for _ in fonte:
+            pass
+        if resposta.bytes_lidos < entrada["bytes"]:
+            raise DownloadIncompleto(f"{entrada['nome']}: a conexão terminou em {resposta.bytes_lidos} "
+                                     f"de {entrada['bytes']} bytes") from None
+        raise DownloadInvalido(f"{entrada['nome']}: {erro}") from None
+    for _ in fonte:  # o resto do zip: o diretório central
+        pass
+    if resposta.bytes_lidos != entrada["bytes"]:
+        raise DownloadIncompleto(f"{entrada['nome']}: chegaram {resposta.bytes_lidos} de {entrada['bytes']} bytes")
+    return resultado
+
+
+def _descompactar(blocos) -> int:
+    """Bytes descompactados do único arquivo do zip; deflate, tamanho e CRC conferidos no caminho."""
+    return sum(len(parte) for parte in membro_unico(blocos))
+
+
+def _baixar_uma_vez(coletor: Coletor, url: str, entrada: dict, parcial: Path, relogio) -> dict:
+    nome = entrada["nome"]
+    soma = hashlib.sha256()
+    inicio = relogio()
+    with coletor.fluxo(url) as resposta:
+        conferir_cabecalhos(resposta, entrada)
+        with parcial.open("wb") as saida:
+            def gravar(bloco):
+                saida.write(bloco)
+                soma.update(bloco)
+
+            descompactados = _consumir(resposta, entrada, _ate_o_tamanho(resposta, entrada, gravar), _descompactar)
+        baixado_em = resposta.coletado_em
+    _conferir_diretorio_central(parcial, nome, descompactados)
+    return {"nome": nome, "bytes": entrada["bytes"], "etag": entrada["etag"], "modificado_em": entrada.get("modificado_em"),
+            "sha256": soma.hexdigest(), "bytes_descompactados": descompactados, "baixado_em": baixado_em,
+            "segundos": round(relogio() - inicio, 1)}
+
+
+def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relogio=time.perf_counter) -> dict:
+    """Baixa um zip da listagem para `pasta`, passando por `<nome>.parcial`, e devolve o registro do manifesto.
+
+    `entrada` é uma linha da listagem da pasta (nome, bytes, etag, modificado_em). Queda de conexão
+    ou resposta mais curta que a listagem tem até MAX_TENTATIVAS, todas contadas no teto. Qualquer
+    outra divergência para na hora. O nome final só aparece depois das conferências.
+    """
+    nome = entrada["nome"]
+    if not entrada.get("bytes") or not entrada.get("etag"):
+        raise DownloadInvalido(f"{nome}: a listagem não traz tamanho e etag")
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino, parcial = pasta / nome, pasta / f"{nome}.parcial"
+    for tentativa in range(1, MAX_TENTATIVAS + 1):
+        parcial.unlink(missing_ok=True)
+        try:
+            registro = _baixar_uma_vez(coletor, url, entrada, parcial, relogio)
+        except (FalhaDeRede, DownloadIncompleto):
+            parcial.unlink(missing_ok=True)
+            if tentativa == MAX_TENTATIVAS:
+                raise
+            coletor.dormir(10 * tentativa)
+            continue
+        except BaseException:
+            parcial.unlink(missing_ok=True)
+            raise
+        os.replace(parcial, destino)
+        return {**registro, "tentativas": tentativa}
+    raise AssertionError("inalcançável")
+
+
+def ler_sem_gravar(coletor: Coletor, url: str, entrada: dict, leitor, relogio=time.perf_counter):
+    """Lê um zip da listagem direto da resposta, sem gravar em disco nem no cache.
+
+    `leitor` recebe os blocos do zip e devolve o resultado da leitura (por exemplo,
+    `contar_socios`). Valem as conferências do download: status, Content-Length, etag, tamanho da
+    listagem e CRC. Queda de conexão ou resposta cortada tem até MAX_TENTATIVAS, e o leitor
+    recomeça do zero a cada uma. Devolve (resultado, registro com nome, bytes, segundos e tentativas).
+    """
+    if not entrada.get("bytes") or not entrada.get("etag"):
+        raise DownloadInvalido(f"{entrada['nome']}: a listagem não traz tamanho e etag")
+    for tentativa in range(1, MAX_TENTATIVAS + 1):
+        inicio = relogio()
+        try:
+            with coletor.fluxo(url) as resposta:
+                conferir_cabecalhos(resposta, entrada)
+                resultado = _consumir(resposta, entrada, _ate_o_tamanho(resposta, entrada), leitor)
+                lido_em = resposta.coletado_em
+        except (FalhaDeRede, DownloadIncompleto):
+            if tentativa == MAX_TENTATIVAS:
+                raise
+            coletor.dormir(10 * tentativa)
+            continue
+        return resultado, {"nome": entrada["nome"], "bytes": entrada["bytes"], "etag": entrada["etag"],
+                           "lido_em": lido_em, "segundos": round(relogio() - inicio, 1), "tentativas": tentativa}
+    raise AssertionError("inalcançável")

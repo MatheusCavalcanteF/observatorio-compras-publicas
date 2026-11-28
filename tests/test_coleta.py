@@ -170,8 +170,10 @@ def test_catalogo_versionado_tem_os_tetos_combinados():
     assert catalogo["intervalo"] == 1.0 and catalogo["bloqueios"] == 3
     assert catalogo["fontes"]["dadosabertos.compras.gov.br"]["teto"] == 1500
     assert catalogo["fontes"]["pncp.gov.br"]["teto"] == 800
+    # 22 arquivos por mês no cruzamento do CNPJ, mais a listagem e alguma nova tentativa.
+    assert catalogo["fontes"]["arquivos.receitafederal.gov.br"]["teto"] == 60
     demais = {d: f["teto"] for d, f in catalogo["fontes"].items()
-              if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br")}
+              if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br", "arquivos.receitafederal.gov.br")}
     assert demais and set(demais.values()) == {30}
 
 
@@ -240,3 +242,225 @@ def test_registro_anota_o_metodo(tmp_path):
     coletor.obter(URL, metodo="PROPFIND", cabecalhos={"Depth": "1"})
     linha = json.loads((tmp_path / "_registro.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert (linha["metodo"], linha["status"]) == ("PROPFIND", 207)
+
+
+# --- GET em fluxo, para arquivos grandes ---
+
+class FalsoFluxo:
+    """Transporte em fluxo falso. Cada resposta é (status, cabeçalhos, blocos); um bloco que é
+    exceção é levantado quando a leitura chega nele, como uma conexão que cai no meio."""
+
+    def __init__(self, respostas):
+        self.respostas = list(respostas)
+        self.chamadas = []
+        self.fechadas = 0
+        self.lidos = 0
+        self.agora = 100.0
+        self.esperas = []
+
+    def transporte(self, url, cabecalhos, tempo_limite):
+        self.chamadas.append((url, cabecalhos))
+        self.agora += 0.25
+        status, cabecalhos_resposta, blocos = self.respostas.pop(0) if self.respostas else (200, {}, [b"ok"])
+
+        def gerar():
+            for bloco in blocos:
+                if isinstance(bloco, BaseException):
+                    raise bloco
+                self.lidos += 1
+                self.agora += 1.0
+                yield bloco
+
+        def fechar():
+            self.fechadas += 1
+
+        return status, cabecalhos_resposta, gerar(), fechar
+
+    def dormir(self, segundos):
+        self.esperas.append(segundos)
+        self.agora += segundos
+
+    def relogio(self):
+        return self.agora
+
+
+def novo_fluxo(tmp_path, respostas=()):
+    falso = FalsoFluxo(respostas)
+    coletor = coleta.Coletor(catalogo=CATALOGO, pasta_cache=tmp_path, transporte=None, dormir=falso.dormir,
+                             relogio=falso.relogio, transporte_em_fluxo=falso.transporte)
+    return coletor, falso
+
+
+def _registro(tmp_path):
+    return [json.loads(linha) for linha in (tmp_path / "_registro.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_fluxo_entrega_os_blocos_sem_cache_e_registra_os_bytes(tmp_path):
+    cabecalhos = {"Content-Length": "6", "ETag": '"abc"', "Set-Cookie": "x"}
+    coletor, falso = novo_fluxo(tmp_path, [(200, cabecalhos, [b"abc", b"def"])])
+    with coletor.fluxo(URL) as resposta:
+        assert resposta.status == 200 and b"".join(resposta.blocos) == b"abcdef"
+        assert resposta.bytes_lidos == 6
+        assert resposta.cabecalho("etag") == '"abc"' and resposta.cabecalho("set-cookie") is None
+    assert falso.fechadas == 1
+    # Nada no cache: só a conta do teto e o registro de chamadas.
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["_orcamento", "_registro.jsonl"]
+    assert coletor.no_cache(URL) is None
+    linha, = _registro(tmp_path)
+    assert (linha["metodo"], linha["status"], linha["bytes"], linha["em_fluxo"]) == ("GET", 200, 6, True)
+    assert coletor.orcamento()["fonte.exemplo.gov.br"]["requisicoes"] == 1
+
+
+def test_fluxo_le_um_bloco_de_cada_vez(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(200, {}, [b"a", b"b", b"c"])])
+    with coletor.fluxo(URL) as resposta:
+        assert falso.lidos == 0
+        assert next(resposta.blocos) == b"a" and falso.lidos == 1
+
+
+def test_fluxo_usa_o_user_agent_do_projeto_e_so_get(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path)
+    with coletor.fluxo(URL) as resposta:
+        list(resposta.blocos)
+    url, cabecalhos = falso.chamadas[0]
+    assert url == URL and set(cabecalhos) == {"Accept", "User-Agent"}
+    assert cabecalhos["User-Agent"] == coleta.USER_AGENT and "@" not in cabecalhos["User-Agent"]
+    with pytest.raises(TypeError):
+        coletor.fluxo(URL, metodo="POST")
+
+
+@pytest.mark.parametrize("url", [
+    "https://exemplo.com/x",
+    "http://fonte.exemplo.gov.br/x",
+    "https://usuario:senha@fonte.exemplo.gov.br/x",
+])
+def test_fluxo_recusa_dominio_fora_do_catalogo_sem_rede(tmp_path, url):
+    coletor, falso = novo_fluxo(tmp_path)
+    with pytest.raises(coleta.DominioForaDoCatalogo):
+        with coletor.fluxo(url):
+            pass
+    assert falso.chamadas == []
+
+
+def test_fluxo_recusa_redirecionamento_para_fora_do_catalogo(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(302, {"Location": "https://exemplo.com/arquivo.zip"}, [])])
+    with pytest.raises(coleta.DominioForaDoCatalogo):
+        with coletor.fluxo(URL):
+            pass
+    assert len(falso.chamadas) == 1 and falso.fechadas == 1
+
+
+def test_fluxo_segue_redirecionamento_no_catalogo_e_conta_as_duas_chamadas(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(302, {"Location": "/novo.zip"}, []), (200, {}, [b"zip"])])
+    with coletor.fluxo(URL) as resposta:
+        assert resposta.url == "https://fonte.exemplo.gov.br/novo.zip" and b"".join(resposta.blocos) == b"zip"
+    assert coletor.orcamento()["fonte.exemplo.gov.br"]["requisicoes"] == 2
+    assert [linha["status"] for linha in _registro(tmp_path)] == [302, 200]
+
+
+def test_fluxo_recusa_redirecionamento_em_circulo(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(302, {"Location": URL}, [])])
+    with pytest.raises(coleta.ErroDeColeta, match="círculo"):
+        with coletor.fluxo(URL):
+            pass
+
+
+def test_fluxo_tenta_de_novo_antes_do_corpo_e_todas_contam(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(503, {}, []), (0, {}, []), (200, {}, [b"ok"])])
+    with coletor.fluxo(URL) as resposta:
+        assert b"".join(resposta.blocos) == b"ok"
+    assert coletor.orcamento()["fonte.exemplo.gov.br"]["requisicoes"] == 3
+    assert [linha["status"] for linha in _registro(tmp_path)] == [503, 0, 200]
+    assert falso.fechadas == 3
+
+
+def test_queda_no_meio_do_corpo_vira_falha_de_rede_sem_nova_tentativa(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(200, {}, [b"abc", ConnectionResetError("caiu")])])
+    with pytest.raises(coleta.FalhaDeRede, match="depois de 3 bytes"):
+        with coletor.fluxo(URL) as resposta:
+            list(resposta.blocos)
+    assert len(falso.chamadas) == 1 and falso.fechadas == 1
+    linha, = _registro(tmp_path)
+    assert linha["bytes"] == 3
+
+
+def test_leitura_incompleta_do_http_tambem_vira_falha_de_rede(tmp_path):
+    import http.client
+    coletor, _ = novo_fluxo(tmp_path, [(200, {}, [b"abc", http.client.IncompleteRead(b"")])])
+    with pytest.raises(coleta.FalhaDeRede):
+        with coletor.fluxo(URL) as resposta:
+            list(resposta.blocos)
+
+
+def test_fluxo_respeita_o_teto_e_o_bloqueio(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(429, {}, []), (403, {}, []), (429, {}, [])])
+    with pytest.raises(coleta.FonteBloqueada):
+        with coletor.fluxo(URL):
+            pass
+    assert len(falso.chamadas) == 3 and falso.fechadas == 3
+    coletor, falso = novo_fluxo(tmp_path / "outro")
+    for _ in range(5):
+        with coletor.fluxo(URL) as resposta:
+            list(resposta.blocos)
+    with pytest.raises(coleta.TetoAtingido):
+        with coletor.fluxo(URL):
+            pass
+    assert len(falso.chamadas) == 5
+
+
+def test_intervalo_conta_do_fim_do_download(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(200, {}, [b"a", b"b", b"c"]), (200, {}, [b"d"])])
+    with coletor.fluxo(URL) as resposta:
+        list(resposta.blocos)  # cada bloco leva 1 segundo no relógio falso
+    with coletor.fluxo(URL) as resposta:
+        list(resposta.blocos)
+    assert falso.esperas == [1.0]
+
+
+def test_erro_de_status_sai_sem_corpo_e_quem_le_confere(tmp_path):
+    coletor, _ = novo_fluxo(tmp_path, [(404, {}, [])])
+    with coletor.fluxo(URL) as resposta:
+        assert resposta.status == 404 and list(resposta.blocos) == []
+
+
+def test_transporte_em_fluxo_urllib_le_aos_pedacos_sem_rede(monkeypatch):
+    import urllib.error
+
+    class Corpo:
+        status = 200
+        headers = {"Content-Length": "5"}
+
+        def __init__(self):
+            self.dados, self.leituras, self.fechado = b"abcde", [], False
+
+        def read(self, quantidade):
+            self.leituras.append(quantidade)
+            parte, self.dados = self.dados[:quantidade], self.dados[quantidade:]
+            return parte
+
+        def close(self):
+            self.fechado = True
+
+    corpo = Corpo()
+    respostas = [corpo, urllib.error.HTTPError(URL, 404, "x", {"A": "b"}, None), urllib.error.URLError("sem rede")]
+    pedidos = []
+
+    class Abridor:
+        def open(self, pedido, timeout):
+            pedidos.append((pedido.get_method(), pedido.full_url, timeout))
+            resposta = respostas.pop(0)
+            if isinstance(resposta, Exception):
+                raise resposta
+            return resposta
+
+    monkeypatch.setattr(coleta.urllib.request, "build_opener", lambda *a: Abridor())
+    status, cabecalhos, blocos, fechar = coleta.transporte_em_fluxo_urllib(URL, {}, 9, tamanho_do_bloco=2)
+    assert (status, cabecalhos) == (200, {"Content-Length": "5"}) and corpo.leituras == []
+    assert list(blocos) == [b"ab", b"cd", b"e"] and corpo.leituras == [2, 2, 2, 2]
+    fechar()
+    assert corpo.fechado
+    status, cabecalhos, blocos, _ = coleta.transporte_em_fluxo_urllib(URL, {}, 9)
+    assert (status, cabecalhos, list(blocos)) == (404, {"A": "b"}, [])
+    status, _, blocos, _ = coleta.transporte_em_fluxo_urllib(URL, {}, 9)
+    assert (status, list(blocos)) == (0, [])
+    assert pedidos == [("GET", URL, 9)] * 3

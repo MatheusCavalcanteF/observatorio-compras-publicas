@@ -6,7 +6,8 @@ entregam de verdade, o que dá para construir com elas a custo zero e em que ord
 Coleta das medições: 13 de novembro de 2026. A medição 13 leu registros originais em 25 de
 novembro de 2026, e a medição 14, primeira da fase 1, listou os arquivos do CNPJ em 26 de
 novembro de 2026; em 27 de novembro foi decidida a regra de mascaramento pelo cadastro, e a
-mesma medição leu a tabela de qualificações de sócio. Todo número abaixo sai de um script de
+mesma medição leu a tabela de qualificações de sócio. Em 28 de novembro, a medição 15 baixou os
+arquivos do CNPJ de 2026-11 e os cruzou com a amostra de fornecedores. Todo número abaixo sai de um script de
 `investigacao/`, indicado entre colchetes, e o resultado completo está em
 `investigacao/resultados/`. "Contagem" é o total que a própria fonte informa. "Amostra" é
 estimativa, com o tamanho ao lado.
@@ -222,8 +223,48 @@ descrevem sócio ou titular, como Sócio, Sócio-Administrador e Titular Pessoa 
 são administrador, diretor, procurador, conselheiro, beneficiário final e afins [m14].
 
 O dicionário de colunas não estava nas pastas de documentos listadas (`Documentos`, `Manuais` e
-`Técnicos`). As colunas de natureza jurídica e de opção pelo MEI serão conferidas nos próprios
-arquivos, na próxima entrega.
+`Técnicos`). Por isso as colunas foram conferidas nos próprios arquivos de 2026-11, em
+28/11/2026, pela forma de cada campo e nunca pelo conteúdo [m15]:
+
+- **Download.** Empresas, Simples e Naturezas: 12 arquivos, 1,71 GB, baixados em 6 minutos
+  nesta máquina, uma tentativa cada. Tamanho, Content-Length e etag bateram com a listagem, e
+  o CRC de cada zip conferiu. Rodar de novo não baixou nada e custou só a listagem.
+- **Leiaute.** 71.068.586 linhas em Empresas, 51.328.896 no Simples e 28.671.796 nos sócios,
+  todas com o número de colunas esperado (7, 7 e 11), um único arquivo deflate por zip. A
+  natureza jurídica tem sempre 4 dígitos, em 91 códigos, todos na tabela; só o 2194 não tem
+  nenhuma empresa. A opção pelo MEI é sempre S ou N, sem vazio. O tipo de sócio é sempre 1, 2
+  ou 3, e todas as qualificações do quadro estão na tabela de 68 códigos.
+- **Codificação.** O Simples é todo ASCII. Empresas tem 10.243 bytes fora do ASCII e os sócios,
+  36; nenhum de 0x80 a 0x9F e nenhum formando UTF-8 válido, o que é compatível com latin-1.
+- **CNPJ com letra.** Nenhum CNPJ básico alfanumérico em Empresas, no Simples ou nos sócios
+  de 2026-11.
+- **Chave.** Nenhum CNPJ básico se repete no Simples; em Empresas, um se repete
+  (REPETIDO_DETALHE).
+- **Fora da tabela, sem efeito no mascaramento.** A qualificação do responsável, em Empresas,
+  traz o código 36 em 1.605 linhas, e ele não está na tabela de qualificações.
+- **Sócios em fluxo.** Os 10 arquivos (699 MB) foram lidos direto da resposta, sem gravar, em
+  211 segundos. A memória do processo foi de 31 MiB antes da leitura a 45 MiB no pico.
+
+Com esse cadastro, a medição 15 classificou os 3.887 CNPJs distintos da amostra de resultados
+da medição 7 (3.860 CNPJs básicos). Todos estão na base, nenhum com natureza fora da tabela.
+Pela regra de 27/11, 1.413 (36%) ficam visíveis e 2.474 mascarados [m15]:
+
+| Classe | Motivo | Fornecedores |
+|---|---|---|
+| CNPJ de uma pessoa | Limitada com um sócio só, pessoa física | 1.996 |
+| Empresário individual | Natureza 2135 sem opção pelo MEI | 245 |
+| Empresário individual | Natureza 2135 com opção pelo MEI | 232 |
+| Empresário individual | Opção pelo MEI com natureza 2062 | 1 |
+| Pessoa jurídica | Limitada com mais de um sócio | 1.071 |
+| Pessoa jurídica | Limitada cujo único sócio é pessoa jurídica | 89 |
+| Pessoa jurídica | Outras naturezas | 253 |
+
+A natureza informada no registro da compra bate com a do cadastro em 3.843 fornecedores e
+difere em 44; em 36 deles, era 2135 na compra e é 2062 no cadastro. Sete dos 1.413 visíveis
+têm, no registro da compra, razão social no padrão de firma de empresário individual (raiz do
+CNPJ no começo ou 11 dígitos no fim); seis deles eram 2135 na data da compra e hoje são
+limitada com mais de um sócio ou com sócio pessoa jurídica. Como o nome exibido sai do
+registro da compra, a regra de 27/11 mostraria esses sete nomes (ver "Riscos").
 
 ## O que já existe
 
@@ -262,7 +303,7 @@ frequência conforme a página de cada fonte.
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela) |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
-| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 (seção 6) [m14] |
+| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15] |
 | SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Não acessível por programa nesta sondagem |
 | FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Não avaliada |
 | TCU, dados abertos | Fiscalizações | 404 no endereço testado | Endereço correto não localizado |
@@ -486,7 +527,8 @@ O que isso decide:
   crescer sem ninguém ver. Na natureza que a fonte informa, nenhum dos 3.887 fornecedores pessoa
   jurídica, que somam 19.006 dos 19.608 resultados da amostra, cai fora da tabela. Todas essas
   linhas trazem CNPJ válido só de dígitos, com o dígito verificador conferido; nenhuma traz CNPJ
-  alfanumérico [m07]. A medição do cruzamento repete a conta com a natureza do cadastro.
+  alfanumérico [m07]. A medição do cruzamento repetiu a conta com a natureza do cadastro de
+  2026-11, e também nenhum fornecedor cai fora da tabela [m15].
 - **Só sócio conta.** Do quadro de sócios contam só as linhas com qualificação de sócio ou
   titular, pela tabela de qualificações da Receita (`QUALIFICACOES_DE_SOCIO`, com teste contra a
   tabela gravada [m14]). A qualificação é lida junto com o CNPJ básico e o tipo; nome e documento
@@ -557,9 +599,12 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
 - Empresário individual e MEI não são os únicos CNPJs com nome de pessoa: a tabela de naturezas
   tem outros seis códigos de uma pessoa só, e a sociedade limitada unipessoal não tem código
   próprio (seção 6) [m14]. A regra de 27/11 mascara todos, e a limitada de um sócio só sai do
-  arquivo de sócios, contando só as linhas com qualificação de sócio ou titular. A lista de
-  qualificações foi lida da tabela da Receita, mas ainda não foi comparada com o quadro de
-  sócios real.
+  arquivo de sócios, contando só as linhas com qualificação de sócio ou titular. Todas as
+  qualificações do quadro de sócios de 2026-11 estão na tabela da Receita [m15].
+- O cadastro é de hoje, e o nome exibido vem do registro da compra. Uma empresa que era
+  empresário individual na data da compra e virou limitada de vários sócios aparece pela regra
+  de 27/11 com o nome da época, que costuma ser o da pessoa. Na amostra, são sete dos 1.413
+  fornecedores visíveis [m15]. A regra ainda não trata esse caso; a decisão está pendente.
 - Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
   sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 
@@ -590,7 +635,8 @@ decisões de 25/11/2026.
 - **Fase 1: materiais com código.** A fonte passa a ser a pesquisa de preços, pelo motivo da
   seção 2. O mascaramento de fornecedor e o cruzamento com a base de CNPJ da Receita entram
   aqui, e não na fase 5, porque a fonte entrega CPF e nome de pessoa física e só o cadastro
-  diz quem é MEI. Os arquivos do CNPJ já foram localizados (seção 6) [m14]. Entrega: coleta,
+  diz quem é MEI. Os arquivos do CNPJ já foram localizados [m14] e baixados uma vez, com o
+  leiaute conferido (seção 6) [m15]. Entrega: coleta,
   normalização de unidades, regra de valores atípicos com múltiplo 3, marca de unidade a
   conferir, busca, página do item, filtros, exportação e publicação no GitHub Pages.
 - **Fase 2: contexto.** Correção pelo IPCA, comparação entre órgãos parecidos, páginas de
@@ -635,8 +681,11 @@ decisões de 25/11/2026.
   real" quer dizer que o registro não mostra erro, não que o preço tenha sido conferido com o
   órgão.
 - **Arquivos do CNPJ.** A medição 14 lista pastas e lê só as tabelas de naturezas e de
-  qualificações. As bases não
-  foram baixadas, as colunas não foram conferidas e o `cnpj.tar.gz` não foi aberto. A leitura em
-  fluxo do arquivo de sócios foi testada só com arquivos fictícios. O
-  redirecionamento da raiz do domínio veio do cache de 13/11; a listagem de 26/11, feita com o
-  mesmo identificador de compartilhamento, mostra que ele continuava valendo.
+  qualificações. A medição 15 baixou Empresas, Simples e Naturezas de 2026-11, conferiu as
+  colunas e leu os sócios em fluxo, numa máquina local; o GitHub Actions ainda não rodou nada
+  disso. Estabelecimentos não foi baixado e o `cnpj.tar.gz` não foi aberto. O
+  redirecionamento da raiz do domínio veio do cache de 13/11; as listagens de 26/11 e de 28/11,
+  feitas com o mesmo identificador de compartilhamento, mostram que ele continuava valendo.
+- **Cruzamento com a amostra.** As compras da medição 7 são de 2025-11 a 2026-10, e o cadastro
+  é o de 2026-11: natureza, opção pelo MEI e quadro de sócios podem ter mudado entre as duas
+  datas. A amostra é por conglomerado, então as proporções valem para ela, não para o acervo.

@@ -69,8 +69,9 @@ def sem_natureza_juridica(linha) -> bool:
     return privacidade.normalizar_natureza(linha.get("naturezaJuridicaId")) is None
 
 
-def main() -> None:
-    m = Medicao()
+def coletar(m: Medicao):
+    """Linhas da amostra, na ordem do sorteio, e o desenho: dias, total de páginas e de registros
+    por dia e páginas sorteadas. A medição 15 usa as mesmas linhas, lidas só do cache."""
     dias = sortear_dias(MESES, 1, SEMENTE, "resultados")
     totais, registros_por_dia = {}, {}
     for dia in dias:
@@ -84,6 +85,12 @@ def main() -> None:
         corpo = m.json(RESULTADOS, {"dataResultadoPncpInicial": dia, "dataResultadoPncpFinal": dia,
                                     "pagina": pagina, "tamanhoPagina": TAMANHO})
         linhas += corpo["resultado"]
+    return linhas, dias, totais, registros_por_dia, sorteadas
+
+
+def main() -> None:
+    m = Medicao()
+    linhas, dias, totais, registros_por_dia, sorteadas = coletar(m)
 
     por_item = defaultdict(list)
     for linha in linhas:

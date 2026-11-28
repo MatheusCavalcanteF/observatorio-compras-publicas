@@ -9,19 +9,26 @@ Garante, para todos os scripts de medição:
 - cache local das respostas, fora do Git: rodar de novo não consulta a fonte;
 - só métodos de leitura: GET e PROPFIND (listagem de pasta WebDAV).
 
+Arquivos grandes, como os do CNPJ da Receita, usam `Coletor.fluxo`: um GET com as mesmas regras de
+domínio, teto, intervalo e User-Agent, mas sem cache e com o corpo entregue em blocos, sem ficar
+inteiro na memória.
+
 Uso pela linha de comando, para explorar uma URL já dentro dessas regras:
 
     python -m investigacao.coleta "https://dadosabertos.compras.gov.br/v3/api-docs"
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import http.client
 import json
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +48,11 @@ METODOS_PERMITIDOS = ("GET", "PROPFIND")
 CABECALHOS_PERMITIDOS = ("accept", "content-type", "depth")
 MAX_TENTATIVAS_ERRO = 3
 MAX_REDIRECIONAMENTOS = 3
+STATUS_DE_REDIRECIONAMENTO = (301, 302, 303, 307, 308)
+# Cabeçalhos da resposta que ficam no registro e no cache. O etag serve para conferir um download
+# contra a listagem da pasta.
+CABECALHOS_GUARDADOS = ("content-type", "location", "retry-after", "last-modified", "content-length", "etag")
+TAMANHO_DO_BLOCO = 1024 * 1024
 
 
 class ErroDeColeta(Exception):
@@ -59,6 +71,10 @@ class FonteBloqueada(ErroDeColeta):
     pass
 
 
+class FalhaDeRede(ErroDeColeta):
+    """A conexão caiu no meio de uma resposta em fluxo. Quem lê decide se tenta de novo."""
+
+
 @dataclass
 class Resposta:
     url: str
@@ -74,6 +90,20 @@ class Resposta:
 
     def texto(self) -> str:
         return self.corpo.decode("utf-8", errors="replace")
+
+
+@dataclass
+class RespostaEmFluxo:
+    """Resposta de `Coletor.fluxo`. `blocos` só pode ser percorrido uma vez; `bytes_lidos` acompanha a leitura."""
+    url: str
+    status: int
+    cabecalhos: dict
+    coletado_em: str
+    blocos: Iterator[bytes]
+    bytes_lidos: int = 0
+
+    def cabecalho(self, nome: str) -> str | None:
+        return next((v for k, v in self.cabecalhos.items() if k.lower() == nome.lower()), None)
 
 
 class _SemRedirecionar(urllib.request.HTTPRedirectHandler):
@@ -95,6 +125,31 @@ def transporte_urllib(url: str, cabecalhos: dict, tempo_limite: float, metodo: s
         return erro.code, dict(erro.headers.items()) if erro.headers else {}, erro.read() or b""
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as erro:
         return 0, {}, f"{type(erro).__name__}: {erro}".encode("utf-8")
+
+
+def transporte_em_fluxo_urllib(url: str, cabecalhos: dict, tempo_limite: float,
+                               tamanho_do_bloco: int = TAMANHO_DO_BLOCO):
+    """Abre um GET sem ler o corpo. Devolve (status, cabeçalhos, blocos, fechar); status 0 indica falha de rede.
+
+    `blocos` lê a resposta aos pedaços, à medida que é percorrido. Resposta de erro sai sem corpo.
+    O tempo limite vale para cada leitura, não para o download inteiro.
+    """
+    pedido = urllib.request.Request(url, headers=cabecalhos, method="GET")
+    abridor = urllib.request.build_opener(_SemRedirecionar)
+    try:
+        resposta = abridor.open(pedido, timeout=tempo_limite)
+    except urllib.error.HTTPError as erro:
+        cabecalhos_do_erro = dict(erro.headers.items()) if erro.headers else {}
+        erro.close()
+        return erro.code, cabecalhos_do_erro, iter(()), lambda: None
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+        return 0, {}, iter(()), lambda: None
+
+    def blocos():
+        while bloco := resposta.read(tamanho_do_bloco):
+            yield bloco
+
+    return resposta.status, dict(resposta.headers.items()), blocos(), resposta.close
 
 
 def carregar_catalogo(caminho: Path = CATALOGO) -> dict:
@@ -123,10 +178,12 @@ def montar_url(base: str, parametros: dict | None = None) -> str:
 
 class Coletor:
     def __init__(self, catalogo: dict | None = None, pasta_cache: Path = PASTA_CACHE,
-                 transporte=transporte_urllib, dormir=time.sleep, relogio=time.monotonic):
+                 transporte=transporte_urllib, dormir=time.sleep, relogio=time.monotonic,
+                 transporte_em_fluxo=transporte_em_fluxo_urllib):
         self.catalogo = catalogo or carregar_catalogo()
         self.pasta = Path(pasta_cache)
         self.transporte = transporte
+        self.transporte_em_fluxo = transporte_em_fluxo
         self.dormir = dormir
         self.relogio = relogio
         self._ultima_chamada = None
@@ -220,8 +277,8 @@ class Coletor:
 
     # ---------- rede ----------
 
-    def _uma_tentativa(self, dominio: str, url: str, pedido=("GET", {}, b"")) -> Resposta:
-        """Uma chamada de rede: confere o teto, espera o intervalo, conta e registra."""
+    def _reservar(self, dominio: str) -> dict:
+        """Antes de uma chamada: confere parada e teto, espera o intervalo e conta a chamada."""
         conta = self._conta(dominio)
         teto = self.catalogo["fontes"][dominio]["teto"]
         if conta["parada"]:
@@ -236,6 +293,27 @@ class Coletor:
         # A chamada é contada antes de sair: se o script for interrompido no meio, ela já está no teto.
         conta["requisicoes"] += 1
         self._gravar_conta(dominio, conta)
+        return conta
+
+    def _anotar_status(self, dominio: str, conta: dict, status: int) -> None:
+        conta["status"][str(status)] = conta["status"].get(str(status), 0) + 1
+        conta["bloqueios_seguidos"] = conta["bloqueios_seguidos"] + 1 if status in STATUS_DE_BLOQUEIO else 0
+        if conta["bloqueios_seguidos"] >= self.catalogo["bloqueios"]:
+            conta["parada"] = True
+        self._gravar_conta(dominio, conta)
+
+    @staticmethod
+    def _guardados(cabecalhos: dict) -> dict:
+        return {k: v for k, v in cabecalhos.items()
+                if k.lower() in CABECALHOS_GUARDADOS or k.lower().startswith(("x-rate", "ratelimit"))}
+
+    @staticmethod
+    def _agora() -> str:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _uma_tentativa(self, dominio: str, url: str, pedido=("GET", {}, b"")) -> Resposta:
+        """Uma chamada de rede: confere o teto, espera o intervalo, conta e registra."""
+        conta = self._reservar(dominio)
         inicio = self.relogio()
         metodo, extras, corpo_pedido = pedido
         enviados = {"Accept": "*/*", **{k.title(): v for k, v in extras.items()}, "User-Agent": USER_AGENT}
@@ -243,16 +321,10 @@ class Coletor:
                                                     corpo=corpo_pedido or None)
         self._ultima_chamada = self.relogio()
         segundos = round(self._ultima_chamada - inicio, 2)
-        agora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        agora = self._agora()
 
-        conta["status"][str(status)] = conta["status"].get(str(status), 0) + 1
-        conta["bloqueios_seguidos"] = conta["bloqueios_seguidos"] + 1 if status in STATUS_DE_BLOQUEIO else 0
-        if conta["bloqueios_seguidos"] >= self.catalogo["bloqueios"]:
-            conta["parada"] = True
-        self._gravar_conta(dominio, conta)
-        guardados = {k: v for k, v in cabecalhos.items()
-                     if k.lower() in ("content-type", "location", "retry-after", "last-modified", "content-length")
-                     or k.lower().startswith(("x-rate", "ratelimit"))}
+        self._anotar_status(dominio, conta, status)
+        guardados = self._guardados(cabecalhos)
         self._registrar({"quando": agora, "dominio": dominio, "url": url, "metodo": metodo, "status": status,
                          "bytes": len(corpo), "segundos": segundos, "cabecalhos": guardados})
         if conta["parada"]:
@@ -283,7 +355,7 @@ class Coletor:
                 if not repetir or tentativa == MAX_TENTATIVAS_ERRO:
                     break
                 self.dormir(15 * tentativa if resposta.status in STATUS_DE_BLOQUEIO else 3 * tentativa)
-            if resposta.status in (301, 302, 303, 307, 308) and resposta.cabecalhos:
+            if resposta.status in STATUS_DE_REDIRECIONAMENTO and resposta.cabecalhos:
                 destino = next((v for k, v in resposta.cabecalhos.items() if k.lower() == "location"), None)
                 if destino:
                     destino = urllib.parse.urljoin(url, destino)
@@ -297,6 +369,83 @@ class Coletor:
             if resposta.status in STATUS_GUARDADOS:
                 self._guardar(dominio, url, resposta, pedido=pedido)
             return resposta
+        raise ErroDeColeta(f"Redirecionamentos demais: {url}")
+
+    # ---------- arquivos grandes, em fluxo ----------
+
+    @staticmethod
+    def _contar(resposta: RespostaEmFluxo, blocos) -> Iterator[bytes]:
+        try:
+            for bloco in blocos:
+                resposta.bytes_lidos += len(bloco)
+                yield bloco
+        except (OSError, http.client.HTTPException) as erro:
+            raise FalhaDeRede(f"{type(erro).__name__} depois de {resposta.bytes_lidos} bytes em {resposta.url}") from None
+
+    def _abrir_em_fluxo(self, dominio: str, url: str):
+        """Uma chamada GET em fluxo. Devolve a resposta e a função que a encerra e registra."""
+        conta = self._reservar(dominio)
+        inicio = self.relogio()
+        enviados = {"Accept": "*/*", "User-Agent": USER_AGENT}
+        status, cabecalhos, blocos, fechar = self.transporte_em_fluxo(url, enviados, TEMPO_LIMITE)
+        self._ultima_chamada = self.relogio()
+        self._anotar_status(dominio, conta, status)
+        resposta = RespostaEmFluxo(url=url, status=status, cabecalhos=self._guardados(cabecalhos),
+                                   coletado_em=self._agora(), blocos=iter(()))
+        resposta.blocos = self._contar(resposta, blocos)
+
+        def encerrar() -> None:
+            fechar()
+            # O intervalo até a chamada seguinte conta do fim do download, não do começo.
+            self._ultima_chamada = self.relogio()
+            self._registrar({"quando": resposta.coletado_em, "dominio": dominio, "url": url, "metodo": "GET",
+                             "status": status, "bytes": resposta.bytes_lidos,
+                             "segundos": round(self._ultima_chamada - inicio, 2),
+                             "cabecalhos": resposta.cabecalhos, "em_fluxo": True})
+
+        if conta["parada"]:
+            encerrar()
+            raise FonteBloqueada(f"{dominio}: {self.catalogo['bloqueios']} respostas 429/403 seguidas; coleta parada")
+        return resposta, encerrar
+
+    @contextlib.contextmanager
+    def fluxo(self, url: str) -> Iterator[RespostaEmFluxo]:
+        """GET de arquivo grande: o corpo sai em blocos, sem passar pelo cache e sem ficar inteiro na memória.
+
+        Valem as regras de `obter`: só HTTPS e domínios do catálogo, inclusive no destino de um
+        redirecionamento; teto e intervalo por fonte; User-Agent do projeto; parada no terceiro
+        bloqueio. Falha de rede, 5xx, 429 e 403 têm novas tentativas antes de o corpo começar. Queda
+        no meio do corpo vira FalhaDeRede e não é repetida aqui. Cada tentativa entra no registro uma
+        vez, com os bytes lidos até a saída do `with`. Quem lê confere o status.
+
+            with coletor.fluxo(url) as resposta:
+                for bloco in resposta.blocos: ...
+        """
+        visitados = set()
+        for _ in range(MAX_REDIRECIONAMENTOS + 1):
+            visitados.add(url)
+            dominio = self.dominio_de(url)
+            for tentativa in range(1, MAX_TENTATIVAS_ERRO + 1):
+                resposta, encerrar = self._abrir_em_fluxo(dominio, url)
+                repetir = resposta.status in STATUS_DE_BLOQUEIO or resposta.status == 0 or resposta.status >= 500
+                if not repetir or tentativa == MAX_TENTATIVAS_ERRO:
+                    break
+                encerrar()
+                self.dormir(15 * tentativa if resposta.status in STATUS_DE_BLOQUEIO else 3 * tentativa)
+            destino = resposta.cabecalho("location") if resposta.status in STATUS_DE_REDIRECIONAMENTO else None
+            if destino:
+                encerrar()
+                destino = urllib.parse.urljoin(url, destino)
+                self.dominio_de(destino)  # recusa destino fora do catálogo antes de seguir
+                if destino in visitados:
+                    raise ErroDeColeta(f"Redirecionamento em círculo: {url}")
+                url = destino
+                continue
+            try:
+                yield resposta
+            finally:
+                encerrar()
+            return
         raise ErroDeColeta(f"Redirecionamentos demais: {url}")
 
 

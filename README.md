@@ -19,12 +19,12 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
   fornecedor (com cada código de natureza jurídica), da validação de CNPJ numérico e
   alfanumérico, do escape de texto, do resumo de preços,
-  da página de prova, da leitura da listagem de arquivos do CNPJ e da leitura em fluxo do
-  arquivo de sócios.
+  da página de prova, da leitura da listagem de arquivos do CNPJ, do download desses arquivos
+  e da leitura em fluxo de empresas, Simples e sócios.
 
 ## O que a investigação encontrou
 
-Medições de 13 a 27 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
+Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
 
 - O Compras.gov.br tinha de 16% a 25% das contratações que o PNCP recebeu em três dias
   sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
@@ -47,6 +47,13 @@ Medições de 13 a 27 de novembro de 2026, detalhadas no plano, e decisões até
   Para achar a limitada de um sócio, o arquivo de sócios é lido em fluxo e só o número e o
   tipo de sócio por CNPJ ficam, sem contar administrador e diretor; nome de sócio nunca é
   guardado.
+- Os arquivos de novembro de 2026 foram baixados e conferidos pela forma de cada campo:
+  71 milhões de linhas de empresas, 51 milhões do Simples e 29 milhões de sócios, todas no
+  leiaute esperado e nenhuma com CNPJ alfanumérico. Dos 3.887 fornecedores de uma amostra de
+  resultados, a regra de 27 de novembro deixa 1.413 (36%) com nome visível; 1.996 são
+  sociedades limitadas de um sócio só pessoa física. Sete dos visíveis têm, no registro da
+  compra, razão social no formato de firma de empresário individual, e esse caso ainda não
+  tem regra.
 
 ## Como rodar
 

@@ -1,8 +1,14 @@
 """Leitura dos arquivos do CNPJ da Receita para o cruzamento com os fornecedores.
 
-Por enquanto, só o arquivo de sócios, que serve para achar a sociedade limitada de um sócio só
-(decisão de 27/11/2026). Ele traz nome e documento de cada sócio, e o projeto não guarda nenhum
-dos dois:
+Três arquivos entram no cruzamento. De Empresas sai a natureza jurídica de cada CNPJ básico; do
+Simples, a opção pelo MEI; de Sócios, o número e o tipo de sócio. Os três trazem nome de pessoa
+(razão social de empresário individual, nome de sócio), e nenhum nome sai da leitura: de cada
+linha só saem as colunas de código, e o resto é descartado na mesma volta do laço. Cada leitura
+pode encher um `Perfil`, com contagens de forma (bytes, codificação, valores de campos de código),
+nunca com texto.
+
+O arquivo de sócios serve para achar a sociedade limitada de um sócio só (decisão de 27/11/2026).
+Ele traz nome e documento de cada sócio, e o projeto não guarda nenhum dos dois:
 
 - o zip é lido em fluxo, na ordem em que os bytes chegam da resposta, sem ser gravado em disco
   nem no cache;
@@ -13,19 +19,25 @@ dos dois:
   indeterminado, e ele é mascarado;
 - mensagens de erro dizem o número da linha e a quantidade de colunas, nunca o conteúdo.
 
-As posições das colunas seguem o leiaute da Receita e ainda não foram conferidas no arquivo real;
-a conferência é o primeiro passo do download. Linha com outro número de colunas, CNPJ básico que
-não tem 8 posições de 0 a 9 ou de A a Z (o CNPJ alfanumérico existe desde 31/07/2026), tipo de
-sócio fora de 1, 2 e 3 ou qualificação que não tem um ou dois dígitos interrompe a leitura.
+As posições das colunas seguem o leiaute da Receita; a medição 15 as confere nos arquivos de
+2026-11. Linha com outro número de colunas ou com um campo usado fora do formato interrompe a
+leitura: CNPJ básico que não tem 8 posições de 0 a 9 ou de A a Z (o CNPJ alfanumérico existe
+desde 31/07/2026), natureza jurídica que não tem 4 dígitos, opção pelo MEI fora de S, N e vazio,
+tipo de sócio fora de 1, 2 e 3 ou qualificação que não tem um ou dois dígitos.
 """
 from __future__ import annotations
 
+import codecs
+import contextlib
 import csv
+import hashlib
 import io
 import re
 import struct
 import zlib
+from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 
 from investigacao.coleta import ErroDeColeta
 from investigacao.comum import PASTA_DADOS
@@ -50,6 +62,19 @@ LIMITE_DESCOMPACTADO = 16 * 1024 ** 3
 TAMANHO_DO_BLOCO = 1024 * 1024
 _CNPJ_BASICO = re.compile(r"[0-9A-Z]{8}")
 _QUALIFICACAO = re.compile(r"[0-9]{1,2}")
+_NATUREZA = re.compile(r"[0-9]{4}")
+_DATA = re.compile(r"[0-9]{8}")
+_CAPITAL = re.compile(r"[0-9]+,[0-9]{2}")
+
+# Leiaute de Empresas: CNPJ básico, razão social, natureza jurídica, qualificação do responsável,
+# capital social, porte e ente federativo responsável (só para órgão público).
+COLUNAS_EMPRESAS = 7
+COLUNA_NATUREZA = 2
+# Leiaute do Simples: CNPJ básico, opção pelo Simples, data de opção, data de exclusão, opção pelo
+# MEI, data de opção pelo MEI e data de exclusão do MEI.
+COLUNAS_SIMPLES = 7
+COLUNA_OPCAO_MEI = 4
+OPCOES = frozenset({"S", "N", ""})
 
 # Tabela de qualificações do quadro de sócios, lida em 27/11/2026 pela medição 14 (68 códigos).
 QUALIFICACOES_CONHECIDAS = frozenset({
@@ -74,6 +99,256 @@ _SEM_TAMANHO = 0xFFFFFFFF
 
 class ArquivoInvalido(ErroDeColeta):
     """O arquivo da Receita não tem a forma esperada."""
+
+
+@dataclass
+class Perfil:
+    """Forma de um ou mais arquivos do mesmo grupo, só em contagens. Nenhum texto de célula entra aqui.
+
+    `campos` conta, para cada campo de código (natureza, opção pelo MEI, tipo de sócio...), quantas
+    linhas trazem cada valor; campos livres entram só pela forma ("8 dígitos", "vazio", "outro").
+    `basicos_com_letra` guarda os CNPJs básicos alfanuméricos para contar os distintos; só o
+    tamanho do conjunto sai do script.
+    """
+    bytes: int = 0
+    bytes_fora_do_ascii: int = 0
+    bytes_de_controle_c1: int = 0
+    bytes_nulos: int = 0
+    valido_em_utf8: bool = True
+    linhas: int = 0
+    linhas_com_letra_no_cnpj_basico: int = 0
+    basicos_com_letra: set = field(default_factory=set)
+    campos: dict = field(default_factory=dict)
+
+    def contar(self, campo: str, valor: str) -> None:
+        self.campos.setdefault(campo, Counter())[valor] += 1
+
+    def somar(self, outro: Perfil) -> None:
+        """Junta o perfil de mais um arquivo do mesmo grupo."""
+        for nome in ("bytes", "bytes_fora_do_ascii", "bytes_de_controle_c1", "bytes_nulos", "linhas",
+                     "linhas_com_letra_no_cnpj_basico"):
+            setattr(self, nome, getattr(self, nome) + getattr(outro, nome))
+        self.valido_em_utf8 = self.valido_em_utf8 and outro.valido_em_utf8
+        self.basicos_com_letra |= outro.basicos_com_letra
+        for campo, contagem in outro.campos.items():
+            self.campos.setdefault(campo, Counter()).update(contagem)
+
+    def resumo(self) -> dict:
+        """O perfil pronto para gravar: contagens e o número de CNPJs básicos com letra, sem nenhum deles."""
+        return {"bytes_descompactados": self.bytes, "bytes_fora_do_ascii": self.bytes_fora_do_ascii,
+                "bytes_de_controle_c1": self.bytes_de_controle_c1, "bytes_nulos": self.bytes_nulos,
+                "valido_em_utf8": self.valido_em_utf8, "linhas": self.linhas,
+                "linhas_com_letra_no_cnpj_basico": self.linhas_com_letra_no_cnpj_basico,
+                "cnpjs_basicos_distintos_com_letra": len(self.basicos_com_letra),
+                "campos": {campo: dict(sorted(contagem.items())) for campo, contagem in sorted(self.campos.items())}}
+
+
+class Vistos:
+    """CNPJs básicos já lidos num grupo de arquivos, para achar chave repetida sem guardar 60 milhões
+    de textos: um bit por número de 8 dígitos (12,5 MB) e um conjunto para os alfanuméricos."""
+
+    def __init__(self):
+        self._bits = bytearray(10 ** 8 // 8)
+        self._alfanumericos: set[str] = set()
+        self.repetidos = 0
+        # Só os repetidos, para achar as linhas deles numa segunda leitura. Nunca impresso.
+        self.basicos_repetidos: set[str] = set()
+
+    def marcar(self, cnpj: str) -> bool:
+        """Marca o CNPJ básico como lido; devolve True se ele já tinha aparecido."""
+        if cnpj.isdigit():
+            numero = int(cnpj)
+            posicao, bit = numero >> 3, 1 << (numero & 7)
+            repetido = bool(self._bits[posicao] & bit)
+            self._bits[posicao] |= bit
+        else:
+            repetido = cnpj in self._alfanumericos
+            self._alfanumericos.add(cnpj)
+        self.repetidos += repetido
+        if repetido:
+            self.basicos_repetidos.add(cnpj)
+        return repetido
+
+
+_ASCII = bytes(range(0x80))
+_FORA_DE_C1 = bytes(range(0x80)) + bytes(range(0xA0, 0x100))
+
+
+def _medir_bytes(conteudo: Iterable[bytes], perfil: Perfil) -> Iterator[bytes]:
+    """Passa os blocos adiante e conta bytes fora do ASCII, de controle C1 (0x80 a 0x9F) e nulos.
+
+    Também testa se o conteúdo inteiro é UTF-8 válido. Em latin-1 todo byte é um caractere, então
+    a codificação só se confere pela forma: texto com acento que não é UTF-8 válido é de um byte
+    por caractere; bytes C1 indicariam cp1252, não latin-1.
+    """
+    decodificador = codecs.getincrementaldecoder("utf-8")()
+    for bloco in conteudo:
+        perfil.bytes += len(bloco)
+        perfil.bytes_fora_do_ascii += len(bloco.translate(None, _ASCII))
+        perfil.bytes_de_controle_c1 += len(bloco.translate(None, _FORA_DE_C1))
+        perfil.bytes_nulos += bloco.count(0)
+        if perfil.valido_em_utf8:
+            try:
+                decodificador.decode(bloco)
+            except UnicodeDecodeError:
+                perfil.valido_em_utf8 = False
+        yield bloco
+    if perfil.valido_em_utf8:
+        try:
+            decodificador.decode(b"", final=True)
+        except UnicodeDecodeError:
+            perfil.valido_em_utf8 = False
+
+
+def _linhas(blocos: Iterable[bytes], rotulo: str, colunas: int, limite: int,
+            perfil: Perfil | None) -> Iterator[tuple[int, list[str]]]:
+    """Linhas não vazias do CSV dentro do zip, com o número de cada uma.
+
+    `rotulo` completa as mensagens ("do arquivo de sócios", "de Empresas3.zip"). Linha com outro
+    número de colunas ou CSV ilegível vira ArquivoInvalido com o número da linha, nunca com o texto.
+    """
+    conteudo = membro_unico(blocos, limite)
+    medido = _medir_bytes(conteudo, perfil) if perfil is not None else conteudo
+    texto = io.TextIOWrapper(io.BufferedReader(_Fluxo(medido)), encoding="latin-1", newline="")
+    numero = 0
+    try:
+        for numero, celulas in enumerate(csv.reader(texto, delimiter=";", quotechar='"'), 1):
+            quantidade = len(celulas)
+            if quantidade == 0:
+                continue
+            if quantidade != colunas:
+                celulas = None
+                raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({quantidade} colunas)")
+            if perfil is not None:
+                perfil.linhas += 1
+            yield numero, celulas
+    except csv.Error:
+        raise ArquivoInvalido(f"Linha {numero + 1} {rotulo} ilegível") from None
+    finally:
+        texto.close()
+        conteudo.close()
+
+
+def _conferir_cnpj(cnpj: str, numero: int, rotulo: str, colunas: int, perfil: Perfil | None) -> None:
+    if not _CNPJ_BASICO.fullmatch(cnpj):
+        raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({colunas} colunas): CNPJ básico fora do formato")
+    if perfil is not None and not cnpj.isdigit():
+        perfil.linhas_com_letra_no_cnpj_basico += 1
+        perfil.basicos_com_letra.add(cnpj)
+
+
+def _forma(valor: str, padrao: re.Pattern) -> str:
+    if not valor:
+        return "vazio"
+    return "no formato" if padrao.fullmatch(valor) else "outro"
+
+
+def _guardar(resultado: dict, cnpj: str, valor, numero: int, rotulo: str) -> None:
+    """Guarda o valor de um CNPJ de interesse. O mesmo CNPJ com outro valor no mesmo arquivo para a leitura."""
+    if resultado.get(cnpj, valor) != valor:
+        raise ArquivoInvalido(f"Linha {numero} {rotulo}: CNPJ básico repetido com outro valor")
+    resultado[cnpj] = valor
+
+
+def _conferir_interesse(interesse) -> None:
+    if not isinstance(interesse, (set, frozenset)) or any(
+            not (isinstance(cnpj, str) and _CNPJ_BASICO.fullmatch(cnpj)) for cnpj in interesse):
+        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 posições (0-9 ou A-Z), em texto")
+
+
+def ler_empresas(blocos: Iterable[bytes], interesse: set[str] | frozenset[str], nome: str = "Empresas",
+                 limite: int = LIMITE_DESCOMPACTADO, perfil: Perfil | None = None,
+                 vistos: Vistos | None = None) -> dict[str, str]:
+    """Natureza jurídica (4 dígitos) por CNPJ básico de interesse, de um arquivo Empresas*.zip.
+
+    A razão social não sai da linha. Natureza fora de 4 dígitos interrompe a leitura; natureza
+    fora da tabela não, porque é uma decisão do mascaramento. `vistos` acumula os CNPJs lidos nos
+    dez arquivos, para contar chave repetida.
+    """
+    _conferir_interesse(interesse)
+    rotulo = f"de {nome}"
+    resultado: dict[str, str] = {}
+    lidas = 0
+    with contextlib.closing(_linhas(blocos, rotulo, COLUNAS_EMPRESAS, limite, perfil)) as linhas:
+        for numero, celulas in linhas:
+            lidas += 1
+            cnpj, natureza = celulas[0], celulas[COLUNA_NATUREZA]
+            qualificacao, capital, porte, ente = celulas[3], celulas[4], celulas[5], celulas[6]
+            celulas = None  # a razão social não passa desta linha
+            _conferir_cnpj(cnpj, numero, rotulo, COLUNAS_EMPRESAS, perfil)
+            if not _NATUREZA.fullmatch(natureza):
+                raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({COLUNAS_EMPRESAS} colunas): "
+                                      "natureza jurídica sem 4 dígitos")
+            if perfil is not None:
+                perfil.contar("natureza_juridica", natureza)
+                perfil.contar("qualificacao_do_responsavel",
+                              qualificacao if _QUALIFICACAO.fullmatch(qualificacao) else _forma(qualificacao, _QUALIFICACAO))
+                perfil.contar("capital_social", _forma(capital, _CAPITAL))
+                perfil.contar("porte", porte if porte in ("", "00", "01", "03", "05") else "outro")
+                perfil.contar("ente_federativo", "vazio" if not ente else "preenchido")
+            if vistos is not None:
+                vistos.marcar(cnpj)
+            if cnpj in interesse:
+                _guardar(resultado, cnpj, natureza, numero, rotulo)
+    if not lidas:
+        raise ArquivoInvalido(f"{nome} sem nenhuma linha")
+    return resultado
+
+
+def linhas_dos_cnpjs(blocos: Iterable[bytes], basicos: set[str] | frozenset[str], nome: str, colunas: int,
+                     limite: int = LIMITE_DESCOMPACTADO) -> list[dict]:
+    """Onde aparecem os CNPJs básicos dados e uma impressão de cada coluna, para comparar repetidos.
+
+    Cada achado traz o CNPJ básico, o número da linha e o SHA-256 de cada coluna. As impressões
+    só servem para dizer quais colunas mudam entre duas linhas; o texto não sai daqui, e quem
+    chama não deve gravar nem o CNPJ nem as impressões.
+    """
+    _conferir_interesse(basicos)
+    achados = []
+    with contextlib.closing(_linhas(blocos, f"de {nome}", colunas, limite, None)) as linhas:
+        for numero, celulas in linhas:
+            if celulas[0] in basicos:
+                achados.append({"cnpj": celulas[0], "linha": numero,
+                                "impressoes": [hashlib.sha256(c.encode("utf-8")).hexdigest() for c in celulas]})
+            celulas = None
+    return achados
+
+
+def ler_simples(blocos: Iterable[bytes], interesse: set[str] | frozenset[str], nome: str = "Simples",
+                limite: int = LIMITE_DESCOMPACTADO, perfil: Perfil | None = None,
+                vistos: Vistos | None = None) -> dict[str, str]:
+    """Opção pelo MEI ("S", "N" ou vazio) por CNPJ básico de interesse, do arquivo Simples.zip.
+
+    Opção pelo MEI fora de S, N e vazio interrompe a leitura. CNPJ que não aparece no arquivo
+    nunca optou pelo Simples nem pelo MEI e fica fora do resultado.
+    """
+    _conferir_interesse(interesse)
+    rotulo = f"de {nome}"
+    resultado: dict[str, str] = {}
+    lidas = 0
+    with contextlib.closing(_linhas(blocos, rotulo, COLUNAS_SIMPLES, limite, perfil)) as linhas:
+        for numero, celulas in linhas:
+            lidas += 1
+            cnpj, opcao_simples, opcao_mei = celulas[0], celulas[1], celulas[COLUNA_OPCAO_MEI]
+            datas = (celulas[2], celulas[3], celulas[5], celulas[6])
+            celulas = None
+            _conferir_cnpj(cnpj, numero, rotulo, COLUNAS_SIMPLES, perfil)
+            if opcao_mei not in OPCOES:
+                raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({COLUNAS_SIMPLES} colunas): "
+                                      "opção pelo MEI fora de S, N e vazio")
+            if perfil is not None:
+                perfil.contar("opcao_pelo_simples", opcao_simples if opcao_simples in OPCOES else "outro")
+                perfil.contar("opcao_pelo_mei", opcao_mei)
+                for campo, data in zip(("data_de_opcao_pelo_simples", "data_de_exclusao_do_simples",
+                                        "data_de_opcao_pelo_mei", "data_de_exclusao_do_mei"), datas):
+                    perfil.contar(campo, "00000000" if data == "00000000" else _forma(data, _DATA))
+            if vistos is not None:
+                vistos.marcar(cnpj)
+            if cnpj in interesse:
+                _guardar(resultado, cnpj, opcao_mei, numero, rotulo)
+    if not lidas:
+        raise ArquivoInvalido(f"{nome} sem nenhuma linha")
+    return resultado
 
 
 def cnpj_basico(documento) -> str | None:
@@ -248,7 +523,7 @@ def _contagem_da_linha(tipo: str, qualificacao: str) -> tuple[int, str]:
 
 
 def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
-                  limite: int = LIMITE_DESCOMPACTADO) -> dict[str, tuple[int, str]]:
+                  limite: int = LIMITE_DESCOMPACTADO, perfil: Perfil | None = None) -> dict[str, tuple[int, str]]:
     """Número de sócios e tipo do sócio, por CNPJ básico de interesse.
 
     `blocos` é o zip de um arquivo de sócios, em blocos de bytes na ordem em que chegam.
@@ -257,36 +532,33 @@ def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
     com administradores e afins sai como (0, "nenhum"); CNPJ com qualificação fora da tabela sai
     com o tipo "indeterminado". CNPJ de interesse que não aparece no arquivo fica fora do
     resultado. A contagem só é devolvida se o arquivo inteiro for lido, o CRC conferir e houver
-    pelo menos uma linha.
+    pelo menos uma linha. `perfil` recebe a forma do arquivo inteiro: tipos, qualificações fora da
+    tabela e CNPJs básicos com letra, em contagens.
     """
-    if not isinstance(interesse, (set, frozenset)) or any(
-            not (isinstance(cnpj, str) and _CNPJ_BASICO.fullmatch(cnpj)) for cnpj in interesse):
-        raise ValueError("O interesse é um conjunto de CNPJs básicos de 8 posições (0-9 ou A-Z), em texto")
+    _conferir_interesse(interesse)
     contagem: dict[str, tuple[int, str]] = {}
-    conteudo = membro_unico(blocos, limite)
-    texto = io.TextIOWrapper(io.BufferedReader(_Fluxo(conteudo)), encoding="latin-1", newline="")
-    numero = linhas = 0
-    try:
-        for numero, celulas in enumerate(csv.reader(texto, delimiter=";", quotechar='"'), 1):
-            colunas = len(celulas)
-            if colunas == COLUNAS_SOCIOS:
-                cnpj, tipo, qualificacao = celulas[0], celulas[1], celulas[COLUNA_QUALIFICACAO]
-            else:
-                cnpj = tipo = qualificacao = ""
+    rotulo = "do arquivo de sócios"
+    linhas = 0
+    with contextlib.closing(_linhas(blocos, rotulo, COLUNAS_SOCIOS, limite, perfil)) as leitor:
+        for numero, celulas in leitor:
+            cnpj, tipo, qualificacao = celulas[0], celulas[1], celulas[COLUNA_QUALIFICACAO]
             celulas = None  # nome e documento do sócio não passam desta linha
-            if colunas == 0:
-                continue
-            if not (_CNPJ_BASICO.fullmatch(cnpj) and tipo in TIPOS_DE_SOCIO and _QUALIFICACAO.fullmatch(qualificacao)):
-                cnpj = tipo = qualificacao = None
-                raise ArquivoInvalido(f"Linha {numero} do arquivo de sócios fora do leiaute ({colunas} colunas)")
+            _conferir_cnpj(cnpj, numero, rotulo, COLUNAS_SOCIOS, perfil)
+            if tipo not in TIPOS_DE_SOCIO:
+                raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({COLUNAS_SOCIOS} colunas): "
+                                      "tipo de sócio fora de 1, 2 e 3")
+            if not _QUALIFICACAO.fullmatch(qualificacao):
+                raise ArquivoInvalido(f"Linha {numero} {rotulo} fora do leiaute ({COLUNAS_SOCIOS} colunas): "
+                                      "qualificação sem um ou dois dígitos")
             linhas += 1
+            if perfil is not None:
+                codigo = qualificacao.zfill(2)
+                perfil.contar("tipo_de_socio", tipo)
+                perfil.contar("qualificacao", codigo if codigo in QUALIFICACOES_CONHECIDAS else "fora da tabela")
+                if codigo not in QUALIFICACOES_CONHECIDAS:
+                    perfil.contar("qualificacao_fora_da_tabela", codigo)
             if cnpj in interesse:
                 contagem[cnpj] = _somar(contagem.get(cnpj, (0, SEM_SOCIO)), _contagem_da_linha(tipo, qualificacao))
-    except csv.Error:
-        raise ArquivoInvalido(f"Linha {numero + 1} do arquivo de sócios ilegível") from None
-    finally:
-        texto.close()
-        conteudo.close()
     if not linhas:
         raise ArquivoInvalido("Arquivo de sócios sem nenhuma linha")
     return contagem
