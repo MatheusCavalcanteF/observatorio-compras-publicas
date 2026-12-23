@@ -1,0 +1,270 @@
+"""Arquivos de dados, conciliação, varredura e trava de tamanho, com a carga fictícia. Sem rede."""
+import csv
+import hashlib
+import io
+import json
+from decimal import Decimal
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
+from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA
+from observatorio import exportar, precos
+from observatorio.fornecedores import Guarda
+from tests import ficticio
+from tests.ficticio import registro
+
+
+@pytest.fixture
+def tratados():
+    return exportar.tratar(ficticio.carga(), ficticio.cadastro())
+
+
+@pytest.fixture
+def gravado(tratados, tmp_path):
+    exportar.gravar_dados(tratados, tmp_path)
+    return tmp_path
+
+
+def ler(caminho):
+    return json.loads(caminho.read_text(encoding="utf-8"))
+
+
+def planilha(texto: str) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(texto, newline=""), delimiter=";"))
+
+
+# ---------- link ----------
+
+def test_link_usa_o_dominio_oficial_e_guarda_o_zero_a_esquerda():
+    link = exportar.link_seguro("07001405900422025")
+    assert link.startswith(f"https://{DOMINIO_DA_COMPRA}/") and link.endswith("07001405900422025")
+
+
+@pytest.mark.parametrize("compra", [
+    None, "", 7001405900422025, "7001405900422025", "070014059004220250", "0700140590042202X", "07001405900422025\n",
+    "٠٧٠٠١٤٠٥٩٠٠٤٢٢٠٢٥", "javascript:alert(1)", "https://exemplo.com", " 7001405900422025", '0700140590042202"'])
+def test_link_recusa_identificador_que_nao_tem_17_algarismos(compra):
+    assert exportar.link_seguro(compra) is None
+
+
+# ---------- CSV ----------
+
+@pytest.mark.parametrize("valor,texto", [
+    (None, ""), (0.0, "0"), (12.0, "12"), (0.24, "0,24"), (1234567.891, "1234567,891"), (1e-05, "0,00001"),
+    (1e16, "10000000000000000"), (0.1 + 0.2, "0,30000000000000004")])
+def test_decimal_brasileiro_nao_perde_algarismo_nem_usa_expoente(valor, texto):
+    assert exportar.decimal_brasileiro(valor) == texto
+
+
+def test_csv_neutraliza_formula(tratados):
+    linhas = {int(linha["registro"]): linha for linha in planilha(exportar.csv_do_material(tratados.linhas))}
+    assert linhas[49]["marca"] == "'" + ficticio.FORMULA
+    assert linhas[50]["marca"] == "'+55 PECA"
+    assert linhas[51]["marca"] == "'@LOTE"
+    assert linhas[52]["marca"] == "'-1+1"
+    assert not [celula for linha in linhas.values() for celula in linha.values() if celula[:1] in tuple("=+-@\t\r")]
+
+
+def test_csv_guarda_identificador_longo_como_texto(tratados):
+    linha = next(linha for linha in planilha(exportar.csv_do_material(tratados.linhas)) if linha["registro"] == "1")
+    assert linha["compra"] == "compra 07001405900422025"
+    assert linha["documento_do_fornecedor"] == f"CNPJ {ficticio.DISTRIBUIDORA}"
+    assert (linha["preco_unitario"], linha["quantidade"], linha["unidade"]) == ("11", "100", "CX 50 UN")
+    assert linha["origem"] == exportar.link_seguro("07001405900422025")
+
+
+def test_csv_diz_que_a_marca_foi_omitida_e_o_que_nao_foi_avaliado(tratados):
+    linhas = {int(linha["registro"]): linha for linha in planilha(exportar.csv_do_material(tratados.linhas))}
+    assert linhas[38]["marca"] == linhas[41]["marca"] == linhas[48]["marca"] == exportar.MARCA_OMITIDA
+    assert linhas[57]["marca"] == ""
+    assert linhas[55]["valor_atipico"] == linhas[55]["unidade_a_conferir"] == "não avaliado"
+    assert (linhas[50]["valor_atipico"], linhas[50]["unidade_a_conferir"]) == ("sim", "sim")
+    assert (linhas[52]["valor_atipico"], linhas[52]["unidade_a_conferir"]) == ("sim", "não")
+    assert linhas[37]["fornecedor"] == linhas[37]["classe_do_fornecedor"] and linhas[37]["documento_do_fornecedor"] == ""
+
+
+def test_csv_traz_as_compras_mais_recentes_ate_o_teto(tratados, monkeypatch):
+    monkeypatch.setattr(exportar, "LINHAS_NO_CSV", 5)
+    datas = [linha["data"] for linha in planilha(exportar.csv_do_material(tratados.linhas))]
+    assert len(datas) == 5 and datas == sorted(datas, reverse=True) and datas[0] == "2026-06-15"
+
+
+# ---------- Parquet ----------
+
+def test_um_parquet_por_classe_e_ano_com_as_colunas_do_esquema(gravado, tratados):
+    pasta = gravado / "dados" / "parquet"
+    arquivos = sorted(caminho.relative_to(pasta).as_posix() for caminho in pasta.rglob("*.parquet"))
+    assert arquivos == ["classe-7510/2026.parquet", "classe-7510/sem-data.parquet", "classe-8110/2025.parquet"]
+    linhas = []
+    for nome in arquivos:
+        tabela = pq.ParquetFile(pasta / nome).read()
+        assert tabela.schema.remove_metadata() == exportar.ESQUEMA and tuple(tabela.column_names) == precos.COLUNAS
+        linhas += tabela.to_pylist()
+    assert sorted(linha["registro"] for linha in linhas) == sorted(linha["registro"] for linha in tratados.linhas)
+    primeira = next(linha for linha in linhas if linha["registro"] == 1)
+    assert primeira["compra"] == "07001405900422025" and primeira["item"] == "0700140590042202500001"
+    assert primeira["uasg"] == "070014" and primeira["fornecedor_documento"] == ficticio.DISTRIBUIDORA
+    sem_data = pq.ParquetFile(pasta / "classe-7510" / "sem-data.parquet").read().to_pylist()
+    assert [(linha["registro"], linha["data"]) for linha in sem_data] == [(57, None)]
+
+
+# ---------- JSON por material ----------
+
+def test_resumo_do_material_soma_os_registros_e_separa_o_que_fica_fora(gravado):
+    material = ler(gravado / "dados" / "pdm" / "500.json")
+    assert (material["registros"], material["registros_na_fonte"], material["coleta"]) == (58, 900, "2026-11-13")
+    assert (material["periodo"], material["cadastro_do_cnpj"]) == (["2026-01-15", "2026-06-15"], "2026-11")
+    grupo, = material["codigos"][0]["unidades"]
+    assert grupo["unidade"] == "CX 50 UN" and grupo["registros"] == 58
+    assert grupo["fora_das_estatisticas"] == {"critério não confirmado": 1, "maior desconto": 1, exportar.SEM_PRECO: 2}
+    assert grupo["resumo"]["precos"] == 54 and grupo["resumo"]["minimo"] == 0.24 and grupo["resumo"]["maximo"] == 9000.0
+    assert (grupo["valores_atipicos"], grupo["unidades_a_conferir"]) == (3, 2)
+    for parte, soma in (("por_uf", 54), ("por_mes", 53)):  # um preço não tem data
+        assert sum(linha["precos"] for linha in grupo[parte]) == soma
+    assert sum(sum(faixa) for faixa in grupo["distribuicao"]["faixas"]) == 54
+    assert sum(faixa[1] for faixa in grupo["distribuicao"]["faixas"]) == 3
+    fornece = grupo["quem_fornece"]
+    assert fornece["precos"] == 54 and round(sum(f["parcela"] for f in fornece["com_nome"] + fornece["sem_nome"]), 2) == 1
+    assert len(grupo["compras_recentes"]) == exportar.COMPRAS_RECENTES
+    for compra in grupo["compras_recentes"]:
+        assert compra["link"] == exportar.link_seguro(compra["compra"]) is not None
+
+
+def test_poucos_precos_nao_tem_quartil_nem_marca(gravado):
+    material = ler(gravado / "dados" / "pdm" / "600.json")
+    codigo, = material["codigos"]
+    assert codigo["registros_na_fonte"] == 3 and material["registros_na_fonte"] is None
+    grupo, = codigo["unidades"]
+    assert grupo["resumo"]["q1"] is None and grupo["faixa_da_regra"] is None and grupo["distribuicao"] is None
+    assert grupo["valores_atipicos"] is None and grupo["unidades_a_conferir"] is None
+
+
+def test_indice_da_busca_tem_nome_codigos_e_contagem(gravado):
+    indice = ler(gravado / "dados" / "indice.json")
+    assert [(m["pdm"], m["codigos"], m["registros"]) for m in indice["materiais"]] == [("500", [100], 58), ("600", [200], 3)]
+    assert indice["registros"] == 61 and indice["coleta_fim"] == "2026-11-13T04:14:12Z"
+
+
+# ---------- manifesto ----------
+
+def test_manifesto_traz_todo_arquivo_com_tamanho_e_sha256(gravado, tratados):
+    manifesto = ler(gravado / "dados" / "manifesto.json")
+    no_disco = {caminho.relative_to(gravado).as_posix() for caminho in gravado.rglob("*") if caminho.is_file()}
+    assert {arquivo["arquivo"] for arquivo in manifesto["arquivos"]} == no_disco - {"dados/manifesto.json"}
+    for arquivo in manifesto["arquivos"]:
+        conteudo = (gravado / arquivo["arquivo"]).read_bytes()
+        assert (arquivo["bytes"], arquivo["sha256"]) == (len(conteudo), hashlib.sha256(conteudo).hexdigest())
+    parquet = [arquivo for arquivo in manifesto["arquivos"] if arquivo["arquivo"].endswith(".parquet")]
+    assert sum(arquivo["registros"] for arquivo in parquet) == manifesto["registros"] == 61
+    assert {(arquivo["classe"], arquivo["ano"]) for arquivo in parquet} == {(7510, "2026"), (7510, "sem-data"), (8110, "2025")}
+    # Na carga fictícia, EXEMPLO está na marca comum e no nome de cinco mascarados; a regra omite as cinco também.
+    omitidas = {linha["registro"] for linha in tratados.linhas if linha["marca_omitida"]}
+    assert omitidas == {35, 36, 37, 40, 45} | {38, 41, 48} and manifesto["marcas_omitidas"] == len(omitidas)
+
+
+# ---------- conciliação ----------
+
+def test_conciliacao_fecha_por_pdm_em_registros_e_em_valor(gravado):
+    conciliacao = ler(gravado / "dados" / "conciliacao.json")
+    assert conciliacao["fechou"] is True
+    assert (conciliacao["linhas_lidas"], conciliacao["repetidas"], conciliacao["versoes_antigas"]) == (71, 10, 0)
+    assert conciliacao["registros_de_entrada"] == conciliacao["registros_gravados"] == 61
+    # Conta feita aqui de novo, a partir dos registros de origem.
+    por_pdm = {linha["pdm"]: linha for linha in conciliacao["por_pdm"]}
+    for pdm in ("500", "600"):
+        origem = [r for r in ficticio.registros() if str(r["codigoPdm"]) == pdm]
+        soma = sum(Decimal(str(r["precoUnitario"])) * Decimal(str(r["quantidade"])) for r in origem if r["precoUnitario"] is not None)
+        linha = por_pdm[pdm]
+        assert linha["registros_de_entrada"] == linha["registros_gravados"] == len(origem) and linha["fechou"] is True
+        assert Decimal(linha["valor_de_entrada"]) == Decimal(linha["valor_gravado"]) == soma
+        assert linha["sem_preco_ou_quantidade"] == sum(1 for r in origem if r["precoUnitario"] is None)
+    assert Decimal(conciliacao["valor_gravado"]) == sum(Decimal(linha["valor_gravado"]) for linha in por_pdm.values())
+
+
+@pytest.mark.parametrize("campo,valor", [("preco", 11.01), ("quantidade", 99.0), ("preco", None), ("registro", 2), ("pdm", "600")])
+def test_conciliacao_nao_fecha_quando_o_tratamento_muda_um_registro(tratados, tmp_path, campo, valor):
+    next(linha for linha in tratados.linhas if linha["registro"] == 1)[campo] = valor
+    with pytest.raises(exportar.ConciliacaoAberta):
+        exportar.gravar_dados(tratados, tmp_path)
+    assert ler(tmp_path / "dados" / "conciliacao.json")["fechou"] is False
+    assert not (tmp_path / "dados" / "manifesto.json").exists()
+
+
+def test_conciliacao_nao_fecha_quando_falta_ou_sobra_linha_no_parquet(tratados, tmp_path, monkeypatch):
+    original = exportar.gravar_parquet
+    for nome, muda in (("falta", lambda linhas: linhas[1:]), ("sobra", lambda linhas: linhas + linhas[:1])):
+        monkeypatch.setattr(exportar, "gravar_parquet", lambda pasta, linhas: original(pasta, muda(linhas)))
+        with pytest.raises(exportar.ConciliacaoAberta, match="1 PDM"):
+            exportar.gravar_dados(tratados, tmp_path / nome)
+
+
+def test_soma_da_conciliacao_e_exata():
+    # Em ponto flutuante, 0,1 três vezes não dá 0,3.
+    registros = [registro(chave, precoUnitario=0.1, quantidade=1.0) for chave in (1, 2, 3)]
+    assert exportar._somar(("500", r["precoUnitario"], r["quantidade"]) for r in registros)["500"]["valor"] == Decimal("0.3")
+
+
+# ---------- varredura ----------
+
+GUARDA = Guarda([ficticio.NOMES_SECRETOS["pf"]], [(ficticio.MEI, m16.CNPJ_NUMERICO), (ficticio.CPF, m16.CPF)], [])
+NOME = ficticio.NOMES_SECRETOS["pf"]
+MEI_PONTUADO = f"{ficticio.MEI[:2]}.{ficticio.MEI[2:5]}.{ficticio.MEI[5:8]}/{ficticio.MEI[8:12]}-{ficticio.MEI[12:]}"
+CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{ficticio.CPF[9:]}"
+
+
+@pytest.mark.parametrize("arquivo,conteudo", [
+    ("a.json", json.dumps({"a": [{"b": f"marca {NOME.lower()}"}]})),
+    ("a.json", json.dumps({NOME: 1})),
+    ("a.json", json.dumps({"a": int(ficticio.MEI)})),
+    ("a.json", json.dumps({"sha256": ficticio.MEI})),               # a exceção do SHA-256 exige o formato dele
+    ("a.json", json.dumps({"sha256": NOME})),
+    ("a.json", json.dumps({"marca": "a" * 26 + ficticio.CPF + "b" * 27})),  # 64 caracteres, mas em outro campo
+    ("a.csv", f"a;b\r\n1;{MEI_PONTUADO}\r\n"),
+    ("a.csv", f'a;b\r\n1;"{NOME}"\r\n'),
+    ("a.html", f"<p>{NOME}</p>"),
+    ("a.html", "<p><b>Fulana</b> Secreta <i>de</i> Exemplo</p>"),
+    ("a.html", "<p>Ful&#97;na Secreta de Exemplo</p>"),
+    ("a.html", f'<p title="{CPF_PONTUADO}">x</p>'),
+    ("a.html", f"<!-- {NOME} --><p>x</p>"),
+    ("a.js", f"const a = '{ficticio.MEI}';"),
+    ("a.svg", f"<svg><title>{NOME}</title></svg>"),
+    ("a.css", f"/* {CPF_PONTUADO} */"),
+])
+def test_varredura_para_no_vazamento_e_nao_o_repete_na_mensagem(tmp_path, arquivo, conteudo):
+    (tmp_path / arquivo).write_text(conteudo, encoding="utf-8")
+    with pytest.raises(exportar.DadoPessoalNaSaida) as erro:
+        exportar.varrer(tmp_path, GUARDA)
+    mensagem = str(erro.value)
+    assert mensagem.startswith(arquivo) and "SECRETA" not in mensagem.upper()
+    assert not any(texto in mensagem for texto in (ficticio.MEI, ficticio.CPF, MEI_PONTUADO, CPF_PONTUADO))
+
+
+@pytest.mark.parametrize("coluna", [pa.array(["x", NOME]), pa.array(["x", ficticio.CPF]), pa.array([1, int(ficticio.MEI)])])
+def test_varredura_le_o_parquet(tmp_path, coluna):
+    pq.write_table(pa.table({"coluna": coluna}), tmp_path / "a.parquet")
+    with pytest.raises(exportar.DadoPessoalNaSaida, match="a.parquet"):
+        exportar.varrer(tmp_path, GUARDA)
+
+
+def test_varredura_aceita_o_que_pode_sair(tmp_path):
+    resumo = "a" * 26 + "12345678901" + "b" * 27
+    (tmp_path / "manifesto.json").write_text(json.dumps({"sha256": resumo, "compra": "07001405900422025"}), encoding="utf-8")
+    (tmp_path / "a.html").write_text(f"<p>CNPJ {ficticio.DISTRIBUIDORA}</p><p>Fulana</p><p>Secreta</p>", encoding="utf-8")
+    assert exportar.varrer(tmp_path, GUARDA) == 2
+
+
+# ---------- tamanho ----------
+
+def test_trava_de_tamanho(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "a.html").write_bytes(b"x" * 600)
+    (tmp_path / "sub" / "b.json").write_bytes(b"x" * 401)
+    assert exportar.TETO_DO_SITE == 800_000_000
+    assert exportar.conferir_tamanho(tmp_path) == 1001
+    assert exportar.conferir_tamanho(tmp_path, 1001) == 1001
+    with pytest.raises(exportar.SiteGrandeDemais, match="1001 bytes e o teto é 1000"):
+        exportar.conferir_tamanho(tmp_path, 1000)
+    assert exportar.tamanho_por_formato(tmp_path) == {"html": {"arquivos": 1, "bytes": 600}, "json": {"arquivos": 1, "bytes": 401}}

@@ -1,0 +1,422 @@
+"""Geração inteira com a carga fictícia: privacidade de ponta a ponta, páginas, links e troca da versão. Sem rede."""
+import csv
+import hashlib
+import io
+import json
+import re
+import socket
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pyarrow.parquet as pq
+import pytest
+
+from investigacao import privacidade as p
+from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA
+from observatorio import exportar, gerar, precos, site
+from tests import ficticio
+from tests.ficticio import registro
+from tests.test_prova_de_conceito import palavras_com_prefixo
+
+VAZIOS = {"meta", "link", "input", "br", "hr", "img"}
+CANAL = "https://exemplo.org/avisos"
+
+
+@pytest.fixture(autouse=True)
+def sem_rede(monkeypatch):
+    def recusar(*_, **__):
+        raise AssertionError("O teste tentou abrir uma conexão")
+    monkeypatch.setattr(socket.socket, "connect", recusar)
+    monkeypatch.setattr(socket, "create_connection", recusar)
+
+
+@pytest.fixture(scope="module")
+def geracao(tmp_path_factory):
+    saida = tmp_path_factory.mktemp("site") / "fase1"
+    return saida, gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida, canal=CANAL)
+
+
+@pytest.fixture(scope="module")
+def pasta(geracao) -> Path:
+    return geracao[0]
+
+
+@pytest.fixture(scope="module")
+def paginas(pasta) -> dict[str, str]:
+    return {caminho.relative_to(pasta).as_posix(): caminho.read_text(encoding="utf-8") for caminho in pasta.rglob("*.html")}
+
+
+class Leitor(HTMLParser):
+    """Marcações, atributos e texto de uma página; confere se tudo o que abre fecha."""
+
+    def __init__(self, conteudo: str):
+        super().__init__(convert_charrefs=True)
+        self.marcas: list[tuple[str, dict]] = []
+        self.texto: list[str] = []
+        self.abertas: list[str] = []
+        self.feed(conteudo)
+        self.close()
+        assert not self.abertas
+
+    def handle_starttag(self, tag, attrs):
+        self.marcas.append((tag, dict(attrs)))
+        if tag not in VAZIOS:
+            self.abertas.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.marcas.append((tag, dict(attrs)))
+
+    def handle_endtag(self, tag):
+        assert self.abertas and self.abertas.pop() == tag
+
+    def handle_data(self, dados):
+        self.texto.append(dados)
+
+    def de(self, tag: str) -> list[dict]:
+        return [atributos for nome, atributos in self.marcas if nome == tag]
+
+
+def conteudo_de(caminho: Path) -> str:
+    """O arquivo como texto; do Parquet, todos os valores e também os metadados."""
+    if caminho.suffix != ".parquet":
+        return caminho.read_text(encoding="utf-8")
+    arquivo = pq.ParquetFile(caminho)
+    return f"{arquivo.read().to_pylist()} {arquivo.metadata.metadata}"
+
+
+# ---------- privacidade ----------
+
+def test_nada_de_fornecedor_mascarado_em_nenhum_arquivo(pasta):
+    """Não depende da `Guarda`: procura direto as palavras e os documentos inventados para a carga."""
+    arquivos = [caminho for caminho in pasta.rglob("*") if caminho.is_file()]
+    assert {caminho.suffix for caminho in arquivos} >= {".parquet", ".json", ".html", ".csv"}
+    de_cnpj = [documento for documento in ficticio.DOCUMENTOS_SECRETOS if len(documento) == 14]
+    pontuados = [site.cnpj(documento) for documento in de_cnpj] + [site.cnpj(documento)[:10] for documento in de_cnpj]
+    segredos = [*ficticio.PALAVRAS_SECRETAS, *ficticio.DOCUMENTOS_SECRETOS, *pontuados]
+    for caminho in arquivos:
+        texto = re.sub(r'"sha256":"[0-9a-f]{64}"', "", conteudo_de(caminho)).upper()
+        achados = [segredo for segredo in segredos if segredo.upper() in texto]
+        assert not achados, f"{caminho.relative_to(pasta).as_posix()}: {achados}"
+        assert not caminho.suffix == ".parquet" or not any(s.encode() in caminho.read_bytes() for s in segredos)
+
+
+def test_os_segredos_estavam_mesmo_na_carga():
+    bruto = json.dumps(ficticio.registros(), ensure_ascii=False).upper()
+    for segredo in ficticio.PALAVRAS_SECRETAS:
+        assert segredo in bruto or segredo == "INVISIVEL"  # nome de sócio não entra nem na carga
+    assert all(documento in bruto for documento in ficticio.DOCUMENTOS_SECRETOS)
+
+
+def test_medidas_so_tem_contagem(geracao):
+    texto = json.dumps(geracao[1], ensure_ascii=False).upper()
+    assert not any(segredo in texto for segredo in ficticio.PALAVRAS_SECRETAS + ficticio.DOCUMENTOS_SECRETOS)
+    assert "INDUSTRIA" not in texto and ficticio.DISTRIBUIDORA not in texto
+
+
+def test_vazamento_para_a_geracao_antes_da_troca(tmp_path, monkeypatch):
+    saida = tmp_path / "fase1"
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida)
+    antes = resumos(saida)
+    original = site.gerar_site
+
+    def com_vazamento(pasta, canal):
+        quantas = original(pasta, canal)
+        (pasta / "extra.html").write_text(f"<p>{ficticio.NOMES_SECRETOS['mei']}</p>", encoding="utf-8")
+        return quantas
+
+    monkeypatch.setattr(site, "gerar_site", com_vazamento)
+    with pytest.raises(exportar.DadoPessoalNaSaida, match="extra.html"):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida)
+    assert resumos(saida) == antes and [caminho.name for caminho in tmp_path.iterdir()] == ["fase1"]
+
+
+def test_quem_fornece_na_pagina_traz_fornecedores_distintos_e_parcela(paginas):
+    texto = paginas["material/500.html"]
+    lista = texto[texto.index("<h4>Quem fornece</h4>"):texto.index("<h4>Por estado</h4>")]
+    linhas = re.findall(r'<th scope="row">(.*?)</th><td class="num">(.*?)</td><td class="num">(.*?)</td>', lista)
+    # 54 preços: 3 pessoas jurídicas com nome e 13 fornecedores mascarados.
+    assert linhas[0] == (f"DISTRIBUIDORA MODELO LTDA<small>CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</small>", "34", "63,0%")
+    assert linhas[1][0].startswith("INDUSTRIA EXEMPLO S.A.") and linhas[1][1] == "5"
+    assert linhas[3:] == [
+        (f"{p.PESSOA_FISICA} (2)", "3", "5,6%"), (f"{p.MEI} (3)", "3", "5,6%"), (f"{p.UMA_PESSOA} (1)", "1", "1,9%"),
+        (f"{p.SEM_CONFIRMACAO} (1)", "1", "1,9%"), (f"{p.ESTRANGEIRO} (3)", "3", "5,6%"),
+        (f"{p.NAO_RECONHECIDO} (1)", "1", "1,9%"), (f"{p.NAO_IDENTIFICADO} (2)", "2", "3,7%")]
+    assert "16 fornecedores diferentes em 54 preços" in lista
+
+
+# ---------- segurança ----------
+
+def test_paginas_sao_html_bem_formado_e_o_texto_da_fonte_so_aparece_escapado(paginas):
+    for nome, conteudo in paginas.items():
+        leitor = Leitor(conteudo)
+        assert ficticio.ATAQUE not in conteudo and "<img" not in conteudo and "onerror=alert(1)>" not in conteudo, nome
+        assert all(atributos.get("src") for atributos in leitor.de("script")), nome
+    texto = "".join(Leitor(paginas["material/600.html"]).texto)
+    assert f"MATERIAL {ficticio.ATAQUE}" in texto and f"ITEM {ficticio.ATAQUE}" in texto  # aparece, como texto
+    assert ficticio.ATAQUE_EM_ATRIBUTO in texto and f"UN {ficticio.ATAQUE}".upper() in texto
+
+
+def test_texto_hostil_nas_compras_e_na_razao_social(tmp_path):
+    n = 4  # só a compra hostil e três comuns, para ela aparecer entre as recentes
+    registros = [registro(chave) for chave in range(1, n)] + [r for r in ficticio.registros() if r["idItemCompra"] == 49]
+    gerar.gerar(exportar.Carga([registros], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z"), ficticio.cadastro(), tmp_path / "s")
+    conteudo = (tmp_path / "s" / "material" / "500.html").read_text(encoding="utf-8")
+    texto = "".join(Leitor(conteudo).texto)
+    for original in (f"FABRICA {ficticio.ATAQUE} S.A.", f"ORGAO {ficticio.ATAQUE_EM_ATRIBUTO}", ficticio.FORMULA):
+        assert original in texto and original not in conteudo
+
+
+def test_politica_de_conteudo_e_nenhum_recurso_de_fora(paginas):
+    for nome, conteudo in paginas.items():
+        leitor = Leitor(conteudo)
+        politica, = [m["content"] for m in leitor.de("meta") if m.get("http-equiv") == "Content-Security-Policy"]
+        assert politica.startswith("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';")
+        assert "unsafe" not in politica and "http" not in politica and "*" not in politica
+        assert ("connect-src 'self'" in politica) is (nome == "index.html")
+        for marca, atributos in leitor.marcas:
+            assert "style" not in atributos and not [a for a in atributos if a.startswith("on")], (nome, marca)
+            for campo in ("src", "href"):
+                valor = atributos.get(campo)
+                if valor is not None and marca != "a":
+                    assert not re.match(r"[a-z]+:|//", valor), (nome, valor)
+
+
+def test_estaticos_nao_escrevem_html_nem_chamam_outro_endereco():
+    for caminho in site.ESTATICOS.iterdir():
+        texto = caminho.read_text(encoding="utf-8")
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|new Function|@import|url\(", texto), caminho.name
+        assert not re.search(r"https?://(?!www\.w3\.org/2000/svg)", texto), caminho.name
+
+
+def test_links_de_fora_sao_so_do_dominio_oficial_e_os_de_dentro_existem(paginas, pasta):
+    oficiais = 0
+    for nome, conteudo in paginas.items():
+        for atributos in Leitor(conteudo).de("a"):
+            destino = atributos["href"]
+            if re.match(r"[a-z]+:|//", destino):
+                if destino == CANAL:
+                    assert nome == "metodologia.html"
+                    continue
+                assert re.fullmatch(rf"https://{re.escape(DOMINIO_DA_COMPRA)}/[^\s\"'<>]*[0-9]{{17}}", destino), (nome, destino)
+                assert atributos["rel"] == "noopener noreferrer"
+                oficiais += 1
+                continue
+            arquivo, _, parte = destino.partition("#")
+            alvo = (pasta / nome).parent / arquivo if arquivo else pasta / nome
+            assert alvo.is_file(), (nome, destino)
+            if parte:
+                assert f'id="{parte}"' in alvo.read_text(encoding="utf-8"), (nome, destino)
+    assert oficiais == exportar.COMPRAS_RECENTES + 3
+
+
+@pytest.mark.parametrize("link", [
+    "javascript:alert(1)", "https://exemplo.com/?compra=07001405900422025", f"http://{DOMINIO_DA_COMPRA}/x",
+    f"https://{DOMINIO_DA_COMPRA}.exemplo.com/x", f"https://{DOMINIO_DA_COMPRA}@exemplo.com/x", f"//{DOMINIO_DA_COMPRA}/x",
+    f'https://{DOMINIO_DA_COMPRA}/"onclick="x', f"https://{DOMINIO_DA_COMPRA}/x\n", None, ""])
+def test_link_adulterado_no_json_nao_chega_a_pagina(pasta, link):
+    material = json.loads((pasta / "dados" / "pdm" / "600.json").read_text(encoding="utf-8"))
+    for compra in material["codigos"][0]["unidades"][0]["compras_recentes"]:
+        compra["link"] = link
+    conteudo = site.pagina_do_material(material)
+    assert conteudo.count("sem link") == 3
+    assert not [a for a in Leitor(conteudo).de("a") if re.match(r"[a-z]+:|//", a["href"])]
+
+
+@pytest.mark.parametrize("canal", ["http://exemplo.org", "javascript:alert(1)", "https://exemplo.org/\"x", "https://exemplo.org/ x",
+                                   "mailto:alguem@exemplo.org", "", "https://exemplo.org/a\n", "https://exemplo.org/<b>"])
+def test_canal_de_erro_so_aceita_https_simples(canal, tmp_path):
+    with pytest.raises(ValueError):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "s", canal=canal)
+    assert not (tmp_path / "s").exists()
+
+
+def test_csv_publicado_sem_formula(pasta):
+    for caminho in (pasta / "dados" / "csv").iterdir():
+        texto = caminho.read_bytes().decode("utf-8-sig")
+        celulas = [celula for linha in csv.reader(io.StringIO(texto, newline=""), delimiter=";") for celula in linha]
+        assert celulas and not [celula for celula in celulas if celula[:1] in tuple("=+-@\t\r")]
+
+
+# ---------- conteúdo das páginas ----------
+
+def test_todo_grafico_tem_nome_e_tabela_equivalente(paginas):
+    graficos = 0
+    for conteudo in paginas.values():
+        for parte in conteudo.split("<svg")[1:]:
+            graficos += 1
+            assert 'role="img"' in parte[:200] and "aria-labelledby=" in parte[:200]
+            depois = parte[parte.index("</svg>"):]
+            tabela = depois.index('<details class="equivalente">')
+            assert "<table>" in depois[tabela:tabela + 400]
+            assert "<svg" not in depois[:tabela]
+    assert graficos == 2  # distribuição e evolução do único grupo com preços suficientes
+
+
+def test_tabela_da_distribuicao_soma_os_precos_do_grafico(paginas):
+    conteudo = paginas["material/500.html"]
+    tabela = conteudo[conteudo.index("Preços por faixa"):]
+    linhas = re.findall(r'<td class="num">(\d+)</td><td class="num">(\d+)</td></tr>', tabela[:tabela.index("</table>")])
+    assert (sum(int(a) for a, _ in linhas), sum(int(b) for _, b in linhas)) == (51, 3)
+
+
+def test_selos_levam_a_explicacao(tmp_path, monkeypatch):
+    monkeypatch.setattr(exportar, "COMPRAS_RECENTES", 100)
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "s")
+    conteudo = (tmp_path / "s" / "material" / "500.html").read_text(encoding="utf-8")
+    metodologia = (tmp_path / "s" / "metodologia.html").read_text(encoding="utf-8")
+    for texto, destino, quantos in (("valor atípico", "valor-atipico", 3), ("unidade a conferir", "unidade-a-conferir", 2),
+                                    ("maior desconto", "criterio", 1), ("critério não confirmado", "criterio", 1)):
+        assert len(re.findall(rf'<a class="selo[^"]*" href="\.\./metodologia\.html#{destino}">{texto}</a>', conteudo)) == quantos
+        assert f'id="{destino}"' in metodologia
+    # O preço marcado continua na tabela, e os extremos do grupo são os marcados.
+    assert "R$ 0,24" in conteudo and "R$ 9.000,00" in conteudo
+    assert "R$ 0,24 e R$ 9.000,00" in conteudo
+
+
+def test_metodologia_explica_o_multiplo_e_as_causas_na_ordem_da_leitura(paginas):
+    texto = paginas["metodologia.html"]
+    assert precos.MULTIPLO == 3 and "passa de 3 vezes a distância" in texto and "grupos com 20 preços ou mais" in texto
+    posicoes = [texto.index(trecho) for trecho in ("a unidade do registro não é", "outro produto ou serviço", "o preço é real")]
+    assert posicoes == sorted(posicoes)
+    assert "continua nas contas e na tabela" in texto and "Não é uma conclusão" not in texto
+    for ancora in ("fonte", "unidade", "criterio", "valor-atipico", "unidade-a-conferir", "fornecedores", "marca-omitida",
+                   "conferencia", "reportar"):
+        assert texto.count(f'id="{ancora}"') == 1
+
+
+def test_ordem_das_causas_e_a_da_medicao_13():
+    causas = Path(precos.__file__).parent.parent / "investigacao" / "resultados" / "m13_causas_de_valor_atipico.csv"
+    with causas.open(encoding="utf-8-sig", newline="") as arquivo:
+        lidas = [linha["causa"] for linha in csv.DictReader(arquivo, delimiter=";")]
+    contagem = {causa: lidas.count(causa) for causa in set(lidas)}
+    assert len(lidas) == 56
+    assert contagem["unidade"] > contagem["especificação"] > contagem["preço real"]
+
+
+def test_inicial_diz_a_cobertura_e_a_data_da_coleta(paginas):
+    for nome in ("index.html", "metodologia.html"):
+        assert "Só entram materiais comprados pelo Compras.gov.br" in paginas[nome]
+    assert "Última coleta concluída em <strong>13/11/2026</strong>" in paginas["index.html"]
+    assert 'id="busca"' in paginas["index.html"] and "<noscript>" in paginas["index.html"]
+    for nome, conteudo in paginas.items():
+        assert "Última coleta: 13/11/2026" in conteudo and "Fonte: " in conteudo, nome
+        assert 'lang="pt-BR"' in conteudo and "metodologia.html#reportar" in conteudo
+
+
+def test_pagina_diz_quanto_da_fonte_foi_coletado(paginas):
+    assert "usa 58 dos 900 registros que a fonte informa para o material" in " ".join(paginas["material/500.html"].split())
+    assert "a coleta desta página foi feita por código" in " ".join(paginas["material/600.html"].split())
+
+
+def test_canal_de_erro_aparece_ou_a_pagina_avisa_que_falta(paginas, pasta):
+    assert f'href="{CANAL}"' in paginas["metodologia.html"]
+    manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
+                              for n in ("manifesto", "conciliacao"))
+    assert "ainda não publicada" in site.pagina_da_metodologia(manifesto, conciliacao)
+
+
+def test_nenhuma_palavra_de_juizo_no_site_nem_no_codigo(paginas):
+    fontes = {caminho.name: caminho.read_text(encoding="utf-8")
+              for caminho in Path(site.__file__).parent.rglob("*") if caminho.suffix in {".py", ".js", ".css", ".svg"}}
+    assert len(fontes) >= 10
+    for nome, texto in {**paginas, **fontes}.items():
+        assert not palavras_com_prefixo(texto), nome
+
+
+@pytest.mark.parametrize("valor,texto", [
+    (None, "sem preço"), (0.0, "R$ 0,00"), (0.5, "R$ 0,50"), (0.1234, "R$ 0,1234"), (0.00001, "R$ 0,00001"), (12.0, "R$ 12,00"),
+    (1234.5, "R$ 1.234,50")])
+def test_preco_na_pagina(valor, texto):
+    assert site.preco(valor) == texto
+
+
+def test_ancora_do_grupo_e_unica_mesmo_com_unidades_parecidas(tmp_path):
+    registros = [registro(1, siglaUnidadeFornecimento="CX/A"), registro(2, siglaUnidadeFornecimento="CX-A")]
+    gerar.gerar(exportar.Carga([registros], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z"), ficticio.cadastro(), tmp_path / "s")
+    leitor = Leitor((tmp_path / "s" / "material" / "500.html").read_text(encoding="utf-8"))
+    grupos = [atributos["id"] for atributos in leitor.de("details") if atributos.get("class") == "grupo"]
+    assert len(grupos) == len(set(grupos)) == 2
+
+
+# ---------- geração ----------
+
+def resumos(pasta: Path) -> dict[str, str]:
+    return {caminho.relative_to(pasta).as_posix(): hashlib.sha256(caminho.read_bytes()).hexdigest()
+            for caminho in sorted(pasta.rglob("*")) if caminho.is_file()}
+
+
+def test_medidas_da_geracao(geracao):
+    pasta, medidas = geracao
+    assert (medidas["pdms"], medidas["codigos"], medidas["registros"], medidas["pdms_conciliados"]) == (2, 2, 61, 2)
+    assert (medidas["precos_avaliados_pelas_regras"], medidas["valores_atipicos"], medidas["unidade_a_conferir"]) == (54, 3, 2)
+    assert medidas["unidade_a_conferir_por_motivo"] == {precos.LOTE: 1, precos.PECA: 1}
+    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 6
+    assert medidas["arquivos_varridos"] == len(resumos(pasta))
+    assert medidas["bytes_do_site"] == sum(caminho.stat().st_size for caminho in pasta.rglob("*") if caminho.is_file())
+
+
+def test_mesma_carga_gera_os_mesmos_bytes_e_a_ordem_dos_lotes_nao_muda_o_site(pasta, tmp_path):
+    carga = ficticio.carga()
+    gerar.gerar(carga, ficticio.cadastro(), tmp_path / "a", canal=CANAL)
+    assert resumos(tmp_path / "a") == resumos(pasta)
+    invertida = exportar.Carga([lote[::-1] for lote in carga.lotes[::-1]], carga.coleta_inicio, carga.coleta_fim,
+                               carga.totais_por_pdm, carga.totais_por_codigo)
+    gerar.gerar(invertida, ficticio.cadastro(), tmp_path / "b", canal=CANAL)
+    assert resumos(tmp_path / "b") == resumos(pasta)
+
+
+def test_teto_estourado_mantem_a_versao_anterior(tmp_path):
+    saida = tmp_path / "fase1"
+    with pytest.raises(exportar.SiteGrandeDemais):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida, teto=10_000)
+    assert not list(tmp_path.iterdir())
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida)
+    antes = resumos(saida)
+    with pytest.raises(exportar.SiteGrandeDemais):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida, teto=10_000)
+    assert resumos(saida) == antes and [caminho.name for caminho in tmp_path.iterdir()] == ["fase1"]
+
+
+def test_nova_geracao_troca_a_anterior_inteira(tmp_path):
+    saida = tmp_path / "fase1"
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida)
+    so_um = exportar.Carga([[registro(1)]], "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")
+    gerar.gerar(so_um, ficticio.cadastro(), saida)
+    assert [caminho.name for caminho in (saida / "material").iterdir()] == ["500.html"]
+    assert [caminho.name for caminho in tmp_path.iterdir()] == ["fase1"]
+
+
+def test_pasta_com_outros_arquivos_nao_e_apagada(tmp_path):
+    saida = tmp_path / "fase1"
+    saida.mkdir()
+    (saida / "meu.txt").write_text("importante", encoding="utf-8")
+    with pytest.raises(gerar.SaidaOcupada):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), saida)
+    assert (saida / "meu.txt").read_text(encoding="utf-8") == "importante"
+
+
+def test_troca_que_falha_devolve_a_versao_anterior(tmp_path, monkeypatch):
+    saida, nova = tmp_path / "fase1", tmp_path / "nova"
+    saida.mkdir()
+    (saida / "a.txt").write_text("antiga", encoding="utf-8")
+    original = Path.replace
+
+    def falhar(origem, destino):
+        if origem == nova:
+            raise PermissionError("pasta em uso")
+        return original(origem, destino)
+
+    nova.mkdir()
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError):
+        gerar._trocar(nova, saida)
+    assert (saida / "a.txt").read_text(encoding="utf-8") == "antiga"
+
+
+def test_sem_cruzamento_o_site_sai_sem_nenhum_nome(tmp_path):
+    from observatorio.fornecedores import SEM_CADASTRO
+    gerar.gerar(ficticio.carga(), SEM_CADASTRO, tmp_path / "s")
+    for caminho in (tmp_path / "s").rglob("*"):
+        if caminho.is_file():
+            texto = conteudo_de(caminho).upper()
+            assert "DISTRIBUIDORA MODELO" not in texto and ficticio.DISTRIBUIDORA not in texto, caminho.name

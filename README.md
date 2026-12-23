@@ -14,14 +14,19 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 
 - `docs/plano.md`: o que as fontes entregam, a arquitetura, o escopo da primeira versão,
   os riscos e as fases.
+- `observatorio/`: núcleo offline da primeira versão — contrato de dados e marcas
+  (`precos.py`), cruzamento com o cadastro do CNPJ, mascaramento e lista de quem fornece
+  (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
+  de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`) e geração
+  local a partir do cache (`gerar.py`).
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
   fornecedor (com cada código de natureza jurídica), da validação de CNPJ numérico e
-  alfanumérico, do escape de texto, do resumo de preços,
-  da página de prova, da leitura da listagem de arquivos do CNPJ, do download desses arquivos,
-  da leitura em fluxo de empresas, Simples e sócios e da classificação dos fornecedores da
-  pesquisa de preços.
+  alfanumérico, do escape de texto, do resumo de preços, da página de prova, da leitura da
+  listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
+  Simples e sócios, da classificação dos fornecedores da pesquisa de preços e do pacote
+  `observatorio/` de ponta a ponta.
 
 ## O que a investigação encontrou
 
@@ -68,6 +73,7 @@ Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m observatorio.gerar --saida build/fase1
 ```
 
 As medições estão descritas em `investigacao/README.md`.

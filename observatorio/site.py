@@ -1,0 +1,697 @@
+"""Páginas estáticas da primeira versão, montadas só a partir dos arquivos de `dados/`.
+
+Este módulo não lê registro da fonte nem conhece fornecedor mascarado: o que não está nos JSON já
+mascarados não tem como chegar à página. Todo texto passa por `escapar_html`, todo link de compra é
+conferido de novo contra o domínio oficial, e as páginas saem com uma política de conteúdo que só
+aceita estilo, script e imagem do próprio site.
+
+Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
+`material/<pdm>.html`, `dados.html` (arquivos para baixar) e `metodologia.html` (regras e canal de erro).
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import Counter
+from pathlib import Path
+
+from investigacao import privacidade as p
+from investigacao.estatistica import MINIMO_PARA_REGRA
+from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, inteiro, reais
+from investigacao.texto import escapar_html as e
+from investigacao.texto import sem_acentos, url_segura
+from observatorio import precos
+from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_QUARTIS, decimal_brasileiro
+
+NOME = "Observatório de Compras Públicas"
+ESTATICOS = Path(__file__).with_name("estaticos")
+MAIORES_NA_INICIAL = 12
+MESES_NO_GRAFICO = 3
+PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
+
+_PDM = re.compile(r"[0-9]{1,10}")
+
+COBERTURA = ("Só entram materiais comprados pelo Compras.gov.br, o sistema de compras do governo federal, que também "
+             "atende parte dos estados e municípios. Compras feitas em outros sistemas, que são a maior parte das "
+             "municipais, e contratações de serviço não estão aqui.")
+CAUSAS = (
+    "a unidade do registro não é a que foi comprada, como a caixa lançada como a embalagem menor ou o lote inteiro "
+    "lançado com quantidade 1",
+    "o que foi comprado é outro produto ou serviço, dentro do mesmo código de catálogo",
+    "o preço é real e está longe da mediana por causa da marca, da região, da data ou da disputa",
+)
+
+
+# ---------- formatos ----------
+
+def preco(valor: float | None) -> str:
+    """Reais com duas casas; abaixo de R$ 1, até quatro, sem zeros sobrando."""
+    if valor is None:
+        return "sem preço"
+    if 0 < abs(valor) < 0.0001:
+        return f"R$ {decimal_brasileiro(valor)}"
+    texto = reais(valor)
+    if abs(valor) < 1:
+        inteira, decimais = texto.rsplit(",", 1)
+        texto = f"{inteira},{decimais.rstrip('0').ljust(2, '0')}"
+    return texto
+
+
+def preco_no_eixo(valor: float) -> str:
+    return f"R$ {inteiro(valor)}" if valor >= 1 and (valor >= 1000 or float(valor).is_integer()) else preco(valor)
+
+
+def numero(valor: float | None) -> str:
+    if valor is None:
+        return ""
+    inteira, _, decimais = decimal_brasileiro(valor).partition(",")
+    return inteiro(inteira) + (f",{decimais}" if decimais else "")
+
+
+def data(valor: str | None) -> str:
+    return f"{valor[8:10]}/{valor[5:7]}/{valor[:4]}" if valor else "sem data"
+
+
+def mes_e_ano(valor: str) -> str:
+    return f"{valor[5:7]}/{valor[:4]}"
+
+
+def parcela(valor: float) -> str:
+    return "menos de 0,1%" if 0 < valor < 0.001 else f"{valor * 100:.1f}%".replace(".", ",")
+
+
+def cnpj(valor: str) -> str:
+    return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}" if len(valor) == 14 else valor
+
+
+def tamanho(valor: int) -> str:
+    return f"{valor / 1e6:.1f} MB".replace(".", ",") if valor >= 1e6 else f"{max(valor / 1e3, 0.1):.1f} kB".replace(".", ",")
+
+
+def plural(quantos: int, singular: str, varios: str) -> str:
+    return f"{inteiro(quantos)} {singular if quantos == 1 else varios}"
+
+
+def ancora(codigo: int, unidade: str) -> str:
+    """Endereço do grupo dentro da página, pelo código e pela unidade, para o link valer depois de nova carga."""
+    return f"codigo-{int(codigo)}-" + (re.sub(r"[^a-z0-9]+", "-", sem_acentos(unidade).lower()).strip("-") or "sem-unidade")
+
+
+# ---------- peças da página ----------
+
+def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tuple[str, ...] = (),
+           conexao: bool = False, procedencia: str = "") -> str:
+    """Moldura comum. `titulo` é texto; `corpo` e `procedencia` já chegam escapados."""
+    politica = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
+                + ("connect-src 'self'; " if conexao else "") + "base-uri 'none'; form-action 'none'")
+    menu = "".join(f'<a href="{raiz}{destino}"{" aria-current=" + chr(34) + "page" + chr(34) if destino == atual else ""}>{nome}</a>'
+                   for destino, nome in (("materiais.html", "Materiais"), ("dados.html", "Baixar dados"),
+                                         ("metodologia.html", "Metodologia")))
+    fim = "".join(f'<script src="{raiz}{script}" defer></script>\n' for script in scripts)
+    return f'''<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{politica}">
+<meta name="referrer" content="no-referrer">
+<title>{e(titulo)}</title>
+<link rel="icon" href="{raiz}icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{raiz}estilo.css">
+<script src="{raiz}tema.js"></script>
+{fim}</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+<a class="nome" href="{raiz}index.html">{NOME}</a>
+<nav aria-label="Páginas">{menu}</nav>
+<button type="button" id="tema" hidden>Mudar tema</button>
+</header>
+<main id="conteudo">
+{corpo}
+</main>
+<footer class="rodape">
+<p>{procedencia}</p>
+<p>Achou um erro ou quer pedir a retirada de um dado? <a href="{raiz}metodologia.html#reportar">Veja como avisar</a>.</p>
+</footer>
+</body>
+</html>
+'''
+
+
+def tabela(cabecalho: list[str], linhas: list[list[str]], legenda: str, numericas: tuple[int, ...] = (),
+           classe: str = "", texto: tuple[int, ...] = ()) -> str:
+    """Tabela que rola sozinha na tela estreita. A primeira célula é o título da linha. As células chegam escapadas."""
+    def marca(indice: int) -> str:
+        nomes = ["num"] * (indice in numericas) + ["texto"] * (indice in texto)
+        return f' class="{" ".join(nomes)}"' if nomes else ""
+
+    topo = "".join(f'<th scope="col"{marca(i)}>{e(nome)}</th>' for i, nome in enumerate(cabecalho))
+    corpo = "".join("<tr>" + "".join(f'<th scope="row"{marca(i)}>{celula}</th>' if i == 0 else f"<td{marca(i)}>{celula}</td>"
+                                     for i, celula in enumerate(linha)) + "</tr>" for linha in linhas)
+    return (f'<div class="rolagem" role="region" tabindex="0" aria-label="{e(legenda)}">'
+            f'<table{f" class={chr(34)}{classe}{chr(34)}" if classe else ""}><caption>{e(legenda)}</caption>'
+            f"<thead><tr>{topo}</tr></thead><tbody>{corpo}</tbody></table></div>")
+
+
+def equivalente(conteudo: str) -> str:
+    return f'<details class="equivalente"><summary>Ver os números em tabela</summary>{conteudo}</details>'
+
+
+def origem(link: str | None) -> str | None:
+    """O link gravado no JSON, conferido de novo: domínio oficial e nada além dele."""
+    return url_segura(link, (DOMINIO_DA_COMPRA,)) if link else None
+
+
+# ---------- gráficos ----------
+
+LARGURA, ALTURA, TOPO, BASE, DIREITA = 400, 236, 30, 196, 388
+
+
+def _barra(x: float, y: float, largura: float, altura: float, redonda: bool) -> str:
+    """Contorno de uma barra: pé reto na base e, na ponta do dado, cantos arredondados."""
+    raio = min(4.0, altura, largura / 2) if redonda else 0.0
+    if not raio:
+        return f"M{x:.1f} {y + altura:.1f}V{y:.1f}h{largura:.1f}v{altura:.1f}z"
+    return (f"M{x:.1f} {y + altura:.1f}V{y + raio:.1f}q0 {-raio:.1f} {raio:.1f} {-raio:.1f}h{largura - 2 * raio:.1f}"
+            f"q{raio:.1f} 0 {raio:.1f} {raio:.1f}V{y + altura:.1f}z")
+
+
+def _limites_das_faixas(eixo: list[float], quantas: int) -> list[float]:
+    baixo, alto = eixo
+    return [baixo * (alto / baixo) ** (i / quantas) for i in range(quantas + 1)]
+
+
+def _nome_da_faixa(distribuicao: dict, limites: list[float], indice: int) -> str:
+    if indice == 0 and distribuicao["abaixo"]:
+        return f"até {preco(limites[1])}"
+    if indice == len(limites) - 2 and distribuicao["acima"]:
+        return f"{preco(limites[-2])} ou mais"
+    return f"{preco(limites[indice])} a {preco(limites[indice + 1])}"
+
+
+def marcas_redondas(minimo: float, maximo: float, quantas: int = 3) -> list[float]:
+    """Valores redondos para o eixo, todos dentro do intervalo."""
+    bruto = (maximo - minimo) / quantas
+    potencia = 10 ** math.floor(math.log10(bruto))
+    passo = next(m * potencia for m in (1, 2, 2.5, 5, 10) if m * potencia >= bruto * (1 - 1e-9))
+    primeiro = math.ceil(minimo / passo - 1e-9)
+    ultimo = math.floor(maximo / passo + 1e-9)
+    return [round(i * passo, 10) for i in range(primeiro, ultimo + 1)]
+
+
+def marcas_em_proporcao(baixo: float, alto: float, x, distancia: float = 62) -> list[float]:
+    """Valores 1, 2 e 5 vezes potências de dez dentro do eixo, sem encostar um rótulo no outro.
+
+    Num eixo estreito demais para ter dois deles, ficam os extremos.
+    """
+    candidatos = [round(m * 10.0 ** potencia, 10) for potencia in range(math.floor(math.log10(baixo)), math.ceil(math.log10(alto)) + 1)
+                  for m in (1, 2, 5)]
+    marcas: list[float] = []
+    for valor in candidatos:
+        if baixo <= valor <= alto and x(valor) <= DIREITA - 16 and (not marcas or x(valor) - x(marcas[-1]) >= distancia):
+            marcas.append(valor)
+    return marcas if len(marcas) > 1 else [baixo, alto]
+
+
+def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int) -> str:
+    distribuicao, resumo = grupo["distribuicao"], grupo["resumo"]
+    faixas = distribuicao["faixas"]
+    limites = _limites_das_faixas(distribuicao["eixo"], len(faixas))
+    esquerda, maior = 36, max(sum(faixa) for faixa in faixas)
+    largura = (DIREITA - esquerda) / len(faixas)
+    baixo, alto = distribuicao["eixo"]
+
+    def x(valor: float) -> float:
+        dentro = min(max(valor, baixo), alto)
+        return esquerda + math.log(dentro / baixo) / math.log(alto / baixo) * (DIREITA - esquerda)
+
+    def y(quantos: float) -> float:
+        return BASE - quantos / maior * (BASE - TOPO)
+
+    nome = f"g{numero_do_grupo}d"
+    partes = [f'<svg class="grafico" viewBox="0 0 {LARGURA} {ALTURA}" role="img" aria-labelledby="{nome}t {nome}d">'
+              f'<title id="{nome}t">Distribuição dos preços unitários</title>'
+              f'<desc id="{nome}d">Histograma de {inteiro(resumo["precos"])} preços. Mediana {e(preco(resumo["mediana"]))}; metade '
+              f'entre {e(preco(resumo["q1"]))} e {e(preco(resumo["q3"]))}. A tabela logo abaixo traz os mesmos números.</desc>'
+              f'<rect class="quartis" x="{x(resumo["q1"]):.1f}" y="{TOPO}" '
+              f'width="{max(x(resumo["q3"]) - x(resumo["q1"]), 1):.1f}" height="{BASE - TOPO}"/>']
+    for marca in (int(m) for m in marcas_redondas(0, maior) if m > 0 and float(m).is_integer()):
+        partes.append(f'<line class="grade" x1="{esquerda}" x2="{DIREITA}" y1="{y(marca):.1f}" y2="{y(marca):.1f}"/>'
+                      f'<text x="{esquerda - 6}" y="{y(marca) + 4:.1f}" text-anchor="end">{inteiro(marca)}</text>')
+    for indice, (comuns, atipicos) in enumerate(faixas):
+        rotulo = _nome_da_faixa(distribuicao, limites, indice)
+        inicio = esquerda + indice * largura + 1
+        if comuns:
+            partes.append(f'<path class="barra" d="{_barra(inicio, y(comuns), largura - 2, BASE - y(comuns), not atipicos)}">'
+                          f'<title>{e(rotulo)}: {plural(comuns, "preço", "preços")}</title></path>')
+        if atipicos:
+            altura = max(BASE - y(atipicos) - (2 if comuns else 0), 1)
+            partes.append(f'<path class="barra atipica" d="{_barra(inicio, y(comuns + atipicos), largura - 2, altura, True)}">'
+                          f'<title>{e(rotulo)}: {plural(atipicos, "valor atípico", "valores atípicos")}</title></path>')
+    meio = x(resumo["mediana"])
+    ancoragem = "start" if meio < 100 else "end" if meio > 320 else "middle"
+    partes.append(f'<line class="eixo" x1="{esquerda}" x2="{DIREITA}" y1="{BASE}" y2="{BASE}"/>'
+                  f'<line class="mediana" x1="{meio:.1f}" x2="{meio:.1f}" y1="{TOPO - 8}" y2="{BASE}"/>'
+                  f'<text class="forte" x="{meio:.1f}" y="{TOPO - 14}" text-anchor="{ancoragem}">'
+                  f'mediana {e(preco(resumo["mediana"]))}</text>')
+    for valor in marcas_em_proporcao(baixo, alto, x):
+        partes.append(f'<line class="eixo" x1="{x(valor):.1f}" x2="{x(valor):.1f}" y1="{BASE}" y2="{BASE + 4}"/>'
+                      f'<text x="{x(valor):.1f}" y="{BASE + 18}" text-anchor="middle">{e(preco_no_eixo(valor))}</text>')
+    partes.append(f'<text x="{esquerda}" y="{ALTURA - 4}">preço unitário, em escala de proporção</text></svg>')
+    linhas = [[e(_nome_da_faixa(distribuicao, limites, i)), inteiro(faixa[0]), inteiro(faixa[1])]
+              for i, faixa in enumerate(faixas) if sum(faixa)]
+    legenda = ('<p class="legenda"><span>dentro da faixa da regra</span><span class="atipicos">valores atípicos</span></p>'
+               if grupo["valores_atipicos"] else "")
+    return (f'<figure><h4>Distribuição</h4>{legenda}{"".join(partes)}'
+            "<figcaption>A área clara vai do primeiro ao terceiro quartil.</figcaption></figure>"
+            + equivalente(tabela(["Preço unitário", "Dentro da faixa", "Valores atípicos"], linhas,
+                                 "Preços por faixa; faixas sem preço ficam de fora", (1, 2))))
+
+
+def _indice_do_mes(mes: str) -> int:
+    return int(mes[:4]) * 12 + int(mes[5:7])
+
+
+def grafico_da_evolucao(grupo: dict, numero_do_grupo: int) -> str:
+    """Mediana mensal com a faixa entre os quartis, só dos meses com preços suficientes."""
+    meses = grupo["por_mes"]
+    pontos = [mes for mes in meses if mes["q1"] is not None]
+    linhas = [[mes_e_ano(mes["mes"]), inteiro(mes["precos"]), e(preco(mes["q1"])) if mes["q1"] is not None else "poucos preços",
+               e(preco(mes["mediana"])), e(preco(mes["q3"])) if mes["q3"] is not None else "poucos preços"]
+              for mes in reversed(meses)]
+    em_tabela = tabela(["Mês", "Preços", "1º quartil", "Mediana", "3º quartil"], linhas, "Preço por mês da compra", (1, 2, 3, 4))
+    if len(pontos) < MESES_NO_GRAFICO:
+        return (f'<figure><h4>Evolução</h4><p class="nota">Menos de {MESES_NO_GRAFICO} meses têm {MINIMO_POR_MES} preços ou '
+                f"mais, o mínimo para desenhar a linha.</p></figure>{equivalente(em_tabela)}")
+    esquerda = 72
+    menor, maior = min(mes["q1"] for mes in pontos), max(mes["q3"] for mes in pontos)
+    folga = (maior - menor) * 0.06 or maior * 0.1
+    rotulo = preco(pontos[-1]["mediana"])
+    fim = DIREITA - 8 - 6.8 * len(rotulo)  # o rótulo do último mês fica à direita da linha, sem cobri-la
+    minimo, maximo = max(menor - folga, 0), maior + folga
+    primeiro, ultimo = _indice_do_mes(pontos[0]["mes"]), _indice_do_mes(pontos[-1]["mes"])
+
+    def x(mes: str) -> float:
+        return esquerda + (_indice_do_mes(mes) - primeiro) / (ultimo - primeiro) * (fim - esquerda)
+
+    def y(valor: float) -> float:
+        return BASE - (valor - minimo) / (maximo - minimo) * (BASE - TOPO)
+
+    nome = f"g{numero_do_grupo}e"
+    contorno = " ".join([f'{x(m["mes"]):.1f},{y(m["q3"]):.1f}' for m in pontos]
+                        + [f'{x(m["mes"]):.1f},{y(m["q1"]):.1f}' for m in reversed(pontos)])
+    linha = " ".join(f'{x(m["mes"]):.1f},{y(m["mediana"]):.1f}' for m in pontos)
+    partes = [f'<svg class="grafico" viewBox="0 0 {LARGURA} {ALTURA}" role="img" aria-labelledby="{nome}t {nome}d">'
+              f'<title id="{nome}t">Mediana mensal do preço unitário</title>'
+              f'<desc id="{nome}d">Linha da mediana de {mes_e_ano(pontos[0]["mes"])} a {mes_e_ano(pontos[-1]["mes"])}, com a '
+              "faixa entre os quartis. A tabela logo abaixo traz os mesmos números.</desc>"]
+    for valor in marcas_redondas(minimo, maximo):
+        partes.append(f'<line class="grade" x1="{esquerda}" x2="{DIREITA}" y1="{y(valor):.1f}" y2="{y(valor):.1f}"/>'
+                      f'<text x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(preco_no_eixo(valor))}</text>')
+    partes.append(f'<polygon class="quartis" points="{contorno}"/><polyline class="linha" points="{linha}"/>')
+    for mes in pontos:
+        visivel = len(pontos) <= PONTOS_VISIVEIS or mes is pontos[-1]
+        partes.append(f'<circle class="{"ponto" if visivel else "alvo"}" cx="{x(mes["mes"]):.1f}" cy="{y(mes["mediana"]):.1f}" '
+                      f'r="{4.5 if visivel else 6}"><title>{mes_e_ano(mes["mes"])}: mediana {e(preco(mes["mediana"]))}, metade entre '
+                      f'{e(preco(mes["q1"]))} e {e(preco(mes["q3"]))}, {inteiro(mes["precos"])} preços</title></circle>')
+    partes.append(f'<text class="forte" x="{fim + 9:.1f}" y="{y(pontos[-1]["mediana"]) + 4:.1f}">{e(rotulo)}</text>'
+                  f'<line class="eixo" x1="{esquerda}" x2="{DIREITA}" y1="{BASE}" y2="{BASE}"/>'
+                  f'<text x="{esquerda}" y="{BASE + 18}">{mes_e_ano(pontos[0]["mes"])}</text>'
+                  f'<text x="{fim:.1f}" y="{BASE + 18}" text-anchor="end">{mes_e_ano(pontos[-1]["mes"])}</text></svg>')
+    return (f'<figure><h4>Evolução</h4>{"".join(partes)}<figcaption>Linha: mediana do mês. Área clara: do primeiro ao terceiro '
+            f"quartil. Só meses com {MINIMO_POR_MES} preços ou mais. Valores da época, sem correção pela inflação.</figcaption></figure>"
+            + equivalente(em_tabela))
+
+
+# ---------- página do material ----------
+
+def selo(texto: str, destino: str = "", classe: str = "") -> str:
+    classes = f'selo {classe}'.strip()
+    return (f'<a class="{classes}" href="../metodologia.html#{destino}">{e(texto)}</a>' if destino
+            else f'<span class="{classes}">{e(texto)}</span>')
+
+
+def _linha_da_compra(compra: dict) -> list[str]:
+    link = origem(compra["link"])
+    quando = data(compra["data"])
+    selos = []
+    if compra["valor_atipico"]:
+        selos.append(selo("valor atípico", "valor-atipico", "atipico"))
+    if compra["unidade_a_conferir"]:
+        selos.append(selo("unidade a conferir", "unidade-a-conferir"))
+    if compra["criterio"] != precos.PRECO_UNITARIO:
+        selos.append(selo(compra["criterio"], "criterio"))
+    lugar = " / ".join(parte for parte in (compra["municipio"], compra["uf"]) if parte)
+    esfera = ESFERAS.get(compra["esfera"], "esfera não informada")
+    fornecedor = compra["fornecedor"]
+    quem = (f'{e(fornecedor["nome"])}<small>CNPJ {e(cnpj(fornecedor["documento"]))}</small>'
+            if fornecedor["classe"] == p.PESSOA_JURIDICA else e(fornecedor["classe"]))
+    marca = ('<a href="../metodologia.html#marca-omitida">omitida</a>' if compra["marca_omitida"]
+             else e(compra["marca"]) or "não informada")
+    return [f'<a href="{e(link)}" rel="noopener noreferrer">{quando}</a>' if link else f"{quando}<small>sem link</small>",
+            e(preco(compra["preco"])) + "".join(f"<br>{s}" for s in selos), e(numero(compra["quantidade"])),
+            e(compra["orgao"] or "não informado") + f"<small>{e(', '.join(parte for parte in (lugar, esfera) if parte))}</small>",
+            quem, marca]
+
+
+def _quem_fornece(lista: dict) -> str:
+    total = lista["precos"]
+
+    def parte(item: dict) -> str:
+        return parcela(item["precos"] / total if total else item["parcela"])
+
+    linhas = [[e(f["nome"]) + f'<small>CNPJ {e(cnpj(f["documento"]))}</small>'
+               + (f'<small>{e(f["ressalva"])}</small>' if f.get("ressalva") else ""),
+               inteiro(f["precos"]), parte(f)] for f in lista["com_nome"]]
+    demais = lista["demais_com_nome"]
+    if demais:
+        linhas.append([f'outras pessoas jurídicas ({inteiro(demais["fornecedores"])})', inteiro(demais["precos"]),
+                       parte(demais)])
+    linhas += [[f'{e(f["classe"])} ({inteiro(f["fornecedores"])})', inteiro(f["precos"]), parte(f)]
+               for f in lista["sem_nome"]]
+    nota = ('<p class="nota">Entre parênteses, quantos fornecedores diferentes a linha soma. '
+            '<a href="../metodologia.html#fornecedores">Por que alguns não têm nome</a>.</p>' if demais or lista["sem_nome"] else "")
+    return (f'<div><h4>Quem fornece</h4>{nota}'
+            + tabela(["Fornecedor", "Preços", "Parcela dos preços"], linhas,
+                     f'{plural(lista["fornecedores"], "fornecedor diferente", "fornecedores diferentes")} em '
+                     f'{plural(lista["precos"], "preço", "preços")}', (1, 2)) + "</div>")
+
+
+def _fora_das_estatisticas(fora: dict) -> str:
+    if not fora:
+        return ""
+    partes = ", ".join(f"{inteiro(quantos)} com {e(motivo)}" for motivo, quantos in fora.items())
+    return (f'<p class="nota">Fora das contas acima: {partes}. Esses registros continuam na lista de compras e no CSV. '
+            '<a href="../metodologia.html#criterio">Por que ficam fora</a>.</p>')
+
+
+def _numeros(grupo: dict) -> str:
+    resumo = grupo["resumo"]
+    itens = [("Mediana", preco(resumo["mediana"]), " class=\"principal\"")]
+    if resumo["q1"] is not None:
+        itens.append(("Metade dos preços fica entre", f'{preco(resumo["q1"])} e {preco(resumo["q3"])}', ""))
+    itens += [("Menor e maior", f'{preco(resumo["minimo"])} e {preco(resumo["maximo"])}', ""),
+              ("Preços usados", inteiro(resumo["precos"]), "")]
+    if grupo["valores_atipicos"] is not None:
+        itens += [("Valores atípicos", inteiro(grupo["valores_atipicos"]), ""),
+                  ("Unidade a conferir", inteiro(grupo["unidades_a_conferir"]), "")]
+    return '<dl class="numeros">' + "".join(f"<div{classe}><dt>{nome}</dt><dd>{e(valor)}</dd></div>"
+                                            for nome, valor, classe in itens) + "</dl>"
+
+
+def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str) -> str:
+    """Um código numa unidade: contas, gráficos, estados, fornecedores e compras."""
+    resumo = grupo["resumo"]
+    valor = (f'<span class="valor">mediana {e(preco(resumo["mediana"]))}</span>' if resumo
+             else '<span class="valor">sem preço comparável</span>')
+    partes = [f'<details class="grupo" id="{e(identificador)}"{" open" if numero_do_grupo == 1 else ""}>'
+              f'<summary><h3>{int(codigo["codigo"])}, {e(grupo["unidade"])}</h3>{valor}'
+              f'<span class="descricao">{e(codigo["descricao"])}</span></summary><div class="dentro">']
+    if resumo:
+        partes.append(_numeros(grupo))
+        faixa = grupo["faixa_da_regra"]
+        if faixa and grupo["valores_atipicos"]:
+            partes.append(f'<p class="nota">Aqui, valor atípico é o que fica abaixo de {e(preco(faixa[0]))} ou acima de '
+                          f'{e(preco(faixa[1]))}. <a href="../metodologia.html#valor-atipico">A regra e as causas possíveis</a>.</p>')
+        elif not faixa:
+            partes.append(f'<p class="nota">Com menos de {MINIMO_PARA_REGRA} preços, as marcas de valor atípico e de unidade a '
+                          "conferir não são calculadas.</p>")
+    partes.append(_fora_das_estatisticas(grupo["fora_das_estatisticas"]))
+    if grupo["distribuicao"]:
+        partes.append(f'<div class="par"><div>{grafico_da_distribuicao(grupo, numero_do_grupo)}</div>'
+                      f"<div>{grafico_da_evolucao(grupo, numero_do_grupo)}</div></div>")
+    if resumo:
+        ufs = [[e(uf["uf"] or "sem UF"), inteiro(uf["precos"]), e(preco(uf["mediana"]))] for uf in grupo["por_uf"]]
+        partes.append(f'<div class="par">{_quem_fornece(grupo["quem_fornece"])}<div><h4>Por estado</h4>'
+                      + tabela(["UF", "Preços", "Mediana"], ufs, "Estado do órgão que comprou", (1, 2)) + "</div></div>")
+    compras = grupo["compras_recentes"]
+    legenda = (f'As {len(compras)} compras mais recentes de {inteiro(grupo["registros"])}; a data abre o registro original'
+               if grupo["registros"] > len(compras) else "Todas as compras do grupo; a data abre o registro original")
+    partes.append("<h4>Compras</h4>" + tabela(
+        ["Compra", "Preço unitário", "Quantidade", "Quem comprou", "Fornecedor", "Marca"],
+        [_linha_da_compra(compra) for compra in compras], legenda, (1, 2), "larga", (3, 4, 5)))
+    return "".join(partes) + "</div></details>"
+
+
+def _cobertura_do_material(material: dict) -> str:
+    """Quanto do que a fonte tem está na página, quando a fonte informou o total."""
+    na_fonte = material["registros_na_fonte"]
+    if na_fonte is not None:
+        if material["registros"] >= na_fonte:
+            return ""
+        return (f'<p class="aviso">Carga parcial: esta página usa {inteiro(material["registros"])} dos {inteiro(na_fonte)} '
+                "registros que a fonte informa para o material.</p>")
+    codigos = [codigo for codigo in material["codigos"] if codigo["registros_na_fonte"] is not None]
+    incompletos = [f'{inteiro(c["registros"])} dos {inteiro(c["registros_na_fonte"])} registros do código {int(c["codigo"])}'
+                   for c in codigos if c["registros"] < c["registros_na_fonte"]]
+    detalhe = f" Ela usa {', '.join(incompletos)}." if incompletos else ""
+    return ('<p class="aviso">Carga parcial: a coleta desta página foi feita por código, e o material pode ter outros códigos que '
+            f"não estão aqui.{detalhe}</p>")
+
+
+def procedencia_do(conteudo: dict, coleta: str) -> str:
+    periodo = conteudo["periodo"]
+    compras = f' Compras de {data(periodo[0])} a {data(periodo[1])}.' if periodo else ""
+    cadastro = conteudo["cadastro_do_cnpj"]
+    receita = f" Fornecedores conferidos no cadastro do CNPJ de {mes_e_ano(cadastro)}." if cadastro else ""
+    return f'Fonte: {e(conteudo["fonte"])}.{compras} Última coleta: {data(coleta)}.{receita}'
+
+
+def pagina_do_material(material: dict) -> str:
+    grupos, linhas, usados = [], [], Counter()
+    for codigo in material["codigos"]:
+        for posicao, grupo in enumerate(codigo["unidades"]):
+            base = ancora(codigo["codigo"], grupo["unidade"])
+            usados[base] += 1
+            identificador = base if usados[base] == 1 else f"{base}-{usados[base]}"
+            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador))
+            resumo = grupo["resumo"]
+            quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
+            linhas.append([f'<a href="#{e(identificador)}">{int(codigo["codigo"])}, {e(grupo["unidade"])}</a>'
+                           + (f'<small>{e(codigo["descricao"])}</small>' if posicao == 0 else ""),
+                           inteiro(resumo["precos"]) if resumo else "0",
+                           e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
+    procedencia = procedencia_do(material, material["coleta"])
+    pdm, no_csv = material["pdm"], material["linhas_no_csv"]
+    csv_diz = ("com todos os registros" if no_csv == material["registros"] else
+               f"com os {inteiro(no_csv)} registros mais recentes; todos estão no Parquet da classe, em "
+               '<a href="../dados.html">Baixar dados</a>')
+    unidades = plural(len(grupos), "combinação de código e unidade", "combinações de código e unidade")
+    corpo = f'''<h1>{e(material["nome"])}</h1>
+<p class="guia">{plural(material["registros"], "registro de preço", "registros de preço")} em {unidades}. Preços só são comparados
+dentro do mesmo código de catálogo e da mesma unidade de fornecimento.</p>
+{_cobertura_do_material(material)}
+<p class="procedencia">{procedencia} Classe {int(material["classe"])}, {e(material["nome_da_classe"])}; material (PDM) {pdm}.</p>
+<p>Baixar: <a href="../dados/csv/{pdm}.csv" download>planilha CSV</a> {csv_diz}; <a href="../dados/pdm/{pdm}.json" download>resumo em
+JSON</a>.</p>
+<h2>Preço por código e unidade</h2>
+{tabela(["Código e unidade", "Preços", "Mediana", "Metade fica entre"], linhas, "Preço unitário mediano; o código leva ao detalhe", (1, 2, 3))}
+<h2>Detalhe de cada código e unidade</h2>
+{"".join(grupos)}'''
+    return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
+
+
+# ---------- demais páginas ----------
+
+def _tabela_de_materiais(materiais: list[dict], legenda: str) -> str:
+    return tabela(["Material", "Classe", "Códigos", "Registros"],
+                  [[f'<a href="material/{m["pdm"]}.html">{e(m["nome"])}</a>', e(m["nome_da_classe"]), inteiro(len(m["codigos"])),
+                    inteiro(m["registros"])] for m in materiais], legenda, (2, 3), texto=(0, 1))
+
+
+def pagina_inicial(indice: dict) -> str:
+    materiais = indice["materiais"]
+    maiores = sorted(materiais, key=lambda m: (-m["registros"], int(m["pdm"])))[:MAIORES_NA_INICIAL]
+    periodo = indice["periodo"]
+    corpo = f'''<h1>Quanto o poder público pagou por um material</h1>
+<p class="guia">Mediana e faixa de preços por código e unidade, quem fornece, e um link para cada compra original.</p>
+<div class="busca" role="search" id="caixa-de-busca" hidden>
+<label for="busca">Buscar por nome do material ou código de catálogo</label>
+<input type="search" id="busca" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="situacao">
+<p id="situacao" role="status"></p>
+<ul class="achados" id="achados"></ul>
+</div>
+<noscript><p class="aviso">A busca precisa de JavaScript. Sem ele, use a <a href="materiais.html">lista de materiais</a>.</p></noscript>
+<h2>O que está aqui e o que não está</h2>
+<p>{COBERTURA}</p>
+<p>Esta carga ainda é parcial: {plural(indice["registros"], "registro de preço", "registros de preço")} de
+{plural(len(materiais), "material", "materiais")}{f", de compras feitas entre {data(periodo[0])} e {data(periodo[1])}" if periodo else ""}.
+Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice["coleta_fim"])}</strong>.</p>
+<h2>Materiais com mais registros nesta carga</h2>
+{_tabela_de_materiais(maiores, "O número de registros reflete o que já foi coletado, não o tamanho da compra")}
+<p><a href="materiais.html">Ver os {inteiro(len(materiais))} materiais</a></p>'''
+    return pagina(f"{NOME}: preços pagos por materiais", corpo, scripts=("busca.js",), conexao=True, atual="index.html",
+                  procedencia=procedencia_do(indice, indice["coleta_fim"]))
+
+
+def pagina_dos_materiais(indice: dict) -> str:
+    materiais = sorted(indice["materiais"], key=lambda m: (sem_acentos(m["nome"]).lower(), int(m["pdm"])))
+    corpo = f'''<h1>Materiais</h1>
+<p class="guia">Os {inteiro(len(materiais))} materiais desta carga, em ordem alfabética. O nome é o do catálogo do governo federal.</p>
+{_tabela_de_materiais(materiais, "Materiais, classe do catálogo e registros coletados")}'''
+    return pagina(f"Materiais | {NOME}", corpo, atual="materiais.html", procedencia=procedencia_do(indice, indice["coleta_fim"]))
+
+
+COLUNAS_EXPLICADAS = {
+    "registro": "Chave única do registro na fonte", "item": "Identificador do item de compra",
+    "compra": "Número da compra, com 17 dígitos; é o que abre o registro original", "codigo": "Código do material no catálogo",
+    "pdm": "Padrão descritivo do material, que reúne códigos parecidos", "classe": "Classe do catálogo", "data": "Data da compra",
+    "preco": "Preço unitário informado", "quantidade": "Quantidade informada",
+    "unidade": "Unidade de fornecimento, com a capacidade da embalagem quando informada", "uf": "Estado do órgão que comprou",
+    "municipio": "Código do município do órgão", "uasg": "Código da unidade que comprou", "orgao": "Código do órgão",
+    "esfera": "F federal, E estadual, M municipal, D distrital", "poder": "Poder do órgão, como vem da fonte",
+    "marca": "Marca informada; vazia quando a fonte não informa ou quando foi omitida",
+    "criterio": "Preço unitário, maior desconto ou critério não confirmado",
+    "unidade_a_conferir": "Marca de unidade a conferir; vazia quando a regra não se aplica",
+    "valor_atipico": "Marca de valor atípico; vazia quando a regra não se aplica",
+    "fornecedor_classe": "Pessoa jurídica ou a classe de quem fica sem nome",
+    "fornecedor_documento": "CNPJ, só de pessoa jurídica confirmada", "fornecedor_nome": "Razão social, só de pessoa jurídica confirmada"}
+
+
+def pagina_dos_dados(manifesto: dict, conciliacao: dict) -> str:
+    parquet = [arquivo for arquivo in manifesto["arquivos"] if arquivo["arquivo"].endswith(".parquet")]
+    linhas = [[f'{int(a["classe"])}, {e(a["nome_da_classe"])}', "sem data" if a["ano"] == "sem-data" else e(a["ano"]),
+               inteiro(a["registros"]), tamanho(a["bytes"]),
+               f'<a href="{e(a["arquivo"])}" download="classe-{int(a["classe"])}-{e(a["ano"])}.parquet">baixar</a>'] for a in parquet]
+    colunas = [[f"<code>{e(c['nome'])}</code>", e(COLUNAS_EXPLICADAS[c["nome"]]), e(c["tipo"])]
+               for c in manifesto["colunas_do_parquet"]]
+    corpo = f'''<h1>Baixar dados</h1>
+<p class="guia">Todos os registros desta carga em Parquet, um arquivo por classe e ano da compra. Os arquivos já saem com os
+fornecedores mascarados.</p>
+<p>O <a href="dados/manifesto.json">manifesto</a> traz o tamanho e o SHA-256 de cada arquivo, para conferir o que você baixou.
+A <a href="dados/conciliacao.json">conciliação</a> mostra, por material, que os {inteiro(conciliacao["registros_de_entrada"])}
+registros coletados são os {inteiro(conciliacao["registros_gravados"])} gravados, com a mesma soma de preço vezes quantidade.
+O CSV de cada material está na página dele.</p>
+<h2>Arquivos</h2>
+{tabela(["Classe", "Ano", "Registros", "Tamanho", "Arquivo"], linhas, "Arquivos Parquet por classe e ano", (2, 3), texto=(0,))}
+<h2>Colunas</h2>
+{tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}'''
+    return pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
+
+
+def _canal(canal: str | None) -> str:
+    if canal:
+        return f'<p>Escreva em <a href="{e(canal)}" rel="noopener noreferrer">{e(canal.removeprefix("https://"))}</a>.</p>'
+    return ('<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O endereço para os avisos entra aqui antes da '
+            "publicação.</p>")
+
+
+def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None) -> str:
+    causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
+    multiplo = numero(float(precos.MULTIPLO))
+    cadastro = manifesto["cadastro_do_cnpj"]
+    corpo = f'''<h1>Metodologia</h1>
+<p class="guia">De onde vêm os números, quais contas são feitas e o que fica de fora.</p>
+
+<h2 id="fonte">Fonte e cobertura</h2>
+<p>Os preços vêm do módulo de pesquisa de preços dos dados abertos do Compras.gov.br. {COBERTURA}</p>
+<p>A carga atual é parcial. Ela tem {plural(manifesto["registros"], "registro", "registros")}, e a última coleta terminou em
+{data(manifesto["coleta_fim"])}. As datas de coleta seguem o horário UTC. Cada página de material diz quantos registros a fonte
+informa e quantos foram usados. Por isso, o número de registros de um material não diz quanto o governo comprou dele.</p>
+<p>Os valores são os da época da compra, sem correção pela inflação.</p>
+
+<h2 id="unidade">Código e unidade</h2>
+<p>Um preço só é comparado com outros do mesmo código de catálogo e da mesma unidade de fornecimento. Quilo, pacote de 500 gramas
+e caixa ficam em grupos separados, e nenhum valor é convertido de uma unidade para outra.</p>
+
+<h2 id="criterio">Quais preços entram nas contas</h2>
+<p>Só entram na mediana, nos quartis, nos gráficos e na lista de fornecedores os registros com critério de julgamento confirmado
+como preço unitário e com preço acima de zero. Nas compras por maior desconto, o campo de preço pode trazer um valor que não é
+unitário. Em outras, a fonte não confirma o critério. Esses registros continuam na lista de compras, com um selo, e no CSV.</p>
+<p>A mediana é o valor do meio: metade dos preços fica abaixo dela e metade acima. Entre o primeiro e o terceiro quartil fica a
+metade central dos preços. Os quartis só aparecem com {MINIMO_PARA_QUARTIS} preços ou mais.</p>
+
+<h2 id="valor-atipico">Valor atípico</h2>
+<p>É uma marca estatística, não uma conclusão sobre a compra. A regra compara o logaritmo de cada preço com os quartis do grupo e
+marca o que passa de {multiplo} vezes a distância entre eles. Vale para grupos com {MINIMO_PARA_REGRA} preços ou mais. O múltiplo
+{multiplo} é uma escolha: um número menor marcaria mais preços, e um maior, menos.</p>
+<p>Na investigação, sorteamos 56 preços que passavam de 1,5 ou de 3 vezes essa distância (41 passavam de 3) e lemos o registro
+original de cada um. As causas, da mais comum para a menos comum:</p>
+<ol>{causas}</ol>
+<p>Em alguns, o registro não permitiu dizer a causa. Erro de digitação e diferença de quantidade não apareceram nesses 56, mas
+continuam possíveis. O valor atípico fica nas contas: a mediana e os quartis quase não mudam com ele.</p>
+
+<h2 id="unidade-a-conferir">Unidade a conferir</h2>
+<p>É um aviso de que o preço pode ser de outra unidade. Aparece em dois casos, também só em grupos com {MINIMO_PARA_REGRA} preços
+ou mais:</p>
+<ul>
+<li>a unidade é uma embalagem com várias peças ou medidas, o preço é no máximo {parcela(precos.PRECO_MAXIMO_DA_PECA).replace(",0", "")}
+da mediana e, multiplicado pela capacidade, chega perto dela (até {numero(precos.TOLERANCIA_DA_EMBALAGEM)} vez para mais ou para menos);</li>
+<li>a quantidade é 1 e o preço é de {numero(precos.VEZES_DO_LOTE)} vezes a mediana ou mais, como quando o lote inteiro é lançado como
+uma unidade.</li>
+</ul>
+<p>O preço marcado continua nas contas e na tabela. A regra não alcança o caso contrário, o da caixa lançada como a embalagem menor,
+quando a quantidade é maior que 1.</p>
+
+<h2 id="fornecedores">Quem fornece, e quem fica sem nome</h2>
+<p>Só aparece com nome e CNPJ a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{f", na edição de {mes_e_ano(cadastro)}" if cadastro else ""}.
+Os demais aparecem pela classe, com o número de fornecedores diferentes e a parcela dos preços:</p>
+<ul>
+<li><strong>pessoa física</strong>;</li>
+<li><strong>empresário individual</strong>, que inclui o MEI, porque a razão social costuma ser o nome da pessoa;</li>
+<li><strong>CNPJ de uma pessoa</strong>, como a sociedade limitada de um sócio só;</li>
+<li><strong>sem confirmação de pessoa jurídica</strong>, quando o CNPJ não está no cadastro usado ou falta informação para decidir;</li>
+<li><strong>fornecedor estrangeiro</strong>, <strong>identificador não reconhecido</strong> e <strong>não identificado</strong>,
+quando não há CNPJ para conferir.</li>
+</ul>
+<p>Basta um sinal de que há uma pessoa só para o nome sair, no cadastro, na compra ou na razão social. Se uma filial fica sem nome
+por esse motivo, as outras também ficam. Cada CNPJ conta como um fornecedor, e a filial tem o seu. Onde o identificador não aponta
+um fornecedor só, cada registro conta como um. Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
+<p>O nome dos sócios não é usado nem guardado.</p>
+<h3 id="marca-omitida">Marca omitida</h3>
+<p>Às vezes o campo da marca traz o nome ou o documento do próprio fornecedor. Quando ele traz 11 dígitos ou mais, o nome de alguém que
+fica sem nome, ou uma palavra em comum com a razão social de quem vendeu e não é identificado, a marca é omitida. Isso também esconde
+algumas marcas legítimas. Nesta carga foram {plural(manifesto["marcas_omitidas"], "marca omitida", "marcas omitidas")}.</p>
+
+<h2 id="conferencia">Conferência</h2>
+<p>A cada geração, os registros coletados são comparados com os gravados, material por material, em quantidade e na soma de preço vezes
+quantidade. Se um deles não bate, o site não é gerado. Nesta carga: {inteiro(conciliacao["linhas_lidas"])} linhas lidas,
+{inteiro(conciliacao["repetidas"])} repetidas em mais de uma consulta e {inteiro(conciliacao["registros_gravados"])} registros gravados.
+O resultado está na <a href="dados/conciliacao.json">conciliação</a>.</p>
+<p>O CSV usa ponto e vírgula e vírgula decimal, abre direto na planilha em português e traz até {inteiro(LINHAS_NO_CSV)} registros por
+material, os mais recentes. A página mostra as {COMPRAS_RECENTES} compras mais recentes de cada grupo. O Parquet traz todas.</p>
+
+<h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
+{_canal(canal)}
+<p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
+pode corrigir, e a página muda na coleta seguinte. Para pedir a retirada de um dado seu, basta apontar a página: não mande CPF nem
+outro documento.</p>'''
+    return pagina(f"Metodologia | {NOME}", corpo, atual="metodologia.html",
+                  procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
+
+
+# ---------- geração ----------
+
+def canal_valido(canal: str | None) -> str | None:
+    """O canal de erro é um endereço https simples, ou nada."""
+    if canal is None:
+        return None
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~/?=&%-]*)?", canal):
+        raise ValueError("O canal para reportar erro precisa ser um endereço https")
+    return canal
+
+
+def _ler(caminho: Path):
+    return json.loads(caminho.read_text(encoding="utf-8"))
+
+
+def gerar_site(pasta: Path, canal: str | None = None) -> int:
+    """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas."""
+    canal = canal_valido(canal)
+    dados = pasta / "dados"
+    indice, manifesto, conciliacao = (_ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao"))
+    paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
+               "dados.html": pagina_dos_dados(manifesto, conciliacao),
+               "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal)}
+    for material in indice["materiais"]:
+        if not _PDM.fullmatch(material["pdm"]):
+            raise ValueError("O índice traz um PDM que não é numérico")
+        paginas[f'material/{material["pdm"]}.html'] = pagina_do_material(_ler(dados / "pdm" / f'{material["pdm"]}.json'))
+    for estatico in sorted(ESTATICOS.iterdir()):
+        paginas[estatico.name] = estatico.read_text(encoding="utf-8")
+    (pasta / "material").mkdir(exist_ok=True)
+    for nome, conteudo in paginas.items():
+        (pasta / nome).write_text(conteudo, encoding="utf-8", newline="\n")
+    return sum(1 for nome in paginas if nome.endswith(".html"))

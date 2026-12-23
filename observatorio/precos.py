@@ -1,0 +1,224 @@
+"""Contrato de dados da pesquisa de preços: chave, tipos, unidade e as duas marcas de conferência.
+
+A chave de um registro é `idItemCompra`. `idCompraItem` identifica o item da compra e se repete
+quando o item tem mais de um fornecedor, então não serve de chave. O número da compra são os 17
+primeiros dígitos de `idCompraItem`, como texto: o campo `idCompra` da fonte vem como número e
+perde o zero à esquerda (medição 13).
+
+Registro fora do contrato interrompe o tratamento com `ContratoInvalido`, e critério de julgamento
+fora da lista conhecida, com `CriterioDesconhecido`. As mensagens trazem a chave do registro e o
+nome do campo, nunca o conteúdo.
+
+Duas marcas avisam que um preço talvez não se compare com os outros do grupo (mesmo código e mesma
+unidade). Nenhuma exclui o preço das estatísticas nem da tabela:
+
+- `valor_atipico`: o logaritmo do preço passa de MULTIPLO vezes a distância entre os quartis do
+  grupo. É descrição estatística;
+- `unidade_a_conferir`: o preço parece ser de uma peça da embalagem, porque multiplicado pela
+  capacidade cai perto da mediana, ou de um lote inteiro lançado com quantidade 1.
+
+As duas valem True ou False quando a regra se aplica e None quando não se aplica: critério que não
+é preço unitário, preço ausente ou zero, ou grupo com menos de MINIMO_PARA_REGRA preços.
+"""
+from __future__ import annotations
+
+import math
+import re
+from collections import defaultdict
+from datetime import date
+
+from investigacao import estatistica
+from investigacao.estatistica import MINIMO_PARA_REGRA
+from investigacao.m05_precos import FATOR_LARGO, PRECO_UNITARIO, classe_do_criterio, unidade_de
+from investigacao.m11_volume_e_tamanho import chave_do_registro
+
+# Esquema da primeira versão (docs/plano.md), na ordem em que vai para o Parquet.
+COLUNAS = ("registro", "item", "compra", "codigo", "pdm", "classe", "data", "preco", "quantidade", "unidade", "uf",
+           "municipio", "uasg", "orgao", "esfera", "poder", "marca", "criterio", "unidade_a_conferir", "valor_atipico",
+           "fornecedor_classe", "fornecedor_documento", "fornecedor_nome")
+
+MULTIPLO = FATOR_LARGO  # 3: decisão de 25/11/2026, não resultado medido
+
+# Limites da verificação de unidade. São decisões, escolhidas olhando os registros da investigação; a
+# medição 17 mostra quantos preços cada parte marca e o que acontece com outros limites.
+TOLERANCIA_DA_EMBALAGEM = 1.5  # preço vezes capacidade entre a mediana dividida e multiplicada por isto
+PRECO_MAXIMO_DA_PECA = 0.5     # e o preço, sozinho, no máximo esta fração da mediana
+VEZES_DO_LOTE = 10.0           # quantidade 1 e preço de pelo menos tantas vezes a mediana
+PECA = "preço de peça da embalagem"
+LOTE = "preço de lote com quantidade 1"
+
+_ITEM = re.compile(r"[0-9]{22}")
+_PDM = re.compile(r"[0-9]{1,10}")
+_UF = re.compile(r"[A-Z]{2}")
+
+
+class ContratoInvalido(ValueError):
+    """Registro da fonte fora do formato que o tratamento conhece."""
+
+
+def _recusar(registro: dict, campo: str, motivo: str):
+    raise ContratoInvalido(f"Registro {registro.get('idItemCompra')!r}: {campo} {motivo}")
+
+
+def _inteiro(registro: dict, campo: str, obrigatorio: bool = True) -> int | None:
+    valor = registro.get(campo)
+    if valor is None and not obrigatorio:
+        return None
+    if not isinstance(valor, int) or isinstance(valor, bool) or valor < 0:
+        _recusar(registro, campo, "não é um inteiro sem sinal")
+    return valor
+
+
+def _numero(registro: dict, campo: str) -> float | None:
+    valor = registro.get(campo)
+    if valor is None:
+        return None
+    if not isinstance(valor, (int, float)) or isinstance(valor, bool) or not math.isfinite(valor):
+        _recusar(registro, campo, "não é um número finito")
+    return float(valor)
+
+
+def _texto(registro: dict, campo: str) -> str | None:
+    valor = registro.get(campo)
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        _recusar(registro, campo, "não é texto")
+    return " ".join(valor.split()) or None
+
+
+def _data(registro: dict) -> str | None:
+    valor = _texto(registro, "dataCompra")
+    if valor is None:
+        return None
+    try:
+        # fromisoformat aceita outros desenhos ISO (20260115, 2026-W03-4); só AAAA-MM-DD serve.
+        if date.fromisoformat(valor[:10]).isoformat() != valor[:10] or valor[10:11] not in ("", "T"):
+            raise ValueError
+    except ValueError:
+        _recusar(registro, "dataCompra", "não é uma data AAAA-MM-DD")
+    return valor[:10]
+
+
+def normalizar(registro: dict) -> dict:
+    """A linha do esquema para um registro da fonte, ainda sem as marcas e sem o fornecedor.
+
+    Além das colunas, traz os nomes que as páginas mostram (órgão, município, descrição do código,
+    PDM e classe) e a capacidade da embalagem. As colunas de fornecedor não existem até
+    `fornecedores.aplicar`, para que nenhum arquivo saia sem passar pelo mascaramento.
+    """
+    try:
+        chave = chave_do_registro(registro)
+    except ValueError as erro:
+        raise ContratoInvalido(str(erro)) from None
+    item = registro.get("idCompraItem")
+    if not isinstance(item, str) or not _ITEM.fullmatch(item):
+        _recusar(registro, "idCompraItem", "não tem 22 dígitos")
+    pdm = str(registro.get("codigoPdm") if registro.get("codigoPdm") is not None else "").strip()
+    if not _PDM.fullmatch(pdm):
+        _recusar(registro, "codigoPdm", "não é um código numérico")
+    uf = _texto(registro, "estado")
+    if uf is not None and not _UF.fullmatch(uf):
+        _recusar(registro, "estado", "não é uma sigla de duas letras")
+    return {
+        "registro": chave, "item": item, "compra": item[:17],
+        "codigo": _inteiro(registro, "codigoItemCatalogo"), "pdm": pdm, "classe": _inteiro(registro, "codigoClasse"),
+        "data": _data(registro), "preco": _numero(registro, "precoUnitario"),
+        "quantidade": _numero(registro, "quantidade"), "unidade": unidade_de(registro), "uf": uf,
+        "municipio": _inteiro(registro, "codigoMunicipio", obrigatorio=False), "uasg": _texto(registro, "codigoUasg"),
+        "orgao": _inteiro(registro, "codigoOrgao", obrigatorio=False), "esfera": _texto(registro, "esfera"),
+        "poder": _texto(registro, "poder"), "marca": _texto(registro, "marca"), "criterio": classe_do_criterio(registro),
+        "nome_da_unidade_compradora": _texto(registro, "nomeUasg"), "nome_do_municipio": _texto(registro, "municipio"),
+        "descricao": _texto(registro, "descricaoItem"), "nome_do_pdm": _texto(registro, "nomePdm"),
+        "nome_da_classe": _texto(registro, "nomeClasse"),
+        "capacidade": _numero(registro, "capacidadeUnidadeFornecimento"),
+    }
+
+
+# ---------- chave única ----------
+
+def juntar(lotes) -> dict:
+    """Junta lotes de registros pela chave `idItemCompra`, contando o que se repete.
+
+    O mesmo registro em duas consultas conta uma vez. A mesma chave com outro conteúdo é uma versão
+    nova da fonte: fica a de `dataHoraAtualizacaoItem` mais recente. Sem essa data para desempatar,
+    o tratamento para.
+    """
+    registros: dict[int, dict] = {}
+    linhas = repetidas = substituidas = 0
+    for lote in lotes:
+        for registro in lote:
+            try:
+                chave = chave_do_registro(registro)
+            except ValueError as erro:
+                raise ContratoInvalido(str(erro)) from None
+            linhas += 1
+            anterior = registros.get(chave)
+            if anterior is None:
+                registros[chave] = registro
+            elif anterior == registro:
+                repetidas += 1
+            else:
+                novo, velho = (str(r.get("dataHoraAtualizacaoItem") or "") for r in (registro, anterior))
+                if novo == velho or not novo or not velho:
+                    raise ContratoInvalido(f"Registro {chave}: dois conteúdos para a mesma chave, sem data de "
+                                           "atualização que diga qual vale")
+                substituidas += 1
+                if novo > velho:
+                    registros[chave] = registro
+    return {"registros": registros, "linhas": linhas, "repetidas": repetidas, "substituidas": substituidas}
+
+
+# ---------- marcas ----------
+
+def comparavel(linha: dict) -> bool:
+    """O preço entra nas estatísticas: critério confirmado como preço unitário e preço acima de zero."""
+    return linha["criterio"] == PRECO_UNITARIO and linha["preco"] is not None and linha["preco"] > 0
+
+
+def por_grupo(linhas: list[dict]) -> dict[tuple[int, str], list[dict]]:
+    """Linhas por (código, unidade), o grupo em que preços se comparam."""
+    grupos = defaultdict(list)
+    for linha in linhas:
+        grupos[(linha["codigo"], linha["unidade"])].append(linha)
+    return dict(grupos)
+
+
+def motivo_da_unidade(preco: float, quantidade: float | None, capacidade: float | None, mediana: float,
+                      tolerancia: float = TOLERANCIA_DA_EMBALAGEM, maximo_da_peca: float = PRECO_MAXIMO_DA_PECA,
+                      vezes_do_lote: float = VEZES_DO_LOTE) -> str | None:
+    """PECA, LOTE ou None, pela decisão de 26/11/2026 (unidade a conferir).
+
+    Peça: a unidade é uma embalagem de várias peças ou medidas, o preço fica bem abaixo da mediana e,
+    multiplicado pela capacidade, cai perto dela. Lote: quantidade 1 com preço de muitas vezes a mediana.
+    """
+    if capacidade and capacidade > 1 and preco <= mediana * maximo_da_peca \
+            and mediana / tolerancia <= preco * capacidade <= mediana * tolerancia:
+        return PECA
+    if quantidade == 1 and preco >= mediana * vezes_do_lote:
+        return LOTE
+    return None
+
+
+def marcar(linhas: list[dict]) -> None:
+    """Preenche `valor_atipico`, `unidade_a_conferir` e `motivo_da_unidade` em cada linha, por grupo."""
+    for grupo in por_grupo(linhas).values():
+        precos = [linha["preco"] for linha in grupo if comparavel(linha)]
+        limites = estatistica.limites_de_valor_atipico(precos, MULTIPLO)
+        mediana = estatistica.resumo(precos)["mediana"] if len(precos) >= MINIMO_PARA_REGRA else None
+        for linha in grupo:
+            linha["motivo_da_unidade"] = None
+            if limites is None or not comparavel(linha):
+                linha["valor_atipico"] = linha["unidade_a_conferir"] = None
+                continue
+            linha["valor_atipico"] = estatistica.e_valor_atipico(linha["preco"], limites)
+            linha["motivo_da_unidade"] = motivo_da_unidade(linha["preco"], linha["quantidade"], linha["capacidade"], mediana)
+            linha["unidade_a_conferir"] = linha["motivo_da_unidade"] is not None
+
+
+def tratar(registros: dict[int, dict]) -> list[dict]:
+    """Todas as linhas do esquema, marcadas e em ordem estável. O fornecedor entra depois."""
+    linhas = [normalizar(registro) for registro in registros.values()]
+    linhas.sort(key=lambda linha: (linha["codigo"], linha["data"] or "", linha["item"], linha["registro"]))
+    marcar(linhas)
+    return linhas

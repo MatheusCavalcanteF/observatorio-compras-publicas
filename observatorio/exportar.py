@@ -1,0 +1,490 @@
+"""Arquivos de dados da primeira versão, sempre já mascarados, e as conferências antes de publicar.
+
+Dentro da pasta do site, em `dados/`:
+
+- `parquet/classe-<classe>/<ano>.parquet`: todas as linhas, com as colunas do esquema do plano;
+- `pdm/<pdm>.json`: o resumo que a página do material mostra, por código e unidade;
+- `csv/<pdm>.csv`: as compras do material para abrir em planilha, até LINHAS_NO_CSV;
+- `indice.json`: o índice da busca;
+- `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
+- `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
+
+Três conferências param a geração: a conciliação que não fecha, um nome ou documento de fornecedor
+mascarado em qualquer arquivo e o site maior que o teto. Os arquivos não trazem a hora em que foram
+gerados, só a da coleta: a mesma carga gera os mesmos bytes.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from investigacao import estatistica
+from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, link_da_compra, por_mes
+from investigacao.texto import gerar_csv
+from observatorio import precos
+from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
+
+VERSAO = 1
+TETO_DO_SITE = 800_000_000  # bytes; o GitHub Pages aceita 1 GB publicado
+LINHAS_NO_CSV = 2_000
+COMPRAS_RECENTES = 20
+MINIMO_PARA_QUARTIS = 5  # com menos preços que isto, só a mediana; vale também para os gráficos
+FAIXAS_DA_DISTRIBUICAO = 20
+SEM_DATA = "sem-data"
+SEM_PRECO = "preço ausente ou zero"
+MARCA_OMITIDA = "omitida: pode identificar o fornecedor"
+
+ESQUEMA = pa.schema([
+    ("registro", pa.int64()), ("item", pa.string()), ("compra", pa.string()), ("codigo", pa.int64()),
+    ("pdm", pa.string()), ("classe", pa.int64()), ("data", pa.date32()), ("preco", pa.float64()),
+    ("quantidade", pa.float64()), ("unidade", pa.string()), ("uf", pa.string()), ("municipio", pa.int64()),
+    ("uasg", pa.string()), ("orgao", pa.int64()), ("esfera", pa.string()), ("poder", pa.string()),
+    ("marca", pa.string()), ("criterio", pa.string()), ("unidade_a_conferir", pa.bool_()),
+    ("valor_atipico", pa.bool_()), ("fornecedor_classe", pa.string()), ("fornecedor_documento", pa.string()),
+    ("fornecedor_nome", pa.string())])
+assert tuple(ESQUEMA.names) == precos.COLUNAS
+
+_COMPRA = re.compile(r"[0-9]{17}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+class ConciliacaoAberta(RuntimeError):
+    """Registros ou valores gravados não batem com os lidos."""
+
+
+class DadoPessoalNaSaida(RuntimeError):
+    """Um arquivo gerado traz nome ou documento de fornecedor mascarado."""
+
+
+class SiteGrandeDemais(RuntimeError):
+    """O site gerado passa do teto de tamanho."""
+
+
+@dataclass(frozen=True)
+class Carga:
+    """Registros brutos de uma coleta e de onde vieram. Os totais são os que a fonte informou."""
+    lotes: list[list[dict]]
+    coleta_inicio: str
+    coleta_fim: str
+    totais_por_pdm: dict[str, int] = field(default_factory=dict)
+    totais_por_codigo: dict[int, int] = field(default_factory=dict)
+    fonte: str = FONTE
+
+
+@dataclass(frozen=True)
+class Tratados:
+    """A carga depois do tratamento: linhas já mascaradas e a guarda do que não pode sair."""
+    carga: Carga
+    juncao: dict
+    linhas: list[dict]
+    fornecedores: Fornecedores
+    cadastro: str | None
+
+
+def tratar(carga: Carga, cadastro: CadastroDoMes) -> Tratados:
+    juncao = precos.juntar(carga.lotes)
+    linhas = precos.tratar(juncao["registros"])
+    fornecedores = aplicar(linhas, juncao["registros"], cadastro)
+    return Tratados(carga, juncao, linhas, fornecedores, cadastro.mes)
+
+
+def gravar_json(caminho: Path, conteudo) -> None:
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    texto = json.dumps(conteudo, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    caminho.write_text(texto + "\n", encoding="utf-8", newline="\n")
+
+
+def link_seguro(compra) -> str | None:
+    """Endereço da compra no domínio oficial, ou None se o identificador não tem exatamente 17 dígitos."""
+    if not isinstance(compra, str) or not _COMPRA.fullmatch(compra):
+        return None
+    return link_da_compra({"idCompraItem": compra + "00000"})
+
+
+def _periodo(linhas: list[dict]) -> list[str] | None:
+    datas = [linha["data"] for linha in linhas if linha["data"]]
+    return [min(datas), max(datas)] if datas else None
+
+
+def _preco(valor: float) -> float:
+    return round(valor, 6)
+
+
+# ---------- resumo por material ----------
+
+def distribuicao(linhas: list[dict], limites: tuple[float, float] | None) -> dict | None:
+    """Contagem por faixa de preço, em escala de proporção: [dentro da faixa, valores atípicos].
+
+    O eixo cobre os limites da regra com folga; a primeira e a última faixa juntam o que passa dele.
+    """
+    valores = sorted(linha["preco"] for linha in linhas)
+    if len(valores) < MINIMO_PARA_QUARTIS or valores[0] == valores[-1]:
+        return None
+    resumo = estatistica.resumo(valores)
+    baixo = max(valores[0], (limites[0] if limites else resumo["q1"]) / 2)
+    alto = min(valores[-1], (limites[1] if limites else resumo["q3"]) * 2)
+    if _preco(baixo) <= 0 or _preco(baixo) >= _preco(alto):
+        return None
+    passo = (math.log(alto) - math.log(baixo)) / FAIXAS_DA_DISTRIBUICAO
+    faixas = [[0, 0] for _ in range(FAIXAS_DA_DISTRIBUICAO)]
+    for linha in linhas:
+        indice = int((math.log(linha["preco"]) - math.log(baixo)) / passo)
+        faixas[min(FAIXAS_DA_DISTRIBUICAO - 1, max(0, indice))][1 if linha["valor_atipico"] else 0] += 1
+    return {"eixo": [_preco(baixo), _preco(alto)], "abaixo": valores[0] < baixo, "acima": valores[-1] > alto,
+            "faixas": faixas}
+
+
+def _meses(linhas: list[dict]) -> list[dict]:
+    saida = []
+    for mes in por_mes([linha for linha in linhas if linha["data"]]):
+        quartis = mes["n"] >= MINIMO_POR_MES
+        saida.append({"mes": mes["mes"], "precos": mes["n"], "q1": _preco(mes["q1"]) if quartis else None,
+                      "mediana": _preco(mes["mediana"]), "q3": _preco(mes["q3"]) if quartis else None})
+    return saida
+
+
+def _ufs(linhas: list[dict]) -> list[dict]:
+    por_uf = defaultdict(list)
+    for linha in linhas:
+        por_uf[linha["uf"]].append(linha["preco"])
+    return [{"uf": uf, "precos": len(valores), "mediana": _preco(estatistica.quantil(sorted(valores), 0.5))}
+            for uf, valores in sorted(por_uf.items(), key=lambda par: (-len(par[1]), par[0] or "ZZ"))]
+
+
+def _recentes(linhas: list[dict]) -> list[dict]:
+    return sorted(linhas, key=lambda linha: (linha["data"] or "", linha["registro"]), reverse=True)
+
+
+def _compra(linha: dict) -> dict:
+    return {"data": linha["data"], "preco": linha["preco"], "quantidade": linha["quantidade"],
+            "orgao": linha["nome_da_unidade_compradora"], "municipio": linha["nome_do_municipio"], "uf": linha["uf"],
+            "esfera": linha["esfera"], "marca": linha["marca"], "marca_omitida": linha["marca_omitida"],
+            "criterio": linha["criterio"], "valor_atipico": linha["valor_atipico"],
+            "unidade_a_conferir": linha["unidade_a_conferir"], "motivo_da_unidade": linha["motivo_da_unidade"],
+            "fornecedor": {"classe": linha["fornecedor_classe"], "nome": linha["fornecedor_nome"],
+                           "documento": linha["fornecedor_documento"]},
+            "compra": linha["compra"], "link": link_seguro(linha["compra"])}
+
+
+def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedores) -> dict:
+    """Tudo o que a página mostra de um código numa unidade. Só preço comparável entra nas contas."""
+    comparaveis = [linha for linha in linhas if precos.comparavel(linha)]
+    valores = [linha["preco"] for linha in comparaveis]
+    limites = estatistica.limites_de_valor_atipico(valores, precos.MULTIPLO)
+    fora = Counter(linha["criterio"] if linha["criterio"] != precos.PRECO_UNITARIO else SEM_PRECO
+                   for linha in linhas if not precos.comparavel(linha))
+    resumo = None
+    if valores:
+        r = estatistica.resumo(valores)
+        quartis = r["n"] >= MINIMO_PARA_QUARTIS
+        resumo = {"precos": r["n"], "minimo": r["minimo"], "q1": _preco(r["q1"]) if quartis else None,
+                  "mediana": _preco(r["mediana"]), "q3": _preco(r["q3"]) if quartis else None, "maximo": r["maximo"]}
+    return {
+        "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": dict(sorted(fora.items())), "resumo": resumo,
+        "faixa_da_regra": [_preco(limite) for limite in limites] if limites else None,
+        "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
+        "unidades_a_conferir": sum(1 for linha in comparaveis if linha["unidade_a_conferir"]) if limites else None,
+        "distribuicao": distribuicao(comparaveis, limites), "por_mes": _meses(comparaveis), "por_uf": _ufs(comparaveis),
+        "quem_fornece": quem_fornece(comparaveis, fornecedores) if comparaveis else None,
+        "compras_recentes": [_compra(linha) for linha in _recentes(linhas)[:COMPRAS_RECENTES]],
+    }
+
+
+def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict:
+    carga = tratados.carga
+    por_codigo = defaultdict(list)
+    for linha in linhas:
+        por_codigo[linha["codigo"]].append(linha)
+    codigos = []
+    for codigo, do_codigo in sorted(por_codigo.items(), key=lambda par: (-len(par[1]), par[0])):
+        grupos = sorted(precos.por_grupo(do_codigo).items(), key=lambda par: (-len(par[1]), par[0]))
+        codigos.append({"codigo": codigo, "descricao": do_codigo[0]["descricao"], "registros": len(do_codigo),
+                        "registros_na_fonte": carga.totais_por_codigo.get(codigo),
+                        "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores)
+                                     for (_, unidade), grupo in grupos]})
+    return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"], "classe": linhas[0]["classe"],
+            "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": carga.fonte, "coleta": carga.coleta_fim[:10],
+            "cadastro_do_cnpj": tratados.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
+            "registros_na_fonte": carga.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
+            "codigos": codigos}
+
+
+# ---------- CSV ----------
+
+COLUNAS_DO_CSV = ("data", "codigo", "descricao", "unidade", "preco_unitario", "quantidade", "valor_atipico",
+                  "unidade_a_conferir", "criterio_de_julgamento", "orgao", "municipio", "uf", "esfera", "marca",
+                  "fornecedor", "documento_do_fornecedor", "classe_do_fornecedor", "compra", "origem", "registro")
+_MARCACAO = {True: "sim", False: "não", None: "não avaliado"}
+
+
+def decimal_brasileiro(valor: float | None) -> str:
+    """O número inteiro, com vírgula decimal e sem notação científica, para a planilha em português."""
+    return "" if valor is None else f"{Decimal(repr(valor)):f}".removesuffix(".0").replace(".", ",")
+
+
+def csv_do_material(linhas: list[dict]) -> str:
+    """As compras mais recentes primeiro. Identificador longo leva um texto antes, para a planilha não o arredondar."""
+    corpo = [[linha["data"], linha["codigo"], linha["descricao"], linha["unidade"], decimal_brasileiro(linha["preco"]),
+              decimal_brasileiro(linha["quantidade"]), _MARCACAO[linha["valor_atipico"]],
+              _MARCACAO[linha["unidade_a_conferir"]], linha["criterio"], linha["nome_da_unidade_compradora"],
+              linha["nome_do_municipio"], linha["uf"], ESFERAS.get(linha["esfera"], "Não informada"),
+              MARCA_OMITIDA if linha["marca_omitida"] else linha["marca"], linha["fornecedor_nome"] or linha["fornecedor_classe"],
+              f'CNPJ {linha["fornecedor_documento"]}' if linha["fornecedor_documento"] else "", linha["fornecedor_classe"],
+              f'compra {linha["compra"]}', link_seguro(linha["compra"]), linha["registro"]]
+             for linha in _recentes(linhas)[:LINHAS_NO_CSV]]
+    return gerar_csv(list(COLUNAS_DO_CSV), corpo)
+
+
+# ---------- gravação ----------
+
+def _ano(linha: dict) -> str:
+    return linha["data"][:4] if linha["data"] else SEM_DATA
+
+
+def _tabela(linhas: list[dict]) -> pa.Table:
+    return pa.Table.from_pylist(
+        [{**{coluna: linha[coluna] for coluna in precos.COLUNAS},
+          "data": date.fromisoformat(linha["data"]) if linha["data"] else None} for linha in linhas], schema=ESQUEMA)
+
+
+def gravar_parquet(pasta: Path, linhas: list[dict]) -> dict[Path, int]:
+    """Um arquivo por classe e ano, com as linhas na ordem do tratamento. Devolve as linhas de cada um."""
+    partes = defaultdict(list)
+    for linha in linhas:
+        partes[(linha["classe"], _ano(linha))].append(linha)
+    gravados = {}
+    for (classe, ano), parte in sorted(partes.items()):
+        caminho = pasta / "dados" / "parquet" / f"classe-{classe}" / f"{ano}.parquet"
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(_tabela(parte), caminho, compression="zstd", compression_level=9)
+        gravados[caminho] = len(parte)
+    return gravados
+
+
+def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
+    """Grava tudo de `dados/`, confere a conciliação e fecha com o manifesto. Devolve a conciliação."""
+    por_pdm = defaultdict(list)
+    for linha in tratados.linhas:
+        por_pdm[linha["pdm"]].append(linha)
+    registros_de = gravar_parquet(pasta, tratados.linhas)
+    materiais = []
+    for pdm, linhas in sorted(por_pdm.items(), key=lambda par: int(par[0])):
+        material = resumo_do_material(pdm, linhas, tratados)
+        no_json = sum(unidade["registros"] for codigo in material["codigos"] for unidade in codigo["unidades"])
+        if no_json != len(linhas):
+            raise ConciliacaoAberta(f"PDM {pdm}: o resumo por código e unidade não soma os registros")
+        destino_json = pasta / "dados" / "pdm" / f"{pdm}.json"
+        gravar_json(destino_json, material)
+        destino_csv = pasta / "dados" / "csv" / f"{pdm}.csv"
+        destino_csv.parent.mkdir(parents=True, exist_ok=True)
+        destino_csv.write_text(csv_do_material(linhas), encoding="utf-8-sig", newline="")
+        registros_de.update({destino_json: len(linhas), destino_csv: min(len(linhas), LINHAS_NO_CSV)})
+        materiais.append({"pdm": pdm, "nome": material["nome"], "classe": material["classe"],
+                          "nome_da_classe": material["nome_da_classe"], "registros": len(linhas),
+                          "codigos": [codigo["codigo"] for codigo in material["codigos"]]})
+    carga = tratados.carga
+    procedencia = {"versao": VERSAO, "fonte": carga.fonte, "coleta_inicio": carga.coleta_inicio, "coleta_fim": carga.coleta_fim,
+                   "cadastro_do_cnpj": tratados.cadastro, "periodo": _periodo(tratados.linhas)}
+    gravar_json(pasta / "dados" / "indice.json", {**procedencia, "registros": len(tratados.linhas), "materiais": materiais})
+    conciliacao = conciliar(tratados, pasta)
+    gravar_json(pasta / "dados" / "conciliacao.json", {**procedencia, **conciliacao})
+    if not conciliacao["fechou"]:
+        abertos = [linha["pdm"] for linha in conciliacao["por_pdm"] if not linha["fechou"]]
+        raise ConciliacaoAberta(f"A conciliação não fechou em {len(abertos)} PDM(s): {', '.join(abertos[:10])}")
+    gravar_manifesto(tratados, pasta, procedencia, registros_de)
+    return conciliacao
+
+
+def sha256(caminho: Path) -> str:
+    with caminho.open("rb") as arquivo:
+        return hashlib.file_digest(arquivo, "sha256").hexdigest()
+
+
+def gravar_manifesto(tratados: Tratados, pasta: Path, procedencia: dict, registros_de: dict[Path, int]) -> None:
+    classes = {linha["classe"]: linha["nome_da_classe"] for linha in tratados.linhas}
+    arquivos = []
+    for caminho in sorted(p for p in (pasta / "dados").rglob("*") if p.is_file() and p.name != "manifesto.json"):
+        relativo = caminho.relative_to(pasta).as_posix()
+        arquivo = {"arquivo": relativo, "bytes": caminho.stat().st_size, "sha256": sha256(caminho)}
+        if caminho in registros_de:
+            arquivo["registros"] = registros_de[caminho]
+        if caminho.suffix == ".parquet":
+            classe = int(caminho.parent.name.removeprefix("classe-"))
+            arquivo.update(classe=classe, nome_da_classe=classes[classe], ano=caminho.stem)
+        arquivos.append(arquivo)
+    gravar_json(pasta / "dados" / "manifesto.json", {
+        **procedencia, "registros": len(tratados.linhas),
+        "marcas_omitidas": sum(1 for linha in tratados.linhas if linha["marca_omitida"]),
+        "colunas_do_parquet": [{"nome": campo.name, "tipo": str(campo.type)} for campo in ESQUEMA], "arquivos": arquivos})
+
+
+# ---------- conciliação ----------
+
+def _valor(preco, quantidade) -> Decimal | None:
+    if preco is None or quantidade is None:
+        return None
+    return Decimal(str(preco)) * Decimal(str(quantidade))
+
+
+def _somar(pares) -> dict[str, dict]:
+    """Por PDM: registros, soma de preço vezes quantidade e quantos não têm um dos dois."""
+    somas = defaultdict(lambda: {"registros": 0, "valor": Decimal(0), "sem_valor": 0})
+    for pdm, preco, quantidade in pares:
+        valor = _valor(preco, quantidade)
+        somas[pdm]["registros"] += 1
+        somas[pdm]["sem_valor"] += valor is None
+        somas[pdm]["valor"] += valor or 0
+    return somas
+
+
+def conciliar(tratados: Tratados, pasta: Path) -> dict:
+    """Compara, por PDM, os registros da fonte com os relidos do Parquet já gravado.
+
+    O lado de entrada lê os campos originais, sem passar pela normalização, para que um erro dela
+    apareça aqui. A soma é exata, em decimal.
+    """
+    registros = tratados.juncao["registros"]
+    lidas = Counter(str(registro.get("codigoPdm")).strip() for lote in tratados.carga.lotes for registro in lote)
+    antes = _somar((str(r.get("codigoPdm")).strip(), r.get("precoUnitario"), r.get("quantidade")) for r in registros.values())
+    gravadas, chaves = [], []
+    for caminho in sorted((pasta / "dados" / "parquet").rglob("*.parquet")):
+        tabela = pq.ParquetFile(caminho).read(columns=["registro", "pdm", "preco", "quantidade"]).to_pydict()
+        gravadas += zip(tabela["pdm"], tabela["preco"], tabela["quantidade"])
+        chaves += tabela["registro"]
+    depois = _somar(gravadas)
+    por_pdm = []
+    for pdm in sorted(set(antes) | set(depois), key=lambda valor: (len(valor), valor)):
+        a, d = antes[pdm], depois[pdm]
+        por_pdm.append({"pdm": pdm, "linhas_lidas": lidas[pdm], "registros_de_entrada": a["registros"],
+                        "registros_gravados": d["registros"], "valor_de_entrada": f'{a["valor"]:f}',
+                        "valor_gravado": f'{d["valor"]:f}', "sem_preco_ou_quantidade": a["sem_valor"], "fechou": a == d})
+    juncao = tratados.juncao
+    sem_perda = juncao["linhas"] - juncao["repetidas"] - juncao["substituidas"] == len(registros)
+    return {
+        "fechou": sem_perda and sorted(chaves) == sorted(registros) and all(linha["fechou"] for linha in por_pdm),
+        "linhas_lidas": juncao["linhas"], "repetidas": juncao["repetidas"], "versoes_antigas": juncao["substituidas"],
+        "registros_de_entrada": len(registros), "registros_gravados": len(chaves),
+        "valor_de_entrada": f'{sum((a["valor"] for a in antes.values()), Decimal(0)):f}',
+        "valor_gravado": f'{sum((d["valor"] for d in depois.values()), Decimal(0)):f}', "por_pdm": por_pdm}
+
+
+# ---------- varredura de dado pessoal ----------
+
+class _TextoDoHtml(HTMLParser):
+    """Textos e atributos de uma página, já sem o escape. Texto partido por marcação sai em pedaços e junto."""
+
+    BLOCOS = frozenset("p td th tr li dt dd h1 h2 h3 h4 caption summary details section div table title desc text "
+                       "label option body head main header footer nav".split())
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.trechos, self._atual = [], []
+
+    def _fechar_trecho(self):
+        if self._atual:
+            self.trechos.append("".join(self._atual))
+            self._atual = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.BLOCOS:
+            self._fechar_trecho()
+        self.trechos += [valor for _, valor in attrs if valor]
+
+    def handle_endtag(self, tag):
+        if tag in self.BLOCOS:
+            self._fechar_trecho()
+
+    def handle_data(self, dados):
+        self.trechos.append(dados)
+        self._atual.append(dados)
+
+    def handle_comment(self, dados):
+        self.trechos.append(dados)
+
+    def close(self):
+        super().close()
+        self._fechar_trecho()
+
+
+def _valores_do_json(valor):
+    if isinstance(valor, dict):
+        for chave, dentro in valor.items():
+            yield chave
+            if chave == "sha256" and isinstance(dentro, str) and _SHA256.fullmatch(dentro):
+                continue  # onze algarismos seguidos no meio de um resumo não são documento
+            yield from _valores_do_json(dentro)
+    elif isinstance(valor, list):
+        for dentro in valor:
+            yield from _valores_do_json(dentro)
+    elif isinstance(valor, (str, int)) and not isinstance(valor, bool):
+        yield str(valor)
+
+
+def textos_do_arquivo(caminho: Path):
+    """Todos os textos de um arquivo gerado, valor a valor, como quem abre o arquivo leria."""
+    if caminho.suffix == ".parquet":
+        tabela = pq.ParquetFile(caminho).read()
+        for coluna in tabela.column_names:
+            if not pa.types.is_floating(tabela.schema.field(coluna).type):
+                yield from (str(valor) for valor in tabela.column(coluna).unique().to_pylist() if valor is not None)
+        return
+    texto = caminho.read_text(encoding="utf-8-sig")
+    if caminho.suffix == ".json":
+        yield from _valores_do_json(json.loads(texto))
+    elif caminho.suffix == ".csv":
+        yield from (celula for linha in csv.reader(io.StringIO(texto, newline=""), delimiter=";") for celula in linha)
+    elif caminho.suffix == ".html":
+        leitor = _TextoDoHtml()
+        leitor.feed(texto)
+        leitor.close()
+        yield from leitor.trechos
+    else:
+        yield texto
+
+
+def varrer(pasta: Path, guarda: Guarda) -> int:
+    """Confere todos os arquivos da pasta. Para no primeiro achado, sem dizer o que achou, só onde."""
+    vistos, arquivos = set(), 0
+    for caminho in sorted(p for p in pasta.rglob("*") if p.is_file()):
+        arquivos += 1
+        for texto in textos_do_arquivo(caminho):
+            if texto in vistos:
+                continue
+            achado = guarda.achado(texto)
+            if achado:
+                raise DadoPessoalNaSaida(f"{caminho.relative_to(pasta).as_posix()}: {achado} de fornecedor mascarado")
+            vistos.add(texto)
+    return arquivos
+
+
+# ---------- tamanho ----------
+
+def tamanho_por_formato(pasta: Path) -> dict[str, dict]:
+    soma = defaultdict(lambda: {"arquivos": 0, "bytes": 0})
+    for caminho in pasta.rglob("*"):
+        if caminho.is_file():
+            formato = soma[caminho.suffix.lstrip(".")]
+            formato["arquivos"] += 1
+            formato["bytes"] += caminho.stat().st_size
+    return dict(sorted(soma.items()))
+
+
+def conferir_tamanho(pasta: Path, teto: int = TETO_DO_SITE) -> int:
+    """Tamanho do site em bytes. Acima do teto, a geração falha."""
+    total = sum(formato["bytes"] for formato in tamanho_por_formato(pasta).values())
+    if total > teto:
+        raise SiteGrandeDemais(f"O site tem {total} bytes e o teto é {teto}")
+    return total
