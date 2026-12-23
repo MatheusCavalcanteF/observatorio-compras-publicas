@@ -347,7 +347,7 @@ O passo local, que lê Empresas e Simples em disco e confere o SHA-256, levou 16
 de 113 MiB. Os sócios foram lidos em fluxo em 246 segundos, com 10 requisições à Receita e pico
 de 83 MiB. Os dois passos rodaram ao mesmo tempo enquanto os sócios eram lidos, então o tempo
 do passo local pode ter subido um pouco. A leitura da razão social do cadastro, só para os
-exibidos, levou 84 segundos, com pico de 90 MiB [m16].
+exibidos, levou 108 segundos, com pico de 90 MiB [m16].
 
 ## O que já existe
 

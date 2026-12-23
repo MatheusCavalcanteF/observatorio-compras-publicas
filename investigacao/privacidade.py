@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date, time
 
 from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cpf
 from investigacao.texto import sem_acentos
@@ -249,13 +250,23 @@ def fornecedor_publico(documento=None, nome=None, tipo_pessoa=None, natureza_jur
 
 
 RESSALVA_SEM_NOME_NO_CADASTRO = "razão social da compra mais recente: o cadastro do CNPJ não traz a razão social"
-_DATA_ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_DATA_HORA_ISO = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ]([0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.[0-9]+)?)?")
 
 
 def _data_comparavel(valor) -> str:
-    """Os 10 primeiros caracteres da data no formato AAAA-MM-DD; qualquer outra coisa vira vazio."""
-    texto = str(valor or "").strip()[:10]
-    return texto if _DATA_ISO.fullmatch(texto) else ""
+    """Data ISO válida (AAAA-MM-DD, preservando HH:MM:SS quando válido); qualquer outra coisa vira vazio."""
+    texto = str(valor or "").strip()
+    casou = _DATA_HORA_ISO.fullmatch(texto)
+    if not casou:
+        return ""
+    data_texto, hora_texto = casou.groups()
+    try:
+        date.fromisoformat(data_texto)
+        if hora_texto is not None:
+            time.fromisoformat(hora_texto)
+    except ValueError:
+        return ""
+    return f"{data_texto}T{hora_texto}" if hora_texto is not None else data_texto
 
 
 def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None, str | None]:
@@ -265,9 +276,10 @@ def nome_para_exibir(nomes_da_compra, nome_no_cadastro=None) -> tuple[str | None
     só, vale ela. Com mais de uma, vale a do cadastro do CNPJ; se o cadastro não trouxer, vale a da
     compra mais recente, com a ressalva RESSALVA_SEM_NOME_NO_CADASTRO. Devolve (None, None) quando
     alguma variante tem o sinal de uma pessoa só, inclusive a razão social do cadastro, mesmo com
-    uma razão social só na compra: aí o fornecedor fica mascarado. Data ausente ou fora do formato
-    AAAA-MM-DD conta como a mais antiga; no empate de data, vale a última em ordem alfabética, para
-    a escolha não depender da ordem dos registros.
+    uma razão social só na compra: aí o fornecedor fica mascarado. Data ausente, inválida ou fora
+    do formato ISO (AAAA-MM-DD, com ou sem horário HH:MM:SS) conta como a mais antiga; no empate de
+    data e horário, vale a última em ordem alfabética, para a escolha não depender da ordem dos
+    registros.
     """
     pares = [(_data_comparavel(data), str(nome or "").strip()) for data, nome in nomes_da_compra]
     nomes = {nome for _, nome in pares if nome}

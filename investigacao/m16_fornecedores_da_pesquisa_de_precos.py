@@ -73,13 +73,14 @@ VISIVEL = "visível"
 PELO_CADASTRO = "cadastro"
 PELA_RAZAO_SOCIAL = "razão social (o cadastro exibiria)"
 PELA_RAZAO_SOCIAL_DO_CADASTRO = "razão social do cadastro no formato de firma individual"
+SEM_RAZAO_SOCIAL_NA_COMPRA = "sem razão social na compra"
 FORA_DA_BASE = "fora da base do CNPJ"
 REPETIDO = "CNPJ básico repetido em Empresas"
 GRUPO_DA_FORMA = {CPF: "CPF", MASCARADO_NA_FONTE: "mascarado na fonte", VAZIO: "identificador vazio"}
 MARCADOR = "marcador de estrangeiro"
 NAO_RECONHECIDO = "identificador não reconhecido"
-GRUPOS = (VISIVEL, PELO_CADASTRO, PELA_RAZAO_SOCIAL, PELA_RAZAO_SOCIAL_DO_CADASTRO, FORA_DA_BASE, REPETIDO,
-          *GRUPO_DA_FORMA.values(), MARCADOR, NAO_RECONHECIDO)
+GRUPOS = (VISIVEL, PELO_CADASTRO, PELA_RAZAO_SOCIAL, PELA_RAZAO_SOCIAL_DO_CADASTRO, SEM_RAZAO_SOCIAL_NA_COMPRA,
+          FORA_DA_BASE, REPETIDO, *GRUPO_DA_FORMA.values(), MARCADOR, NAO_RECONHECIDO)
 # Palavras de ramo ou de forma de empresa, sem acento. Servem só para contar razões sociais sem
 # nenhuma delas entre as que o cruzamento passou a exibir; não decidem nada.
 PALAVRAS_DE_EMPRESA = frozenset("""
@@ -271,6 +272,11 @@ def _cadastro(basico: str, natureza: dict, opcao_mei: dict, socios: dict, repeti
                       socios=tuple(quadro) if quadro is not None else None, repetido=basico in repetidos)
 
 
+def _mascarado_sem_nome_na_compra(marca: dict) -> bool:
+    """True quando o fornecedor ficou sem nome só porque a compra veio vazia, sem sinal no cadastro."""
+    return bool(marca["mascarado"]) and bool(marca.get("sem_nome_na_compra")) and not bool(marca.get("sinal_no_cadastro"))
+
+
 def classe_do_fornecedor(dados: dict, natureza: dict, opcao_mei: dict, socios: dict, repetidos,
                          nomes_do_cadastro: dict | None = None) -> dict:
     """Classe, grupo do motivo e motivo de um fornecedor, pelas regras de 28/11/2026.
@@ -280,9 +286,10 @@ def classe_do_fornecedor(dados: dict, natureza: dict, opcao_mei: dict, socios: d
     `privacidade.classificar_fornecedor` sem cadastro, e nada é exibido.
 
     `nomes_do_cadastro` é o que o passo 'nomes' anotou, por CNPJ, para cada fornecedor exibido: se
-    `privacidade.nome_para_exibir` o mascara (a razão social do cadastro tem o sinal de uma pessoa
-    só), ele fica mascarado. Sem ele, a regra do nome não é aplicada, e `classe_antes_do_nome` é
-    igual a `classe`.
+    `privacidade.nome_para_exibir` o mascara, ele fica mascarado como empresário individual quando a
+    razão social do cadastro tem sinal de uma pessoa só, ou como sem confirmação de pessoa jurídica
+    quando todos os registros da compra vieram sem razão social. Sem ele, a regra do nome não é
+    aplicada, e `classe_antes_do_nome` é igual a `classe`.
     """
     documento = dados["documento"]
     if dados["forma"] not in FORMAS_DE_CNPJ:
@@ -298,12 +305,16 @@ def classe_do_fornecedor(dados: dict, natureza: dict, opcao_mei: dict, socios: d
     if classe == p.PESSOA_JURIDICA and nomes_do_cadastro is not None:
         if documento not in nomes_do_cadastro:
             raise MedicaoInterrompida("Fornecedor exibido sem marca do passo 'nomes'")
-        if nomes_do_cadastro[documento]["mascarado"]:
-            classe, motivo = p.MEI, "o cadastro exibiria; razão social do cadastro no formato de firma individual"
+        marca = nomes_do_cadastro[documento]
+        if marca["mascarado"]:
+            if _mascarado_sem_nome_na_compra(marca):
+                classe, motivo = p.SEM_CONFIRMACAO, "o cadastro exibiria; sem razão social nos registros da compra"
+            else:
+                classe, motivo = p.MEI, "o cadastro exibiria; razão social do cadastro no formato de firma individual"
     if classe == p.PESSOA_JURIDICA:
         grupo = VISIVEL
     elif antes_do_nome == p.PESSOA_JURIDICA:
-        grupo = PELA_RAZAO_SOCIAL_DO_CADASTRO
+        grupo = SEM_RAZAO_SOCIAL_NA_COMPRA if classe == p.SEM_CONFIRMACAO else PELA_RAZAO_SOCIAL_DO_CADASTRO
     elif so_cadastro == p.PESSOA_JURIDICA:
         grupo = PELA_RAZAO_SOCIAL
     elif cadastro.repetido:
@@ -401,8 +412,12 @@ def medir(lidos: dict, fornecedores: dict, natureza: dict, opcao_mei: dict, soci
                 palavra_nos_visiveis["com palavra de ramo ou de empresa" if tem_palavra_de_empresa(dados["nomes"])
                                      else "sem palavra de ramo ou de empresa"] += 1
             if r["classe_antes_do_nome"] == p.PESSOA_JURIDICA and nomes_do_cadastro is not None:
-                regra_do_nome["exibidos_mascarados_pela_razao_social_do_cadastro"] += (
-                    nomes_do_cadastro[dados["documento"]]["mascarado"])
+                marca = nomes_do_cadastro[dados["documento"]]
+                if marca["mascarado"]:
+                    if _mascarado_sem_nome_na_compra(marca):
+                        regra_do_nome["exibidos_sem_razao_social_na_compra"] += 1
+                    else:
+                        regra_do_nome["exibidos_mascarados_pela_razao_social_do_cadastro"] += 1
             com_sinal = {nome: p.sinal_de_uma_pessoa(nome=nome) is not None for nome in dados["nomes"]}
             if len(set(com_sinal.values())) > 1 and r["classe"] == p.PESSOA_JURIDICA:
                 raise MedicaoInterrompida("Fornecedor com sinal de uma pessoa só em uma razão social ficou visível")
@@ -420,7 +435,8 @@ def medir(lidos: dict, fornecedores: dict, natureza: dict, opcao_mei: dict, soci
                 nomes["visiveis_antes_da_regra_do_nome"] += r["classe_antes_do_nome"] == p.PESSOA_JURIDICA
                 if r["classe_antes_do_nome"] == p.PESSOA_JURIDICA and nomes_do_cadastro is not None:
                     marca = nomes_do_cadastro[dados["documento"]]
-                    regra_do_nome["mascarados_pela_razao_social_do_cadastro"] += marca["mascarado"]
+                    regra_do_nome["mascarados_pela_razao_social_do_cadastro"] += (
+                        marca["mascarado"] and not _mascarado_sem_nome_na_compra(marca))
                     regra_do_nome["nome_do_cadastro"] += not marca["mascarado"] and not marca["ressalva"]
                     regra_do_nome["nome_da_compra_mais_recente_por_falta_no_cadastro"] += (
                         not marca["mascarado"] and marca["ressalva"])
@@ -511,6 +527,8 @@ def medir(lidos: dict, fornecedores: dict, natureza: dict, opcao_mei: dict, soci
             "aplicada": nomes_do_cadastro is not None,
             "exibidos_mascarados_pela_razao_social_do_cadastro": regra_do_nome[
                 "exibidos_mascarados_pela_razao_social_do_cadastro"],
+            "exibidos_sem_razao_social_na_compra": regra_do_nome[
+                "exibidos_sem_razao_social_na_compra"],
             "com_mais_de_uma_razao_social": {
                 "visiveis_antes_da_regra_do_nome": nomes["visiveis_antes_da_regra_do_nome"],
                 **{chave: regra_do_nome[chave] for chave in (
@@ -652,8 +670,10 @@ def marcar_nomes(visiveis: dict, registros: dict, do_cadastro: dict) -> dict:
 
     `do_cadastro` traz a razão social do cadastro por CNPJ básico. Cada marca diz se o fornecedor
     fica mascarado (`privacidade.nome_para_exibir` devolve None, com uma ou mais razões sociais na
-    compra), se o nome exibido é o da compra mais recente por falta no cadastro e se a razão social
-    do cadastro é igual a uma das da compra sem acento, pontuação e caixa.
+    compra), se a razão social do cadastro tem o sinal de uma pessoa só, se todos os registros da
+    compra vieram sem razão social, se o nome exibido é o da compra mais recente por falta no
+    cadastro e se a razão social do cadastro é igual a uma das da compra sem acento, pontuação e
+    caixa.
     """
     marcas = {}
     for dados in visiveis.values():
@@ -662,10 +682,13 @@ def marcar_nomes(visiveis: dict, registros: dict, do_cadastro: dict) -> dict:
         pares = [(registros[chave].get("dataCompra"), registros[chave].get("nomeFornecedor"))
                  for chave in dados["registros"]]
         escolhido, ressalva = p.nome_para_exibir(pares, no_cadastro)
+        sinal_no_cadastro = p.sinal_de_uma_pessoa(nome=no_cadastro) is not None
+        sem_nome = not any(dados["nomes"])
         marcas[documento] = {
-            "mascarado": escolhido is None, "ressalva": ressalva is not None,
+            "mascarado": escolhido is None, "sinal_no_cadastro": sinal_no_cadastro,
+            "sem_nome_na_compra": sem_nome, "ressalva": ressalva is not None,
             "igual_a_um_da_compra": bool(no_cadastro) and _nome_comparavel(no_cadastro) in {
-                _nome_comparavel(nome) for nome in dados["nomes"]}}
+                _nome_comparavel(nome) for nome in dados["nomes"] if nome}}
     return marcas
 
 

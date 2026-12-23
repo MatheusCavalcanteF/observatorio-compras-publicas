@@ -211,11 +211,22 @@ def test_classes_novas_saem_agregadas_sem_nome():
     ([(None, "EXEMPLO SA"), ("2024-05-05", "EXEMPLO S.A.")], None, ("EXEMPLO S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
     ([("2025-01-10", "EXEMPLO B LTDA"), ("2025-01-10", "EXEMPLO A LTDA")], None,
      ("EXEMPLO B LTDA", p.RESSALVA_SEM_NOME_NO_CADASTRO)),  # empate de data: a última em ordem alfabética
-    # Data fora de AAAA-MM-DD conta como a mais antiga, mesmo que o texto seja "maior".
+    # Data fora de AAAA-MM-DD ou impossível conta como a mais antiga, mesmo que o texto seja "maior".
     ([("2026-02-01", "EXEMPLO NOVA S.A."), ("25/03/2021", "EXEMPLO ANTIGA S.A.")], None,
      ("EXEMPLO NOVA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
     ([("2026-02-01T10:00:00", "EXEMPLO NOVA S.A."), ("sem data", "EXEMPLO ANTIGA S.A.")], None,
      ("EXEMPLO NOVA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2026-02-01", "EXEMPLO VALIDA S.A."), ("9999-99-99", "EXEMPLO IMPOSSIVEL S.A.")], None,
+     ("EXEMPLO VALIDA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2025-03-01", "EXEMPLO VALIDA S.A."), ("2025-02-29", "EXEMPLO BISSEXTO ERRADO S.A.")], None,
+     ("EXEMPLO VALIDA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    # Compras no mesmo dia desempatam pelo horário ISO válido, sem cair na ordem alfabética.
+    ([("2026-02-01T08:00:00", "ZETA S.A."), ("2026-02-01T18:00:00", "ALFA S.A.")], None,
+     ("ALFA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2026-02-01T23:59:59", "ZETA S.A."), ("2026-02-02", "ALFA S.A.")], None,
+     ("ALFA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
+    ([("2026-02-01T10:00:00", "EXEMPLO VALIDA S.A."), ("2026-02-01T25:00:00", "ZETA INVALIDA S.A.")], None,
+     ("EXEMPLO VALIDA S.A.", p.RESSALVA_SEM_NOME_NO_CADASTRO)),
 ])
 def test_nome_para_exibir(pares, cadastro, esperado):
     assert p.nome_para_exibir(pares, cadastro) == esperado

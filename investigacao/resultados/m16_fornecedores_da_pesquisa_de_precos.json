@@ -90,10 +90,10 @@
    }
   },
   "nomes": {
-   "segundos": 83.6,
+   "segundos": 108.0,
    "memoria": {
-    "pico_mib": 89.7,
-    "atual_mib": 82.2
+    "pico_mib": 90.1,
+    "atual_mib": 85.4
    }
   },
   "conferido_contra_a_medicao_15": {
@@ -348,6 +348,7 @@
   "regra": "decisão de 28/11/2026: com mais de uma razão social na compra, vale a do cadastro de 2026-11; sem ela, a da compra mais recente, com ressalva; sinal de uma pessoa só em qualquer variante, inclusive a do cadastro, mascara, mesmo com uma razão social só na compra (privacidade.nome_para_exibir)",
   "aplicada": true,
   "exibidos_mascarados_pela_razao_social_do_cadastro": 0,
+  "exibidos_sem_razao_social_na_compra": 0,
   "com_mais_de_uma_razao_social": {
    "visiveis_antes_da_regra_do_nome": 20,
    "nome_do_cadastro": 20,
