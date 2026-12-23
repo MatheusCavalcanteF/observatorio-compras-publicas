@@ -6,11 +6,11 @@ nome da pessoa, às vezes acompanhado do CPF. Na dúvida, o fornecedor é mascar
 
 A ordem da decisão:
 
-1. documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física. Documento
-   ausente, com nome: pessoa física. A palavra ESTRANGEIRO no lugar do documento: fornecedor
-   estrangeiro. Qualquer outro documento que não é CNPJ válido, numérico ou alfanumérico, com o
-   dígito verificador conferido (`documento.py`): identificador não reconhecido. As duas últimas
-   classes são da decisão de 28/11/2026 e também saem sem nome;
+1. documento com 11 dígitos, documento mascarado ou tipo de pessoa "PF": pessoa física. Tipo de
+   pessoa "PE" ou a palavra ESTRANGEIRO no lugar do documento: fornecedor estrangeiro. Documento
+   ausente, com nome: pessoa física. Qualquer outro documento que não é CNPJ válido, numérico ou
+   alfanumérico, com o dígito verificador conferido (`documento.py`): identificador não reconhecido.
+   As duas últimas classes saem sem nome (decisões de 28/11 e 23/12/2026);
 2. com o cruzamento com a base do CNPJ da Receita (`Cadastro`), decidido em 27/11/2026:
    - CNPJ básico que aparece mais de uma vez no arquivo de empresas (decisão de 28/11/2026): sem
      confirmação de pessoa jurídica, porque não dá para saber qual linha vale;
@@ -211,7 +211,11 @@ def classificar_fornecedor(documento=None, nome=None, tipo_pessoa=None, natureza
     nome = str(nome or "").strip()
     tipo = str(tipo_pessoa or "").strip().upper()
     natureza = normalizar_natureza(natureza_juridica)
-    if tipo == "PF" or "*" in normalizado or tem_formato_de_cpf(normalizado):
+    if tipo == "PF":
+        return PESSOA_FISICA
+    if tipo == "PE":
+        return ESTRANGEIRO
+    if "*" in normalizado or tem_formato_de_cpf(normalizado):
         return PESSOA_FISICA
     if not normalizado.strip() and not nome:
         return NAO_IDENTIFICADO

@@ -647,7 +647,7 @@
    "fornecedor_por_classe": {
     "pessoa jurídica": 487,
     "sem confirmação de pessoa jurídica": 11,
-    "pessoa física": 1,
+    "identificador não reconhecido": 1,
     "empresário individual": 1
    },
    "bytes_json_por_registro": 1709
@@ -1128,7 +1128,7 @@
     "pessoa jurídica": 456,
     "sem confirmação de pessoa jurídica": 27,
     "empresário individual": 16,
-    "pessoa física": 1
+    "identificador não reconhecido": 1
    },
    "bytes_json_por_registro": 2146
   },

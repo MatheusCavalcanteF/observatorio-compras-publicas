@@ -54,28 +54,39 @@ def linha_do_site(registro: dict) -> dict:
     }
 
 
+def chave_do_registro(registro: dict) -> int:
+    """Chave única de um registro da pesquisa de preços: idItemCompra (idCompraItem se repete)."""
+    chave = registro.get("idItemCompra")
+    if not isinstance(chave, int) or isinstance(chave, bool):
+        raise ValueError("Registro de preço sem idItemCompra inteiro")
+    return chave
+
+
+def juntar_registros(lotes) -> dict[int, dict]:
+    """Junta registros da pesquisa de preços pela chave única idItemCompra."""
+    registros = {}
+    for lote in lotes:
+        for registro in lote:
+            registros[chave_do_registro(registro)] = registro
+    return registros
+
+
 def main() -> None:
     m = Medicao()
     m05 = json.loads((PASTA_RESULTADOS / "m05_precos.json").read_text(encoding="utf-8"))
     m06 = json.loads((PASTA_RESULTADOS / "m06_volume_da_pesquisa_de_precos.json").read_text(encoding="utf-8"))
     m01 = json.loads((PASTA_RESULTADOS / "m01_datas_e_limites.json").read_text(encoding="utf-8"))
 
-    registros, consultas = {}, 0
-    for codigo in CODIGOS_DA_PROVA:
-        consultas += 1
-        for registro in baixar_precos(m, codigo):
-            registros[registro["idCompraItem"]] = registro
-    for linha in m05["codigos_sorteados"]["codigos"]:
-        consultas += 1
-        for registro in baixar_precos(m, linha["codigo"], paginas=1):
-            registros[registro["idCompraItem"]] = registro
-    for linha in m05["materiais_variados_por_pdm"]:
-        if linha.get("pdm"):
-            consultas += 1
-            for registro in baixar_precos(m, linha["pdm"], paginas=1, tipo="codigoPdm"):
-                registros[registro["idCompraItem"]] = registro
-    linhas = sorted((linha_do_site(registro) for registro in registros.values()),
-                    key=lambda linha: (linha["codigo"] or 0, linha["data"] or "", linha["item"] or ""))
+    lotes = [baixar_precos(m, codigo) for codigo in CODIGOS_DA_PROVA]
+    lotes += [baixar_precos(m, linha["codigo"], paginas=1) for linha in m05["codigos_sorteados"]["codigos"]]
+    lotes += [baixar_precos(m, linha["pdm"], paginas=1, tipo="codigoPdm")
+              for linha in m05["materiais_variados_por_pdm"] if linha.get("pdm")]
+    consultas = len(lotes)
+    registros = juntar_registros(lotes)
+    linhas = [linha_do_site(registro) for _, registro in sorted(
+        registros.items(),
+        key=lambda par: (par[1].get("codigoItemCatalogo") or 0, par[1].get("dataCompra") or "",
+                         par[1].get("idCompraItem") or "", par[0]))]
 
     memoria = io.BytesIO()
     pq.write_table(pa.Table.from_pylist(linhas), memoria, compression="zstd", compression_level=9)

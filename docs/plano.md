@@ -423,7 +423,8 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 
 | Campo | Origem | Observação |
 |---|---|---|
-| `item` | `idCompraItem` | Chave única |
+| `registro` | `idItemCompra` | Chave única do registro na pesquisa de preços (`idCompraItem` se repete quando o item tem mais de um fornecedor) |
+| `item` | `idCompraItem` | Identificador do item de compra |
 | `compra` | os 17 primeiros dígitos de `idCompraItem` | O campo `idCompra` vem como número e perde o zero à esquerda quando a UASG começa com zero (070014 vira 70014) [m13] |
 | `codigo`, `pdm`, `classe` | catálogo de materiais | Informados pelo órgão. Código inferido, quando existir, fica em coluna separada |
 | `data` | `dataCompra` | |
@@ -500,7 +501,7 @@ continuam na lista como possibilidade.
 
 ### Tamanho e hospedagem
 
-Medido em 14.554 registros, com as colunas do esquema acima [m11]. Os registros vêm de 42
+Medido em 14.656 registros, com as colunas do esquema acima [m11]. Os registros vêm de 42
 consultas escolhidas (os 2 códigos da prova de conceito, os 30 códigos sorteados e os 10 PDMs
 de materiais variados), não de uma amostra aleatória do acervo.
 
@@ -508,7 +509,7 @@ de materiais variados), não de uma amostra aleatória do acervo.
 |---|---|---|---|
 | Parquet comprimido | 31 | 206 MB | 68 a 405 MB |
 | JSON | 414 | 2,8 GB | 0,9 a 5,4 GB |
-| JSON comprimido | 52 | 344 MB | 113 a 678 MB |
+| JSON comprimido | 51 | 343 MB | 112 a 675 MB |
 
 A estimativa do acervo vem de 60 PDMs sorteados e tem faixa larga, de 2,2 a 13,2 milhões de
 registros, porque poucos PDMs concentram quase tudo [m06]. A faixa de 95% cobre só essa
@@ -656,6 +657,17 @@ O que isso decide:
   onde ele não aponta um fornecedor só (ESTRANGEIRO, documento ausente), cada registro conta
   como um. Hoje `privacidade.agregar_fornecedores` conta registros e muda na montagem do site.
 
+## Decisões de 23 de dezembro de 2026
+
+- **Confirmação das decisões de 28/11.** Confirmadas a regra do nome exibido pelo cadastro, as
+  classes "fornecedor estrangeiro" e "identificador não reconhecido" (ambas sem nome) e a
+  apresentação da lista de quem fornece.
+- **Pessoa estrangeira no módulo de contratações.** Quando a fonte informa `tipoPessoa = "PE"`,
+  o fornecedor passa a ser classificado como "fornecedor estrangeiro", sem nome e sem documento,
+  em vez de "identificador não reconhecido".
+- **Limitadas com mais de um sócio.** Mantida a regra de 27/11: sociedades limitadas de dois ou
+  mais sócios continuam exibidas mesmo quando a razão social não traz palavra de ramo ou empresa.
+
 ## Escopo da primeira versão
 
 Entra:
@@ -799,14 +811,11 @@ decisões de 25/11/2026.
   resposta e quais valores de `tipo` a consulta aceita, e duas escolhas de PDM ("pneu bicicleta"
   e "cimento branco") de uma versão da medição 5 anterior ao primeiro commit dela, quando a regra
   de escolha era outra. Elas ficam no cache e fora das medições.
-- **Chave na medição 11, pendente.** A medição 11 junta os registros da pesquisa de preços por
-  `idCompraItem`, mas a chave do registro é `idItemCompra`. Nas consultas que ela lê, isso deixa
-  de fora 102 dos 14.656 registros (0,7%) [m16]. O tamanho médio por registro, que é o que ela
-  projeta, quase não muda; a correção é trocar a chave e rodar de novo do cache.
-- **Classes guardadas antes de 28/11.** As medições 3, 5 e 9 guardam contagens por classe de
-  fornecedor feitas antes das classes "fornecedor estrangeiro" e "identificador não
-  reconhecido": nelas, esses casos ainda aparecem como pessoa física. O plano não cita essas
-  contagens. Elas mudam quando as medições rodarem de novo do cache.
+- **Chave na medição 11 e classes nas medições 3, 5 e 9 (atualizado em 23/12/2026).** A medição 11
+  passou a juntar os registros pela chave `idItemCompra` (14.656 registros, incluindo os 102 que
+  `idCompraItem` deixava de fora), e as medições 3, 5, 9 e 11 foram rodadas de novo só do cache
+  com as classes "fornecedor estrangeiro" e "identificador não reconhecido". Na medição 16, o
+  campo que media o efeito histórico da chave antiga na medição 11 continua no resultado.
 - **PNCP.** Três dias e 80 contratações para os itens. Serve para ordem de grandeza.
 - **Dez materiais.** Escolhidos por nome, não sorteados, e com até 500 registros cada.
 - **Causas de valor atípico.** São 30 preços por múltiplo, concentrados em 14 e 13 códigos;

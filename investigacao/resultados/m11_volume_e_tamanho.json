@@ -5,15 +5,15 @@
  "coleta_inicio": "2026-11-13T04:06:22Z",
  "coleta_fim": "2026-11-13T04:11:54Z",
  "tipo": "tamanho medido em registros do cache; totais projetados a partir da estimativa da medição 6",
- "registros_medidos": 14554,
+ "registros_medidos": 14656,
  "consultas_de_origem": 42,
  "codigos_distintos": 319,
  "bytes_por_registro": {
   "parquet_zstd": 30.8,
   "json": 413.8,
-  "json_gzip": 51.5
+  "json_gzip": 51.3
  },
- "maior_json_de_um_codigo_bytes": 2061161,
+ "maior_json_de_um_codigo_bytes": 2082882,
  "modulo_de_contratacoes_linhas_por_ano_de_inclusao": {
   "2021": 31426,
   "2022": 158650,
@@ -35,19 +35,19 @@
    "registros": 6682602,
    "parquet_zstd_megabytes": 206,
    "json_megabytes": 2765,
-   "json_gzip_megabytes": 344
+   "json_gzip_megabytes": 343
   },
   "limite_inferior_ic95": {
    "registros": 2192016,
    "parquet_zstd_megabytes": 68,
    "json_megabytes": 907,
-   "json_gzip_megabytes": 113
+   "json_gzip_megabytes": 112
   },
   "limite_superior_ic95": {
    "registros": 13160118,
    "parquet_zstd_megabytes": 405,
    "json_megabytes": 5446,
-   "json_gzip_megabytes": 678
+   "json_gzip_megabytes": 675
   }
  },
  "limites_de_hospedagem": {

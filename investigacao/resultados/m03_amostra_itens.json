@@ -912,7 +912,8 @@
    "sem confirmação de pessoa jurídica": 2541,
    "empresário individual": 1508,
    "não identificado": 524,
-   "pessoa física": 480
+   "pessoa física": 425,
+   "identificador não reconhecido": 55
   },
   "preco_ausente": 524,
   "preco_zero": 1,

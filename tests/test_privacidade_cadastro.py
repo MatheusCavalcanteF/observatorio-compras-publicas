@@ -184,11 +184,18 @@ def test_marcador_de_estrangeiro_sai_sem_nome_e_nunca_como_pessoa_fisica(documen
 @pytest.mark.parametrize("documento,tipo,classe", [
     ("", None, p.PESSOA_FISICA),                  # sem documento, com nome: como antes
     ("ESTRANGEIRO", "PF", p.PESSOA_FISICA),       # o tipo de pessoa informado vence
+    ("EX123456789", "PE", p.ESTRANGEIRO),         # tipoPessoa = PE vira fornecedor estrangeiro
+    ("123456789", "pe", p.ESTRANGEIRO),
+    ("12345678901", "PE", p.ESTRANGEIRO),         # identificador estrangeiro de 11 dígitos não vira CPF
+    ("", "PE", p.ESTRANGEIRO),
+    (CNPJ, "PE", p.ESTRANGEIRO),                  # tipo PE sempre mascara, nunca exibe nome
     ("123456789", None, p.NAO_RECONHECIDO),
     ("EX123456789", None, p.NAO_RECONHECIDO),
 ])
 def test_classe_de_quem_nao_tem_cnpj(documento, tipo, classe):
     assert p.classificar_fornecedor(documento, "EXEMPLO FOREIGN INC", tipo_pessoa=tipo) == classe
+    publico = p.fornecedor_publico(documento, "EXEMPLO FOREIGN INC", tipo_pessoa=tipo, cadastro=Cadastro(natureza="2054"))
+    assert publico == {"classe": classe, "documento": None, "nome": None}
 
 
 def test_classes_novas_saem_agregadas_sem_nome():
