@@ -1,0 +1,155 @@
+{
+ "script": "Medição 17: quantos preços a verificação de unidade marca e o que ela alcança e deixa passar.",
+ "semente": 20261113,
+ "respostas_usadas": 112,
+ "coleta_inicio": "2026-11-13T04:06:22Z",
+ "coleta_fim": "2026-11-13T04:14:12Z",
+ "tipo": "contagem na carga da primeira versão; comparação com a leitura da medição 13",
+ "populacao": {
+  "registros": 15005,
+  "precos_avaliados": 10366,
+  "grupos_avaliados": 80
+ },
+ "regra": {
+  "limites": {
+   "tolerancia": 1.5,
+   "maximo_da_peca": 0.5,
+   "vezes_do_lote": 10.0
+  },
+  "marcados": 53,
+  "parcela": 0.0051,
+  "peca": 25,
+  "lote": 28,
+  "lidos_marcados_por_causa": {
+   "unidade": 11,
+   "especificação": 1
+  }
+ },
+ "marcados_que_tambem_sao_valor_atipico": 39,
+ "valores_atipicos": 289,
+ "outros_limites": [
+  {
+   "limites": {
+    "tolerancia": 1.2,
+    "maximo_da_peca": 0.5,
+    "vezes_do_lote": 10.0
+   },
+   "marcados": 43,
+   "parcela": 0.0041,
+   "peca": 15,
+   "lote": 28,
+   "lidos_marcados_por_causa": {
+    "unidade": 9,
+    "especificação": 1
+   }
+  },
+  {
+   "limites": {
+    "tolerancia": 2.0,
+    "maximo_da_peca": 0.5,
+    "vezes_do_lote": 10.0
+   },
+   "marcados": 63,
+   "parcela": 0.0061,
+   "peca": 35,
+   "lote": 28,
+   "lidos_marcados_por_causa": {
+    "unidade": 11,
+    "especificação": 1
+   }
+  },
+  {
+   "limites": {
+    "tolerancia": 1.5,
+    "maximo_da_peca": 0.25,
+    "vezes_do_lote": 10.0
+   },
+   "marcados": 39,
+   "parcela": 0.0038,
+   "peca": 11,
+   "lote": 28,
+   "lidos_marcados_por_causa": {
+    "unidade": 11,
+    "especificação": 1
+   }
+  },
+  {
+   "limites": {
+    "tolerancia": 1.5,
+    "maximo_da_peca": 0.75,
+    "vezes_do_lote": 10.0
+   },
+   "marcados": 119,
+   "parcela": 0.0115,
+   "peca": 91,
+   "lote": 28,
+   "lidos_marcados_por_causa": {
+    "unidade": 11,
+    "especificação": 1
+   }
+  },
+  {
+   "limites": {
+    "tolerancia": 1.5,
+    "maximo_da_peca": 0.5,
+    "vezes_do_lote": 5.0
+   },
+   "marcados": 55,
+   "parcela": 0.0053,
+   "peca": 25,
+   "lote": 30,
+   "lidos_marcados_por_causa": {
+    "unidade": 11,
+    "especificação": 1
+   }
+  },
+  {
+   "limites": {
+    "tolerancia": 1.5,
+    "maximo_da_peca": 0.5,
+    "vezes_do_lote": 20.0
+   },
+   "marcados": 50,
+   "parcela": 0.0048,
+   "peca": 25,
+   "lote": 25,
+   "lidos_marcados_por_causa": {
+    "unidade": 10,
+    "especificação": 1
+   }
+  }
+ ],
+ "leitura_da_medicao_13": {
+  "precos_lidos": 56,
+  "por_causa": {
+   "unidade": {
+    "lidos": 21,
+    "peca": 4,
+    "lote": 7,
+    "nao_marcados": 10
+   },
+   "especificação": {
+    "lidos": 14,
+    "peca": 0,
+    "lote": 1,
+    "nao_marcados": 13
+   },
+   "preço real": {
+    "lidos": 13,
+    "peca": 0,
+    "lote": 0,
+    "nao_marcados": 13
+   },
+   "não deu para saber": {
+    "lidos": 8,
+    "peca": 0,
+    "lote": 0,
+    "nao_marcados": 8
+   }
+  },
+  "causa_unidade_nao_marcados": {
+   "acima_da_mediana": 9,
+   "abaixo_da_mediana": 1
+  }
+ }
+}

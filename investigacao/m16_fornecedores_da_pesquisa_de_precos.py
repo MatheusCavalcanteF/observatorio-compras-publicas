@@ -173,12 +173,8 @@ def juntar_registros(lotes) -> dict:
                                     "registros_distintos": len(chaves[origem])} for origem in consultas}}
 
 
-def ler_registros(m: Medicao | None = None) -> dict:
-    """Registros que as medições 5 e 6 leram da pesquisa de preços, pelas listas dos resultados versionados.
-
-    Sem `m`, lê só do cache: registro que falta no cache para a medição em vez de ir à rede.
-    """
-    m = m or medicao_sem_rede()
+def ler_lotes(m: Medicao) -> list[tuple[str, list[dict]]]:
+    """As consultas das medições 5 e 6, cada uma com a origem e os registros da resposta."""
     m05 = json.loads(M05.read_text(encoding="utf-8"))
     m06 = json.loads(M06.read_text(encoding="utf-8"))
     lotes = [("medição 5: códigos da prova, inteiros", baixar_precos(m, linha["codigo"]))
@@ -192,7 +188,16 @@ def ler_registros(m: Medicao | None = None) -> dict:
                m.json(PRECO_MATERIAL, {"tipo": "codigoPdm", "codigo": linha["pdm"], "pagina": 1,
                                        "tamanhoPagina": TAMANHO_DA_PAGINA_DA_M06})["resultado"])
               for linha in m06["pdms"] if linha["status"] == 200]
-    lidos = juntar_registros(lotes)
+    return lotes
+
+
+def ler_registros(m: Medicao | None = None) -> dict:
+    """Registros que as medições 5 e 6 leram da pesquisa de preços, pelas listas dos resultados versionados.
+
+    Sem `m`, lê só do cache: registro que falta no cache para a medição em vez de ir à rede.
+    """
+    m = m or medicao_sem_rede()
+    lidos = juntar_registros(ler_lotes(m))
     lidos["medicao"] = m
     return lidos
 
