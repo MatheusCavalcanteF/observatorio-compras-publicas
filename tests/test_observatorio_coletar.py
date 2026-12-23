@@ -301,6 +301,32 @@ def test_catalogo_em_varias_paginas_e_catalogo_que_muda(tmp_path):
         rodar(tmp_path / "d", fonte, classes=[9999])
 
 
+@pytest.mark.parametrize("status", [400, 404, 422])
+def test_pagina_do_catalogo_que_deixa_de_existir_para_e_a_retomada_le_a_classe_de_novo(tmp_path, status):
+    materiais = [{"codigoPdm": 1000 + i, "codigoClasse": 9999, "statusPdm": True} for i in range(45)]
+    fonte = Fonte(registros=[], materiais=materiais)
+    fonte.falhas[("classe-9999", 2)] = [status]
+    with pytest.raises(coletar.FonteMudou, match="catálogo"):
+        rodar(tmp_path / "c", fonte, classes=[9999])
+    assert fonte.pedidos == [("classe-9999", 1), ("classe-9999", 2)]
+    assert json.loads((tmp_path / "c" / "estado.json").read_text(encoding="utf-8"))["classes"] == {}
+    fonte.pedidos.clear()
+    assert rodar(tmp_path / "c", fonte)["classes"]["9999"]["pdms"] == 45
+    assert fonte.pedidos[:3] == [("classe-9999", 1), ("classe-9999", 2), ("classe-9999", 3)]
+
+
+def test_material_repetido_entre_paginas_do_catalogo_para_mesmo_com_o_total_igual(tmp_path):
+    fonte = Fonte(registros=[], materiais=[{"codigoPdm": 1000 + i, "codigoClasse": 9999, "statusPdm": True} for i in range(45)])
+
+    def entra_um_e_sai_outro(consulta, pagina):
+        if pagina == 2 and len(fonte.pedidos) == 2:  # tudo anda uma posição: o último da página 1 volta na 2
+            fonte.materiais = [{"codigoPdm": 999, "codigoClasse": 9999, "statusPdm": True}, *fonte.materiais[:-1]]
+    fonte.antes_de_responder = entra_um_e_sai_outro
+    with pytest.raises(coletar.FonteMudou, match="catálogo"):
+        rodar(tmp_path / "c", fonte, classes=[9999])
+    assert rodar(tmp_path / "c", fonte)["classes"]["9999"]["pdms"] == 45
+
+
 # ---------- contrato ----------
 
 SEM_PRECO_NO_REGISTRO = {campo: valor for campo, valor in registro(25).items() if campo != "precoUnitario"}

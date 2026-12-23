@@ -365,24 +365,32 @@ def _coletar_consulta(pasta: Path, consulta: Consulta, coletor: Coletor, avisar:
 # ---------- classes ----------
 
 def _materiais_da_classe(classe: int, coletor: Coletor) -> dict:
-    """PDMs ativos da classe no catálogo. Os inativos ficam de fora e são contados; um deles pode ser pedido com --pdm."""
+    """PDMs ativos da classe no catálogo. Os inativos ficam de fora e são contados; um deles pode ser pedido com --pdm.
+
+    A classe só entra no estado depois de lida inteira. Se uma página some, o total muda ou um PDM se
+    repete, a leitura para com `FonteMudou`, e a retomada lê a classe desde o começo.
+    """
+    mudou = f"classe {classe}: o catálogo mudou durante a leitura"
     ativos, inativos, primeiro_total, pagina = set(), set(), None, 1
     while True:
         onde = f"classe {classe}, página {pagina}"
         try:
             materiais, total, quando = _pedir(coletor, PDM, {"codigoClasse": classe}, pagina, onde)
         except _PaginasAndaram:
-            materiais, total, quando = [], None, None
-        if primeiro_total not in (None, total):
-            raise FonteMudou(f"classe {classe}: o catálogo mudou durante a leitura")
-        primeiro_total = total
+            raise FonteMudou(mudou) from None
+        if pagina == 1:
+            primeiro_total = total
+        elif total != primeiro_total:
+            raise FonteMudou(mudou)
         for material in materiais:
             if not isinstance(material, dict) or not _natural(material.get("codigoPdm")) \
                     or not isinstance(material.get("statusPdm"), bool) or material.get("codigoClasse") != classe:
                 _recusar(f"{onde}: há um material fora do formato ou de outra classe")
             (ativos if material["statusPdm"] else inativos).add(material["codigoPdm"])
         if pagina >= -(-total // TAMANHO_DA_PAGINA):
-            return {"coletada_em": quando, "pdms": sorted(ativos), "inativos_fora": len(inativos - ativos)}
+            if len(ativos | inativos) != total:  # repetir um PDM entre páginas quer dizer que outro ficou de fora
+                raise FonteMudou(mudou)
+            return {"coletada_em": quando, "pdms": sorted(ativos), "inativos_fora": len(inativos)}
         pagina += 1
 
 
