@@ -180,7 +180,9 @@ def montar_url(base: str, parametros: dict | None = None) -> str:
 class Coletor:
     def __init__(self, catalogo: dict | None = None, pasta_cache: Path = PASTA_CACHE,
                  transporte=transporte_urllib, dormir=time.sleep, relogio=time.monotonic,
-                 transporte_em_fluxo=transporte_em_fluxo_urllib):
+                 transporte_em_fluxo=transporte_em_fluxo_urllib, guardar_respostas: bool = True):
+        """Com `guardar_respostas=False` nada vai para o cache; a contagem e o registro de chamadas continuam."""
+        self.guardar_respostas = guardar_respostas
         self.catalogo = catalogo or carregar_catalogo()
         self.pasta = Path(pasta_cache)
         self.transporte = transporte
@@ -262,6 +264,8 @@ class Coletor:
 
     def _guardar(self, dominio: str, url: str, resposta: Resposta, redireciona_para: str | None = None,
                  pedido=("GET", {}, b"")) -> None:
+        if not self.guardar_respostas:
+            return
         meta, corpo = self._caminhos_cache(dominio, url, pedido)
         meta.parent.mkdir(parents=True, exist_ok=True)
         corpo.write_bytes(resposta.corpo)

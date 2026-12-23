@@ -2,6 +2,8 @@
 
 Lê os registros da pesquisa de preços que as medições 5 e 6 deixaram em `dados/cache/` e o cadastro do
 CNPJ em `dados/cnpj/`. Um registro que falte no cache interrompe a geração em vez de ir buscar na fonte.
+Com --coleta, os registros vêm de uma pasta de `coletar.py` já terminada. Com --sem-cadastro, o cadastro
+não é lido e nenhum fornecedor sai com nome: é a saída para quando os arquivos do CNPJ não estão disponíveis.
 
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
@@ -9,7 +11,7 @@ versão anterior. Se algo falha, a versão anterior continua como estava.
 
 As medidas da geração vão para um arquivo fora da pasta do site, só com contagens.
 
-Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800]
+Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--sem-cadastro]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -23,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
-from observatorio import exportar, fornecedores, precos, site
+from observatorio import coletar, exportar, fornecedores, precos, site
 
 SAIDA = Path(__file__).resolve().parent.parent / "build" / "fase1"
 
@@ -46,6 +48,14 @@ def carga_do_cache() -> exportar.Carga:
                   for codigo in m05["codigos_da_prova"] + m05["codigos_sorteados"]["codigos"]}
     return exportar.Carga(lotes=lotes, coleta_inicio=medicao.primeira, coleta_fim=medicao.ultima,
                           totais_por_pdm=por_pdm, totais_por_codigo=por_codigo)
+
+
+def entrada(coleta: Path | None = None, sem_cadastro: bool = False) -> tuple[exportar.Carga, fornecedores.CadastroDoMes]:
+    """A carga e o cadastro de uma geração: do cache da investigação ou de uma pasta de coleta, com ou sem cruzamento."""
+    carga = coletar.carregar_carga(coleta) if coleta else carga_do_cache()
+    if sem_cadastro:
+        return carga, fornecedores.SEM_CADASTRO
+    return carga, fornecedores.cadastro_local(precos.juntar(carga.lotes)["registros"])
 
 
 def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: int, varridos: int, teto: int) -> dict:
@@ -120,9 +130,10 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--saida", type=Path, default=SAIDA, help="pasta do site (padrão: build/fase1)")
     leitor.add_argument("--teto-mb", type=float, default=exportar.TETO_DO_SITE / 1e6, help="tamanho máximo do site, em MB")
     leitor.add_argument("--canal", help="endereço https para reportar erro; sem ele, a página avisa que falta")
+    leitor.add_argument("--coleta", type=Path, help="pasta de uma coleta terminada; sem ela, o cache das medições 5 e 6")
+    leitor.add_argument("--sem-cadastro", action="store_true", help="não lê o cadastro do CNPJ e mascara todos os fornecedores")
     opcoes = leitor.parse_args(argumentos)
-    carga = carga_do_cache()
-    cadastro = fornecedores.cadastro_local(precos.juntar(carga.lotes)["registros"])
+    carga, cadastro = entrada(opcoes.coleta, opcoes.sem_cadastro)
     saida = opcoes.saida.resolve()
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)

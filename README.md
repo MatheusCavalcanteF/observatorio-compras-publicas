@@ -17,8 +17,10 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `observatorio/`: núcleo offline da primeira versão — contrato de dados e marcas
   (`precos.py`), cruzamento com o cadastro do CNPJ, mascaramento e lista de quem fornece
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
-  de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`) e geração
-  local a partir do cache (`gerar.py`).
+  de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
+  local a partir do cache ou de uma coleta (`gerar.py`) e coleta retomável, com os anexos de
+  versão do acervo mascarado (`coletar.py`). A coleta ainda não rodou contra a fonte.
+- `.github/workflows/ci.yml`: testes sem rede e auditoria das dependências.
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
@@ -26,7 +28,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   alfanumérico, do escape de texto, do resumo de preços, da página de prova, da leitura da
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços e do pacote
-  `observatorio/` de ponta a ponta.
+  `observatorio/` de ponta a ponta, da coleta aos anexos de versão.
 
 ## O que a investigação encontrou
 
@@ -75,5 +77,19 @@ python -m venv .venv
 .venv/Scripts/python -m pytest -q
 .venv/Scripts/python -m observatorio.gerar --saida build/fase1
 ```
+
+Para uma coleta nova, por classe, PDM ou código de item:
+
+```
+.venv/Scripts/python -m observatorio.coletar coletar --classe 7510
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --sem-cadastro
+.venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --sem-cadastro
+.venv/Scripts/python -m observatorio.coletar verificar-release build/release
+```
+
+Só o primeiro comando usa a rede. Ele guarda cada página aceita em `dados/`, fora do Git, e
+continua de onde parou quando roda de novo. Com `--sem-cadastro`, todos os fornecedores saem sem
+nome. Por enquanto uma coleta nova precisa dessa opção: o cruzamento com o cadastro do CNPJ só
+cobre os fornecedores da carga da investigação, e sem ele a geração para.
 
 As medições estão descritas em `investigacao/README.md`.
