@@ -17,7 +17,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
 - `observatorio/`: núcleo offline da primeira versão — contrato de dados e marcas
   (`precos.py`), cruzamento com o cadastro do CNPJ, mascaramento e lista de quem fornece
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
-  de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
+  de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
+  publicados (`qualidade.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -40,8 +41,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
-  classes entre versões, dos pedidos de retirada e das regras de segurança dos fluxos do GitHub
-  Actions.
+  classes entre versões, dos pedidos de retirada, do indicador de qualidade e das regras de
+  segurança dos fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -153,6 +154,29 @@ A página de metodologia mostra dois endereços, passados à geração. Os dois 
   as issues em `--canal`, a página avisa que é uma versão de trabalho.
 
 As medições estão descritas em `investigacao/README.md`.
+
+### Filial sem razão social
+
+Quando a compra não traz a razão social de uma filial, só aquele CNPJ fica sem nome. As outras
+filiais da empresa seguem a regra delas, na coleta nova e nas classes mantidas. A varredura procura o
+CNPJ completo da que ficou sem nome. A raiz e a razão social da empresa só são segredo enquanto nenhuma
+filial aparece com nome.
+
+### Qualidade dos dados publicados
+
+Cada geração grava `dados/qualidade.json` e a página `qualidade.html`, sem outra coleta: as contas saem
+das linhas já mascaradas, inclusive as mantidas de uma versão anterior. O indicador mede o que a fonte
+publica, nunca a conduta do órgão, e não tem nota nem ordem por resultado. Ele traz, no geral e por
+esfera, UF, classe e unidade compradora com 20 registros ou mais:
+
+- registros com critério confirmado como preço unitário, por maior desconto e não confirmados;
+- registros com unidade utilizável, com a marca de unidade a conferir e sem unidade;
+- preenchimento de data, UF, município, unidade, capacidade e marca. A marca omitida pelo site conta como
+  preenchida, e a capacidade só conta na embalagem que vem com uma medida, porque a fonte põe zero onde
+  ela não existe;
+- idade dos registros, da data da compra ao fim da coleta.
+
+O atraso de publicação não é medido: a pesquisa de preços não informa quando cada registro foi publicado.
 
 ### Atender um pedido de retirada
 

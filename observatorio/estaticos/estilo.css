@@ -77,6 +77,11 @@ td small, th small { display: block; }
 .num { text-align: right; white-space: nowrap; }
 .larga { min-width: 52rem; }
 .larga .texto { min-width: 11rem; }
+/* Tabela de muitas colunas: o cabeçalho quebra a linha, e o nome da linha fica parado quando o resto rola. */
+.medidas { min-width: 54rem; }
+.medidas th:not(:last-child), .medidas td:not(:last-child) { padding-right: .75rem; }
+.medidas thead th { white-space: normal; }
+.medidas th:first-child { position: sticky; left: 0; background: var(--fundo); min-width: 9rem; overflow-wrap: anywhere; }
 .selo { display: inline-block; font-size: .75rem; line-height: 1.5; white-space: nowrap; color: var(--texto); text-decoration: none;
   border: 1px solid var(--borda-forte); border-radius: 4px; padding: 0 .35rem; margin-top: .15rem; }
 .selo.atipico::before { content: ""; display: inline-block; width: .55rem; height: .55rem; border-radius: 2px;
@@ -118,6 +123,9 @@ figcaption { color: var(--texto2); font-size: .875rem; }
 .grade { stroke: var(--borda); stroke-width: 1; }
 .eixo { stroke: var(--borda-forte); stroke-width: 1; }
 .barra { fill: var(--serie1); }
+.trilho { fill: var(--borda); }
+.parcelas text { font-size: 14px; }
+.parcelas .rotulo { fill: var(--texto); }
 .barra.atipica { fill: var(--serie2); }
 .quartis { fill: var(--faixa); }
 .mediana { stroke: var(--texto); stroke-width: 2; }

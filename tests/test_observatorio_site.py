@@ -251,7 +251,8 @@ def test_todo_grafico_tem_nome_e_tabela_equivalente(paginas):
             tabela = depois.index('<details class="equivalente">')
             assert "<table>" in depois[tabela:tabela + 400]
             assert "<svg" not in depois[:tabela]
-    assert graficos == 2  # distribuição e evolução do único grupo com preços suficientes
+    # distribuição e evolução do único grupo com preços suficientes, e os três da página de qualidade
+    assert graficos == 5
 
 
 def test_tabela_da_distribuicao_soma_os_precos_do_grafico(paginas):
@@ -369,7 +370,7 @@ def test_medidas_da_geracao(geracao):
     assert (medidas["pdms"], medidas["codigos"], medidas["registros"], medidas["pdms_conciliados"]) == (2, 2, 61, 2)
     assert (medidas["precos_avaliados_pelas_regras"], medidas["valores_atipicos"], medidas["unidade_a_conferir"]) == (54, 3, 2)
     assert medidas["unidade_a_conferir_por_motivo"] == {precos.LOTE: 1, precos.PECA: 1}
-    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 6
+    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 7
     assert medidas["arquivos_varridos"] == len(resumos(pasta))
     assert medidas["bytes_do_site"] == sum(caminho.stat().st_size for caminho in pasta.rglob("*") if caminho.is_file())
 

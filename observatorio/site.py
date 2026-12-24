@@ -6,7 +6,8 @@ conferido de novo contra o domínio oficial, e as páginas saem com uma polític
 aceita estilo, script e imagem do próprio site.
 
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
-`material/<pdm>.html`, `dados.html` (arquivos para baixar) e `metodologia.html` (regras e canal de erro).
+`material/<pdm>.html`, `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
+(regras e canal de erro).
 """
 from __future__ import annotations
 
@@ -23,12 +24,14 @@ from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import precos
 from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_QUARTIS, decimal_brasileiro
+from observatorio.qualidade import MINIMO_DE_REGISTROS, O_QUE_MEDE
 
 NOME = "Observatório de Compras Públicas"
 ESTATICOS = Path(__file__).with_name("estaticos")
 MAIORES_NA_INICIAL = 12
 MESES_NO_GRAFICO = 3
 PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
+COMPRADORAS_NA_PAGINA = 100  # as com mais registros; o JSON traz todas as que têm o mínimo
 
 _PDM = re.compile(r"[0-9]{1,10}")
 
@@ -81,6 +84,15 @@ def parcela(valor: float) -> str:
     return "menos de 0,1%" if 0 < valor < 0.001 else f"{valor * 100:.1f}%".replace(".", ",")
 
 
+def de_um_total(parte: int, total: int) -> str:
+    """Percentual que só diz 100% se for tudo, e a contagem no lugar dele quando os registros são poucos."""
+    if not total:
+        return "não se aplica"
+    if total < MINIMO_DE_REGISTROS:
+        return f"{inteiro(parte)} de {inteiro(total)}"
+    return "mais de 99,9%" if 0.9995 <= parte / total < 1 else parcela(parte / total)
+
+
 def cnpj(valor: str) -> str:
     return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}" if len(valor) == 14 else valor
 
@@ -106,7 +118,8 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
     politica = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
                 + ("connect-src 'self'; " if conexao else "") + "base-uri 'none'; form-action 'none'")
     menu = "".join(f'<a href="{raiz}{destino}"{" aria-current=" + chr(34) + "page" + chr(34) if destino == atual else ""}>{nome}</a>'
-                   for destino, nome in (("materiais.html", "Materiais"), ("dados.html", "Baixar dados"),
+                   for destino, nome in (("materiais.html", "Materiais"), ("qualidade.html", "Qualidade dos dados"),
+                                         ("dados.html", "Baixar dados"),
                                          ("metodologia.html", "Metodologia")))
     fim = "".join(f'<script src="{raiz}{script}" defer></script>\n' for script in scripts)
     return f'''<!doctype html>
@@ -323,6 +336,29 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int) -> str:
     return (f'<figure><h4>Evolução</h4>{"".join(partes)}<figcaption>Linha: mediana do mês. Área clara: do primeiro ao terceiro '
             f"quartil. Só meses com {MINIMO_POR_MES} preços ou mais. Valores da época, sem correção pela inflação.</figcaption></figure>"
             + equivalente(em_tabela))
+
+
+def grafico_de_parcelas(nome: str, titulo: str, partes: list[tuple[str, int, int]], legenda: str) -> str:
+    """Barras deitadas de uma cor só, cada uma sobre o trilho do seu total. `partes` traz rótulo, registros e total."""
+    altura_da_linha, espessura = 48, 10
+    svg = [f'<svg class="grafico parcelas" viewBox="0 0 {LARGURA} {altura_da_linha * len(partes)}" role="img" aria-labelledby="{nome}t {nome}d">'
+           f'<title id="{nome}t">{e(titulo)}</title><desc id="{nome}d">'
+           + "; ".join(f"{e(rotulo)}: {de_um_total(quantos, total)}" for rotulo, quantos, total in partes)
+           + ". A tabela logo abaixo traz os mesmos números.</desc>"]
+    for indice, (rotulo, quantos, total) in enumerate(partes):
+        y = indice * altura_da_linha
+        svg.append(f'<text class="rotulo" x="0" y="{y + 16}">{e(rotulo)}</text>'
+                   f'<text class="forte" x="{LARGURA}" y="{y + 16}" text-anchor="end">{de_um_total(quantos, total)}</text>'
+                   f'<rect class="trilho" x="0" y="{y + 24}" width="{LARGURA}" height="{espessura}"/>')
+        if quantos:
+            largura = max(quantos / total * LARGURA, 2)
+            raio = min(4.0, largura / 2)
+            svg.append(f'<path class="barra" d="M0 {y + 24}h{largura - raio:.1f}q{raio:.1f} 0 {raio:.1f} {raio:.1f}v{espessura - 2 * raio:.1f}'
+                       f'q0 {raio:.1f} {-raio:.1f} {raio:.1f}H0z"><title>{e(rotulo)}: {inteiro(quantos)} de {inteiro(total)} registros'
+                       "</title></path>")
+    linhas = [[e(rotulo), inteiro(quantos), inteiro(total), de_um_total(quantos, total)] for rotulo, quantos, total in partes]
+    return (f'<figure>{"".join(svg)}</svg></figure>'
+            + equivalente(tabela([titulo, "Registros", "De um total de", "Parcela"], linhas, legenda, (1, 2, 3))))
 
 
 # ---------- página do material ----------
@@ -590,6 +626,107 @@ O CSV de cada material está na página dele.</p>
     return pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
 
 
+def _dias(valor: float) -> str:
+    return plural(round(valor), "dia", "dias")
+
+
+def _indicadores(medida: dict) -> list[str]:
+    """As células de um recorte, na ordem de COLUNAS_DA_QUALIDADE."""
+    total, unidade, campos = medida["registros"], medida["unidade"], medida["campos"]
+    return [inteiro(total), de_um_total(medida["criterio"]["preco_unitario"]["registros"], total),
+            *(de_um_total(unidade[nome]["registros"], total) for nome in ("utilizavel", "a_conferir", "sem_unidade")),
+            de_um_total(campos["capacidade"]["registros"], campos["capacidade"]["de"]),
+            *(de_um_total(campos[nome]["registros"], total) for nome in ("data", "municipio", "marca"))]
+
+
+COLUNAS_DA_QUALIDADE = ["Registros", "Critério confirmado", "Unidade utilizável", "Unidade a conferir", "Sem unidade",
+                        "Capacidade da embalagem", "Data", "Município", "Marca"]
+
+
+def _recorte(nome: str, linhas: list[tuple[str, dict]], legenda: str) -> str:
+    """Uma tabela por recorte. Os nomes chegam escapados e na ordem alfabética ou do código, nunca na do resultado."""
+    return tabela([nome, *COLUNAS_DA_QUALIDADE], [[rotulo, *_indicadores(medida)] for rotulo, medida in linhas], legenda,
+                  tuple(range(1, 10)), "medidas")
+
+
+def _idade_dos_registros(idade: dict) -> str:
+    if not idade["registros"]:
+        return "<p>Nenhum registro desta carga traz a data da compra.</p>"
+    partes = [f'<p>A compra mais recente já publicada tinha <strong>{_dias(idade["da_mais_recente"])}</strong> no dia da coleta.']
+    if idade["mediana"] is not None:
+        partes.append(f' Metade dos registros tinha até {_dias(idade["mediana"])}, e o mais antigo, {_dias(idade["da_mais_antiga"])}.')
+    if idade["compras_depois_da_coleta"]:
+        partes.append(f' {plural(idade["compras_depois_da_coleta"], "registro traz", "registros trazem")} uma data de compra posterior à '
+                      "coleta e não entra nesta conta.")
+    return "".join(partes) + "</p>"
+
+
+def pagina_da_qualidade(qualidade: dict) -> str:
+    geral, total = qualidade["geral"], qualidade["geral"]["registros"]
+    criterio, unidade, campos = geral["criterio"], geral["unidade"], geral["campos"]
+    do_criterio = grafico_de_parcelas("qc", "Critério de julgamento", [
+        ("Preço unitário", criterio["preco_unitario"]["registros"], total),
+        ("Não confirmado pela fonte", criterio["nao_confirmado"]["registros"], total),
+        ("Maior desconto", criterio["maior_desconto"]["registros"], total)], "Registros por critério de julgamento")
+    da_unidade = grafico_de_parcelas("qu", "Unidade de fornecimento", [
+        ("Utilizável", unidade["utilizavel"]["registros"], total),
+        ("Sem unidade", unidade["sem_unidade"]["registros"], total),
+        ("A conferir", unidade["a_conferir"]["registros"], total)], "Registros por situação da unidade")
+    dos_campos = grafico_de_parcelas("qp", "Campo", [
+        (rotulo, campos[nome]["registros"], campos[nome].get("de", total)) for nome, rotulo in (
+            ("data", "Data da compra"), ("uf", "UF"), ("municipio", "Município"), ("unidade", "Unidade"),
+            ("capacidade", "Capacidade da embalagem"), ("marca", "Marca"))], "Registros com cada campo preenchido")
+    compradoras = sorted(qualidade["por_unidade_compradora"], key=lambda c: (-c["registros"], c["uasg"]))[:COMPRADORAS_NA_PAGINA]
+    compradoras.sort(key=lambda c: (sem_acentos(c["nome"] or "").lower(), c["uasg"]))
+    todas = len(qualidade["por_unidade_compradora"])
+    quais = (f'As {inteiro(len(compradoras))} com mais registros, entre as {inteiro(todas)} que têm {MINIMO_DE_REGISTROS} ou mais; o arquivo '
+             "traz todas" if todas > len(compradoras) else f"Unidades com {MINIMO_DE_REGISTROS} registros ou mais")
+    das_compradoras = _recorte("Unidade compradora", [(f'{e(c["nome"] or "sem nome")}<small>{e(c["uasg"])}</small>', c) for c in compradoras],
+                               quais) if compradoras else f"<p>Nenhuma tem {MINIMO_DE_REGISTROS} registros ou mais nesta carga.</p>"
+    corpo = f'''<h1>Qualidade dos dados publicados</h1>
+<p class="guia">{O_QUE_MEDE}</p>
+<p>Os números valem para {plural(total, "registro desta carga", "registros desta carga")}, que ainda é parcial. Não há nota nem ordem de
+melhor para pior: as listas seguem o alfabeto ou o código. Com menos de {MINIMO_DE_REGISTROS} registros, a tabela mostra a contagem no
+lugar do percentual. As definições estão na <a href="metodologia.html#qualidade">metodologia</a>, e os números, em
+<a href="dados/qualidade.json" download>JSON</a>.</p>
+
+<h2>Dá para comparar o preço?</h2>
+<div class="par"><div><h3>Critério de julgamento</h3>
+<p>Só o critério confirmado como preço unitário entra nas estatísticas do site. Compra por maior desconto não é falha de publicação: é
+outra forma de julgar, em que o preço informado pode não ser o unitário.</p>
+{do_criterio}</div>
+<div><h3>Unidade de fornecimento</h3>
+<p>É utilizável a unidade informada e sem a marca de <a href="metodologia.html#unidade-a-conferir">unidade a conferir</a>. A marca
+precisa de {MINIMO_PARA_REGRA} preços comparáveis no grupo: ela não foi calculada em {inteiro(unidade["utilizavel_nao_avaliada"]["registros"])}
+dos registros utilizáveis.</p>
+{da_unidade}</div></div>
+
+<h2>O que vem preenchido</h2>
+<div class="par"><div>{dos_campos}</div>
+<div><p>A capacidade só conta na embalagem que vem com uma medida, como o pacote em gramas. Aí, zero é falta. Na venda por quilo ou por
+unidade, zero é o normal.</p>
+<p>A marca omitida por este site para não identificar o fornecedor conta como preenchida, porque a fonte a publicou. Foram
+{plural(campos["marca"]["omitidas"], "marca", "marcas")}. Preenchido não quer dizer informativo: um texto como “não se aplica” ou
+“conforme edital” também conta.</p></div></div>
+
+<h2 id="idade">Idade dos registros</h2>
+{_idade_dos_registros(geral["idade"])}
+<p>Isso não é atraso de publicação. A fonte informa a data da compra, mas não quando o registro foi publicado, então o atraso não pode ser
+medido aqui.</p>
+
+<h2>Por esfera</h2>
+<p>Nestas tabelas, um percentual baixo pode vir do tipo de compra ou do material. Ele não diz nada sobre como o órgão compra.</p>
+{_recorte("Esfera", [(e(m["nome"] or m["esfera"] or "Não informada"), m) for m in qualidade["por_esfera"]], "Esfera do órgão que comprou")}
+<h2>Por estado</h2>
+{_recorte("UF", [(e(m["uf"] or "Não informada"), m) for m in qualidade["por_uf"]], "Estado do órgão que comprou")}
+<h2>Por classe de material</h2>
+{_recorte("Classe", [(f'{int(m["classe"])}, {e(m["nome"])}', m) for m in qualidade["por_classe"]], "Classe do catálogo do governo federal")}
+<h2>Por unidade compradora</h2>
+{das_compradoras}'''
+    return pagina(f"Qualidade dos dados publicados | {NOME}", corpo, atual="qualidade.html",
+                  procedencia=procedencia_do(qualidade, qualidade["coleta_fim"]))
+
+
 _CANAL_PUBLICO = re.compile(r"^https://github\.com/[^/]+/[^/]+/issues(?:/|\?|$)", re.IGNORECASE)
 
 
@@ -704,6 +841,24 @@ O resultado está na <a href="dados/conciliacao.json">conciliação</a>.</p>
 <p>O CSV usa ponto e vírgula e vírgula decimal, abre direto na planilha em português e traz até {inteiro(LINHAS_NO_CSV)} registros por
 material, os mais recentes. A página mostra as {COMPRAS_RECENTES} compras mais recentes de cada grupo. O Parquet traz todas.</p>
 
+<h2 id="qualidade">Qualidade dos dados publicados</h2>
+<p>{O_QUE_MEDE} Os resultados estão em <a href="qualidade.html">Qualidade dos dados</a>.</p>
+<ul>
+<li><strong>Critério confirmado:</strong> registros em que a fonte permite confirmar o preço unitário. Os outros são por maior desconto,
+que é uma forma de compra e não uma falha, ou têm o critério vazio ou não confirmado.</li>
+<li><strong>Unidade utilizável:</strong> registros com unidade informada e sem a marca de unidade a conferir. Um registro sem unidade
+conta só nesse grupo, mesmo que tenha a marca. Onde a marca não é calculada,
+por falta de preços no grupo ou pelo critério, a unidade informada conta como utilizável, e a página diz quantos são.</li>
+<li><strong>Campo preenchido:</strong> data da compra, UF, município, unidade, capacidade e marca. A fonte sempre traz um número na
+capacidade, e zero é o normal na venda por quilo ou por unidade. Por isso ela só conta na embalagem que vem com uma medida, e aí zero é
+falta.</li>
+<li><strong>Marca:</strong> a omitida por este site conta como preenchida, porque a falta não é da fonte. Só pontuação, como um traço, conta
+como vazia. Textos como “não se aplica” contam como preenchidos, porque a regra não interpreta o que está escrito.</li>
+<li><strong>Idade:</strong> dias entre a data da compra e o fim da coleta daquela classe. A fonte não informa quando o registro foi publicado,
+e por isso o atraso de publicação não é medido.</li>
+</ul>
+<p>Cada unidade compradora só aparece com {MINIMO_DE_REGISTROS} registros ou mais. Não há nota, peso nem ordem por resultado.</p>
+
 <h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
 {_canal(canal, canal_retirada)}
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
@@ -733,8 +888,9 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
     canal = canal_valido(canal)
     canal_retirada = canal_valido(canal_retirada)
     dados = pasta / "dados"
-    indice, manifesto, conciliacao = (_ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao"))
+    indice, manifesto, conciliacao, qualidade = (_ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao", "qualidade"))
     paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
+               "qualidade.html": pagina_da_qualidade(qualidade),
                "dados.html": pagina_dos_dados(manifesto, conciliacao),
                "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada)}
     for material in indice["materiais"]:

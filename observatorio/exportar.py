@@ -6,6 +6,7 @@ Dentro da pasta do site, em `dados/`:
 - `pdm/<pdm>.json`: o resumo que a página do material mostra, por código e unidade;
 - `csv/<pdm>.csv`: as compras do material para abrir em planilha, até LINHAS_NO_CSV;
 - `indice.json`: o índice da busca;
+- `qualidade.json`: o indicador de qualidade dos dados publicados (`qualidade.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
 - `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
 
@@ -38,7 +39,7 @@ import pyarrow.parquet as pq
 from investigacao import estatistica
 from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, link_da_compra, por_mes
 from investigacao.texto import gerar_csv
-from observatorio import precos
+from observatorio import precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
 from observatorio.retiradas import NENHUMA, Retiradas
 
@@ -373,6 +374,8 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
                           "codigos": [codigo["codigo"] for codigo in material["codigos"]]})
     de_onde = procedencia(tratados)
     gravar_json(pasta / "dados" / "indice.json", {**de_onde, "registros": len(tratados.linhas), "materiais": materiais})
+    coleta_de = {classe: origem.coleta_fim for classe, origem in tratados.origens.items()}
+    gravar_json(pasta / "dados" / "qualidade.json", {**de_onde, **qualidade.calcular(tratados.linhas, coleta_de)})
     conciliacao = conciliar(tratados, pasta)
     gravar_json(pasta / "dados" / "conciliacao.json", {**de_onde, **conciliacao})
     if not conciliacao["fechou"]:
