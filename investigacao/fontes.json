@@ -1,5 +1,5 @@
 {
- "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a investigação inteira, da Etapa 0 às medições do começo da fase 1, e conta toda tentativa de rede, inclusive as que falham. Na coleta da fase 1 (observatorio/coletar.py), cada execução tem a própria contagem, com o mesmo teto. A Receita tem teto de 60 porque o cruzamento do CNPJ baixa 22 arquivos por mês: 10 de empresas, 1 do Simples, 1 de naturezas e 10 de sócios, estes lidos em fluxo.",
+ "observacao": "Catálogo de fontes da investigação. A coleta só fala com os domínios listados aqui. O teto vale para a investigação inteira, da Etapa 0 às medições do começo da fase 1, e conta toda tentativa de rede, inclusive as que falham. Na coleta e no cadastro da fase 1 (observatorio/coletar.py e observatorio/cnpj.py), cada execução tem a própria contagem, com o mesmo teto. A Receita tem teto de 60 porque o cruzamento do CNPJ baixa 22 arquivos por mês: 10 de empresas, 1 do Simples, 1 de naturezas e 10 de sócios, estes lidos em fluxo.",
  "intervalo_segundos": 1.0,
  "bloqueios_seguidos_para_parar": 3,
  "teto_padrao": 30,

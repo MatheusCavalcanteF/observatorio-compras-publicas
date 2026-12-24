@@ -2,8 +2,10 @@
 
 Lê os registros da pesquisa de preços que as medições 5 e 6 deixaram em `dados/cache/` e o cadastro do
 CNPJ em `dados/cnpj/`. Um registro que falte no cache interrompe a geração em vez de ir buscar na fonte.
-Com --coleta, os registros vêm de uma pasta de `coletar.py` já terminada. Com --sem-cadastro, o cadastro
-não é lido e nenhum fornecedor sai com nome: é a saída para quando os arquivos do CNPJ não estão disponíveis.
+Com --coleta, os registros vêm de uma pasta de `coletar.py` já terminada. Com --cnpj, o cadastro vem de uma
+pasta mensal preparada por `cnpj.py`, que cobre qualquer coleta; fornecedor fora do índice dela interrompe a
+geração. Com --sem-cadastro, o cadastro não é lido e nenhum fornecedor sai com nome: é a saída para quando
+os arquivos do CNPJ não estão disponíveis.
 
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
@@ -11,7 +13,7 @@ versão anterior. Se algo falha, a versão anterior continua como estava.
 
 As medidas da geração vão para um arquivo fora da pasta do site, só com contagens.
 
-Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--sem-cadastro]
+Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -50,12 +52,20 @@ def carga_do_cache() -> exportar.Carga:
                           totais_por_pdm=por_pdm, totais_por_codigo=por_codigo)
 
 
-def entrada(coleta: Path | None = None, sem_cadastro: bool = False) -> tuple[exportar.Carga, fornecedores.CadastroDoMes]:
-    """A carga e o cadastro de uma geração: do cache da investigação ou de uma pasta de coleta, com ou sem cruzamento."""
+def entrada(coleta: Path | None = None, sem_cadastro: bool = False,
+            cnpj: Path | None = None) -> tuple[exportar.Carga, fornecedores.CadastroDoMes]:
+    """A carga e o cadastro de uma geração.
+
+    A carga vem do cache da investigação ou de uma pasta de coleta. O cadastro vem dos intermediários da
+    investigação, de uma pasta mensal de `cnpj.py` ou de lugar nenhum, com todos mascarados.
+    """
+    if cnpj and sem_cadastro:
+        raise coletar.PedidoInvalido("--cnpj e --sem-cadastro não podem ser usados juntos: um pede o cruzamento, o outro o dispensa")
     carga = coletar.carregar_carga(coleta) if coleta else carga_do_cache()
     if sem_cadastro:
         return carga, fornecedores.SEM_CADASTRO
-    return carga, fornecedores.cadastro_local(precos.juntar(carga.lotes)["registros"])
+    registros = precos.juntar(carga.lotes)["registros"]
+    return carga, fornecedores.cadastro_do_mes(cnpj, registros, coleta) if cnpj else fornecedores.cadastro_local(registros)
 
 
 def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: int, varridos: int, teto: int) -> dict:
@@ -131,9 +141,13 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--teto-mb", type=float, default=exportar.TETO_DO_SITE / 1e6, help="tamanho máximo do site, em MB")
     leitor.add_argument("--canal", help="endereço https para reportar erro; sem ele, a página avisa que falta")
     leitor.add_argument("--coleta", type=Path, help="pasta de uma coleta terminada; sem ela, o cache das medições 5 e 6")
+    leitor.add_argument("--cnpj", type=Path, help="pasta mensal preparada por observatorio.cnpj; sem ela, a da investigação")
     leitor.add_argument("--sem-cadastro", action="store_true", help="não lê o cadastro do CNPJ e mascara todos os fornecedores")
     opcoes = leitor.parse_args(argumentos)
-    carga, cadastro = entrada(opcoes.coleta, opcoes.sem_cadastro)
+    try:
+        carga, cadastro = entrada(opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj)
+    except coletar.PedidoInvalido as erro:
+        leitor.error(str(erro))
     saida = opcoes.saida.resolve()
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)

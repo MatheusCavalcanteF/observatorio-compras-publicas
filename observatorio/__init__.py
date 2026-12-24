@@ -5,9 +5,11 @@
 - `exportar.py`: Parquet, JSON e CSV já mascarados, manifesto, conciliação e travas;
 - `site.py`: páginas estáticas, montadas só a partir dos JSON já mascarados;
 - `gerar.py`: a geração inteira a partir do cache local ou de uma coleta pronta, sem rede;
-- `coletar.py`: coleta retomável, com checkpoint por consulta, e anexos de versão com o acervo mascarado.
+- `coletar.py`: coleta retomável, com checkpoint por consulta, e anexos de versão com o acervo mascarado;
+- `cnpj.py`: arquivos mensais do CNPJ e o índice que cruza qualquer coleta com eles.
 
-Só o comando `coletar` de `coletar.py` usa a rede.
+A ordem de uma carga nova é `coletar`, `cnpj baixar`, `cnpj atualizar-socios`, `gerar`, `preparar-release` e
+`verificar-release`. Só os três primeiros usam a rede: `coletar` no Compras.gov.br, os dois de `cnpj.py` na Receita.
 
 As regras de documento, mascaramento, critério de julgamento, quartis e escape de texto são as de
 `investigacao/`, importadas de lá. Este pacote não repete nenhuma delas.

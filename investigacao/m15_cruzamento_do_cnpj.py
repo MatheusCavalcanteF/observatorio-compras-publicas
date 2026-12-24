@@ -140,20 +140,21 @@ def interesse_da_amostra(amostra: dict) -> set[str]:
 
 # ---------- passo 1: baixar ----------
 
-def listar_mes(m: Medicao) -> tuple[str, list[dict], str]:
-    """Lista a pasta do mês fixo, sem cache: o download confere tamanho e etag contra esta listagem."""
+def listar_mes(m: Medicao, mes: str = MES) -> tuple[str, list[dict], str]:
+    """Lista a pasta do mês, sem cache: o download confere tamanho e etag contra esta listagem. A
+    medição usa o mês fixo; `observatorio/cnpj.py` passa o dele."""
     inicial = m.obter(RAIZ_RECEITA)
     token = token_do_compartilhamento(inicial.url)
-    endereco = endereco_webdav(token, "/".join(CAMINHO_CNPJ + (MES,)))
+    endereco = endereco_webdav(token, "/".join(CAMINHO_CNPJ + (mes,)))
     resposta = m.obter(endereco, usar_cache=False, metodo="PROPFIND",
                        cabecalhos={"Depth": "1", "Content-Type": "application/xml"}, corpo=CORPO_PROPFIND)
     if resposta.status != 207:
-        raise ListagemInvalida(f"PROPFIND na pasta {MES} devolveu {resposta.status}")
+        raise ListagemInvalida(f"PROPFIND na pasta {mes} devolveu {resposta.status}")
     arquivos = [e for e in ler_listagem(resposta.corpo, endereco) if not e["pasta"]]
     contagem = Counter(grupo_do_arquivo(e["nome"]) for e in arquivos)
     for grupo, esperado in ARQUIVOS_POR_GRUPO.items():
         if contagem[grupo] != esperado:
-            raise ListagemInvalida(f"A pasta {MES} tem {contagem[grupo]} arquivos de {grupo}, não {esperado}")
+            raise ListagemInvalida(f"A pasta {mes} tem {contagem[grupo]} arquivos de {grupo}, não {esperado}")
     sem_dados = [e["nome"] for e in arquivos if grupo_do_arquivo(e["nome"]) in ARQUIVOS_POR_GRUPO
                  and not (e["bytes"] and e["etag"])]
     if sem_dados:
@@ -246,20 +247,21 @@ def _arquivos_do_grupo(manifesto: dict, grupo: str) -> list[dict]:
     return arquivos
 
 
-def _caminho_do_registro(registro: dict) -> Path:
-    caminho = destino_seguro(PASTA_DO_MES, registro["nome"])
+def _caminho_do_registro(registro: dict, pasta: Path | None = None) -> Path:
+    """O arquivo do manifesto em disco, com o tamanho conferido. Sem `pasta`, a do mês da medição."""
+    caminho = destino_seguro(pasta or PASTA_DO_MES, registro["nome"])
     if not caminho.is_file() or caminho.stat().st_size != registro["bytes"]:
         raise MedicaoInterrompida(f"{registro['nome']} ausente ou com outro tamanho: rode o passo 'baixar'")
     return caminho
 
 
-def _ler_grupo(manifesto: dict, grupo: str, leitor, interesse: set[str], vistos: Vistos) -> dict:
+def _ler_grupo(manifesto: dict, grupo: str, leitor, interesse: set[str], vistos: Vistos, pasta: Path | None = None) -> dict:
     """Lê os arquivos de um grupo em disco. Em Empresas, os CNPJs repetidos ficam em `vistos`, e o
     valor deles na amostra não para a leitura: eles são mascarados como sem confirmação."""
     perfil, valores, arquivos = Perfil(), {}, []
     tolerados = vistos.basicos_repetidos if leitor is ler_empresas else frozenset()
     for registro in _arquivos_do_grupo(manifesto, grupo):
-        caminho = _caminho_do_registro(registro)
+        caminho = _caminho_do_registro(registro, pasta)
         parcial, inicio = Perfil(), time.perf_counter()
         parte = ler_conferido(caminho, registro["sha256"], lambda blocos: leitor(
             blocos, interesse, nome=registro["nome"], perfil=parcial, vistos=vistos))
@@ -367,17 +369,18 @@ def socios() -> None:
     _gravar_json(SOCIOS_DA_AMOSTRA, {"mes": MES, "feito_em": _agora(), **leitura})
 
 
-def ler_socios(manifesto: dict, interesse: frozenset[str]) -> dict:
+def ler_socios(manifesto: dict, interesse: frozenset[str], coletor: Coletor | None = None) -> dict:
     """Lê em fluxo os 10 arquivos de sócios da listagem do manifesto, sem gravar, e conta os sócios
     dos CNPJs básicos de interesse. Devolve só contagens, tempos, memória e requisições; quem chama
-    grava num arquivo local, fora do Git. Também serve à medição 16."""
+    grava num arquivo local, fora do Git. Também serve à medição 16 e, com o próprio `coletor`, a
+    `observatorio/cnpj.py`."""
     if "listagem" not in manifesto or "pasta_webdav" not in manifesto:
         raise MedicaoInterrompida("O manifesto não tem a listagem da pasta: rode o passo 'baixar' até o fim")
     entradas = sorted((e for e in manifesto["listagem"] if grupo_do_arquivo(e["nome"]) == "Socios"),
                       key=lambda e: e["nome"])
     if len(entradas) != ARQUIVOS_POR_GRUPO["Socios"]:
         raise MedicaoInterrompida(f"A listagem do manifesto tem {len(entradas)} arquivos de sócios")
-    coletor = Coletor()
+    coletor = coletor or Coletor()
     antes = requisicoes_a_receita(coletor)
     memoria_antes = memoria()
     total, perfil, arquivos = {}, Perfil(), []

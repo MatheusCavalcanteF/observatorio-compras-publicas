@@ -20,6 +20,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
@@ -64,11 +65,12 @@ class CadastroDoMes:
 SEM_CADASTRO = CadastroDoMes()  # nenhum CNPJ confirmado: todos ficam mascarados
 
 
-def _razoes_sociais_em_disco(manifesto: dict) -> Callable[[frozenset[str]], dict[str, str]]:
+def _razoes_sociais_em_disco(manifesto: dict, pasta: Path | None = None) -> Callable[[frozenset[str]], dict[str, str]]:
+    """Leitor das razões sociais em Empresas, na pasta do mês da investigação ou em `pasta`. O texto fica só na memória."""
     def ler(basicos: frozenset[str]) -> dict[str, str]:
         do_cadastro: dict[str, str] = {}
         for registro in m15._arquivos_do_grupo(manifesto, "Empresas"):
-            parte = m15.ler_conferido(m15._caminho_do_registro(registro), registro["sha256"],
+            parte = m15.ler_conferido(m15._caminho_do_registro(registro, pasta), registro["sha256"],
                                       lambda blocos: razoes_sociais(blocos, basicos, nome=registro["nome"]))
             if set(parte) & set(do_cadastro):
                 raise CruzamentoIncompleto("Um CNPJ básico pedido aparece em dois arquivos de Empresas")
@@ -91,6 +93,15 @@ def cadastro_local(registros: dict[int, dict]) -> CadastroDoMes:
     return CadastroDoMes(mes=m15.MES, natureza=conferencia["natureza"], opcao_mei=conferencia["opcao_mei"],
                          socios=leitura["contagem"], repetidos=frozenset(conferencia["basicos_repetidos_em_empresas"]),
                          ler_razoes_sociais=_razoes_sociais_em_disco(manifesto))
+
+
+def cadastro_do_mes(pasta_cnpj: Path, registros: dict[int, dict], coleta: Path | None = None) -> CadastroDoMes:
+    """O cadastro de uma pasta mensal preparada por `cnpj.py`, para qualquer carga. Não usa a rede.
+
+    `coleta` é a pasta de onde vieram os registros e só entra no comando que a mensagem de erro sugere.
+    """
+    from observatorio import cnpj  # aqui dentro porque cnpj.py importa este módulo
+    return cnpj.carregar_cadastro(pasta_cnpj, registros, coleta)
 
 
 # ---------- guarda do que não pode sair ----------

@@ -31,8 +31,8 @@ pasta baixada sem precisar dos dados brutos. Ela diz se os arquivos estão ínte
 si, não quem os publicou.
 
 Rodar: python -m observatorio.coletar coletar --classe 7510 [--pdm N ...] [--codigo N ...]
-       python -m observatorio.gerar --coleta dados/coleta_fase1
-       python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1
+       python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
+       python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
        python -m observatorio.coletar verificar-release build/release
 """
 from __future__ import annotations
@@ -56,7 +56,7 @@ import pyarrow.parquet as pq
 
 from investigacao import coleta
 from investigacao import privacidade as p
-from investigacao.coleta import Coletor, transporte_urllib
+from investigacao.coleta import Coletor, transporte_em_fluxo_urllib, transporte_urllib
 from investigacao.comum import PDM, PRECO_MATERIAL
 from investigacao.documento import cnpj_valido
 from investigacao.m05_precos import CriterioDesconhecido
@@ -150,33 +150,40 @@ def _conferir_pasta(pasta: Path) -> Path:
     return pasta
 
 
-def _contas(pasta: Path) -> list[dict]:
+def _contas(pasta: Path, dominio: str = DOMINIO) -> list[dict]:
     """A contagem de requisições de cada execução, em ordem."""
     return [json.loads(caminho.read_text(encoding="utf-8"))
-            for caminho in sorted((pasta / "execucoes").glob(f"*/_orcamento/{DOMINIO}.json"))]
+            for caminho in sorted((pasta / "execucoes").glob(f"*/_orcamento/{dominio}.json"))]
+
+
+def cliente_da_execucao(pasta: Path, dominio: str, teto: int | None = None, transporte=None, transporte_em_fluxo=None,
+                        dormir=None, depois_de_bloqueio: bool = False) -> Coletor:
+    """Cliente de uma execução numa fonte, com contagem própria dentro de `pasta`, que quem chama já conferiu.
+
+    Ele não lê nem grava o cache da investigação e não guarda cópia das respostas.
+    """
+    catalogo = coleta.carregar_catalogo()
+    do_catalogo = catalogo["fontes"][dominio]["teto"]
+    if teto is not None:
+        if not _natural(teto) or not 0 < teto <= do_catalogo:
+            raise PedidoInvalido(f"O teto de requisições por execução vai de 1 a {do_catalogo}, o do catálogo de fontes")
+        catalogo["fontes"][dominio]["teto"] = teto
+    contas = _contas(pasta, dominio)
+    if contas and contas[-1]["parada"] and not depois_de_bloqueio:
+        raise coleta.FonteBloqueada(f"A fonte bloqueou a última execução desta pasta ({dominio}). Confira se ela voltou a "
+                                    "aceitar pedidos e só então use --depois-de-bloqueio")
+    anteriores = [int(execucao.name) for execucao in (pasta / "execucoes").glob("[0-9]*")]
+    return Coletor(catalogo=catalogo, pasta_cache=pasta / "execucoes" / f"{max(anteriores, default=0) + 1:04d}",
+                   transporte=transporte or transporte_urllib, dormir=dormir or time.sleep, guardar_respostas=False,
+                   transporte_em_fluxo=transporte_em_fluxo or transporte_em_fluxo_urllib)
 
 
 def novo_coletor(pasta: Path = PASTA, teto: int | None = None, transporte=None, dormir=None,
                  depois_de_bloqueio: bool = False) -> Coletor:
-    """Cliente de uma execução, com contagem própria dentro da pasta da coleta.
-
-    Ele não lê nem grava o cache da investigação, e não guarda cópia das respostas: a página aceita já
-    fica no JSONL, e uma resposta velha não pode se misturar com a coleta nova.
-    """
-    pasta = _conferir_pasta(pasta)
-    catalogo = coleta.carregar_catalogo()
-    do_catalogo = catalogo["fontes"][DOMINIO]["teto"]
-    if teto is not None:
-        if not _natural(teto) or not 0 < teto <= do_catalogo:
-            raise PedidoInvalido(f"O teto de requisições por execução vai de 1 a {do_catalogo}, o do catálogo de fontes")
-        catalogo["fontes"][DOMINIO]["teto"] = teto
-    contas = _contas(pasta)
-    if contas and contas[-1]["parada"] and not depois_de_bloqueio:
-        raise coleta.FonteBloqueada(f"A fonte bloqueou a última execução desta pasta ({DOMINIO}). Confira se ela voltou a "
-                                    "aceitar pedidos e só então use --depois-de-bloqueio")
-    anteriores = [int(execucao.name) for execucao in (pasta / "execucoes").glob("[0-9]*")]
-    return Coletor(catalogo=catalogo, pasta_cache=pasta / "execucoes" / f"{max(anteriores, default=0) + 1:04d}",
-                   transporte=transporte or transporte_urllib, dormir=dormir or time.sleep, guardar_respostas=False)
+    """Cliente de uma execução da coleta. A página aceita já fica no JSONL, e uma resposta velha não
+    pode se misturar com a coleta nova."""
+    return cliente_da_execucao(_conferir_pasta(pasta), DOMINIO, teto, transporte, dormir=dormir,
+                               depois_de_bloqueio=depois_de_bloqueio)
 
 
 # ---------- respostas da fonte ----------
@@ -672,10 +679,10 @@ def verificar_release(pasta_release: Path) -> dict:
 
 # ---------- linha de comando ----------
 
-def _guarda_do_site(site: Path, pasta_da_coleta: Path | None, sem_cadastro: bool) -> fornecedores.Guarda:
+def _guarda_do_site(site: Path, pasta_da_coleta: Path | None, sem_cadastro: bool, cnpj: Path | None) -> fornecedores.Guarda:
     """A guarda refeita a partir da carga que gerou o site, conferida pela procedência."""
     from observatorio import gerar  # aqui dentro porque gerar.py também importa este módulo
-    carga, cadastro = gerar.entrada(pasta_da_coleta, sem_cadastro)
+    carga, cadastro = gerar.entrada(pasta_da_coleta, sem_cadastro, cnpj)
     registros = precos.juntar(carga.lotes)["registros"]
     manifesto = _ler_objeto(site / MANIFESTO, ReleaseInvalido, "O manifesto do site")
     da_carga = {"fonte": carga.fonte, "coleta_inicio": carga.coleta_inicio, "coleta_fim": carga.coleta_fim,
@@ -691,7 +698,8 @@ def _comando(opcoes: argparse.Namespace) -> dict:
         return coletar(opcoes.pasta, opcoes.classe, opcoes.pdm, opcoes.codigo, coletor,
                        avisar=lambda linha: print(linha, file=sys.stderr, flush=True))
     if opcoes.comando == "preparar-release":
-        indice = preparar_release(opcoes.site, opcoes.destino, _guarda_do_site(opcoes.site, opcoes.coleta, opcoes.sem_cadastro))
+        guarda = _guarda_do_site(opcoes.site, opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj)
+        indice = preparar_release(opcoes.site, opcoes.destino, guarda)
     else:
         indice = verificar_release(opcoes.pasta)
     return {"arquivos": len(indice["arquivos"]) + 1, "bytes": sum(arquivo["bytes"] for arquivo in indice["arquivos"]),
@@ -712,6 +720,7 @@ def main(argumentos: list[str] | None = None) -> int:
     r.add_argument("--site", type=Path, default=SITE, help="pasta do site gerado (padrão: build/fase1)")
     r.add_argument("--destino", type=Path, default=RELEASE, help="pasta nova para os anexos (padrão: build/release)")
     r.add_argument("--coleta", type=Path, help="a pasta de coleta usada na geração; sem ela, o cache da investigação")
+    r.add_argument("--cnpj", type=Path, help="a pasta do cadastro usada na geração, se ela foi feita com --cnpj")
     r.add_argument("--sem-cadastro", action="store_true", help="se a geração foi feita com --sem-cadastro")
     v = comandos.add_parser("verificar-release", help="confere uma pasta de anexos (sem rede)")
     v.add_argument("pasta", type=Path)

@@ -18,8 +18,10 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`precos.py`), cruzamento com o cadastro do CNPJ, mascaramento e lista de quem fornece
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
-  local a partir do cache ou de uma coleta (`gerar.py`) e coleta retomável, com os anexos de
-  versão do acervo mascarado (`coletar.py`). A coleta ainda não rodou contra a fonte.
+  local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
+  versão do acervo mascarado (`coletar.py`), e o cadastro mensal do CNPJ, que cruza qualquer
+  coleta com os arquivos da Receita (`cnpj.py`). A coleta e os passos de rede do cadastro ainda
+  não rodaram contra as fontes; os arquivos de 2026-11 em uso são os da medição 15.
 - `.github/workflows/ci.yml`: testes sem rede e auditoria das dependências.
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
@@ -28,7 +30,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   alfanumérico, do escape de texto, do resumo de preços, da página de prova, da leitura da
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços e do pacote
-  `observatorio/` de ponta a ponta, da coleta aos anexos de versão.
+  `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão.
 
 ## O que a investigação encontrou
 
@@ -82,14 +84,27 @@ Para uma coleta nova, por classe, PDM ou código de item:
 
 ```
 .venv/Scripts/python -m observatorio.coletar coletar --classe 7510
-.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --sem-cadastro
-.venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --sem-cadastro
+.venv/Scripts/python -m observatorio.cnpj baixar --mes 2026-11
+.venv/Scripts/python -m observatorio.cnpj atualizar-socios --mes 2026-11 --coleta dados/coleta_fase1
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
+.venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
 .venv/Scripts/python -m observatorio.coletar verificar-release build/release
 ```
 
-Só o primeiro comando usa a rede. Ele guarda cada página aceita em `dados/`, fora do Git, e
-continua de onde parou quando roda de novo. Com `--sem-cadastro`, todos os fornecedores saem sem
-nome. Por enquanto uma coleta nova precisa dessa opção: o cruzamento com o cadastro do CNPJ só
-cobre os fornecedores da carga da investigação, e sem ele a geração para.
+Só os três primeiros comandos usam a rede. Os dois primeiros continuam de onde pararam quando
+rodam de novo; o terceiro guarda o que leu em disco, mas recomeça a leitura dos arquivos de
+sócios. O que eles trazem fica em `dados/`, fora do Git:
+
+- `coletar` guarda cada página aceita da pesquisa de preços;
+- `cnpj baixar` traz Empresas, Simples e Naturezas do mês pedido e pula o que já está conferido;
+- `cnpj atualizar-socios` lê Empresas e Simples em disco e só vai à Receita se faltar o número de
+  sócios de algum fornecedor da coleta. Nesse caso, lê os 10 arquivos de sócios em fluxo, sem
+  gravar nome nem documento. O resultado fica num índice do mês, que as coletas seguintes
+  aproveitam. `cnpj cruzar` faz a parte sem rede e diz quantos fornecedores faltam.
+
+A geração não usa a rede: se um fornecedor da coleta não está no índice, ela para e mostra o
+comando a rodar. Se a Receita publica outra versão dos arquivos do mês, o índice é refeito inteiro.
+`preparar-release` precisa das mesmas opções da geração. Sem os arquivos do CNPJ, `--sem-cadastro`
+no lugar de `--cnpj` gera o site com todos os fornecedores sem nome.
 
 As medições estão descritas em `investigacao/README.md`.
