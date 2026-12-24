@@ -227,6 +227,8 @@ def test_link_adulterado_no_json_nao_chega_a_pagina(pasta, link):
 def test_canal_de_erro_so_aceita_https_simples(canal, tmp_path):
     with pytest.raises(ValueError):
         gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "s", canal=canal)
+    with pytest.raises(ValueError):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "s", canal_retirada=canal)
     assert not (tmp_path / "s").exists()
 
 
@@ -313,6 +315,23 @@ def test_canal_de_erro_aparece_ou_a_pagina_avisa_que_falta(paginas, pasta):
     manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
                               for n in ("manifesto", "conciliacao"))
     assert "ainda não publicada" in site.pagina_da_metodologia(manifesto, conciliacao)
+
+
+def test_canal_hibrido_separa_erro_publico_de_retirada_privada(pasta, tmp_path):
+    issues = "https://github.com/exemplo/repo/issues"
+    formulario = "https://exemplo.org/retirada"
+    manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
+                              for n in ("manifesto", "conciliacao"))
+    hibrido = site.pagina_da_metodologia(manifesto, conciliacao, issues, formulario)
+    assert f'href="{issues}"' in hibrido and f'href="{formulario}"' in hibrido
+    assert "canal privado" in hibrido and "ainda não publicada" not in hibrido
+    so_issues = site.pagina_da_metodologia(manifesto, conciliacao, issues)
+    assert f'href="{issues}"' in so_issues and "formulário privado" in so_issues and "ainda não publicada" in so_issues
+    so_retirada = site.pagina_da_metodologia(manifesto, conciliacao, None, formulario)
+    assert f'href="{formulario}"' in so_retirada and "reportar erros" in so_retirada and "ainda não publicada" in so_retirada
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "h", canal=issues, canal_retirada=formulario)
+    html = (tmp_path / "h" / "metodologia.html").read_text(encoding="utf-8")
+    assert f'href="{issues}"' in html and f'href="{formulario}"' in html and "ainda não publicada" not in html
 
 
 def test_nenhuma_palavra_de_juizo_no_site_nem_no_codigo(paginas):

@@ -571,14 +571,33 @@ O CSV de cada material está na página dele.</p>
     return pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
 
 
-def _canal(canal: str | None) -> str:
+_CANAL_PUBLICO = re.compile(r"^https://github\.com/[^/]+/[^/]+/issues(?:/|\?|$)", re.IGNORECASE)
+
+
+def _link_canal(url: str) -> str:
+    return f'<a href="{e(url)}" rel="noopener noreferrer">{e(url.removeprefix("https://"))}</a>'
+
+
+def _canal(canal: str | None, canal_retirada: str | None = None) -> str:
+    if canal and canal_retirada:
+        return (f"<p>Para reportar erro nos dados ou no código, use {_link_canal(canal)}.</p>"
+                f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_canal(canal_retirada)}.</p>")
     if canal:
-        return f'<p>Escreva em <a href="{e(canal)}" rel="noopener noreferrer">{e(canal.removeprefix("https://"))}</a>.</p>'
+        if _CANAL_PUBLICO.match(canal):
+            return (f"<p>Para reportar erro nos dados ou no código, use {_link_canal(canal)}.</p>"
+                    '<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O formulário privado para pedido de '
+                    "retirada de dado entra aqui antes da publicação.</p>")
+        return f"<p>Escreva em {_link_canal(canal)}.</p>"
+    if canal_retirada:
+        return (f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_canal(canal_retirada)}.</p>"
+                '<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O endereço para reportar erros entra aqui '
+                "antes da publicação.</p>")
     return ('<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O endereço para os avisos entra aqui antes da '
             "publicação.</p>")
 
 
-def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None) -> str:
+def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None,
+                          canal_retirada: str | None = None) -> str:
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
     multiplo = numero(float(precos.MULTIPLO))
     cadastro = manifesto["cadastro_do_cnpj"]
@@ -654,7 +673,7 @@ O resultado está na <a href="dados/conciliacao.json">conciliação</a>.</p>
 material, os mais recentes. A página mostra as {COMPRAS_RECENTES} compras mais recentes de cada grupo. O Parquet traz todas.</p>
 
 <h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
-{_canal(canal)}
+{_canal(canal, canal_retirada)}
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
 pode corrigir, e a página muda na coleta seguinte. Para pedir a retirada de um dado seu, basta apontar a página: não mande CPF nem
 outro documento.</p>'''
@@ -677,14 +696,15 @@ def _ler(caminho: Path):
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
-def gerar_site(pasta: Path, canal: str | None = None) -> int:
+def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None) -> int:
     """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas."""
     canal = canal_valido(canal)
+    canal_retirada = canal_valido(canal_retirada)
     dados = pasta / "dados"
     indice, manifesto, conciliacao = (_ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao"))
     paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
                "dados.html": pagina_dos_dados(manifesto, conciliacao),
-               "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal)}
+               "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada)}
     for material in indice["materiais"]:
         if not _PDM.fullmatch(material["pdm"]):
             raise ValueError("O índice traz um PDM que não é numérico")

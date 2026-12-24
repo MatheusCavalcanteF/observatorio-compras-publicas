@@ -116,17 +116,18 @@ def _trocar(nova: Path, saida: Path) -> None:
 
 
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
-          canal: str | None = None) -> dict:
+          canal: str | None = None, canal_retirada: str | None = None) -> dict:
     """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas."""
     if not _pode_substituir(saida):
         raise SaidaOcupada(f"{saida} tem arquivos que não são de uma geração anterior; escolha outra pasta")
     canal = site.canal_valido(canal)
+    canal_retirada = site.canal_valido(canal_retirada)
     tratados = exportar.tratar(carga, cadastro)
     nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
     try:
         conciliacao = exportar.gravar_dados(tratados, nova)
-        paginas = site.gerar_site(nova, canal)
+        paginas = site.gerar_site(nova, canal) if canal_retirada is None else site.gerar_site(nova, canal, canal_retirada)
         varridos = exportar.varrer(nova, tratados.fornecedores.guarda)
         medidas = medir(tratados, conciliacao, nova, paginas, varridos, teto)
         _trocar(nova, saida)
@@ -139,7 +140,8 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor = argparse.ArgumentParser(prog="python -m observatorio.gerar", description=__doc__.splitlines()[0])
     leitor.add_argument("--saida", type=Path, default=SAIDA, help="pasta do site (padrão: build/fase1)")
     leitor.add_argument("--teto-mb", type=float, default=exportar.TETO_DO_SITE / 1e6, help="tamanho máximo do site, em MB")
-    leitor.add_argument("--canal", help="endereço https para reportar erro; sem ele, a página avisa que falta")
+    leitor.add_argument("--canal", help="endereço https para reportar erro (ex.: issues do repositório); sem ele, a página avisa que falta")
+    leitor.add_argument("--canal-retirada", help="endereço https de formulário privado para pedir retirada de dado")
     leitor.add_argument("--coleta", type=Path, help="pasta de uma coleta terminada; sem ela, o cache das medições 5 e 6")
     leitor.add_argument("--cnpj", type=Path, help="pasta mensal preparada por observatorio.cnpj; sem ela, a da investigação")
     leitor.add_argument("--sem-cadastro", action="store_true", help="não lê o cadastro do CNPJ e mascara todos os fornecedores")
@@ -149,7 +151,7 @@ def main(argumentos: list[str] | None = None) -> int:
     except coletar.PedidoInvalido as erro:
         leitor.error(str(erro))
     saida = opcoes.saida.resolve()
-    medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal)
+    medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)
     saida.with_name(saida.name + "-medidas.json").write_text(texto + "\n", encoding="utf-8", newline="\n")
     print(texto)
