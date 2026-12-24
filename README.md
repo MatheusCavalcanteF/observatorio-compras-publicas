@@ -19,7 +19,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
   publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
-  (`orgaos.py`), páginas estáticas (`site.py`), geração
+  (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -43,7 +43,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
-  órgãos e das regras de segurança dos fluxos do GitHub Actions.
+  órgãos, da correção pelo IPCA e das regras de segurança dos fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -203,6 +203,30 @@ algarismos, porque vira nome de arquivo.
 - As listas seguem o alfabeto. Não há nota nem ordem por preço, e a comparação serve de contexto, não de
   avaliação de quem comprou.
 
+### Correção pelo IPCA
+
+A série oficial vem do IBGE num pedido só, sem chave, e fica em `dados/`, fora do Git:
+
+```
+.venv/Scripts/python -m observatorio.ipca baixar --saida dados/ipca.json
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --ipca dados/ipca.json
+```
+
+- A conta usa o número-índice (tabela 1737, variável 2266): preço × índice do último mês ÷ índice do mês
+  da compra. O arquivo é conferido a cada leitura: mês faltando, fora de ordem ou com índice que não faz
+  sentido para tudo.
+- **O preço da compra não muda.** O corrigido aparece ao lado dele nas páginas dos materiais e em duas
+  colunas a mais no CSV. O Parquet, a conciliação e os anexos de uma versão têm só o da época, e por isso
+  `preparar-release` dispensa `--ipca` e uma versão anterior serve de base com qualquer mês.
+- **A comparação entre órgãos** usa o preço corrigido dos dois lados. A página e o arquivo dizem para que
+  mês, e a mediana da época vai junto.
+- **Compra de mês posterior ao último IPCA, ou sem data, fica sem correção.** Nada é estimado: ela conta só
+  nos valores da época, fica fora da comparação entre órgãos, e as páginas dizem quantas são.
+- Sem `--ipca`, o site sai só com os valores da época.
+
+A [medição 18](investigacao/README.md) conferiu a fonte: 564 meses sem buraco, e a inflação de 2021 a 2024
+calculada pela série é a que o IBGE anunciou.
+
 ### Atender um pedido de retirada
 
 Os pedidos ficam num arquivo JSON só na máquina de quem os atende, em `dados/` ou fora do
@@ -275,7 +299,9 @@ com as classes da rodada. Para a rodada seguinte poder somar, ligue `publicar_re
 ligar `publicar_site`: o que não está numa versão não volta.
 
 As outras entradas são `classes` (códigos separados por espaço), `mes_cnpj` (AAAA-MM),
-`sem_cadastro` (todos os fornecedores sem nome, sem ir à Receita) e `teto_requisicoes`. Se a
+`sem_cadastro` (todos os fornecedores sem nome, sem ir à Receita), `sem_ipca` (só valores da época) e
+`teto_requisicoes`. A série do IPCA é o primeiro pedido da rodada: se ela não vier, a rodada para antes de
+coletar, e `sem_ipca` é a saída para publicar assim mesmo. Se a
 coleta não cabe no teto, a rodada para, e a seguinte começa do zero: a coleta bruta tem dado
 pessoal e não sai do executor, nem como artefato nem como cache.
 

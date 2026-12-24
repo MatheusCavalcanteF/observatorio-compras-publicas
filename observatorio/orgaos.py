@@ -18,7 +18,11 @@ dos quartis dos preços de órgãos parecidos:
   `unidade_a_conferir` e, na embalagem que vem com uma medida, com a capacidade. É mais rígido que a página do material, em
   que o preço com a marca continua nas contas. Lá o grupo com a marca tem pelo menos 20 preços, e um deles quase não muda a
   mediana. Aqui o órgão muitas vezes tem um preço só, e a unidade errada viraria uma razão de dezenas de vezes;
-- o valor atípico continua na conta, como na página do material, e a quantidade vai anotada.
+- o valor atípico continua na conta, como na página do material, e a quantidade vai anotada;
+- com a série do IPCA (`ipca.py`), os dois lados usam o preço corrigido, porque órgãos parecidos compram em anos diferentes. A
+  compra sem correção, de mês posterior ao último IPCA ou sem data, fica fora e é contada: o valor da época dela não se compara
+  com os corrigidos. `valores` diz, no índice e em cada órgão, se a comparação é corrigida e para que mês, e
+  `mediana_da_epoca` guarda a mediana do órgão nos preços que estão no registro.
 
 `razao` é a mediana do órgão dividida pela dos pares, só onde há pares. Dois casos levam um `aviso`, porque ali a unidade
 costuma ser outra, como a caixa lançada como peça sem que nenhuma marca a alcance:
@@ -38,12 +42,14 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 
 from investigacao import estatistica
 from investigacao import privacidade as p
 from investigacao.texto import sem_acentos
 from observatorio import precos, qualidade
 from observatorio.fornecedores import COM_NOME_NA_LISTA
+from observatorio.ipca import Serie
 from observatorio.qualidade import MINIMO_DE_REGISTROS
 
 O_QUE_COMPARA = ("A comparação com órgãos parecidos serve para dar contexto e nunca avalia a conduta de quem comprou. O preço de um mesmo "
@@ -69,6 +75,11 @@ def comparavel(linha: dict) -> bool:
         and not qualidade.sem_capacidade(linha)
 
 
+def _valor(linha: dict, serie: Serie | None) -> float | None:
+    """O preço que entra na comparação: o corrigido, se há série, ou o da época."""
+    return serie.corrigir(linha["preco"], linha["data"]) if serie else linha["preco"]
+
+
 def _periodo(datas) -> list[str] | None:
     datas = [quando for quando in datas if quando]
     return [min(datas), max(datas)] if datas else None
@@ -76,16 +87,16 @@ def _periodo(datas) -> list[str] | None:
 
 # ---------- pares ----------
 
-def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple]) -> dict[tuple, list[tuple]]:
+def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple], serie: Serie | None = None) -> dict[tuple, list[tuple]]:
     """Os preços comparáveis em ordem, como (preço, UASG, data). A chave é (código, unidade, esfera) para o Brasil e a mesma
     com a UF para cada estado: quem tem pares na UF não percorre os do país inteiro."""
     ofertas = defaultdict(list)
     for linha in linhas:
-        if linha["uasg"] is not None and comparavel(linha):
+        if linha["uasg"] is not None and comparavel(linha) and (valor := _valor(linha, serie)) is not None:
             esfera, uf = lugar_de[linha["uasg"]]
             no_brasil = (linha["codigo"], linha["unidade"], esfera)
             for chave in (no_brasil, (*no_brasil, uf)):
-                ofertas[chave].append((linha["preco"], linha["uasg"], linha["data"]))
+                ofertas[chave].append((valor, linha["uasg"], linha["data"]))
     for lista in ofertas.values():
         lista.sort(key=lambda oferta: oferta[0])
     return ofertas
@@ -114,11 +125,17 @@ def _razao(mediana: float, pares: dict) -> tuple[float | None, str | None]:
     return razao, CONFERIR if razao >= DIFERENCA_A_CONFERIR or razao <= 1 / DIFERENCA_A_CONFERIR else None
 
 
-def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str, esfera: str | None, uf: str | None) -> dict:
+def _mediana(valores: Iterable[float]) -> float:
+    return estatistica.quantil(sorted(valores), 0.5)
+
+
+def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str, esfera: str | None, uf: str | None,
+                serie: Serie | None) -> dict:
     """Um código numa unidade de fornecimento: os preços do órgão e os dos pares."""
-    primeira, usadas = linhas[0], [linha for linha in linhas if comparavel(linha)]
+    primeira, sem_duvida = linhas[0], [linha for linha in linhas if comparavel(linha)]
+    usadas = [linha for linha in sem_duvida if _valor(linha, serie) is not None]
     nas_estatisticas = sum(1 for linha in linhas if precos.comparavel(linha))
-    mediana = estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5) if usadas else None
+    mediana = _mediana(_valor(linha, serie) for linha in usadas) if usadas else None
     pares = _pares(ofertas, (primeira["codigo"], primeira["unidade"], esfera), uasg, uf) if usadas else None
     razao, aviso = _razao(mediana, pares) if pares else (None, None)
     if pares and pares["mediana"] is not None:
@@ -126,9 +143,11 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str
     return {
         "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
         "registros": len(linhas), "precos": len(usadas), "mediana": round(mediana, 6) if usadas else None,
+        **({"mediana_da_epoca": round(_mediana(linha["preco"] for linha in usadas), 6) if usadas else None} if serie else {}),
         "periodo": _periodo(linha["data"] for linha in usadas),
         "valores_atipicos": sum(1 for linha in usadas if linha["valor_atipico"]),
-        "fora_da_comparacao": {"sem_preco_unitario": len(linhas) - nas_estatisticas, "unidade_em_duvida": nas_estatisticas - len(usadas)},
+        "fora_da_comparacao": {"sem_preco_unitario": len(linhas) - nas_estatisticas, "unidade_em_duvida": nas_estatisticas - len(sem_duvida),
+                               **({"sem_correcao": len(sem_duvida) - len(usadas)} if serie else {})},
         "pares": pares, "razao": razao, "aviso": aviso}
 
 
@@ -159,28 +178,29 @@ def _ordem_da_comparacao(comparacao: dict) -> tuple:
     return (*ordem_alfabetica(comparacao["material"], comparacao["pdm"]), comparacao["codigo"], comparacao["unidade"])
 
 
-def calcular(linhas: list[dict], coleta_de: dict[int, str]) -> tuple[dict, dict[str, dict]]:
+def calcular(linhas: list[dict], coleta_de: dict[int, str], serie: Serie | None = None) -> tuple[dict, dict[str, dict]]:
     """O índice e o resumo de cada unidade compradora que tem página. `coleta_de` é como em `qualidade.calcular`."""
     dias = qualidade.dias_da_coleta(coleta_de)
+    valores = {"corrigidos_pelo_ipca": serie is not None, "referencia": serie.referencia if serie else None}
     por_uasg = {uasg: grupo for uasg, grupo in qualidade.agrupar(linhas, "uasg").items() if uasg is not None}
     lugar_de = {uasg: (qualidade.mais_recente(grupo, "esfera"), qualidade.mais_recente(grupo, "uf")) for uasg, grupo in por_uasg.items()}
     suficientes = qualidade.compradoras(linhas)
     com_pagina = {uasg: grupo for uasg, grupo in suficientes.items() if codigo_valido(uasg)}
-    ofertas = _ofertas(linhas, lugar_de)
+    ofertas = _ofertas(linhas, lugar_de, serie)
     resumos = {}
     for uasg, grupo in com_pagina.items():
         esfera, uf = lugar_de[uasg]
-        comparacoes = sorted((_comparacao(do_grupo, ofertas, uasg, esfera, uf) for do_grupo in precos.por_grupo(grupo).values()),
+        comparacoes = sorted((_comparacao(do_grupo, ofertas, uasg, esfera, uf, serie) for do_grupo in precos.por_grupo(grupo).values()),
                              key=_ordem_da_comparacao)
         resumos[uasg] = {
             "uasg": uasg, "nome": qualidade.mais_recente(grupo, "nome_da_unidade_compradora"), "esfera": esfera, "uf": uf,
             "municipio": qualidade.mais_recente(grupo, "nome_do_municipio"), "registros": len(grupo),
             "compras": len({linha["compra"] for linha in grupo}), "materiais": len({linha["pdm"] for linha in grupo}),
-            "comparacoes": comparacoes, "fornecedores": _fornecedores(grupo), "qualidade": qualidade.medir(grupo, dias)}
+            "valores": valores, "comparacoes": comparacoes, "fornecedores": _fornecedores(grupo), "qualidade": qualidade.medir(grupo, dias)}
     feitas = [comparacao for resumo in resumos.values() for comparacao in resumo["comparacoes"] if comparacao["pares"]]
     grupos_usados, avisos = Counter(feita["pares"]["grupo"] for feita in feitas), Counter(feita["aviso"] for feita in feitas)
     indice = {
-        "o_que_compara": O_QUE_COMPARA, "minimo_de_registros": MINIMO_DE_REGISTROS, "minimo_de_pares": MINIMO_DE_PARES,
+        "o_que_compara": O_QUE_COMPARA, "valores": valores, "minimo_de_registros": MINIMO_DE_REGISTROS, "minimo_de_pares": MINIMO_DE_PARES,
         "minimo_de_precos_dos_pares": MINIMO_DE_PRECOS_DOS_PARES, "unidades_compradoras": len(por_uasg),
         "com_registros_e_codigo_fora_do_formato": len(suficientes) - len(com_pagina),
         "comparacoes": {grupo: grupos_usados[grupo] for grupo in (MESMA_UF, NO_BRASIL, SEM_PARES)},

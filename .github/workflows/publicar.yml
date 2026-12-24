@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      sem_ipca:
+        description: Gerar sem corrigir os preços pelo IPCA, só com os valores da época
+        required: false
+        default: false
+        type: boolean
       teto_requisicoes:
         description: Máximo de requisições ao Compras.gov.br nesta rodada
         required: false
@@ -66,6 +71,7 @@ jobs:
       CLASSES: ${{ inputs.classes }}
       MES_CNPJ: ${{ inputs.mes_cnpj }}
       SEM_CADASTRO: ${{ inputs.sem_cadastro }}
+      SEM_IPCA: ${{ inputs.sem_ipca }}
       TETO_REQUISICOES: ${{ inputs.teto_requisicoes }}
       PUBLICAR_SITE: ${{ inputs.publicar_site }}
       PUBLICAR_RELEASE: ${{ inputs.publicar_release }}
@@ -104,6 +110,11 @@ jobs:
         if: inputs.release_anterior != ''
         run: python -m observatorio.coletar verificar-release build/release-anterior
 
+      # observatorio.ipca baixar, um pedido só ao IBGE. Se a série não vier ou não seguir o contrato, a rodada para aqui,
+      # antes das outras fontes. Com sem_ipca, não faz nada.
+      - name: Baixar a série do IPCA
+        run: python -m observatorio.publicar ipca
+
       # observatorio.coletar coletar, com as classes e o teto pedidos. Para antes da rede se a versão anterior foi feita
       # com pedidos de retirada: o arquivo deles não vem para o runner.
       - name: Coletar as classes
@@ -114,7 +125,7 @@ jobs:
       - name: Cruzar com o cadastro do CNPJ
         run: python -m observatorio.publicar cadastro
 
-      # observatorio.gerar, com --cnpj ou --sem-cadastro, os canais e, se houver versão anterior, --base-release.
+      # observatorio.gerar, com --cnpj ou --sem-cadastro, --ipca, os canais e, se houver versão anterior, --base-release.
       - name: Gerar o site
         run: python -m observatorio.publicar gerar
 

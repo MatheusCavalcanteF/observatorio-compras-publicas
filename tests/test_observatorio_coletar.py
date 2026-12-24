@@ -987,6 +987,7 @@ def test_entradas_do_disparo_vem_com_as_travas_desligadas():
     entradas = {nome: _bloco(texto, nome, 6) for nome in nomes}
     assert {nome: (e["type"], e["required"], e.get("default")) for nome, e in entradas.items()} == {
         "classes": ("string", "true", None), "mes_cnpj": ("string", "false", '""'), "sem_cadastro": ("boolean", "false", "false"),
+        "sem_ipca": ("boolean", "false", "false"),
         "teto_requisicoes": ("string", "false", '"200"'), "publicar_site": ("boolean", "false", "false"),
         "publicar_release": ("boolean", "false", "false"), "tag_release": ("string", "false", '""'),
         "release_anterior": ("string", "false", '""')}
@@ -1009,7 +1010,7 @@ def test_publicar_depende_da_construcao_e_da_trava(jobs):
 
 def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
     linhas = [linha.strip() for linha in _sem_comentarios(_ler_fluxo(PUBLICACAO)).split("\n") if "${{" in linha]
-    entradas = ("classes", "mes_cnpj", "sem_cadastro", "teto_requisicoes", "publicar_site", "publicar_release", "tag_release",
+    entradas = ("classes", "mes_cnpj", "sem_cadastro", "sem_ipca", "teto_requisicoes", "publicar_site", "publicar_release", "tag_release",
                 "release_anterior")
     esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
         nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL")}
@@ -1025,10 +1026,11 @@ BAIXAR_A_ANTERIOR = 'gh release download "$RELEASE_ANTERIOR" --dir build/release
 def test_versao_anterior_so_e_baixada_se_pedida_e_e_conferida_antes_da_coleta(jobs):
     """O token é o de leitura do job e só existe no passo que baixa. Sem a tag, os dois passos são pulados."""
     passos = _passos(jobs["construir"])
-    validar, baixar, conferir, coletar_classes = (
+    validar, baixar, conferir, da_serie, coletar_classes = (
         next(i for i, passo in enumerate(passos) if comando in passo)
-        for comando in ("publicar validar", "gh release download", "verificar-release build/release-anterior", "publicar coletar"))
-    assert [baixar, conferir, coletar_classes] == [validar + 1, validar + 2, validar + 3]
+        for comando in ("publicar validar", "gh release download", "verificar-release build/release-anterior", "publicar ipca",
+                        "publicar coletar"))
+    assert [baixar, conferir, da_serie, coletar_classes] == [validar + 1, validar + 2, validar + 3, validar + 4]
     for i in (baixar, conferir):
         assert "        if: inputs.release_anterior != ''\n" in passos[i]
     assert _bloco(passos[baixar], "env", 8) == {"GH_TOKEN": "${{ github.token }}"}

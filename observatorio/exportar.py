@@ -9,6 +9,7 @@ Dentro da pasta do site, em `dados/`:
 - `qualidade.json`: o indicador de qualidade dos dados publicados (`qualidade.py`);
 - `orgaos.json` e `orgao/<uasg>.json`: o índice das unidades compradoras e o que a página de cada uma mostra, com a
   comparação com órgãos parecidos (`orgaos.py`);
+- `ipca.json`: a série usada para corrigir os preços, só na geração com `--ipca` (`ipca.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
 - `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
 
@@ -19,6 +20,9 @@ gerados, só a da coleta: a mesma carga gera os mesmos bytes.
 Com classes mantidas de uma versão anterior (`acervo.py`), cada classe tem a própria data de coleta e o próprio
 cadastro. A conciliação compara a parte mantida com o que a versão anterior declarou e diz, por PDM, de onde
 veio cada um; o manifesto lista a origem de cada classe.
+
+Com a série do IPCA, os resumos e o CSV trazem os preços corrigidos ao lado dos da época. O Parquet e a conciliação têm só o
+preço da compra, com ou sem ela.
 """
 from __future__ import annotations
 
@@ -43,6 +47,7 @@ from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, l
 from investigacao.texto import gerar_csv
 from observatorio import orgaos, precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
+from observatorio.ipca import Serie
 from observatorio.retiradas import NENHUMA, Retiradas
 
 VERSAO = 1
@@ -134,7 +139,7 @@ class Anterior:
 class Tratados:
     """O que vai para os arquivos: linhas já mascaradas, a origem de cada classe e a guarda do que não pode sair.
 
-    `linhas` tem as da coleta e as mantidas de `anterior`, se houver.
+    `linhas` tem as da coleta e as mantidas de `anterior`, se houver. `ipca` é a série da correção pela inflação, se a geração a usa.
     """
     carga: Carga
     juncao: dict
@@ -144,6 +149,7 @@ class Tratados:
     origens: dict[int, Origem]
     anterior: Anterior | None = None
     retiradas: Retiradas = NENHUMA
+    ipca: Serie | None = None
 
 
 def tratar(carga: Carga, cadastro: CadastroDoMes, retiradas: Retiradas = NENHUMA) -> Tratados:
@@ -253,21 +259,43 @@ def _compra(linha: dict) -> dict:
             "compra": linha["compra"], "link": link_seguro(linha["compra"])}
 
 
-def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedores) -> dict:
-    """Tudo o que a página mostra de um código numa unidade. Só preço comparável entra nas contas."""
+def _resumo_dos_precos(valores: list[float]) -> dict | None:
+    if not valores:
+        return None
+    r = estatistica.resumo(valores)
+    quartis = r["n"] >= MINIMO_PARA_QUARTIS
+    return {"precos": r["n"], "minimo": r["minimo"], "q1": _preco(r["q1"]) if quartis else None, "mediana": _preco(r["mediana"]),
+            "q3": _preco(r["q3"]) if quartis else None, "maximo": r["maximo"]}
+
+
+def _corrigido(comparaveis: list[dict], serie: Serie) -> dict:
+    """Os mesmos preços em valores do mês de referência. Os que não têm correção só são contados."""
+    corrigidas = [{**linha, "preco": valor} for linha in comparaveis if (valor := serie.corrigir(linha["preco"], linha["data"])) is not None]
+    resumo = _resumo_dos_precos([linha["preco"] for linha in corrigidas])
+    if resumo:
+        resumo.update(minimo=_preco(resumo["minimo"]), maximo=_preco(resumo["maximo"]))
+    return {"resumo": resumo, "sem_correcao": serie.contar(linha["data"] for linha in comparaveis)["sem_correcao"], "por_mes": _meses(corrigidas)}
+
+
+def resumo_do_ipca(linhas: list[dict], serie: Serie) -> dict:
+    """O mês de referência e quantos dos preços usados nas estatísticas têm correção."""
+    contagem = serie.contar(linha["data"] for linha in linhas if precos.comparavel(linha))
+    return {"referencia": serie.referencia, "precos_corrigidos": contagem["corrigidos"], "sem_correcao": contagem["sem_correcao"]}
+
+
+def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedores, serie: Serie | None = None) -> dict:
+    """Tudo o que a página mostra de um código numa unidade. Só preço comparável entra nas contas.
+
+    As marcas e a regra de valor atípico usam o preço da época, com ou sem `serie`.
+    """
     comparaveis = [linha for linha in linhas if precos.comparavel(linha)]
     valores = [linha["preco"] for linha in comparaveis]
     limites = estatistica.limites_de_valor_atipico(valores, precos.MULTIPLO)
     fora = Counter(linha["criterio"] if linha["criterio"] != precos.PRECO_UNITARIO else SEM_PRECO
                    for linha in linhas if not precos.comparavel(linha))
-    resumo = None
-    if valores:
-        r = estatistica.resumo(valores)
-        quartis = r["n"] >= MINIMO_PARA_QUARTIS
-        resumo = {"precos": r["n"], "minimo": r["minimo"], "q1": _preco(r["q1"]) if quartis else None,
-                  "mediana": _preco(r["mediana"]), "q3": _preco(r["q3"]) if quartis else None, "maximo": r["maximo"]}
     return {
-        "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": dict(sorted(fora.items())), "resumo": resumo,
+        "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": dict(sorted(fora.items())),
+        "resumo": _resumo_dos_precos(valores), **({"corrigido": _corrigido(comparaveis, serie)} if serie and comparaveis else {}),
         "faixa_da_regra": [_preco(limite) for limite in limites] if limites else None,
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
         "unidades_a_conferir": sum(1 for linha in comparaveis if linha["unidade_a_conferir"]) if limites else None,
@@ -287,12 +315,13 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
         grupos = sorted(precos.por_grupo(do_codigo).items(), key=lambda par: (-len(par[1]), par[0]))
         codigos.append({"codigo": codigo, "descricao": do_codigo[0]["descricao"], "registros": len(do_codigo),
                         "registros_na_fonte": origem.totais_por_codigo.get(codigo),
-                        "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores)
+                        "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores, tratados.ipca)
                                      for (_, unidade), grupo in grupos]})
     return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"], "classe": linhas[0]["classe"],
             "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": origem.fonte, "coleta": origem.coleta_fim[:10],
             "cadastro_do_cnpj": origem.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
             "registros_na_fonte": origem.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
+            **({"ipca": resumo_do_ipca(linhas, tratados.ipca)} if tratados.ipca else {}),
             "codigos": codigos}
 
 
@@ -316,7 +345,7 @@ def _procedencia_do_orgao(linhas: list[dict], tratados: Tratados) -> dict:
 
 def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de_onde: dict) -> dict[Path, int]:
     """O índice e um arquivo por unidade compradora com página. Devolve os registros de cada arquivo."""
-    indice, resumos = orgaos.calcular(tratados.linhas, coleta_de)
+    indice, resumos = orgaos.calcular(tratados.linhas, coleta_de, tratados.ipca)
     gravar_json(pasta / "dados" / "orgaos.json", {**de_onde, **indice})
     registros_de, linhas_de = {}, qualidade.agrupar(tratados.linhas, "uasg")
     for uasg, resumo in resumos.items():
@@ -334,6 +363,7 @@ def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de
 COLUNAS_DO_CSV = ("data", "codigo", "descricao", "unidade", "preco_unitario", "quantidade", "valor_atipico",
                   "unidade_a_conferir", "criterio_de_julgamento", "orgao", "municipio", "uf", "esfera", "marca",
                   "fornecedor", "documento_do_fornecedor", "classe_do_fornecedor", "compra", "origem", "registro")
+COLUNAS_DO_IPCA = ("preco_corrigido_ipca", "ipca_referencia")  # só na geração com a série
 _MARCACAO = {True: "sim", False: "não", None: "não avaliado"}
 
 
@@ -342,17 +372,24 @@ def decimal_brasileiro(valor: float | None) -> str:
     return "" if valor is None else f"{Decimal(repr(valor)):f}".removesuffix(".0").replace(".", ",")
 
 
-def csv_do_material(linhas: list[dict]) -> str:
-    """As compras mais recentes primeiro. Identificador longo leva um texto antes, para a planilha não o arredondar."""
+def csv_do_material(linhas: list[dict], serie: Serie | None = None) -> str:
+    """As compras mais recentes primeiro. Identificador longo leva um texto antes, para a planilha não o arredondar.
+
+    Com `serie`, as duas últimas colunas trazem o preço corrigido e o mês dele, vazias em quem não tem correção.
+    """
+    def do_ipca(linha: dict) -> list[str]:
+        corrigido = serie.corrigir(linha["preco"], linha["data"])
+        return ["", ""] if corrigido is None else [decimal_brasileiro(_preco(corrigido)), serie.referencia]
+
     corpo = [[linha["data"], linha["codigo"], linha["descricao"], linha["unidade"], decimal_brasileiro(linha["preco"]),
               decimal_brasileiro(linha["quantidade"]), _MARCACAO[linha["valor_atipico"]],
               _MARCACAO[linha["unidade_a_conferir"]], linha["criterio"], linha["nome_da_unidade_compradora"],
               linha["nome_do_municipio"], linha["uf"], ESFERAS.get(linha["esfera"], "Não informada"),
               MARCA_OMITIDA if linha["marca_omitida"] else linha["marca"], linha["fornecedor_nome"] or linha["fornecedor_classe"],
               f'CNPJ {linha["fornecedor_documento"]}' if linha["fornecedor_documento"] else "", linha["fornecedor_classe"],
-              f'compra {linha["compra"]}', link_seguro(linha["compra"]), linha["registro"]]
+              f'compra {linha["compra"]}', link_seguro(linha["compra"]), linha["registro"], *(do_ipca(linha) if serie else [])]
              for linha in _recentes(linhas)[:LINHAS_NO_CSV]]
-    return gerar_csv(list(COLUNAS_DO_CSV), corpo)
+    return gerar_csv([*COLUNAS_DO_CSV, *(COLUNAS_DO_IPCA if serie else ())], corpo)
 
 
 # ---------- gravação ----------
@@ -402,7 +439,7 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
         gravar_json(destino_json, material)
         destino_csv = pasta / "dados" / "csv" / f"{pdm}.csv"
         destino_csv.parent.mkdir(parents=True, exist_ok=True)
-        destino_csv.write_text(csv_do_material(linhas), encoding="utf-8-sig", newline="")
+        destino_csv.write_text(csv_do_material(linhas, tratados.ipca), encoding="utf-8-sig", newline="")
         registros_de.update({destino_json: len(linhas), destino_csv: min(len(linhas), LINHAS_NO_CSV)})
         materiais.append({"pdm": pdm, "nome": material["nome"], "classe": material["classe"],
                           "nome_da_classe": material["nome_da_classe"], "registros": len(linhas),
@@ -412,6 +449,8 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     coleta_de = {classe: origem.coleta_fim for classe, origem in tratados.origens.items()}
     gravar_json(pasta / "dados" / "qualidade.json", {**de_onde, **qualidade.calcular(tratados.linhas, coleta_de)})
     registros_de.update(gravar_orgaos(tratados, coleta_de, pasta, de_onde))
+    if tratados.ipca:
+        gravar_json(pasta / "dados" / "ipca.json", tratados.ipca.publicavel())
     conciliacao = conciliar(tratados, pasta)
     gravar_json(pasta / "dados" / "conciliacao.json", {**de_onde, **conciliacao})
     if not conciliacao["fechou"]:
@@ -449,6 +488,8 @@ def gravar_manifesto(tratados: Tratados, pasta: Path, de_onde: dict, registros_d
     gravar_json(pasta / "dados" / "manifesto.json", {
         **de_onde, **({"classes": _origem_das_classes(tratados, classes)} if tratados.anterior else {}),
         "registros": len(tratados.linhas),
+        **({"ipca": {**resumo_do_ipca(tratados.linhas, tratados.ipca), "coletado_em": tratados.ipca.procedencia.get("coletado_em")}}
+           if tratados.ipca else {}),
         "marcas_omitidas": sum(1 for linha in tratados.linhas if linha["marca_omitida"]),
         "colunas_do_parquet": [{"nome": campo.name, "tipo": str(campo.type)} for campo in ESQUEMA], "arquivos": arquivos})
 

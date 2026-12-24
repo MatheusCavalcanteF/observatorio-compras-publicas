@@ -116,6 +116,7 @@ figcaption { color: var(--texto2); font-size: .875rem; }
 .legenda span::before { content: ""; display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; background: var(--serie1);
   margin-right: .4rem; vertical-align: -1px; }
 .legenda .atipicos::before { background: var(--serie2); }
+.legenda .epoca::before { background: var(--borda-forte); }
 
 .grafico { display: block; width: 100%; height: auto; }
 .grafico text { font: 12px var(--corpo); fill: var(--texto2); font-variant-numeric: tabular-nums; }
@@ -130,6 +131,7 @@ figcaption { color: var(--texto2); font-size: .875rem; }
 .quartis { fill: var(--faixa); }
 .mediana { stroke: var(--texto); stroke-width: 2; }
 .linha { fill: none; stroke: var(--serie1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.linha.epoca { stroke: var(--borda-forte); }
 .ponto { fill: var(--serie1); stroke: var(--fundo); stroke-width: 2; }
 .alvo { fill: transparent; }
 .barra:hover, .ponto:hover { opacity: .8; }

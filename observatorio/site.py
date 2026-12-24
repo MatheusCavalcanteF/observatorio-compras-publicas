@@ -24,6 +24,7 @@ from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIM
 from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import orgaos, precos
+from observatorio import ipca as inflacao
 from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_QUARTIS, decimal_brasileiro
 from observatorio.qualidade import MINIMO_DE_REGISTROS, O_QUE_MEDE
 
@@ -93,6 +94,14 @@ def de_um_total(parte: int, total: int) -> str:
     if total < MINIMO_DE_REGISTROS:
         return f"{inteiro(parte)} de {inteiro(total)}"
     return "mais de 99,9%" if 0.9995 <= parte / total < 1 else parcela(parte / total)
+
+
+def sem_correcao(quantos: dict[str, int]) -> str:
+    """Quantos preços ficaram só com o valor da época, e por quê. Vazio se todos foram corrigidos."""
+    motivos = ((inflacao.DEPOIS, "de mês posterior ao último IPCA divulgado"), (inflacao.SEM_DATA, "sem data da compra"),
+               (inflacao.ANTES, "de antes do começo da série"))
+    partes = [f"{inteiro(quantos[motivo])} {texto}" for motivo, texto in motivos if quantos[motivo]]
+    return " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
 
 
 def cnpj(valor: str) -> str:
@@ -231,7 +240,7 @@ def marcas_em_proporcao(baixo: float, alto: float, x, distancia: float = 62) -> 
     return marcas if len(marcas) > 1 else [baixo, alto]
 
 
-def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int) -> str:
+def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int, referencia: str | None = None) -> str:
     distribuicao, resumo = grupo["distribuicao"], grupo["resumo"]
     faixas = distribuicao["faixas"]
     limites = _limites_das_faixas(distribuicao["eixo"], len(faixas))
@@ -281,7 +290,7 @@ def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int) -> str:
     legenda = ('<p class="legenda"><span>dentro da faixa da regra</span><span class="atipicos">valores atípicos</span></p>'
                if grupo["valores_atipicos"] else "")
     return (f'<figure><h4>Distribuição</h4>{legenda}{"".join(partes)}'
-            "<figcaption>A área clara vai do primeiro ao terceiro quartil.</figcaption></figure>"
+            f"<figcaption>A área clara vai do primeiro ao terceiro quartil.{' Valores da época.' if referencia else ''}</figcaption></figure>"
             + equivalente(tabela(["Preço unitário", "Dentro da faixa", "Valores atípicos"], linhas,
                                  "Preços por faixa; faixas sem preço ficam de fora", (1, 2))))
 
@@ -290,24 +299,47 @@ def _indice_do_mes(mes: str) -> int:
     return int(mes[:4]) * 12 + int(mes[5:7])
 
 
-def grafico_da_evolucao(grupo: dict, numero_do_grupo: int) -> str:
-    """Mediana mensal com a faixa entre os quartis, só dos meses com preços suficientes."""
-    meses = grupo["por_mes"]
-    pontos = [mes for mes in meses if mes["q1"] is not None]
-    linhas = [[mes_e_ano(mes["mes"]), inteiro(mes["precos"]), e(preco(mes["q1"])) if mes["q1"] is not None else "poucos preços",
-               e(preco(mes["mediana"])), e(preco(mes["q3"])) if mes["q3"] is not None else "poucos preços"]
-              for mes in reversed(meses)]
-    em_tabela = tabela(["Mês", "Preços", "1º quartil", "Mediana", "3º quartil"], linhas, "Preço por mês da compra", (1, 2, 3, 4))
-    if len(pontos) < MESES_NO_GRAFICO:
+def _tabela_da_evolucao(meses: list[dict], corrigidos: dict[str, dict] | None) -> str:
+    """Os números do gráfico, do mês mais recente para o mais antigo. `corrigidos` é o mesmo mês com os preços corrigidos."""
+    def celulas(mes: dict | None) -> list[str]:
+        if mes is None:
+            return ["sem correção"] * 3
+        return [e(preco(mes["q1"])) if mes["q1"] is not None else "poucos preços", e(preco(mes["mediana"])),
+                e(preco(mes["q3"])) if mes["q3"] is not None else "poucos preços"]
+
+    cabecalho = ["Mês", "Preços", "1º quartil", "Mediana", "3º quartil"]
+    linhas = [[mes_e_ano(mes["mes"]), inteiro(mes["precos"]), *celulas(mes)] for mes in reversed(meses)]
+    if corrigidos is not None:
+        cabecalho += ["1º quartil corrigido", "Mediana corrigida", "3º quartil corrigido"]
+        linhas = [linha + celulas(corrigidos.get(mes["mes"])) for linha, mes in zip(linhas, reversed(meses))]
+    return tabela(cabecalho, linhas, "Preço por mês da compra", tuple(range(1, len(cabecalho))))
+
+
+def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | None = None) -> str:
+    """Mediana mensal com a faixa entre os quartis, só dos meses com preços suficientes.
+
+    Com `referencia`, a linha principal e a faixa são as dos preços corrigidos, e a mediana da época fica em cinza ao fundo.
+    Sem meses corrigidos que bastem, o gráfico é o dos valores da época.
+    """
+    meses, corrigidos = grupo["por_mes"], grupo.get("corrigido", {}).get("por_mes") if referencia else None
+    em_tabela = _tabela_da_evolucao(meses, {mes["mes"]: mes for mes in corrigidos} if corrigidos is not None else None)
+    da_epoca = [mes for mes in meses if mes["q1"] is not None]
+    if len(da_epoca) < MESES_NO_GRAFICO:
         return (f'<figure><h4>Evolução</h4><p class="nota">Menos de {MESES_NO_GRAFICO} meses têm {MINIMO_POR_MES} preços ou '
                 f"mais, o mínimo para desenhar a linha.</p></figure>{equivalente(em_tabela)}")
+    pontos = [mes for mes in corrigidos or [] if mes["q1"] is not None]
+    corrigido = len(pontos) >= MESES_NO_GRAFICO
+    if not corrigido:
+        pontos = da_epoca
     esquerda = 72
     menor, maior = min(mes["q1"] for mes in pontos), max(mes["q3"] for mes in pontos)
+    if corrigido:
+        menor, maior = min(menor, *(mes["mediana"] for mes in da_epoca)), max(maior, *(mes["mediana"] for mes in da_epoca))
     folga = (maior - menor) * 0.06 or maior * 0.1
     rotulo = preco(pontos[-1]["mediana"])
     fim = DIREITA - 8 - 6.8 * len(rotulo)  # o rótulo do último mês fica à direita da linha, sem cobri-la
     minimo, maximo = max(menor - folga, 0), maior + folga
-    primeiro, ultimo = _indice_do_mes(pontos[0]["mes"]), _indice_do_mes(pontos[-1]["mes"])
+    primeiro, ultimo = _indice_do_mes(da_epoca[0]["mes"]), _indice_do_mes(da_epoca[-1]["mes"])
 
     def x(mes: str) -> float:
         return esquerda + (_indice_do_mes(mes) - primeiro) / (ultimo - primeiro) * (fim - esquerda)
@@ -315,29 +347,40 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int) -> str:
     def y(valor: float) -> float:
         return BASE - (valor - minimo) / (maximo - minimo) * (BASE - TOPO)
 
+    def linha(lista: list[dict]) -> str:
+        return " ".join(f'{x(m["mes"]):.1f},{y(m["mediana"]):.1f}' for m in lista)
+
     nome = f"g{numero_do_grupo}e"
     contorno = " ".join([f'{x(m["mes"]):.1f},{y(m["q3"]):.1f}' for m in pontos]
                         + [f'{x(m["mes"]):.1f},{y(m["q1"]):.1f}' for m in reversed(pontos)])
-    linha = " ".join(f'{x(m["mes"]):.1f},{y(m["mediana"]):.1f}' for m in pontos)
+    titulo = "Mediana mensal do preço unitário" + (f", corrigida pelo IPCA para {mes_e_ano(referencia)}" if corrigido else "")
+    ao_fundo = " A linha cinza é a mediana em valores da época." if corrigido else ""
     partes = [f'<svg class="grafico" viewBox="0 0 {LARGURA} {ALTURA}" role="img" aria-labelledby="{nome}t {nome}d">'
-              f'<title id="{nome}t">Mediana mensal do preço unitário</title>'
+              f'<title id="{nome}t">{titulo}</title>'
               f'<desc id="{nome}d">Linha da mediana de {mes_e_ano(pontos[0]["mes"])} a {mes_e_ano(pontos[-1]["mes"])}, com a '
-              "faixa entre os quartis. A tabela logo abaixo traz os mesmos números.</desc>"]
+              f"faixa entre os quartis.{ao_fundo} A tabela logo abaixo traz os mesmos números.</desc>"]
     for valor in marcas_redondas(minimo, maximo):
         partes.append(f'<line class="grade" x1="{esquerda}" x2="{DIREITA}" y1="{y(valor):.1f}" y2="{y(valor):.1f}"/>'
                       f'<text x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(preco_no_eixo(valor))}</text>')
-    partes.append(f'<polygon class="quartis" points="{contorno}"/><polyline class="linha" points="{linha}"/>')
+    partes.append(f'<polygon class="quartis" points="{contorno}"/>'
+                  + (f'<polyline class="linha epoca" points="{linha(da_epoca)}"/>' if corrigido else "")
+                  + f'<polyline class="linha" points="{linha(pontos)}"/>')
+    na_epoca = {mes["mes"]: mes for mes in da_epoca}
     for mes in pontos:
         visivel = len(pontos) <= PONTOS_VISIVEIS or mes is pontos[-1]
+        antes = f', na época {e(preco(na_epoca[mes["mes"]]["mediana"]))}' if corrigido else ""
         partes.append(f'<circle class="{"ponto" if visivel else "alvo"}" cx="{x(mes["mes"]):.1f}" cy="{y(mes["mediana"]):.1f}" '
-                      f'r="{4.5 if visivel else 6}"><title>{mes_e_ano(mes["mes"])}: mediana {e(preco(mes["mediana"]))}, metade entre '
+                      f'r="{4.5 if visivel else 6}"><title>{mes_e_ano(mes["mes"])}: mediana {e(preco(mes["mediana"]))}{antes}, metade entre '
                       f'{e(preco(mes["q1"]))} e {e(preco(mes["q3"]))}, {inteiro(mes["precos"])} preços</title></circle>')
     partes.append(f'<text class="forte" x="{fim + 9:.1f}" y="{y(pontos[-1]["mediana"]) + 4:.1f}">{e(rotulo)}</text>'
                   f'<line class="eixo" x1="{esquerda}" x2="{DIREITA}" y1="{BASE}" y2="{BASE}"/>'
-                  f'<text x="{esquerda}" y="{BASE + 18}">{mes_e_ano(pontos[0]["mes"])}</text>'
-                  f'<text x="{fim:.1f}" y="{BASE + 18}" text-anchor="end">{mes_e_ano(pontos[-1]["mes"])}</text></svg>')
-    return (f'<figure><h4>Evolução</h4>{"".join(partes)}<figcaption>Linha: mediana do mês. Área clara: do primeiro ao terceiro '
-            f"quartil. Só meses com {MINIMO_POR_MES} preços ou mais. Valores da época, sem correção pela inflação.</figcaption></figure>"
+                  f'<text x="{esquerda}" y="{BASE + 18}">{mes_e_ano(da_epoca[0]["mes"])}</text>'
+                  f'<text x="{fim:.1f}" y="{BASE + 18}" text-anchor="end">{mes_e_ano(da_epoca[-1]["mes"])}</text></svg>')
+    legenda = (f'<p class="legenda"><span>corrigida pelo IPCA para {mes_e_ano(referencia)}</span><span class="epoca">valor da época</span></p>'
+               if corrigido else "")
+    valores = ("Área clara e linha azul em valores corrigidos." if corrigido else "Valores da época, sem correção pela inflação.")
+    return (f'<figure><h4>Evolução</h4>{legenda}{"".join(partes)}<figcaption>Linha: mediana do mês. Área clara: do primeiro ao terceiro '
+            f"quartil. Só meses com {MINIMO_POR_MES} preços ou mais. {valores}</figcaption></figure>"
             + equivalente(em_tabela))
 
 
@@ -432,9 +475,9 @@ def _fora_das_estatisticas(fora: dict) -> str:
             '<a href="../metodologia.html#criterio">Por que ficam fora</a>.</p>')
 
 
-def _numeros(grupo: dict) -> str:
+def _numeros(grupo: dict, referencia: str | None = None) -> str:
     resumo = grupo["resumo"]
-    itens = [("Mediana", preco(resumo["mediana"]), " class=\"principal\"")]
+    itens = [("Mediana da época" if referencia else "Mediana", preco(resumo["mediana"]), " class=\"principal\"")]
     if resumo["q1"] is not None:
         itens.append(("Metade dos preços fica entre", f'{preco(resumo["q1"])} e {preco(resumo["q3"])}', ""))
     itens += [("Menor e maior", f'{preco(resumo["minimo"])} e {preco(resumo["maximo"])}', ""),
@@ -446,7 +489,22 @@ def _numeros(grupo: dict) -> str:
                                             for nome, valor, classe in itens) + "</dl>"
 
 
-def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str) -> str:
+def _numeros_corrigidos(corrigido: dict, referencia: str) -> str:
+    """As mesmas contas em valores do mês de referência, e quantos preços ficaram fora delas."""
+    resumo, fora = corrigido["resumo"], sem_correcao(corrigido["sem_correcao"])
+    if not resumo:
+        return f'<h4>Corrigidos pelo IPCA para {mes_e_ano(referencia)}</h4><p class="nota">Nenhum preço tem correção: {fora}.</p>'
+    itens = [("Mediana corrigida", preco(resumo["mediana"]), ' class="principal"')]
+    if resumo["q1"] is not None:
+        itens.append(("Metade fica entre", f'{preco(resumo["q1"])} e {preco(resumo["q3"])}', ""))
+    itens += [("Menor e maior", f'{preco(resumo["minimo"])} e {preco(resumo["maximo"])}', ""),
+              ("Preços corrigidos", inteiro(resumo["precos"]), "")]
+    return (f'<h4>Corrigidos pelo IPCA para {mes_e_ano(referencia)}</h4><dl class="numeros">'
+            + "".join(f"<div{classe}><dt>{nome}</dt><dd>{e(valor)}</dd></div>" for nome, valor, classe in itens) + "</dl>"
+            + (f'<p class="nota">Sem correção: {fora}. Eles contam só nos valores da época.</p>' if fora else ""))
+
+
+def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, referencia: str | None = None) -> str:
     """Um código numa unidade: contas, gráficos, estados, fornecedores e compras."""
     resumo = grupo["resumo"]
     valor = (f'<span class="valor">mediana {e(preco(resumo["mediana"]))}</span>' if resumo
@@ -455,22 +513,24 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str) 
               f'<summary><h3>{int(codigo["codigo"])}, {e(grupo["unidade"])}</h3>{valor}'
               f'<span class="descricao">{e(codigo["descricao"])}</span></summary><div class="dentro">']
     if resumo:
-        partes.append(_numeros(grupo))
+        partes.append(_numeros(grupo, referencia))
+        if referencia:
+            partes.append(_numeros_corrigidos(grupo["corrigido"], referencia))
         faixa = grupo["faixa_da_regra"]
         if faixa and grupo["valores_atipicos"]:
             partes.append(f'<p class="nota">Aqui, valor atípico é o que fica abaixo de {e(preco(faixa[0]))} ou acima de '
-                          f'{e(preco(faixa[1]))}. <a href="../metodologia.html#valor-atipico">A regra e as causas possíveis</a>.</p>')
+                          f'{e(preco(faixa[1]))}{", em valores da época" if referencia else ""}. <a href="../metodologia.html#valor-atipico">A regra e as causas possíveis</a>.</p>')
         elif not faixa:
             partes.append(f'<p class="nota">Com menos de {MINIMO_PARA_REGRA} preços, as marcas de valor atípico e de unidade a '
                           "conferir não são calculadas.</p>")
     partes.append(_fora_das_estatisticas(grupo["fora_das_estatisticas"]))
     if grupo["distribuicao"]:
-        partes.append(f'<div class="par"><div>{grafico_da_distribuicao(grupo, numero_do_grupo)}</div>'
-                      f"<div>{grafico_da_evolucao(grupo, numero_do_grupo)}</div></div>")
+        partes.append(f'<div class="par"><div>{grafico_da_distribuicao(grupo, numero_do_grupo, referencia)}</div>'
+                      f"<div>{grafico_da_evolucao(grupo, numero_do_grupo, referencia)}</div></div>")
     if resumo:
         ufs = [[e(uf["uf"] or "sem UF"), inteiro(uf["precos"]), e(preco(uf["mediana"]))] for uf in grupo["por_uf"]]
         partes.append(f'<div class="par">{_quem_fornece(grupo["quem_fornece"])}<div><h4>Por estado</h4>'
-                      + tabela(["UF", "Preços", "Mediana"], ufs, "Estado do órgão que comprou", (1, 2)) + "</div></div>")
+                      + tabela(["UF", "Preços", "Mediana"], ufs, "Estado do órgão que comprou" + (", em valores da época" if referencia else ""), (1, 2)) + "</div></div>")
     compras = grupo["compras_recentes"]
     legenda = (f'As {len(compras)} compras mais recentes de {inteiro(grupo["registros"])}; a data abre o registro original'
                if grupo["registros"] > len(compras) else "Todas as compras do grupo; a data abre o registro original")
@@ -513,26 +573,46 @@ def procedencia_do(conteudo: dict, coleta: str) -> str:
     return f'Fonte: {e(conteudo["fonte"])}.{compras} Última coleta: {data(coleta)}.{receita}'
 
 
+def _aviso_do_ipca(ipca: dict, raiz: str = "../") -> str:
+    """O mês de referência e quantos dos preços usados foram corrigidos."""
+    corrigidos, fora = ipca["precos_corrigidos"], sem_correcao(ipca["sem_correcao"])
+    total = corrigidos + sum(ipca["sem_correcao"].values())
+    if not total:
+        return ""
+    resto = f" Os outros continuam só com o valor da época: {fora}." if fora else ""
+    if corrigidos == total:
+        quantos = "O único preço usado nas contas tem" if total == 1 else f"Os {inteiro(total)} preços usados nas contas têm"
+    else:
+        quantos = f'De {plural(total, "preço usado", "preços usados")} nas contas, {plural(corrigidos, "tem", "têm")}'
+    return (f'<p>Preços corrigidos pelo IPCA para <strong>{mes_e_ano(ipca["referencia"])}</strong>, ao lado dos valores da época. '
+            f'{quantos} correção.{resto} <a href="{raiz}metodologia.html#ipca">Como a correção é feita</a>.</p>')
+
+
 def pagina_do_material(material: dict) -> str:
     grupos, linhas, usados = [], [], Counter()
+    referencia = material["ipca"]["referencia"] if "ipca" in material else None
     for codigo in material["codigos"]:
         for posicao, grupo in enumerate(codigo["unidades"]):
             base = ancora(codigo["codigo"], grupo["unidade"])
             usados[base] += 1
             identificador = base if usados[base] == 1 else f"{base}-{usados[base]}"
-            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador))
+            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador, referencia))
             resumo = grupo["resumo"]
             quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
             linhas.append([f'<a href="#{e(identificador)}">{int(codigo["codigo"])}, {e(grupo["unidade"])}</a>'
                            + (f'<small>{e(codigo["descricao"])}</small>' if posicao == 0 else ""),
                            inteiro(resumo["precos"]) if resumo else "0",
                            e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
+            if referencia:
+                corrigido = grupo["corrigido"]["resumo"] if resumo else None
+                linhas[-1].append(e(preco(corrigido["mediana"])) if corrigido else "sem correção" if resumo else "")
     procedencia = procedencia_do(material, material["coleta"])
     pdm, no_csv = material["pdm"], material["linhas_no_csv"]
     csv_diz = ("com todos os registros" if no_csv == material["registros"] else
                f"com os {inteiro(no_csv)} registros mais recentes; todos estão no Parquet da classe, em "
                '<a href="../dados.html">Baixar dados</a>')
     unidades = plural(len(grupos), "combinação de código e unidade", "combinações de código e unidade")
+    cabecalho = ["Código e unidade", "Preços", "Mediana", "Metade fica entre", *([f"Mediana corrigida ({mes_e_ano(referencia)})"] if referencia else [])]
     corpo = f'''<h1>{e(material["nome"])}</h1>
 <p class="guia">{plural(material["registros"], "registro de preço", "registros de preço")} em {unidades}. Preços só são comparados
 dentro do mesmo código de catálogo e da mesma unidade de fornecimento.</p>
@@ -541,7 +621,8 @@ dentro do mesmo código de catálogo e da mesma unidade de fornecimento.</p>
 <p>Baixar: <a href="../dados/csv/{pdm}.csv" download>planilha CSV</a> {csv_diz}; <a href="../dados/pdm/{pdm}.json" download>resumo em
 JSON</a>.</p>
 <h2>Preço por código e unidade</h2>
-{tabela(["Código e unidade", "Preços", "Mediana", "Metade fica entre"], linhas, "Preço unitário mediano; o código leva ao detalhe", (1, 2, 3))}
+{_aviso_do_ipca(material["ipca"]) if referencia else ""}{tabela(cabecalho, linhas, "Preço unitário mediano; o código leva ao detalhe",
+                                                                  tuple(range(1, len(cabecalho))))}
 <h2>Detalhe de cada código e unidade</h2>
 {"".join(grupos)}'''
     return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
@@ -621,6 +702,10 @@ def pagina_dos_dados(manifesto: dict, conciliacao: dict) -> str:
 <p>Cada classe vem inteira de uma coleta só. As que não entraram na mais recente foram mantidas da publicação anterior.</p>
 {tabela(["Classe", "Registros", "Coleta", "Cadastro do CNPJ"], por_classe, "Data da coleta e mês do cadastro de cada classe", (1,), texto=(0,))}
 '''
+    do_ipca = (f'''<p>A <a href="dados/ipca.json">série do IPCA</a> usada na correção vai até {mes_e_ano(manifesto["ipca"]["referencia"])}. O Parquet traz
+só o preço da compra: para corrigir, multiplique pelo índice do último mês e divida pelo do mês da compra. O CSV já traz as duas colunas
+prontas. <a href="metodologia.html#ipca">Como a correção é feita</a>.</p>
+''' if "ipca" in manifesto else "")
     corpo = f'''<h1>Baixar dados</h1>
 <p class="guia">Todos os registros desta carga em Parquet, um arquivo por classe e ano da compra. Os arquivos já saem com os
 fornecedores mascarados.</p>
@@ -628,7 +713,7 @@ fornecedores mascarados.</p>
 A <a href="dados/conciliacao.json">conciliação</a> mostra, por material, que os {inteiro(conciliacao["registros_de_entrada"])}
 registros coletados são os {inteiro(conciliacao["registros_gravados"])} gravados, com a mesma soma de preço vezes quantidade.
 O CSV de cada material está na página dele.</p>
-{classes}<h2>Arquivos</h2>
+{do_ipca}{classes}<h2>Arquivos</h2>
 {tabela(["Classe", "Ano", "Registros", "Tamanho", "Arquivo"], linhas, "Arquivos Parquet por classe e ano", (2, 3), texto=(0,))}
 <h2>Colunas</h2>
 {tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}'''
@@ -769,8 +854,9 @@ def _linha_da_comparacao(comparacao: dict) -> list[str]:
     pares, registros = comparacao["pares"], inteiro(comparacao["registros"])
     if not pares:
         return [material, registros, "sem preço comparável", "", "", "", ""]
-    atipicos = comparacao["valores_atipicos"]
-    do_orgao = (e(preco(comparacao["mediana"])) + _contagem([plural(comparacao["precos"], "preço", "preços"), _anos(comparacao["periodo"])])
+    atipicos, da_epoca = comparacao["valores_atipicos"], comparacao.get("mediana_da_epoca")
+    do_orgao = (e(preco(comparacao["mediana"])) + (_contagem([f"{preco(da_epoca)} na época"]) if da_epoca is not None else "")
+                + _contagem([plural(comparacao["precos"], "preço", "preços"), _anos(comparacao["periodo"])])
                 + (f'<br>{selo(plural(atipicos, "valor atípico", "valores atípicos"), "valor-atipico", "atipico")}' if atipicos else ""))
     quem = _contagem([plural(pares["orgaos"], "órgão", "órgãos"), plural(pares["precos"], "preço", "preços"), _anos(pares["periodo"])]
                      if pares["orgaos"] else ["nenhum outro órgão da esfera"])
@@ -782,11 +868,20 @@ def _linha_da_comparacao(comparacao: dict) -> list[str]:
 
 def _fora_da_comparacao(comparacoes: list[dict]) -> str:
     """Quantos registros ficaram fora da comparação, e por quê."""
-    sem_preco, em_duvida = (sum(comparacao["fora_da_comparacao"][motivo] for comparacao in comparacoes)
-                            for motivo in ("sem_preco_unitario", "unidade_em_duvida"))
-    partes = ([f'{plural(sem_preco, "registro", "registros")} sem preço unitário confirmado'] if sem_preco else []) + (
-        [f'{plural(em_duvida, "registro", "registros")} com dúvida na unidade'] if em_duvida else [])
-    return f'<p class="nota">Fora da comparação: {" e ".join(partes)}. Eles continuam nas páginas dos materiais.</p>' if partes else ""
+    motivos = (("sem_preco_unitario", "sem preço unitário confirmado"), ("unidade_em_duvida", "com dúvida na unidade"),
+               ("sem_correcao", "sem correção pelo IPCA, por ser de mês posterior ao último divulgado ou não ter data"))
+    partes = [f'{plural(quantos, "registro", "registros")} {texto}' for motivo, texto in motivos
+              if (quantos := sum(comparacao["fora_da_comparacao"].get(motivo, 0) for comparacao in comparacoes))]
+    lista = " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
+    return f'<p class="nota">Fora da comparação: {lista}. Eles continuam nas páginas dos materiais.</p>' if partes else ""
+
+
+def _valores_da_comparacao(valores: dict, raiz: str) -> str:
+    """Se os dois lados estão corrigidos, e para que mês."""
+    if not valores["corrigidos_pelo_ipca"]:
+        return "Os valores são da época de cada compra, sem correção pela inflação."
+    return (f'Os preços dos dois lados estão <a href="{raiz}metodologia.html#ipca">corrigidos pelo IPCA</a> para '
+            f'<strong>{mes_e_ano(valores["referencia"])}</strong>, e a mediana do órgão na época vai logo abaixo da corrigida.')
 
 
 def _fornecedores_do_orgao(fornecedores: dict, total: int) -> str:
@@ -839,7 +934,7 @@ def pagina_do_orgao(orgao: dict) -> str:
 <h2>Preços e órgãos parecidos</h2>
 <p>Órgãos parecidos são as outras unidades compradoras da mesma esfera e da mesma UF. Se não houver {orgaos.MINIMO_DE_PARES} delas com
 {orgaos.MINIMO_DE_PRECOS_DOS_PARES} preços, valem as da mesma esfera no Brasil. A última coluna diz qual grupo foi usado. A razão é a mediana
-do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. Os valores são da época de cada compra, sem correção pela inflação.
+do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. {_valores_da_comparacao(orgao["valores"], "../")}
 <a href="../metodologia.html#orgaos">Como a comparação é feita</a>.</p>
 <p>{inteiro(com_pares)} de {plural(len(orgao["comparacoes"]), "combinação de código e unidade tem", "combinações de código e unidade têm")} pares
 suficientes.</p>
@@ -914,6 +1009,28 @@ def _canal(canal: str | None, canal_retirada: str | None = None) -> str:
             "publicação.</p>")
 
 
+def _secao_do_ipca(ipca: dict) -> str:
+    referencia, fora = mes_e_ano(ipca["referencia"]), sem_correcao(ipca["sem_correcao"])
+    return f'''<h2 id="ipca">Correção pelo IPCA</h2>
+<p>O IPCA é o índice oficial de inflação do Brasil. A correção usa o número-índice mensal do IBGE (tabela {inflacao.AGREGADO}, variável
+{inflacao.VARIAVEL}, base {inflacao.BASE}), baixado em {data(ipca["coletado_em"])}. A série usada está em <a href="dados/ipca.json">JSON</a>.</p>
+<p>Preço corrigido = preço da compra × (índice de {referencia} ÷ índice do mês da compra). O resultado diz quanto aquele valor representa em
+dinheiro de {referencia}, o último mês da série.</p>
+<ul>
+<li><strong>O preço da compra não muda.</strong> Ele continua ao lado do corrigido, na lista de compras, no CSV e no Parquet, e é o que está no
+registro original. A conferência também é feita só com ele.</li>
+<li><strong>Compra recente pode ficar sem correção.</strong> O IBGE divulga o índice de um mês no começo do mês seguinte. Até lá, a compra tem só o
+valor da época, e nenhuma inflação é estimada. A compra sem data também não tem correção. Nesta carga,
+{f"{inteiro(ipca['precos_corrigidos'])} preços foram corrigidos e {inteiro(sum(ipca['sem_correcao'].values()))} não: {fora}" if fora else f"os {inteiro(ipca['precos_corrigidos'])} preços usados nas contas foram corrigidos"}.</li>
+<li><strong>Valor atípico e unidade a conferir</strong> continuam calculados com o valor da época.</li>
+<li><strong>Nos gráficos por mês</strong>, a linha azul e a área clara são corrigidas, e a linha cinza é a mediana da época.</li>
+</ul>
+<p>O IPCA mede o custo de vida das famílias, não o preço de cada material. Um produto pode ter subido mais ou menos que ele, e é isso que a
+linha corrigida mostra.</p>
+
+'''
+
+
 def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None,
                           canal_retirada: str | None = None) -> str:
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
@@ -928,6 +1045,12 @@ href="dados.html#classes">Baixar dados</a>. Uma classe nunca mistura duas coleta
 no cadastro usado a cada geração, e perde o nome se não puder mais aparecer. Quem estava sem nome continua assim até a classe ser
 coletada de novo.</p>
 ''' if mantidas else "")
+    ipca = manifesto.get("ipca")
+    valores = (f'''O preço de cada compra é o da época. As páginas dos materiais e a comparação entre órgãos trazem também os valores
+corrigidos <a href="#ipca">pelo IPCA</a> para {mes_e_ano(ipca["referencia"])}.''' if ipca else
+               "Os valores são os da época da compra, sem correção pela inflação.")
+    datas_diferentes = ("Os preços são de datas diferentes, e por isso são corrigidos pelo IPCA dos dois lados" if ipca else
+                        "Os preços são de datas diferentes, sem correção\npela inflação")
     conferidos = (f''' Dos gravados, {inteiro(mantidas["registros"])} são de classes mantidas e foram comparados com o que a publicação
 anterior declarou.''' if mantidas else "")
     corpo = f'''<h1>Metodologia</h1>
@@ -938,7 +1061,7 @@ anterior declarou.''' if mantidas else "")
 <p>A carga atual é parcial. Ela tem {plural(manifesto["registros"], "registro", "registros")}, e a última coleta terminou em
 {data(manifesto["coleta_fim"])}. As datas de coleta seguem o horário UTC. Cada página de material diz quantos registros a fonte
 informa e quantos foram usados. Por isso, o número de registros de um material não diz quanto o governo comprou dele.</p>
-{de_antes}<p>Os valores são os da época da compra, sem correção pela inflação.</p>
+{de_antes}<p>{valores}</p>
 
 <h2 id="unidade">Código e unidade</h2>
 <p>Um preço só é comparado com outros do mesmo código de catálogo e da mesma unidade de fornecimento. Quilo, pacote de 500 gramas
@@ -951,7 +1074,7 @@ unitário. Em outras, a fonte não confirma o critério. Esses registros continu
 <p>A mediana é o valor do meio: metade dos preços fica abaixo dela e metade acima. Entre o primeiro e o terceiro quartil fica a
 metade central dos preços. Os quartis só aparecem com {MINIMO_PARA_QUARTIS} preços ou mais.</p>
 
-<h2 id="valor-atipico">Valor atípico</h2>
+{_secao_do_ipca(ipca) if ipca else ""}<h2 id="valor-atipico">Valor atípico</h2>
 <p>É uma marca estatística, não uma conclusão sobre a compra. A regra compara o logaritmo de cada preço com os quartis do grupo e
 marca o que passa de {multiplo} vezes a distância entre eles. Vale para grupos com {MINIMO_PARA_REGRA} preços ou mais. O múltiplo
 {multiplo} é uma escolha: um número menor marcaria mais preços, e um maior, menos.</p>
@@ -1044,8 +1167,7 @@ desse tamanho costuma ser de unidade ou de produto. Abra o registro original ant
 <li><strong>Fornecedores:</strong> quem tem nome aparece com o número de registros. Quem fica sem nome aparece só pela classe e pelos registros,
 sem dizer quantos fornecedores são: quando os registros vêm de uma publicação anterior, não há como saber.</li>
 </ul>
-<p>Mesma esfera e mesma UF não querem dizer mesmo porte, mesma distância nem mesmo volume. Os preços são de datas diferentes, sem correção
-pela inflação, e a página mostra os anos de cada lado. Uma razão longe de 1 é um motivo para abrir o registro original, não uma conclusão.</p>
+<p>Mesma esfera e mesma UF não querem dizer mesmo porte, mesma distância nem mesmo volume. {datas_diferentes}, e a página mostra os anos de cada lado. Uma razão longe de 1 é um motivo para abrir o registro original, não uma conclusão.</p>
 
 <h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
 {_canal(canal, canal_retirada)}
