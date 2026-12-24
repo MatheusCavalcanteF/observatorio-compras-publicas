@@ -519,7 +519,7 @@ def _textos(pasta: Path) -> str:
 
 
 def test_gerar_com_coleta_e_sem_cadastro_mascara_todos(pronta, tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(fornecedores, "cadastro_local", lambda registros: pytest.fail("não era para ler o cadastro"))
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: pytest.fail("não era para ler o cadastro"))
     monkeypatch.setattr(gerar, "carga_do_cache", lambda: pytest.fail("não era para ler o cache"))
     assert gerar.main(["--coleta", str(pronta), "--sem-cadastro", "--saida", str(tmp_path / "site")]) == 0
     medidas = json.loads(capsys.readouterr().out)
@@ -536,9 +536,18 @@ def test_gerar_com_coleta_fora_do_cruzamento_pede_o_cruzamento(pronta, tmp_path,
     assert not (tmp_path / "site").exists()
 
 
+def test_cadastro_da_investigacao_tambem_precisa_cobrir_as_classes_mantidas(monkeypatch):
+    cruzados = {"interesse": ["33444555"], "natureza": {}, "opcao_mei": {}, "basicos_repetidos_em_empresas": [], "contagem": {}}
+    monkeypatch.setattr(m15, "_ler_json", lambda caminho, passo: cruzados)
+    da_carga = {1: ficticio.registro(1)}
+    assert fornecedores.cadastro_local(da_carga, frozenset({"33444555"})).mes == "2026-11"
+    with pytest.raises(fornecedores.CruzamentoIncompleto, match="--cnpj"):
+        fornecedores.cadastro_local(da_carga, frozenset({"22333444"}))
+
+
 def test_gerar_sem_opcao_nova_continua_no_cache_com_cadastro(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(gerar, "carga_do_cache", ficticio.carga)
-    monkeypatch.setattr(fornecedores, "cadastro_local", lambda registros: ficticio.cadastro())
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: ficticio.cadastro())
     assert gerar.main(["--saida", str(tmp_path / "site")]) == 0
     medidas = json.loads(capsys.readouterr().out)
     assert medidas["registros_por_classe_de_fornecedor"][p.PESSOA_JURIDICA] > 0 and medidas["cadastro_do_cnpj"] == "2026-11"

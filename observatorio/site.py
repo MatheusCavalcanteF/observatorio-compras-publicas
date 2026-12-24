@@ -625,8 +625,9 @@ def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None 
         edicao = ', na edição usada em cada classe, que está em <a href="dados.html#classes">Baixar dados</a>'
     de_antes = (f'''<p>{plural(mantidas["classes"], "classe foi mantida", "classes foram mantidas")} de uma publicação anterior, porque não
 {"entrou" if mantidas["classes"] == 1 else "entraram"} na última coleta. A data da coleta e o cadastro de cada classe estão em <a
-href="dados.html#classes">Baixar dados</a>. Uma classe nunca mistura duas coletas. Quem perde o direito de aparecer com nome numa coleta
-nova perde o nome também nas classes mantidas.</p>
+href="dados.html#classes">Baixar dados</a>. Uma classe nunca mistura duas coletas. Quem tem nome numa classe mantida é conferido de novo
+no cadastro usado a cada geração, e perde o nome se não puder mais aparecer. Quem estava sem nome continua assim até a classe ser
+coletada de novo.</p>
 ''' if mantidas else "")
     conferidos = (f''' Dos gravados, {inteiro(mantidas["registros"])} são de classes mantidas e foram comparados com o que a publicação
 anterior declarou.''' if mantidas else "")
@@ -680,14 +681,16 @@ Os demais aparecem pela classe, com o número de fornecedores diferentes e a par
 <li><strong>pessoa física</strong>;</li>
 <li><strong>empresário individual</strong>, que inclui o MEI, porque a razão social costuma ser o nome da pessoa;</li>
 <li><strong>CNPJ de uma pessoa</strong>, como a sociedade limitada de um sócio só;</li>
-<li><strong>sem confirmação de pessoa jurídica</strong>, quando o CNPJ não está no cadastro usado ou falta informação para decidir;</li>
+<li><strong>sem confirmação de pessoa jurídica</strong>, quando o CNPJ não está no cadastro usado, falta informação para
+decidir ou o nome saiu a pedido. O pedido atendido fica junto dos outros casos para não apontar quem o fez;</li>
 <li><strong>fornecedor estrangeiro</strong>, <strong>identificador não reconhecido</strong> e <strong>não identificado</strong>,
 quando não há CNPJ para conferir.</li>
 </ul>
 <p>Basta um sinal de que há uma pessoa só para o nome sair, no cadastro, na compra ou na razão social. Se uma filial fica sem nome
 por esse motivo, as outras também ficam. Cada CNPJ conta como um fornecedor, e a filial tem o seu. Onde o identificador não aponta
 um fornecedor só, cada registro conta como um. Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
-<p>O nome dos sócios não é usado nem guardado.</p>
+<p>O nome dos sócios não é usado nem guardado. Quando um nome sai a pedido, o preço, a quantidade e o órgão continuam no acervo, e o
+registro original continua na fonte.</p>
 <h3 id="marca-omitida">Marca omitida</h3>
 <p>Às vezes o campo da marca traz o nome ou o documento do próprio fornecedor. Quando ele traz 11 dígitos ou mais, o nome de alguém que
 fica sem nome, ou uma palavra em comum com a razão social de quem vendeu e não é identificado, a marca é omitida. Isso também esconde

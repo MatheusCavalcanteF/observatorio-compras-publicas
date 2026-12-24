@@ -20,7 +20,11 @@ formato. Vale para uma versão dos arquivos: se Empresas ou Simples mudam de SHA
 publica outros arquivos de sócios, ele é descartado inteiro.
 
 A geração só lê a pasta. Se faltar um CNPJ, ela para com a quantidade que falta e o comando a rodar. A
-razão social é lida em disco, fica na memória e só é pedida para quem a regra de mascaramento já exibe.
+razão social é lida em disco, fica na memória e só é pedida para quem a regra de mascaramento já exibe, para quem
+a versão anterior exibia e para quem pediu a retirada.
+
+Com --base-release, entram também os CNPJs básicos que têm nome nas classes mantidas da versão anterior: é o que
+permite conferir de novo se eles ainda podem aparecer. A pasta passa por `coletar.verificar_release` antes de ser lida.
 
 O teto da Receita no catálogo de fontes vale para cada execução, contada em `execucoes/` dentro da pasta
 do mês, sem tocar o cache nem a conta da investigação. Uma execução por vez na pasta. Avisos e mensagens
@@ -30,7 +34,7 @@ Rodar: python -m observatorio.cnpj baixar --mes 2026-11
        python -m observatorio.cnpj cruzar --mes 2026-11 --coleta dados/coleta_fase1
        python -m observatorio.cnpj atualizar-socios --mes 2026-11 --coleta dados/coleta_fase1
        python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
-Sem --coleta, a carga é a do cache da investigação.
+Sem --coleta, a carga é a do cache da investigação. Se a geração usa --base-release, os dois cruzamentos também usam.
 """
 from __future__ import annotations
 
@@ -55,7 +59,7 @@ from investigacao.cadastro_cnpj import (_CNPJ_BASICO, _NATUREZA, OPCOES, PASTA_D
                                         TIPO_INDETERMINADO, Vistos, ler_empresas, ler_simples)
 from investigacao.comum import Medicao
 from investigacao.m05_precos import CriterioDesconhecido
-from observatorio import coletar, fornecedores, precos
+from observatorio import acervo, coletar, exportar, fornecedores, precos
 
 DOMINIO = m14.DOMINIO
 MANIFESTO = m15.MANIFESTO.name
@@ -99,7 +103,7 @@ def novo_coletor(pasta: Path, transporte=None, transporte_em_fluxo=None, dormir=
                                        transporte_em_fluxo=transporte_em_fluxo, depois_de_bloqueio=depois_de_bloqueio)
 
 
-def comando(passo: str, pasta: Path, mes: str, coleta: Path | None = None) -> str:
+def comando(passo: str, pasta: Path, mes: str, coleta: Path | None = None, base: Path | None = None) -> str:
     """A linha de comando de um passo. Os caminhos saem com barra comum, que vale em qualquer terminal."""
     def caminho(valor: Path) -> str:
         texto = Path(valor).as_posix()
@@ -108,7 +112,8 @@ def comando(passo: str, pasta: Path, mes: str, coleta: Path | None = None) -> st
     partes = ["python -m observatorio.cnpj", passo, "--mes", mes]
     if Path(pasta).resolve() != pasta_do_mes(mes).resolve():
         partes += ["--pasta", caminho(pasta)]
-    return " ".join(partes + (["--coleta", caminho(coleta)] if coleta else []))
+    return " ".join(partes + (["--coleta", caminho(coleta)] if coleta else [])
+                    + (["--base-release", caminho(base)] if base else []))
 
 
 # ---------- manifesto do download ----------
@@ -358,18 +363,24 @@ def _resumo(indice: dict, basicos: frozenset[str], contagens: dict, faltavam: in
             "requisicoes_a_receita": requisicoes}
 
 
-def _incompleto(faltam: int, basicos: frozenset[str], pasta: Path, mes: str, coleta: Path | None) -> fornecedores.CruzamentoIncompleto:
+def _incompleto(faltam: int, basicos: frozenset[str], pasta: Path, mes: str, coleta: Path | None,
+                base: Path | None) -> fornecedores.CruzamentoIncompleto:
     return fornecedores.CruzamentoIncompleto(
-        f"{faltam} de {len(basicos)} CNPJs básicos da carga não estão no cruzamento de {mes}. Rode: "
-        f"{comando('atualizar-socios', pasta, mes, coleta)} (só usa a rede se faltar contagem de sócios)")
+        f"{faltam} de {len(basicos)} CNPJs básicos {'da carga e das classes mantidas' if base else 'da carga'} não estão no "
+        f"cruzamento de {mes}. Rode: {comando('atualizar-socios', pasta, mes, coleta, base)} (só usa a rede se faltar contagem de "
+        "sócios)")
 
 
-def cruzar(pasta: Path, basicos: frozenset[str], coleta: Path | None = None, avisar: Avisar = _calado) -> dict:
-    """Cruza os CNPJs básicos sem usar a rede. Se faltar a contagem de sócios de algum, grava o que leu e para."""
+def cruzar(pasta: Path, basicos: frozenset[str], coleta: Path | None = None, avisar: Avisar = _calado,
+           base: Path | None = None) -> dict:
+    """Cruza os CNPJs básicos sem usar a rede. Se faltar a contagem de sócios de algum, grava o que leu e para.
+
+    `coleta` e `base` são as pastas de onde vieram os CNPJs e só entram no comando que a mensagem de erro sugere.
+    """
     pasta = conferir_pasta(pasta)
     manifesto, indice, contagens = _cruzar_em_disco(pasta, basicos, avisar)
     if faltam := basicos.difference(indice["socios"]):
-        raise _incompleto(len(faltam), basicos, pasta, manifesto["mes"], coleta)
+        raise _incompleto(len(faltam), basicos, pasta, manifesto["mes"], coleta, base)
     return _resumo(indice, basicos, contagens, 0, 0)
 
 
@@ -399,20 +410,29 @@ def _basicos(registros: dict[int, dict]) -> frozenset[str]:
     return frozenset(m16.interesse(m16.agrupar_fornecedores(registros)))
 
 
-def basicos_da_carga(coleta: Path | None = None) -> frozenset[str]:
-    """CNPJs básicos dos fornecedores de uma coleta terminada ou, sem ela, do cache da investigação. Não usa a rede."""
+def basicos_da_carga(coleta: Path | None = None, base: Path | None = None) -> frozenset[str]:
+    """CNPJs básicos dos fornecedores de uma coleta terminada ou, sem ela, do cache da investigação. Não usa a rede.
+
+    Com `base`, mais os que têm nome nas classes que a coleta mantém dessa versão anterior, conferida antes de tudo.
+    """
     from observatorio import gerar  # aqui dentro para a biblioteca não depender da geração
+    anterior = coletar.carregar_base(base) if base else None
     carga = coletar.carregar_carga(coleta) if coleta else gerar.carga_do_cache()
-    return _basicos(precos.juntar(carga.lotes)["registros"])
+    basicos = _basicos(precos.juntar(carga.lotes)["registros"])
+    return basicos | acervo.basicos_mantidos(anterior, carga.classes) if anterior else basicos
 
 
-def carregar_cadastro(pasta: Path, registros: dict[int, dict], coleta: Path | None = None) -> fornecedores.CadastroDoMes:
-    """O cadastro dos fornecedores dos registros, só do que já está na pasta. Não usa a rede nem grava nada."""
+def carregar_cadastro(pasta: Path, registros: dict[int, dict], coleta: Path | None = None,
+                      mantidos: frozenset[str] = frozenset(), base: Path | None = None) -> fornecedores.CadastroDoMes:
+    """O cadastro dos fornecedores dos registros e dos CNPJs básicos de `mantidos`, só do que já está na pasta.
+
+    Não usa a rede nem grava nada. `coleta` e `base` são como em `cruzar`.
+    """
     pasta = conferir_pasta(pasta)
-    manifesto, basicos = _ler_manifesto(pasta), _basicos(registros)
+    manifesto, basicos = _ler_manifesto(pasta), _basicos(registros) | mantidos
     indice = _ler_indice(pasta, manifesto)
     if faltam := basicos.difference(indice["socios"] if indice else ()):
-        raise _incompleto(len(faltam), basicos, pasta, manifesto["mes"], coleta)
+        raise _incompleto(len(faltam), basicos, pasta, manifesto["mes"], coleta, base)
     _conferir_em_disco(manifesto, pasta)
 
     def achados(campo: str) -> dict:
@@ -435,9 +455,9 @@ def _comando(opcoes: argparse.Namespace) -> dict:
         return baixar(opcoes.mes, pasta, novo_coletor(pasta, depois_de_bloqueio=opcoes.depois_de_bloqueio), avisar)
     pasta = conferir_pasta(opcoes.pasta or pasta_do_mes(opcoes.mes))
     _ler_manifesto(pasta, opcoes.mes)  # antes da carga, que demora mais a ler
-    basicos = basicos_da_carga(opcoes.coleta)
+    basicos = basicos_da_carga(opcoes.coleta, opcoes.base_release)
     if opcoes.comando == "cruzar":
-        return cruzar(pasta, basicos, opcoes.coleta, avisar)
+        return cruzar(pasta, basicos, opcoes.coleta, avisar, opcoes.base_release)
     return atualizar_socios(pasta, basicos, avisar=avisar, depois_de_bloqueio=opcoes.depois_de_bloqueio)
 
 
@@ -452,6 +472,8 @@ def main(argumentos: list[str] | None = None) -> int:
         passo.add_argument("--pasta", type=Path, help="pasta do mês (padrão: dados/cnpj/<mês>)")
     for passo in (c, s):
         passo.add_argument("--coleta", type=Path, help="pasta de uma coleta terminada; sem ela, o cache da investigação")
+        passo.add_argument("--base-release", type=Path,
+                           help="pasta com os anexos de uma versão anterior; cruza também quem tem nome nas classes que ela mantém")
     c.add_argument("--sem-rede", action="store_true", help="deixa explícito o que este passo já faz: não usar a rede")
     for passo in (b, s):
         passo.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
@@ -465,7 +487,8 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"{erro}. Rode o mesmo comando para continuar.", file=sys.stderr)
         return coletar.SAIDA_RETOMAVEL
     except (cliente.ErroDeColeta, fornecedores.CruzamentoIncompleto, coletar.PedidoInvalido, coletar.ColetaIncompleta,
-            coletar.ColetaCorrompida, precos.ContratoInvalido, CriterioDesconhecido) as erro:
+            coletar.ColetaCorrompida, coletar.ReleaseInvalido, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida,
+            precos.ContratoInvalido, CriterioDesconhecido) as erro:
         print(f"{'Fonte bloqueada: ' if isinstance(erro, cliente.FonteBloqueada) else ''}{erro}", file=sys.stderr)
         return coletar.SAIDA_ERRO
     print(json.dumps(resumo, ensure_ascii=False, indent=1))

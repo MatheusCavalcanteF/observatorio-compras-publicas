@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import zipfile
@@ -24,10 +25,10 @@ from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
 from investigacao.arquivos_cnpj import DownloadInvalido, EspacoInsuficiente
-from observatorio import cnpj, coletar, fornecedores, gerar, precos
+from observatorio import acervo, cnpj, coletar, fornecedores, gerar, precos
 from tests import ficticio
 from tests.ficticio import registro
-from tests.test_observatorio_coletar import Fonte, _textos, rodar
+from tests.test_observatorio_coletar import Fonte, _textos, _virar_byte, rodar
 
 RAIZ = Path(__file__).resolve().parent.parent
 MES = "2026-11"
@@ -599,7 +600,10 @@ def test_um_cnpj_fora_do_indice_para_sem_dizer_qual(cruzada, campo):
 
 
 def test_comando_da_pasta_padrao_nao_repete_a_pasta():
-    assert cnpj.comando("atualizar-socios", cnpj.pasta_do_mes(MES), MES) == "python -m observatorio.cnpj atualizar-socios --mes 2026-11"
+    comum = "python -m observatorio.cnpj atualizar-socios --mes 2026-11"
+    assert cnpj.comando("atualizar-socios", cnpj.pasta_do_mes(MES), MES) == comum
+    com_base = cnpj.comando("atualizar-socios", cnpj.pasta_do_mes(MES), MES, Path("dados/coleta"), Path("build/minha versao"))
+    assert com_base == f'{comum} --coleta dados/coleta --base-release "build/minha versao"'
 
 
 # ---------- intermediários da investigação ----------
@@ -671,7 +675,7 @@ def _arvore(pasta: Path) -> dict[str, bytes]:
 
 
 def test_da_coleta_nova_aos_anexos_com_nome_de_pessoa_juridica(cruzada, receita, tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(fornecedores, "cadastro_local", lambda registros: pytest.fail("não era para ler o cache"))
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: pytest.fail("não era para ler o cache"))
     monkeypatch.setattr(gerar, "carga_do_cache", lambda: pytest.fail("não era para ler o cache"))
     da_coleta = ["--coleta", str(coletada(tmp_path / "coleta")), "--cnpj", str(cruzada)]
     site, anexos = tmp_path / "site", tmp_path / "anexos"
@@ -784,6 +788,74 @@ def test_comando_diz_a_diferenca_entre_retomar_e_corrigir(linha_de_comando, tmp_
     assert cnpj.main(de_outro_mes) == coletar.SAIDA_ERRO and "outro mês" in capsys.readouterr().err
     assert cnpj.main(["atualizar-socios", *do_mes, "--coleta", str(tmp_path / "vazia")]) == coletar.SAIDA_ERRO
     assert "coleta" in capsys.readouterr().err
+
+
+# ---------- com uma versão anterior ----------
+
+@pytest.fixture
+def versao(cruzada, tmp_path, capsys) -> Path:
+    """Os anexos de uma publicação só da classe 7510, em que três fornecedores têm nome."""
+    da_coleta = ["--coleta", str(coletada(tmp_path / "coleta1", classes=[7510])), "--cnpj", str(cruzada)]
+    assert gerar.main([*da_coleta, "--saida", str(tmp_path / "site1")]) == 0
+    assert coletar.main(["preparar-release", "--site", str(tmp_path / "site1"), "--destino", str(tmp_path / "anexos1"), *da_coleta]) == 0
+    capsys.readouterr()
+    return tmp_path / "anexos1"
+
+
+@pytest.fixture
+def segunda(tmp_path) -> Path:
+    """Uma coleta só da classe 8110, em que aparece um fornecedor."""
+    return coletada(tmp_path / "coleta2", classes=[8110])
+
+
+def test_versao_anterior_soma_quem_tem_nome_nas_classes_mantidas(versao, segunda, tmp_path):
+    assert cnpj.basicos_da_carga(segunda) == {"33444555"}
+    assert cnpj.basicos_da_carga(segunda, versao) == {"22333444", "33444555", "77888999"}  # quem está sem nome não tem CNPJ na versão
+    de_novo = coletada(tmp_path / "coleta3", classes=[7510, 8110])
+    assert cnpj.basicos_da_carga(de_novo, versao) == cnpj.basicos_da_carga(de_novo)  # nada é mantido
+
+
+def test_geracao_para_e_o_comando_sugerido_resolve(linha_de_comando, versao, segunda, tmp_path, capsys):
+    """O cadastro novo foi cruzado só com a coleta nova. Falta conferir quem tem nome na classe mantida."""
+    nova = tmp_path / "outro cadastro" / MES
+    cnpj.baixar(MES, nova, linha_de_comando.cliente(nova))
+    cnpj.atualizar_socios(nova, cnpj.basicos_da_carga(segunda), linha_de_comando.cliente(nova))
+    linha_de_comando.pedidos.clear()
+    opcoes = ["--coleta", str(segunda), "--cnpj", str(nova), "--base-release", str(versao)]
+    with pytest.raises(fornecedores.CruzamentoIncompleto, match="2 de 3 CNPJs básicos da carga e das classes mantidas") as parada:
+        gerar.main([*opcoes, "--saida", str(tmp_path / "site2")])
+    preparar = ["preparar-release", "--site", str(tmp_path / "site1"), "--destino", str(tmp_path / "anexos2"), *opcoes]
+    assert coletar.main(preparar) == coletar.SAIDA_ERRO
+    mensagem = str(parada.value)
+    assert mensagem in (erro := capsys.readouterr().err) and sem_identificador(mensagem + erro)
+    assert not (tmp_path / "site2").exists() and linha_de_comando.pedidos == []
+
+    sugerido = shlex.split(mensagem.split("Rode: ")[1].split(" (")[0])
+    assert sugerido[:4] == ["python", "-m", "observatorio.cnpj", "atualizar-socios"] and "--base-release" in sugerido
+    assert cnpj.main(["cruzar", *sugerido[4:]]) == coletar.SAIDA_ERRO  # sem rede, faltam os sócios, e a mensagem é a mesma
+    assert "--base-release" in capsys.readouterr().err
+    assert cnpj.main(sugerido[3:]) == 0
+    pronto = capsys.readouterr()
+    assert json.loads(pronto.out)["cnpjs_basicos"] == 3 and sem_identificador(pronto.out + pronto.err)
+    assert cnpj.main(["cruzar", *sugerido[4:]]) == 0
+    assert gerar.main([*opcoes, "--saida", str(tmp_path / "site2")]) == 0
+
+
+@pytest.mark.parametrize("estrago", [lambda v: _virar_byte(v / "classe-7510-2026.parquet"), lambda v: (v / "extra.txt").write_text("x"),
+                                     shutil.rmtree], ids=["parquet", "extra", "sem-pasta"])
+@pytest.mark.parametrize("passo", ["cruzar", "atualizar-socios"])
+def test_versao_anterior_adulterada_para_o_cruzamento_antes_da_coleta(linha_de_comando, cruzada, versao, segunda, monkeypatch, capsys,
+                                                                      estrago, passo):
+    estrago(versao)
+    antes = indice(cruzada)
+    monkeypatch.setattr(coletar, "carregar_carga", lambda pasta: pytest.fail("leu a coleta com uma base inválida"))
+    monkeypatch.setattr(acervo, "ler", lambda *_: pytest.fail("leu a base antes de conferir"))
+    linha_de_comando.pedidos.clear()
+    opcoes = ["--mes", MES, "--pasta", str(cruzada), "--coleta", str(segunda), "--base-release", str(versao)]
+    assert cnpj.main([passo, *opcoes]) == coletar.SAIDA_ERRO
+    saida = capsys.readouterr()
+    assert saida.err and saida.out == "" and sem_identificador(saida.err)
+    assert linha_de_comando.pedidos == [] and indice(cruzada) == antes
 
 
 def test_interrupcao_pelo_teclado_e_retomavel(linha_de_comando, tmp_path, capsys, monkeypatch):

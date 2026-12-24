@@ -104,11 +104,13 @@ jobs:
         if: inputs.release_anterior != ''
         run: python -m observatorio.coletar verificar-release build/release-anterior
 
-      # observatorio.coletar coletar, com as classes e o teto pedidos.
+      # observatorio.coletar coletar, com as classes e o teto pedidos. Para antes da rede se a versão anterior foi feita
+      # com pedidos de retirada: o arquivo deles não vem para o runner.
       - name: Coletar as classes
         run: python -m observatorio.publicar coletar
 
-      # observatorio.cnpj baixar e atualizar-socios. Sem cadastro, não faz nada.
+      # observatorio.cnpj baixar e atualizar-socios, que com versão anterior cruza também quem tem nome nas classes
+      # mantidas. Sem cadastro, não faz nada.
       - name: Cruzar com o cadastro do CNPJ
         run: python -m observatorio.publicar cadastro
 

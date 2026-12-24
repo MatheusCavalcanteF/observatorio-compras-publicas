@@ -11,7 +11,7 @@ from investigacao import coleta
 from investigacao import privacidade as p
 from observatorio import cnpj, coletar, publicar
 from tests import ficticio
-from tests.test_observatorio_cnpj import CPF_DE_SOCIO, MES, Receita
+from tests.test_observatorio_cnpj import CPF_DE_SOCIO, MES, Receita, empresa, socio, zipado
 from tests.test_observatorio_coletar import Fonte, _textos
 
 ISSUES = "https://github.com/exemplo/observatorio/issues"
@@ -214,16 +214,18 @@ def test_comandos_sem_cadastro_nao_vao_a_receita():
     assert feitos["preparar-release"][0][1][-1] == "--sem-cadastro"
 
 
-def test_versao_anterior_vai_para_a_geracao_e_para_os_anexos():
+def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
     base = ["--base-release", str(publicar.RELEASE_ANTERIOR)]
     sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"})
-    for passo in ("gerar", "preparar-release"):
-        (_, argumentos), = com[passo]
+    for passo in ("cadastro", "gerar", "preparar-release"):
+        _, argumentos = com[passo][-1]
         assert "--base-release" not in str(sem[passo])
         inicio = argumentos.index("--base-release")
         assert argumentos[inicio:inicio + 2] == base
-        assert argumentos[:inicio] + argumentos[inicio + 2:] == sem[passo][0][1]
-    assert (com["coletar"], com["cadastro"]) == (sem["coletar"], sem["cadastro"])  # a tag não chega à coleta
+        assert argumentos[:inicio] + argumentos[inicio + 2:] == sem[passo][-1][1]
+    assert com["cadastro"][-1][1][0] == "atualizar-socios"
+    assert (com["coletar"], com["cadastro"][:-1]) == (sem["coletar"], sem["cadastro"][:-1])  # a coleta e o download não mudam
+    assert _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1", "SEM_CADASTRO": "true"})["cadastro"] == []
     assert "dados-1" not in str(com)
     assert publicar.RELEASE_ANTERIOR == coletar.RAIZ / "build" / "release-anterior"
 
@@ -330,12 +332,44 @@ def test_duas_publicacoes_acumulam_as_classes(runner, capsys):
     assert {a.stem for a in (runner.pasta / "site" / "material").iterdir()} == {"500", "600"}
 
 
-def test_versao_anterior_que_nao_foi_baixada_para_a_geracao(runner):
+def test_segunda_publicacao_confere_no_cadastro_novo_quem_so_esta_na_classe_mantida(runner, capsys):
+    """Entre uma e outra, a indústria passou a ter um sócio só. A segunda rodada nem coleta a classe em que ela vende."""
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510"}, runner.pasta)
+    assert ficticio.INDUSTRIA in _textos(runner.pasta / "site")
+    (runner.pasta / "release").rename(runner.pasta / "release-anterior")
+    for nome in ("coleta", "site", "cnpj"):
+        shutil.rmtree(runner.pasta / nome)
+    receita = runner.receita.arquivos
+    receita["Empresas2.zip"] = zipado([empresa("22333444", "2062", "INDUSTRIA EXEMPLO LTDA")])
+    receita["Socios2.zip"] = zipado([socio("22333444")])
+    capsys.readouterr()
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "8110", "TAG_RELEASE": "dados-2", "RELEASE_ANTERIOR": "dados-1"}, runner.pasta)
+    saida = capsys.readouterr()
+    assert "INDUSTRIA" not in (saida.out + saida.err).upper()
+    for publicada in ("site", "release"):
+        texto = _textos(runner.pasta / publicada).upper()
+        assert ficticio.INDUSTRIA not in texto and "INDUSTRIA" not in texto and "DISTRIBUIDORA MODELO LTDA" in texto
+        assert not _segredos_em(texto)
+
+
+@pytest.mark.parametrize("passo", ["coletar", "gerar"])
+def test_versao_anterior_que_nao_foi_baixada_para_antes_da_rede(runner, passo):
     ambiente = {**ENSAIO, "CLASSES": "7510", "SEM_CADASTRO": "true", "RELEASE_ANTERIOR": "dados-1"}
-    assert publicar.main(["coletar"], ambiente) == 0
     with pytest.raises(coletar.ReleaseInvalido):
-        publicar.main(["gerar"], ambiente)
-    assert not (runner.pasta / "site").exists()
+        publicar.main([passo], ambiente)
+    assert runner.compras.pedidos == [] and not (runner.pasta / "site").exists()
+
+
+def test_versao_feita_com_retiradas_para_antes_da_rede(runner, capsys):
+    """O runner não tem o arquivo de pedidos. Sem ele, a classe coletada de novo traria os nomes de volta."""
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510"}, runner.pasta)
+    (runner.pasta / "release").rename(runner.pasta / "release-anterior")
+    classes = runner.pasta / "release-anterior" / "acervo-classes.json"
+    classes.write_text(classes.read_text(encoding="utf-8").replace('"retiradas":false', '"retiradas":true'), encoding="utf-8")
+    runner.compras.pedidos.clear()
+    capsys.readouterr()
+    assert publicar.main(["coletar"], {**PUBLICACAO, "CLASSES": "7510", "RELEASE_ANTERIOR": "dados-1"}) == coletar.SAIDA_ERRO
+    assert "--retiradas" in capsys.readouterr().err and runner.compras.pedidos == []
 
 
 def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):

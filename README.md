@@ -20,8 +20,9 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
-  anterior (`acervo.py`), o cadastro mensal do CNPJ, que cruza qualquer coleta com os arquivos da
-  Receita (`cnpj.py`), e as entradas do fluxo de publicação (`publicar.py`). Um piloto com a
+  anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
+  CNPJ, que cruza qualquer coleta com os arquivos da Receita (`cnpj.py`), e as entradas do fluxo de
+  publicação (`publicar.py`). Um piloto com a
   classe 2340 rodou contra as fontes reais em 23/12/2026: 1.111 registros de 5 materiais, com a
   conciliação fechada, e 482 fornecedores, dos quais 150 ficam com nome.
 - `.github/workflows/ci.yml`: testes sem rede e auditoria das dependências.
@@ -39,7 +40,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
-  classes entre versões e das regras de segurança dos fluxos do GitHub Actions.
+  classes entre versões, dos pedidos de retirada e das regras de segurança dos fluxos do GitHub
+  Actions.
 
 ## O que a investigação encontrou
 
@@ -117,9 +119,10 @@ comando a rodar. Se a Receita publica outra versão dos arquivos do mês, o índ
 no lugar de `--cnpj` gera o site com todos os fornecedores sem nome.
 
 Para somar a coleta às classes de uma versão já publicada, baixe os anexos dela numa pasta e use
-`--base-release` com essa pasta, igual nos dois comandos:
+`--base-release` com essa pasta, igual nos três comandos:
 
 ```
+.venv/Scripts/python -m observatorio.cnpj atualizar-socios --mes 2026-11 --coleta dados/coleta_fase1 --base-release build/release-anterior
 .venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --base-release build/release-anterior
 .venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --base-release build/release-anterior
 ```
@@ -135,8 +138,13 @@ Para somar a coleta às classes de uma versão já publicada, baixe os anexos de
   fornecedores distintos por código e unidade, a mesma que a página mostra, porque ela não pode ser
   refeita depois. Por isso não há total de fornecedores sem nome do acervo inteiro: a mesma pessoa
   pode estar em duas classes.
-- Se a coleta nova mascara um fornecedor que a versão anterior mostrava, ele perde o nome também
-  nas classes mantidas.
+- Quem tem nome numa classe mantida é conferido de novo com o cadastro da rodada, pelas mesmas
+  regras da coleta nova. Uma empresa que virou MEI, ficou com um sócio só ou saiu do cadastro perde
+  o nome e o CNPJ em todas as classes e filiais. Por isso o cruzamento também recebe
+  `--base-release`: se falta alguém no índice, a geração para e mostra o comando.
+- O contrário não acontece: quem estava sem nome continua assim até a classe ser coletada de novo.
+- O mês do cadastro da classe mantida passa a ser o da rodada, que é o que responde por quem ainda
+  tem nome nela. A razão social mostrada continua a daquela coleta.
 
 A página de metodologia mostra dois endereços, passados à geração. Os dois precisam ser `https://`:
 
@@ -145,6 +153,60 @@ A página de metodologia mostra dois endereços, passados à geração. Os dois 
   as issues em `--canal`, a página avisa que é uma versão de trabalho.
 
 As medições estão descritas em `investigacao/README.md`.
+
+### Atender um pedido de retirada
+
+Os pedidos ficam num arquivo JSON só na máquina de quem os atende, em `dados/` ou fora do
+repositório. **Ele nunca é versionado, publicado nem enviado a lugar nenhum**, e a geração o recusa
+em qualquer outra pasta do repositório.
+
+```
+{
+  "versao": 1,
+  "pedidos": [
+    {"protocolo": "2026-001", "data": "2026-12-24", "motivo": "controle interno", "cnpjs": ["CNPJ ou raiz"]},
+    {"protocolo": "2026-002", "data": "2026-12-26", "registros": [12345678]}
+  ]
+}
+```
+
+- `cnpjs` aceita o CNPJ de 14 posições ou a raiz de 8, sempre como texto. Os dois valem para a
+  empresa inteira, com todas as filiais.
+- `registros` traz números da coluna `registro` do CSV e do Parquet. Vale só para aquelas linhas: o
+  mesmo fornecedor continua com nome nas outras.
+- `protocolo`, `data` e `motivo` são opcionais e servem só ao controle de quem atende.
+
+Com o arquivo pronto, some `--retiradas dados/retiradas.json` à geração e a `preparar-release`:
+
+```
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --retiradas dados/retiradas.json
+.venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --retiradas dados/retiradas.json
+```
+
+- O fornecedor perde nome, CNPJ, ressalva e a marca que o identifica, na coleta nova e nas classes
+  mantidas. O preço, a quantidade, o órgão e o link da compra continuam, e a conciliação não muda.
+- Ele passa a contar como "sem confirmação de pessoa jurídica", junto de quem está nessa classe por
+  outro motivo. Uma classe própria mostraria quem fez o pedido. Quem já estava sem nome continua na
+  classe em que estava.
+- A varredura procura os CNPJs de todas as filiais e as razões sociais do retirado em cada arquivo do
+  site e dos anexos, e um achado para a geração. Os pedidos por registro ficam fora dessa busca,
+  porque o fornecedor pode aparecer em outras linhas.
+- Um arquivo com erro é recusado inteiro. A mensagem diz o número do pedido e o campo, nunca o
+  conteúdo. As medidas da geração mostram quantos registros pedidos não existem no acervo.
+- `preparar-release` refaz o tratamento e recusa o site gerado com outros pedidos.
+
+Três cuidados:
+
+1. **Não apague pedidos já atendidos.** Eles valem enquanto estiverem no arquivo, e a coleta seguinte
+   traria o nome de volta. A versão guarda só um sim ou não de que houve pedidos, e quem parte dela
+   sem `--retiradas` é recusado.
+2. **Apague as versões antigas** em que o nome aparece. O site novo substitui o anterior, mas os
+   anexos já publicados continuam no ar até alguém removê-los.
+3. **O fluxo do GitHub ainda não recebe esse arquivo.** Ele recusa uma versão anterior feita com
+   pedidos, mas não tem como saber deles se `release_anterior` estiver vazia. Depois do primeiro
+   pedido atendido, não publique pelo fluxo.
+
+O registro original continua na fonte, com o nome do fornecedor. Só o órgão responsável pode mudá-lo.
 
 ## Como publicar
 
@@ -158,7 +220,8 @@ verifica os anexos. O que acontece depois depende de duas travas, desligadas por
   são verificados outra vez antes do envio.
 
 `release_anterior` é a tag da versão de onde vêm as classes que a rodada não pede. O fluxo baixa os
-anexos dela, confere e soma, como `--base-release`. Vazia, que é o padrão, o site e a versão saem só
+anexos dela, confere, cruza com o cadastro quem tem nome neles e soma, como `--base-release`. Uma
+versão feita com pedidos de retirada é recusada antes da coleta. Vazia, que é o padrão, o site e a versão saem só
 com as classes da rodada. Para a rodada seguinte poder somar, ligue `publicar_release` sempre que
 ligar `publicar_site`: o que não está numa versão não volta.
 

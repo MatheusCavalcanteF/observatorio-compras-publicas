@@ -20,6 +20,7 @@ import pytest
 
 from investigacao import privacidade as p
 from observatorio import acervo, coletar, exportar, fornecedores, gerar, precos, site
+from observatorio.retiradas import NENHUMA, Retiradas
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_coletar import Fonte, _refazer_indices, _virar_byte, gravar, ler, rodar
@@ -63,11 +64,12 @@ def cadastro(mes: str = "2026-11", **socios) -> fornecedores.CadastroDoMes:
     return replace(ficticio.cadastro(), mes=mes, socios={**ficticio.SOCIOS, **{raiz.lstrip("_"): v for raiz, v in socios.items()}})
 
 
-def publicar(pasta: Path, da_coleta: exportar.Carga, do_mes: fornecedores.CadastroDoMes, base: Path | None = None) -> Rodada:
+def publicar(pasta: Path, da_coleta: exportar.Carga, do_mes: fornecedores.CadastroDoMes, base: Path | None = None,
+             pedidos: Retiradas = NENHUMA) -> Rodada:
     """Uma rodada inteira: gera o site e prepara a versão, somando à base se houver uma."""
     anterior = coletar.carregar_base(base) if base else None
-    medidas = gerar.gerar(da_coleta, do_mes, pasta / "site", anterior=anterior)
-    coletar.preparar_release(pasta / "site", pasta / "anexos", gerar.tratar(da_coleta, do_mes, anterior))
+    medidas = gerar.gerar(da_coleta, do_mes, pasta / "site", anterior=anterior, pedidos=pedidos)
+    coletar.preparar_release(pasta / "site", pasta / "anexos", gerar.tratar(da_coleta, do_mes, anterior, pedidos))
     return Rodada(pasta / "site", pasta / "anexos", medidas)
 
 
@@ -97,6 +99,14 @@ def da_classe(rodada: Rodada, classe: int) -> dict[str, bytes]:
     arquivos = {nome: conteudo for nome, conteudo in dados(rodada.site).items()
                 if nome.startswith(f"dados/parquet/classe-{classe}/") or nome in (f"dados/pdm/{pdm}.json", f"dados/csv/{pdm}.csv")}
     return {**arquivos, "pagina": (rodada.site / "material" / f"{pdm}.html").read_bytes()}
+
+
+def com_o_mes(arquivos: dict[str, bytes], antes: str, depois: str) -> dict[str, bytes]:
+    """Os arquivos de uma classe com outro mês de cadastro no JSON e na página, e nada mais mudado."""
+    def no_texto(mes: str) -> bytes:
+        return f"cadastro do CNPJ de {mes[5:]}/{mes[:4]}".encode()
+    return {nome: conteudo.replace(f'"cadastro_do_cnpj":"{antes}"'.encode(), f'"cadastro_do_cnpj":"{depois}"'.encode())
+            .replace(no_texto(antes), no_texto(depois)) for nome, conteudo in arquivos.items()}
 
 
 def linhas_de(pasta: Path) -> dict[int, dict]:
@@ -135,7 +145,7 @@ def test_complemento_so_tem_o_que_o_site_ja_mostra_e_nenhum_identificador(so_a):
                                         "nome_da_classe", "capacidade", "marca_omitida", "fornecedor_ressalva"}
     assert set(tabela.column("registro").to_pylist()) == {r["idItemCompra"] for r in REGISTROS_DE_A}
     classes = ler(so_a.anexos / acervo.CLASSES)
-    assert set(classes) == {"versao", "classes", "fornecedores_sem_nome"}
+    assert set(classes) == {"versao", "retiradas", "classes", "fornecedores_sem_nome"} and classes["retiradas"] is False
     # Nada numera quem ficou sem nome: por grupo e classe sai só a quantidade.
     assert all(set(item) == {"codigo", "unidade", "classe", "fornecedores"} for item in classes["fornecedores_sem_nome"])
     assert segredos_em(so_a.anexos) == []
@@ -150,7 +160,7 @@ def test_contagem_guardada_e_a_mesma_que_a_pagina_mostra(so_a):
 def test_origem_de_cada_classe_vai_com_a_versao(a_mais_b):
     por_classe = {item["classe"]: item for item in ler(a_mais_b.anexos / acervo.CLASSES)["classes"]}
     assert {classe: (item["coleta_fim"][:10], item["cadastro_do_cnpj"], item["totais_por_pdm"]) for classe, item in por_classe.items()} == {
-        A: ("2026-11-13", "2026-11", {"500": 58}), B: ("2026-12-20", "2026-12", {"600": 8})}
+        A: ("2026-11-13", "2026-12", {"500": 58}), B: ("2026-12-20", "2026-12", {"600": 8})}
 
 
 # ---------- rodada 2 com outra classe ----------
@@ -158,8 +168,10 @@ def test_origem_de_cada_classe_vai_com_a_versao(a_mais_b):
 def test_a_segunda_rodada_tem_as_duas_classes_inteiras(a_mais_b, so_a, so_b):
     esperados = {r["idItemCompra"] for r in REGISTROS_DE_A + REGISTROS_DE_B}
     assert set(linhas_de(a_mais_b.site)) == set(linhas_de(a_mais_b.anexos)) == esperados
-    # Cada classe sai com os mesmos bytes de quando é publicada sozinha: Parquet, JSON, CSV e página.
-    assert da_classe(a_mais_b, A) == da_classe(so_a, A) and len(da_classe(so_a, A)) == 5
+    # Cada classe sai com os mesmos bytes de quando é publicada sozinha: Parquet, JSON, CSV e página. Na mantida só muda
+    # o mês do cadastro, porque quem tem nome nela foi conferido de novo.
+    assert da_classe(a_mais_b, A) == com_o_mes(da_classe(so_a, A), "2026-11", "2026-12") and len(da_classe(so_a, A)) == 5
+    assert sum(conteudo != da_classe(so_a, A)[nome] for nome, conteudo in da_classe(a_mais_b, A).items()) == 2
     assert da_classe(a_mais_b, B) == da_classe(so_b, B) and len(da_classe(so_b, B)) == 4
     assert coletar.verificar_release(a_mais_b.anexos)["registros"] == len(esperados)
 
@@ -191,13 +203,13 @@ def test_conciliacao_fecha_e_diz_de_onde_veio_cada_material(a_mais_b, so_a):
 def test_manifesto_e_indice_dizem_o_que_foi_mantido(a_mais_b, so_a):
     manifesto, indice = ler(a_mais_b.site / "dados/manifesto.json"), ler(a_mais_b.site / "dados/indice.json")
     assert [(c["classe"], c["origem"], c["coleta_fim"][:10], c["cadastro_do_cnpj"], c["registros"]) for c in manifesto["classes"]] == [
-        (A, "versão anterior", "2026-11-13", "2026-11", 58), (B, "coleta", "2026-12-20", "2026-12", 8)]
+        (A, "versão anterior", "2026-11-13", "2026-12", 58), (B, "coleta", "2026-12-20", "2026-12", 8)]
     da_base = {"sha256": hashlib.sha256((so_a.anexos / coletar.INDICE).read_bytes()).hexdigest(), "classes": 1, "registros": 58}
     for arquivo in (manifesto, indice, ler(a_mais_b.anexos / coletar.INDICE)):
         assert arquivo["versao_anterior"] == da_base
         assert (arquivo["coleta_inicio"][:10], arquivo["coleta_fim"][:10]) == ("2026-11-13", "2026-12-20")
-        assert arquivo["cadastro_do_cnpj"] is None  # não é um mês só
-    assert indice["cadastros_do_cnpj"] == ["2026-11", "2026-12"]
+        assert arquivo["cadastro_do_cnpj"] == "2026-12"
+    assert indice["cadastros_do_cnpj"] == ["2026-12"]
     assert [(m["pdm"], m["registros"]) for m in indice["materiais"]] == [("500", 58), ("600", 8)]
     no_disco = {nome: hashlib.sha256(conteudo).hexdigest() for nome, conteudo in dados(a_mais_b.site).items()}
     no_disco.pop("dados/manifesto.json")
@@ -209,14 +221,26 @@ def test_paginas_dizem_a_data_e_o_cadastro_de_cada_classe(a_mais_b):
                ("index.html", "materiais.html", "dados.html", "metodologia.html", "material/500.html", "material/600.html")}
     for conteudo in paginas.values():
         Leitor(conteudo)  # tudo o que abre fecha
-    assert "Última coleta: 13/11/2026. Fornecedores conferidos no cadastro do CNPJ de 11/2026." in paginas["material/500.html"]
+    assert "Última coleta: 13/11/2026. Fornecedores conferidos no cadastro do CNPJ de 12/2026." in paginas["material/500.html"]
     assert "Última coleta: 20/12/2026. Fornecedores conferidos no cadastro do CNPJ de 12/2026." in paginas["material/600.html"]
     for nome in ("index.html", "materiais.html", "dados.html", "metodologia.html"):
-        assert "cadastro do CNPJ de 11/2026 ou 12/2026, conforme a classe" in paginas[nome]
+        assert "cadastro do CNPJ de 12/2026" in paginas[nome] and "conforme a classe" not in paginas[nome]
     assert "58 registros são de coletas anteriores" in paginas["index.html"]
     assert 'id="classes"' in paginas["dados.html"] and "13/11/2026" in paginas["dados.html"]
     metodologia = " ".join(paginas["metodologia.html"].split())
     assert "1 classe foi mantida de uma publicação anterior" in metodologia and "Dos gravados, 58 são de classes mantidas" in metodologia
+    assert "Quem tem nome numa classe mantida é conferido de novo no cadastro usado a cada geração" in metodologia
+
+
+def test_cadastro_mais_antigo_que_o_da_base_nao_faz_o_mes_voltar(tmp_path):
+    """Quem tem nome em A já tinha sido conferido em dezembro. A rodada com o cadastro de novembro só pode tirar nomes."""
+    base = publicar(tmp_path / "1", carga(REGISTROS_DE_A, A), cadastro("2026-12"))
+    segunda = publicar(tmp_path / "2", carga(REGISTROS_DE_B, B), cadastro("2026-11"), base.anexos)
+    manifesto = ler(segunda.site / "dados/manifesto.json")
+    assert {c["classe"]: c["cadastro_do_cnpj"] for c in manifesto["classes"]} == {A: "2026-12", B: "2026-11"}
+    assert (manifesto["cadastro_do_cnpj"], manifesto["cadastros_do_cnpj"]) == (None, ["2026-11", "2026-12"])
+    for nome in ("index.html", "materiais.html", "dados.html", "metodologia.html"):
+        assert "cadastro do CNPJ de 11/2026 ou 12/2026, conforme a classe" in (segunda.site / nome).read_text(encoding="utf-8")
 
 
 def test_sem_base_nada_muda_nos_arquivos_nem_nas_paginas(so_a):
@@ -368,7 +392,85 @@ def test_quem_estava_sem_nome_continua_sem_nome_na_classe_mantida(tmp_path):
     linhas = linhas_de(segunda.anexos)
     assert linhas[201]["fornecedor_documento"] == ficticio.DISTRIBUIDORA  # em B, com o cadastro novo, ela tem nome
     assert all(linha["fornecedor_documento"] != ficticio.DISTRIBUIDORA for linha in linhas.values() if linha["classe"] == A)
-    assert da_classe(segunda, A) == da_classe(de_um_socio, A)
+    assert da_classe(segunda, A) == com_o_mes(da_classe(de_um_socio, A), "2026-11", "2026-12")
+
+
+NOME_NOVO = "ZULMIRA ESCONDIDA DE EXEMPLO"
+
+
+def da_industria(**campos) -> fornecedores.CadastroDoMes:
+    """O cadastro de dezembro em que a indústria, que só vende na classe A, não é mais uma sociedade."""
+    return replace(cadastro("2026-12"), **campos)
+
+
+@pytest.mark.parametrize("novo,classe", [
+    (da_industria(natureza={**ficticio.NATUREZA, "22333444": "2062"}, socios={**ficticio.SOCIOS, "22333444": [1, "2"]}), p.UMA_PESSOA),
+    (da_industria(natureza={**ficticio.NATUREZA, "22333444": "2135"}), p.MEI),
+    (da_industria(opcao_mei={**ficticio.OPCAO_MEI, "22333444": "S"}), p.MEI),
+    (da_industria(ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "22333444": f"22.333.444 {NOME_NOVO}"}), p.MEI),
+    (da_industria(natureza={raiz: n for raiz, n in ficticio.NATUREZA.items() if raiz != "22333444"}), p.SEM_CONFIRMACAO),
+    (da_industria(repetidos=frozenset({"22333444"})), p.SEM_CONFIRMACAO),
+], ids=["um-socio", "empresario-individual", "mei", "razao-social", "fora-da-base", "repetido"])
+def test_cadastro_novo_tira_o_nome_de_quem_so_esta_na_classe_mantida(tmp_path, so_a, novo, classe):
+    assert not any(r["niFornecedor"] == ficticio.INDUSTRIA for r in REGISTROS_DE_B)  # a coleta nova não diz nada dela
+    segunda = publicar(tmp_path / "2", carga(REGISTROS_DE_B, B), novo, so_a.anexos)
+    antes, depois = linhas_de(so_a.anexos), linhas_de(segunda.anexos)
+    dela = {chave for chave, linha in antes.items() if linha["fornecedor_documento"] == ficticio.INDUSTRIA}
+    assert len(dela) == 5
+    # A marca destas linhas é MARCA EXEMPLO, e uma palavra em comum com o nome de quem o perdeu basta para ela sair.
+    mascarada = {"fornecedor_classe": classe, "fornecedor_documento": None, "fornecedor_nome": None, "marca": None}
+    for chave in antes:
+        esperado = mascarada if chave in dela else {}
+        assert depois[chave] == {**antes[chave], **esperado}
+    assert segunda.medidas["versao_anterior"]["perderam_o_nome"] == {"fornecedores": 1, "registros": 5, "marcas": 5}
+    assert segredos_em(tmp_path, (*ficticio.PALAVRAS_SECRETAS, *ficticio.DOCUMENTOS_SECRETOS, "INDUSTRIA", ficticio.INDUSTRIA, "ZULMIRA")) == []
+    assert ler(segunda.site / "dados/conciliacao.json")["fechou"] is True
+    # A contagem é a de quem conta com os identificadores, coletando tudo com o cadastro novo.
+    direta = publicar(tmp_path / "d", carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B), novo)
+    assert grupo_de(segunda, "500")["quem_fornece"] == grupo_de(direta, "500")["quem_fornece"]
+    assert sem_nome(segunda, "500")[classe][0] == sem_nome(so_a, "500")[classe][0] + 1
+
+
+def test_cadastro_novo_tira_o_nome_de_todas_as_filiais_mantidas(tmp_path):
+    de_a = [registro(1), registro(2), registro(3, niFornecedor=OUTRA_FILIAL),
+            registro(4, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A")]
+    base = publicar(tmp_path / "1", carga(de_a, A), cadastro())
+    assert OUTRA_FILIAL in str(linhas_de(base.anexos))
+    da_b = [de_b(201, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A")]
+    segunda = publicar(tmp_path / "2", carga(da_b, B), cadastro("2026-12", _33444555=[1, "2"]), base.anexos)
+    assert {chave: linha["fornecedor_classe"] for chave, linha in linhas_de(segunda.anexos).items()} == {
+        1: p.UMA_PESSOA, 2: p.UMA_PESSOA, 3: p.UMA_PESSOA, 4: p.PESSOA_JURIDICA, 201: p.PESSOA_JURIDICA}
+    assert sem_nome(segunda, "500") == {p.UMA_PESSOA: (2, 3)}  # cada CNPJ conta como um, e a matriz tem dois preços
+    assert segunda.medidas["versao_anterior"]["perderam_o_nome"] == {"fornecedores": 2, "registros": 3, "marcas": 0}
+    assert segredos_em(tmp_path / "2", ("DISTRIBUIDORA", ficticio.DISTRIBUIDORA, OUTRA_FILIAL)) == []
+
+
+def test_nome_que_so_o_cadastro_novo_traz_tambem_sai_das_marcas(tmp_path):
+    """A razão social nova é o nome de uma pessoa e já estava na marca de outro fornecedor."""
+    marca = NOME_NOVO.title()
+    de_a = [registro(1, marca=marca), registro(2, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A", marca="Zulmira")]
+    base = publicar(tmp_path / "1", carga(de_a, A), cadastro())
+    novo = da_industria(natureza={**ficticio.NATUREZA, "22333444": "2135"},
+                        ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "22333444": NOME_NOVO})
+    segunda = publicar(tmp_path / "2", carga([de_b(201, marca=marca), de_b(202)], B), novo, base.anexos)
+    assert {chave: linha["marca"] for chave, linha in linhas_de(segunda.anexos).items()} == {
+        1: None, 2: None, 201: None, 202: "MARCA EXEMPLO"}
+    assert segredos_em(tmp_path / "2", ("ZULMIRA", "INDUSTRIA", ficticio.INDUSTRIA)) == []
+
+
+def test_quem_continua_com_nome_fica_com_o_da_coleta_dele(tmp_path, so_a):
+    """O cadastro de dezembro traz outra razão social. A classe mantida mostra a da compra dela, já conferida em dezembro."""
+    novo = replace(cadastro("2026-12"), ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "33444555": "OUTRO NOME LTDA"})
+    segunda = publicar(tmp_path, carga([de_b(201, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A")], B), novo,
+                       so_a.anexos)
+    assert da_classe(segunda, A) == com_o_mes(da_classe(so_a, A), "2026-11", "2026-12")
+
+
+def test_razoes_sociais_sao_lidas_uma_vez_so(tmp_path, so_a):
+    """São 10 arquivos grandes: a leitura da coleta nova já traz quem tem nome nas classes mantidas."""
+    dezembro = ficticio.Cadastro()
+    gerar.tratar(carga(REGISTROS_DE_B, B), dezembro.do_mes(), coletar.carregar_base(so_a.anexos))
+    assert dezembro.pedidos == [frozenset({"22333444", "33444555", "77888999"})]
 
 
 def test_nome_mantido_que_contem_o_de_um_mascarado_nao_para_a_geracao(tmp_path):
@@ -392,7 +494,7 @@ def test_rodada_sem_cadastro_so_tira_o_nome_de_quem_ela_traz(tmp_path, so_a):
 
 def test_vazamento_na_parte_mantida_para_a_geracao(tmp_path, so_a, monkeypatch):
     """Se a regra que tira o nome falhasse, a varredura com a guarda das duas partes ainda pararia tudo."""
-    def sem_tirar(mantidas, distintos, novas, juntos, comparavel):
+    def sem_tirar(mantidas, distintos, novas, juntos, *_):
         return replace(juntos, distintos_mantidos=distintos), {}
     monkeypatch.setattr(acervo, "mascarar_mantidas", sem_tirar)
     with pytest.raises(exportar.DadoPessoalNaSaida) as erro:
@@ -458,6 +560,8 @@ def _primeiro_sem_nome(conteudo: dict, **campos) -> None:
     lambda b: _mudar_complemento(b, 1, fornecedor_ressalva="FULANA"),
     lambda b: _mudar_complemento(b, 35, fornecedor_ressalva=p.RESSALVA_SEM_NOME_NO_CADASTRO),  # ressalva em quem não tem nome
     lambda b: _mudar_classes(b, lambda c: c.update(versao=2)),
+    lambda b: _mudar_classes(b, lambda c: c.pop("retiradas")),
+    lambda b: _mudar_classes(b, lambda c: c.update(retiradas="não")),
     lambda b: _mudar_classes(b, lambda c: c.update(classes=[])),
     lambda b: _mudar_classes(b, lambda c: c["classes"].append(c["classes"][0])),
     lambda b: _mudar_classes(b, lambda c: c["classes"][0].update(classe=9999)),

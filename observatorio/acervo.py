@@ -6,8 +6,8 @@ não basta para isso, e a versão leva mais dois anexos:
 
 - `acervo-complemento.parquet`: por registro, os nomes que as páginas e o CSV mostram (unidade compradora,
   município, item, material e classe), a capacidade da embalagem, se a marca foi omitida e a ressalva do nome;
-- `acervo-classes.json`: por classe, a coleta, o mês do cadastro e os totais que a fonte informou; e, por código e
-  unidade, quantos fornecedores distintos há em cada classe sem nome.
+- `acervo-classes.json`: por classe, a coleta, o mês do cadastro e os totais que a fonte informou; por código e
+  unidade, quantos fornecedores distintos há em cada classe sem nome; e se a versão foi feita com pedidos de retirada.
 
 Tudo isso já é público no site. Quem ficou sem nome não tem identificador em lugar nenhum, nem um número no
 lugar dele: um número igual em duas linhas diria que elas são da mesma pessoa. Por isso a contagem de distintos
@@ -18,9 +18,15 @@ Uma classe vem inteira de uma coleta só. A classe pedida na coleta nova substit
 voltado vazia; as outras são mantidas. Se a coleta traz só uma parte de uma classe mantida, por PDM, por código ou
 porque a fonte mudou um material de classe, a junção para e diz qual classe coletar inteira.
 
-Quem a coleta nova mascara perde o nome também nas classes mantidas (`fornecedores.mascarar_mantidas`). O contrário
-não acontece: quem estava sem nome fica sem nome até a classe ser coletada de novo. E um fornecedor que só aparece
-em classes mantidas continua com a classificação do cadastro daquela coleta, que a página informa.
+Quem tem nome numa classe mantida é conferido de novo com o cadastro da rodada e perde o nome se ele não o exibe mais,
+se a coleta nova o mascara ou se houve pedido de retirada (`fornecedores.reclassificar` e `mascarar_mantidas`). O
+contrário não acontece: quem estava sem nome fica sem nome até a classe ser coletada de novo, porque a versão não tem
+o identificador dele. O mês do cadastro da classe mantida passa a ser o da rodada, que é o que responde por quem ainda
+tem nome nela. A razão social mostrada não muda: é a daquela coleta. Numa rodada sem cadastro nada é conferido de
+novo, e o mês da classe continua o que era.
+
+Se a versão anterior foi feita com pedidos de retirada, a rodada precisa do arquivo deles (`retiradas.py`). Sem ele, a
+classe coletada de novo traria os nomes de volta.
 """
 from __future__ import annotations
 
@@ -34,7 +40,8 @@ import pyarrow.parquet as pq
 
 from investigacao import privacidade as p
 from observatorio import exportar, precos
-from observatorio.fornecedores import mascarar_mantidas
+from observatorio.fornecedores import CadastroDoMes, basicos_com_nome, mascarar_mantidas, reclassificar
+from observatorio.retiradas import Retiradas
 
 VERSAO = 1
 COMPLEMENTO = "acervo-complemento.parquet"
@@ -88,7 +95,9 @@ def gravar(tratados: exportar.Tratados, pasta: Path) -> None:
         for classe, origem in sorted(tratados.origens.items())]
     sem_nome = [{"codigo": codigo, "unidade": unidade, "classe": classe, "fornecedores": quantos}
                 for (codigo, unidade), contagem in sorted(_distintos(tratados).items()) for classe, quantos in sorted(contagem.items())]
-    exportar.gravar_json(pasta / CLASSES, {"versao": VERSAO, "classes": classes, "fornecedores_sem_nome": sem_nome})
+    com_retiradas = tratados.retiradas.pedidos > 0 or (tratados.anterior is not None and tratados.anterior.com_retiradas)
+    exportar.gravar_json(pasta / CLASSES, {"versao": VERSAO, "retiradas": com_retiradas, "classes": classes,
+                                           "fornecedores_sem_nome": sem_nome})
 
 
 # ---------- leitura e conferência ----------
@@ -114,7 +123,7 @@ def _ler_classes(conteudo: dict) -> tuple[dict[int, exportar.Origem], dict[tuple
     """As origens por classe e os distintos sem nome por grupo, com a forma de cada campo conferida."""
     origens, distintos = {}, defaultdict(dict)
     try:
-        if conteudo["versao"] != VERSAO:
+        if conteudo["versao"] != VERSAO or not isinstance(conteudo["retiradas"], bool):
             raise ValueError
         for item in conteudo["classes"]:
             certo = (_natural(item["classe"]) and item["classe"] not in origens and isinstance(item["fonte"], str)
@@ -174,10 +183,27 @@ def ler(pasta: Path, parquets: list[str], classes: dict, conciliacao: dict, sha2
     linhas.sort(key=precos.ordem)
     precos.marcar(linhas)
     origens, distintos = _ler_classes(classes)
-    return exportar.Anterior(sha256, linhas, origens, distintos, {linha["pdm"]: linha for linha in conciliacao["por_pdm"]})
+    return exportar.Anterior(sha256, linhas, origens, distintos, {linha["pdm"]: linha for linha in conciliacao["por_pdm"]},
+                             classes["retiradas"])
 
 
 # ---------- junção ----------
+
+def conferir_retiradas(anterior: exportar.Anterior, retiradas: Retiradas) -> None:
+    """A versão feita com pedidos de retirada só serve de base para uma rodada que também os traz."""
+    if anterior.com_retiradas and not retiradas.pedidos:
+        raise AcumuloInvalido("A versão anterior foi feita com pedidos de retirada, e esta rodada não trouxe nenhum. Rode com "
+                              "--retiradas e o arquivo completo: sem ele, os nomes retirados voltariam")
+
+
+def _mantidas(anterior: exportar.Anterior, pedidas: frozenset[int]) -> list[dict]:
+    return [linha for linha in anterior.linhas if linha["classe"] not in pedidas]
+
+
+def basicos_mantidos(anterior: exportar.Anterior, pedidas: frozenset[int]) -> frozenset[str]:
+    """CNPJs básicos com nome nas classes que a coleta não pediu. O cadastro da rodada precisa cobrir todos."""
+    return basicos_com_nome(_mantidas(anterior, pedidas))
+
 
 def _conferir_separacao(mantidas: list[dict], outras: list[dict], novas: set[int]) -> None:
     """Classe mantida não pode ter registro, PDM nem código em comum com o que é novo ou foi substituído."""
@@ -191,18 +217,20 @@ def _conferir_separacao(mantidas: list[dict], outras: list[dict], novas: set[int
             "Uma classe vem inteira de uma coleta só; colete também essa(s) com --classe")
 
 
-def acumular(tratados: exportar.Tratados, anterior: exportar.Anterior) -> exportar.Tratados:
-    """A coleta nova mais as classes que ela não pediu, mantidas da versão anterior."""
+def acumular(tratados: exportar.Tratados, anterior: exportar.Anterior, cadastro: CadastroDoMes) -> exportar.Tratados:
+    """A coleta nova mais as classes que ela não pediu, mantidas da versão anterior e conferidas com o cadastro da rodada."""
     pedidas = tratados.carga.classes
-    mantidas = [dict(linha) for linha in anterior.linhas if linha["classe"] not in pedidas]
+    mantidas = [dict(linha) for linha in _mantidas(anterior, pedidas)]
     trocadas = [linha for linha in anterior.linhas if linha["classe"] in pedidas]
     _conferir_separacao(mantidas, tratados.linhas + trocadas, {linha["classe"] for linha in tratados.linhas})
 
     pdms, grupos = {linha["pdm"] for linha in mantidas}, set(precos.por_grupo(mantidas))
     fornecedores, perderam = mascarar_mantidas(
         mantidas, {grupo: classes for grupo, classes in anterior.distintos.items() if grupo in grupos}, tratados.linhas,
-        tratados.fornecedores, precos.comparavel)
-    origens = {classe: origem for classe, origem in anterior.origens.items() if classe not in pedidas}
+        tratados.fornecedores, precos.comparavel, reclassificar(mantidas, cadastro) if cadastro.mes else {},
+        tratados.retiradas.registros)
+    origens = {classe: replace(origem, cadastro=max(origem.cadastro, cadastro.mes)) if origem.cadastro and cadastro.mes else origem
+               for classe, origem in anterior.origens.items() if classe not in pedidas}
     ficam = replace(anterior, linhas=mantidas, origens=origens, distintos=fornecedores.distintos_mantidos,
                     conciliacao={pdm: linha for pdm, linha in anterior.conciliacao.items() if pdm in pdms},
                     substituidas=frozenset(anterior.origens) & pedidas, perderam_o_nome=perderam)

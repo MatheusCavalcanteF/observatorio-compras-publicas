@@ -40,6 +40,7 @@ from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, l
 from investigacao.texto import gerar_csv
 from observatorio import precos
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
+from observatorio.retiradas import NENHUMA, Retiradas
 
 VERSAO = 1
 TETO_DO_SITE = 800_000_000  # bytes; o GitHub Pages aceita 1 GB publicado
@@ -98,7 +99,7 @@ class Carga:
 
 @dataclass(frozen=True)
 class Origem:
-    """De que coleta e de que cadastro vêm os registros de uma classe."""
+    """De que coleta vêm os registros de uma classe e em que mês do cadastro quem tem nome nela foi conferido."""
     fonte: str
     coleta_inicio: str
     coleta_fim: str
@@ -114,12 +115,14 @@ class Anterior:
     `sha256` é o do índice da versão. `distintos` tem os fornecedores distintos sem nome, por código e unidade.
     `conciliacao` é a linha de cada PDM na conciliação que a versão publicou. Depois de juntada com uma coleta,
     só ficam as classes mantidas; `substituidas` são as outras e `perderam_o_nome`, a contagem de `mascarar_mantidas`.
+    `com_retiradas` diz se a versão foi feita com pedidos de retirada, sem dizer quais.
     """
     sha256: str
     linhas: list[dict]
     origens: dict[int, Origem]
     distintos: dict[tuple[int, str], dict[str, int]]
     conciliacao: dict[str, dict]
+    com_retiradas: bool = False
     substituidas: frozenset[int] = frozenset()
     perderam_o_nome: dict[str, int] = field(default_factory=dict)
 
@@ -137,14 +140,16 @@ class Tratados:
     cadastro: str | None
     origens: dict[int, Origem]
     anterior: Anterior | None = None
+    retiradas: Retiradas = NENHUMA
 
 
-def tratar(carga: Carga, cadastro: CadastroDoMes) -> Tratados:
+def tratar(carga: Carga, cadastro: CadastroDoMes, retiradas: Retiradas = NENHUMA) -> Tratados:
     juncao = precos.juntar(carga.lotes)
     linhas = precos.tratar(juncao["registros"])
-    fornecedores = aplicar(linhas, juncao["registros"], cadastro)
+    fornecedores = aplicar(linhas, juncao["registros"], cadastro, retiradas)
     origem = Origem(carga.fonte, carga.coleta_inicio, carga.coleta_fim, cadastro.mes, carga.totais_por_pdm, carga.totais_por_codigo)
-    return Tratados(carga, juncao, linhas, fornecedores, cadastro.mes, {linha["classe"]: origem for linha in linhas})
+    return Tratados(carga, juncao, linhas, fornecedores, cadastro.mes, {linha["classe"]: origem for linha in linhas},
+                    retiradas=retiradas)
 
 
 def procedencia(tratados: Tratados) -> dict:
@@ -320,22 +325,27 @@ def _ano(linha: dict) -> str:
     return linha["data"][:4] if linha["data"] else SEM_DATA
 
 
-def _tabela(linhas: list[dict]) -> pa.Table:
+def partes_do_parquet(linhas: list[dict]) -> dict[str, list[dict]]:
+    """As linhas de cada Parquet, na ordem do tratamento, pelo caminho dele no site: um arquivo por classe e ano."""
+    partes = defaultdict(list)
+    for linha in linhas:
+        partes[f'dados/parquet/classe-{linha["classe"]}/{_ano(linha)}.parquet'].append(linha)
+    return partes
+
+
+def tabela_do_parquet(linhas: list[dict]) -> pa.Table:
     return pa.Table.from_pylist(
         [{**{coluna: linha[coluna] for coluna in precos.COLUNAS},
           "data": date.fromisoformat(linha["data"]) if linha["data"] else None} for linha in linhas], schema=ESQUEMA)
 
 
 def gravar_parquet(pasta: Path, linhas: list[dict]) -> dict[Path, int]:
-    """Um arquivo por classe e ano, com as linhas na ordem do tratamento. Devolve as linhas de cada um."""
-    partes = defaultdict(list)
-    for linha in linhas:
-        partes[(linha["classe"], _ano(linha))].append(linha)
+    """Grava os Parquet. Devolve quantas linhas foram para cada um."""
     gravados = {}
-    for (classe, ano), parte in sorted(partes.items()):
-        caminho = pasta / "dados" / "parquet" / f"classe-{classe}" / f"{ano}.parquet"
+    for relativo, parte in partes_do_parquet(linhas).items():
+        caminho = pasta / relativo
         caminho.parent.mkdir(parents=True, exist_ok=True)
-        pq.write_table(_tabela(parte), caminho, compression="zstd", compression_level=9)
+        pq.write_table(tabela_do_parquet(parte), caminho, compression="zstd", compression_level=9)
         gravados[caminho] = len(parte)
     return gravados
 

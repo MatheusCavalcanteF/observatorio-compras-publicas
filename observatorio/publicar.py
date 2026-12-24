@@ -13,7 +13,12 @@ público, e quem pede a retirada de um dado seu precisa de um formulário privad
 canal de erro é a página de issues do repositório.
 
 RELEASE_ANTERIOR é a tag de uma versão já publicada. O fluxo baixa os anexos dela para `build/release-anterior`,
-e a geração mantém as classes que esta rodada não pediu. Vazia, o site sai só com as classes da rodada.
+o cruzamento confere de novo quem tem nome nela, e a geração mantém as classes que esta rodada não pediu. Vazia, o
+site sai só com as classes da rodada.
+
+O runner não tem o arquivo de pedidos de retirada, que fica só na máquina de quem os atende. Uma versão feita com
+pedidos não serve de base aqui: o passo da coleta para antes do primeiro pedido à fonte, e essa rodada se faz na
+máquina que tem o arquivo.
 
 Passos, na ordem: validar, coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta fica em
 `dados/coleta_workflow`, o site em `build/site` e os anexos em `build/release`.
@@ -165,16 +170,15 @@ PASSOS = ("coletar", "cadastro", "gerar", "preparar-release")
 def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[str]]]]:
     """Os programas de cada passo, com os argumentos em lista."""
     mes = parametros.mes_cnpj
-    da_coleta = ["--coleta", str(COLETA)]
-    da_geracao = [*da_coleta, *(["--cnpj", str(cnpj.pasta_do_mes(mes))] if mes else ["--sem-cadastro"]),
-                  *(["--base-release", str(RELEASE_ANTERIOR)] if parametros.release_anterior else [])]
+    das_classes = ["--coleta", str(COLETA), *(["--base-release", str(RELEASE_ANTERIOR)] if parametros.release_anterior else [])]
+    da_geracao = [*das_classes, *(["--cnpj", str(cnpj.pasta_do_mes(mes))] if mes else ["--sem-cadastro"])]
     canais = ["--canal", parametros.canal]
     if parametros.canal_retirada:
         canais += ["--canal-retirada", parametros.canal_retirada]
     return {
         "coletar": [(coletar, ["coletar", "--pasta", str(COLETA), "--teto", str(parametros.teto),
                                "--classe", *map(str, parametros.classes)])],
-        "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *da_coleta])] if mes else [],
+        "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *das_classes])] if mes else [],
         "gerar": [(gerar, [*da_geracao, "--saida", str(SITE), *canais])],
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
@@ -191,6 +195,10 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if passo == "validar":
         print(json.dumps(asdict(parametros), ensure_ascii=False, indent=1))
         return 0
+    if passo == "coletar" and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
+        print("A versão anterior foi feita com pedidos de retirada, e o arquivo deles não existe aqui. Rode a coleta e a geração na "
+              "máquina que o tem, com --retiradas", file=sys.stderr)
+        return coletar.SAIDA_ERRO
     da_vez = comandos(parametros)[passo]
     if not da_vez:
         print("Geração sem cadastro: nada a buscar na Receita", file=sys.stderr)
