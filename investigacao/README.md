@@ -52,6 +52,7 @@ gravaram, então rode na ordem dos números.
 | `m15_cruzamento_do_cnpj` | Download do CNPJ de 2026-11, leiaute conferido nos arquivos, CNPJ com letra e classes de mascaramento dos fornecedores da medição 7. Roda em cinco passos, nesta ordem: `baixar` (rede), `conferir`, `repetidos`, `socios` (rede) e `resultado` | Contagem e amostra |
 | `m16_fornecedores_da_pesquisa_de_precos` | Forma do identificador dos fornecedores da pesquisa de preços, classes e motivos do mascaramento com o cadastro de 2026-11 e quantos registros de preço ficam com fornecedor mascarado. Lê os registros das medições 5 e 6 só do cache e os arquivos baixados pela 15. Também aplica a regra do nome exibido e conta as respostas do cache que nenhuma medição lê. Quatro passos: `conferir`, `socios` (rede), `nomes` e `resultado` | Contagem |
 | `m17_verificacao_de_unidade` | Quantos preços a marca `unidade_a_conferir` alcança na carga local (peça de embalagem e lote com quantidade 1), sensibilidade aos limites e comparação com as causas lidas na medição 13, só do cache | Contagem |
+| `m18_ipca` | Série do número-índice do IPCA no IBGE: meses, continuidade, base, conferência com a variação mensal e a anual publicadas, defasagem da publicação e tempo de resposta | Contagem |
 
 ## Desenho das amostras
 
