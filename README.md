@@ -19,15 +19,18 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
-  versão do acervo mascarado (`coletar.py`), o cadastro mensal do CNPJ, que cruza qualquer
-  coleta com os arquivos da Receita (`cnpj.py`), e as entradas do fluxo de publicação
-  (`publicar.py`). Um piloto com a classe 2340 rodou contra as fontes reais em 23/12/2026: 1.111
-  registros de 5 materiais, com a conciliação fechada, e 482 fornecedores, dos quais 150 ficam
-  com nome. Os sócios vieram da Receita nesse dia; Empresas e Simples são os que a medição 15
-  baixou, e `cnpj baixar` ainda não rodou contra a fonte.
+  versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
+  anterior (`acervo.py`), o cadastro mensal do CNPJ, que cruza qualquer coleta com os arquivos da
+  Receita (`cnpj.py`), e as entradas do fluxo de publicação (`publicar.py`). Um piloto com a
+  classe 2340 rodou contra as fontes reais em 23/12/2026: 1.111 registros de 5 materiais, com a
+  conciliação fechada, e 482 fornecedores, dos quais 150 ficam com nome.
 - `.github/workflows/ci.yml`: testes sem rede e auditoria das dependências.
 - `.github/workflows/publicar.yml`: publicação sob demanda no GitHub Pages e em versões do
-  repositório, descrita em "Como publicar". Ainda não rodou no GitHub.
+  repositório, descrita em "Como publicar". O
+  [ensaio completo](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51497649223)
+  de 24/12/2026, com a mesma classe 2340, baixou os 12 arquivos de Empresas, Simples e Naturezas
+  da Receita, leu 28,67 milhões de linhas de sócios em fluxo e terminou em 1h09m44s, com o mesmo
+  resultado da rodada local.
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
@@ -35,8 +38,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   alfanumérico, do escape de texto, do resumo de preços, da página de prova, da leitura da
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
-  `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, e das regras de
-  segurança dos fluxos do GitHub Actions.
+  `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
+  classes entre versões e das regras de segurança dos fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -113,6 +116,28 @@ comando a rodar. Se a Receita publica outra versão dos arquivos do mês, o índ
 `preparar-release` precisa das mesmas opções da geração. Sem os arquivos do CNPJ, `--sem-cadastro`
 no lugar de `--cnpj` gera o site com todos os fornecedores sem nome.
 
+Para somar a coleta às classes de uma versão já publicada, baixe os anexos dela numa pasta e use
+`--base-release` com essa pasta, igual nos dois comandos:
+
+```
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --base-release build/release-anterior
+.venv/Scripts/python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --base-release build/release-anterior
+```
+
+- A pasta passa por `verificar-release` antes de qualquer leitura. Arquivo a mais, a menos ou
+  mudado para tudo.
+- A classe pedida com `--classe` substitui a anterior inteira, e as outras são mantidas. Uma classe
+  nunca mistura duas coletas: se a coleta traz só parte de uma classe mantida, a geração para e diz
+  qual classe coletar.
+- Cada classe guarda a data da coleta e o mês do cadastro dela, que as páginas mostram. A
+  conciliação e o manifesto dizem o que veio da coleta e o que foi mantido.
+- Os anexos não têm nenhum identificador de quem está sem nome. Eles levam só a contagem de
+  fornecedores distintos por código e unidade, a mesma que a página mostra, porque ela não pode ser
+  refeita depois. Por isso não há total de fornecedores sem nome do acervo inteiro: a mesma pessoa
+  pode estar em duas classes.
+- Se a coleta nova mascara um fornecedor que a versão anterior mostrava, ele perde o nome também
+  nas classes mantidas.
+
 A página de metodologia mostra dois endereços, passados à geração. Os dois precisam ser `https://`:
 
 - `--canal`: onde reportar erro nos dados ou no código, como as issues do repositório;
@@ -128,9 +153,14 @@ confere as entradas, coleta as classes pedidas, cruza com o cadastro do CNPJ, ge
 verifica os anexos. O que acontece depois depende de duas travas, desligadas por padrão:
 
 - com as duas desligadas é um ensaio: nada é publicado nem guardado, e o resultado fica no log;
-- `publicar_site` publica no GitHub Pages. O site inteiro é trocado pelo das classes pedidas;
+- `publicar_site` publica no GitHub Pages, no lugar do site inteiro;
 - `publicar_release` cria uma versão com os anexos já mascarados, na tag de `tag_release`. Eles
   são verificados outra vez antes do envio.
+
+`release_anterior` é a tag da versão de onde vêm as classes que a rodada não pede. O fluxo baixa os
+anexos dela, confere e soma, como `--base-release`. Vazia, que é o padrão, o site e a versão saem só
+com as classes da rodada. Para a rodada seguinte poder somar, ligue `publicar_release` sempre que
+ligar `publicar_site`: o que não está numa versão não volta.
 
 As outras entradas são `classes` (códigos separados por espaço), `mes_cnpj` (AAAA-MM),
 `sem_cadastro` (todos os fornecedores sem nome, sem ir à Receita) e `teto_requisicoes`. Se a

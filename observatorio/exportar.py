@@ -12,6 +12,10 @@ Dentro da pasta do site, em `dados/`:
 Três conferências param a geração: a conciliação que não fecha, um nome ou documento de fornecedor
 mascarado em qualquer arquivo e o site maior que o teto. Os arquivos não trazem a hora em que foram
 gerados, só a da coleta: a mesma carga gera os mesmos bytes.
+
+Com classes mantidas de uma versão anterior (`acervo.py`), cada classe tem a própria data de coleta e o próprio
+cadastro. A conciliação compara a parte mantida com o que a versão anterior declarou e diz, por PDM, de onde
+veio cada um; o manifesto lista a origem de cada classe.
 """
 from __future__ import annotations
 
@@ -45,6 +49,7 @@ MINIMO_PARA_QUARTIS = 5  # com menos preços que isto, só a mediana; vale tamb�
 FAIXAS_DA_DISTRIBUICAO = 20
 SEM_DATA = "sem-data"
 SEM_PRECO = "preço ausente ou zero"
+DA_COLETA, DA_VERSAO_ANTERIOR = "coleta", "versão anterior"
 MARCA_OMITIDA = "omitida: pode identificar o fornecedor"
 
 ESQUEMA = pa.schema([
@@ -59,6 +64,9 @@ assert tuple(ESQUEMA.names) == precos.COLUNAS
 
 _COMPRA = re.compile(r"[0-9]{17}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+# Uma soma de R$ 10 bilhões tem 11 algarismos antes do ponto, o tamanho de um CPF. A exceção exige a parte decimal.
+_SOMA = re.compile(r"-?[0-9]+\.[0-9]+")
+CAMPOS_DE_SOMA = ("valor", "valor_de_entrada", "valor_gravado")
 
 
 class ConciliacaoAberta(RuntimeError):
@@ -75,30 +83,88 @@ class SiteGrandeDemais(RuntimeError):
 
 @dataclass(frozen=True)
 class Carga:
-    """Registros brutos de uma coleta e de onde vieram. Os totais são os que a fonte informou."""
+    """Registros brutos de uma coleta e de onde vieram. Os totais são os que a fonte informou.
+
+    `classes` são as pedidas inteiras, com todos os PDMs ativos. Só elas substituem a classe de uma versão anterior.
+    """
     lotes: list[list[dict]]
     coleta_inicio: str
     coleta_fim: str
     totais_por_pdm: dict[str, int] = field(default_factory=dict)
     totais_por_codigo: dict[int, int] = field(default_factory=dict)
     fonte: str = FONTE
+    classes: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True)
+class Origem:
+    """De que coleta e de que cadastro vêm os registros de uma classe."""
+    fonte: str
+    coleta_inicio: str
+    coleta_fim: str
+    cadastro: str | None
+    totais_por_pdm: dict[str, int]
+    totais_por_codigo: dict[int, int]
+
+
+@dataclass(frozen=True)
+class Anterior:
+    """Uma versão anterior já conferida, lida por `acervo.py`. As linhas já vêm mascaradas.
+
+    `sha256` é o do índice da versão. `distintos` tem os fornecedores distintos sem nome, por código e unidade.
+    `conciliacao` é a linha de cada PDM na conciliação que a versão publicou. Depois de juntada com uma coleta,
+    só ficam as classes mantidas; `substituidas` são as outras e `perderam_o_nome`, a contagem de `mascarar_mantidas`.
+    """
+    sha256: str
+    linhas: list[dict]
+    origens: dict[int, Origem]
+    distintos: dict[tuple[int, str], dict[str, int]]
+    conciliacao: dict[str, dict]
+    substituidas: frozenset[int] = frozenset()
+    perderam_o_nome: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Tratados:
-    """A carga depois do tratamento: linhas já mascaradas e a guarda do que não pode sair."""
+    """O que vai para os arquivos: linhas já mascaradas, a origem de cada classe e a guarda do que não pode sair.
+
+    `linhas` tem as da coleta e as mantidas de `anterior`, se houver.
+    """
     carga: Carga
     juncao: dict
     linhas: list[dict]
     fornecedores: Fornecedores
     cadastro: str | None
+    origens: dict[int, Origem]
+    anterior: Anterior | None = None
 
 
 def tratar(carga: Carga, cadastro: CadastroDoMes) -> Tratados:
     juncao = precos.juntar(carga.lotes)
     linhas = precos.tratar(juncao["registros"])
     fornecedores = aplicar(linhas, juncao["registros"], cadastro)
-    return Tratados(carga, juncao, linhas, fornecedores, cadastro.mes)
+    origem = Origem(carga.fonte, carga.coleta_inicio, carga.coleta_fim, cadastro.mes, carga.totais_por_pdm, carga.totais_por_codigo)
+    return Tratados(carga, juncao, linhas, fornecedores, cadastro.mes, {linha["classe"]: origem for linha in linhas})
+
+
+def procedencia(tratados: Tratados) -> dict:
+    """De onde vêm os dados, como sai no índice da busca, na conciliação e no manifesto.
+
+    Com classes mantidas, o intervalo da coleta cobre as duas partes. O mês do cadastro só sai em
+    `cadastro_do_cnpj` se for o mesmo em todas as classes; `cadastros_do_cnpj` traz todos.
+    """
+    carga, anterior = tratados.carga, tratados.anterior
+    dados = {"versao": VERSAO, "fonte": carga.fonte, "coleta_inicio": carga.coleta_inicio, "coleta_fim": carga.coleta_fim,
+             "cadastro_do_cnpj": tratados.cadastro, "periodo": _periodo(tratados.linhas)}
+    if anterior is None:
+        return dados
+    cadastros = {tratados.cadastro} | {origem.cadastro for origem in anterior.origens.values()}
+    return {**dados,
+            "coleta_inicio": min([carga.coleta_inicio, *(origem.coleta_inicio for origem in anterior.origens.values())]),
+            "coleta_fim": max([carga.coleta_fim, *(origem.coleta_fim for origem in anterior.origens.values())]),
+            "cadastro_do_cnpj": tratados.cadastro if len(cadastros) == 1 else None,
+            "cadastros_do_cnpj": sorted(cadastros - {None}),
+            "versao_anterior": {"sha256": anterior.sha256, "classes": len(anterior.origens), "registros": len(anterior.linhas)}}
 
 
 def gravar_json(caminho: Path, conteudo) -> None:
@@ -204,7 +270,7 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
 
 
 def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict:
-    carga = tratados.carga
+    origem = tratados.origens[linhas[0]["classe"]]
     por_codigo = defaultdict(list)
     for linha in linhas:
         por_codigo[linha["codigo"]].append(linha)
@@ -212,13 +278,13 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
     for codigo, do_codigo in sorted(por_codigo.items(), key=lambda par: (-len(par[1]), par[0])):
         grupos = sorted(precos.por_grupo(do_codigo).items(), key=lambda par: (-len(par[1]), par[0]))
         codigos.append({"codigo": codigo, "descricao": do_codigo[0]["descricao"], "registros": len(do_codigo),
-                        "registros_na_fonte": carga.totais_por_codigo.get(codigo),
+                        "registros_na_fonte": origem.totais_por_codigo.get(codigo),
                         "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores)
                                      for (_, unidade), grupo in grupos]})
     return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"], "classe": linhas[0]["classe"],
-            "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": carga.fonte, "coleta": carga.coleta_fim[:10],
-            "cadastro_do_cnpj": tratados.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
-            "registros_na_fonte": carga.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
+            "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": origem.fonte, "coleta": origem.coleta_fim[:10],
+            "cadastro_do_cnpj": origem.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
+            "registros_na_fonte": origem.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
             "codigos": codigos}
 
 
@@ -295,16 +361,14 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
         materiais.append({"pdm": pdm, "nome": material["nome"], "classe": material["classe"],
                           "nome_da_classe": material["nome_da_classe"], "registros": len(linhas),
                           "codigos": [codigo["codigo"] for codigo in material["codigos"]]})
-    carga = tratados.carga
-    procedencia = {"versao": VERSAO, "fonte": carga.fonte, "coleta_inicio": carga.coleta_inicio, "coleta_fim": carga.coleta_fim,
-                   "cadastro_do_cnpj": tratados.cadastro, "periodo": _periodo(tratados.linhas)}
-    gravar_json(pasta / "dados" / "indice.json", {**procedencia, "registros": len(tratados.linhas), "materiais": materiais})
+    de_onde = procedencia(tratados)
+    gravar_json(pasta / "dados" / "indice.json", {**de_onde, "registros": len(tratados.linhas), "materiais": materiais})
     conciliacao = conciliar(tratados, pasta)
-    gravar_json(pasta / "dados" / "conciliacao.json", {**procedencia, **conciliacao})
+    gravar_json(pasta / "dados" / "conciliacao.json", {**de_onde, **conciliacao})
     if not conciliacao["fechou"]:
         abertos = [linha["pdm"] for linha in conciliacao["por_pdm"] if not linha["fechou"]]
         raise ConciliacaoAberta(f"A conciliação não fechou em {len(abertos)} PDM(s): {', '.join(abertos[:10])}")
-    gravar_manifesto(tratados, pasta, procedencia, registros_de)
+    gravar_manifesto(tratados, pasta, de_onde, registros_de)
     return conciliacao
 
 
@@ -313,7 +377,15 @@ def sha256(caminho: Path) -> str:
         return hashlib.file_digest(arquivo, "sha256").hexdigest()
 
 
-def gravar_manifesto(tratados: Tratados, pasta: Path, procedencia: dict, registros_de: dict[Path, int]) -> None:
+def _origem_das_classes(tratados: Tratados, nomes: dict[int, str]) -> list[dict]:
+    registros = Counter(linha["classe"] for linha in tratados.linhas)
+    return [{"classe": classe, "nome_da_classe": nomes[classe],
+             "origem": DA_VERSAO_ANTERIOR if classe in tratados.anterior.origens else DA_COLETA,
+             "coleta_inicio": origem.coleta_inicio, "coleta_fim": origem.coleta_fim, "cadastro_do_cnpj": origem.cadastro,
+             "registros": registros[classe]} for classe, origem in sorted(tratados.origens.items())]
+
+
+def gravar_manifesto(tratados: Tratados, pasta: Path, de_onde: dict, registros_de: dict[Path, int]) -> None:
     classes = {linha["classe"]: linha["nome_da_classe"] for linha in tratados.linhas}
     arquivos = []
     for caminho in sorted(p for p in (pasta / "dados").rglob("*") if p.is_file() and p.name != "manifesto.json"):
@@ -326,7 +398,8 @@ def gravar_manifesto(tratados: Tratados, pasta: Path, procedencia: dict, registr
             arquivo.update(classe=classe, nome_da_classe=classes[classe], ano=caminho.stem)
         arquivos.append(arquivo)
     gravar_json(pasta / "dados" / "manifesto.json", {
-        **procedencia, "registros": len(tratados.linhas),
+        **de_onde, **({"classes": _origem_das_classes(tratados, classes)} if tratados.anterior else {}),
+        "registros": len(tratados.linhas),
         "marcas_omitidas": sum(1 for linha in tratados.linhas if linha["marca_omitida"]),
         "colunas_do_parquet": [{"nome": campo.name, "tipo": str(campo.type)} for campo in ESQUEMA], "arquivos": arquivos})
 
@@ -350,15 +423,26 @@ def _somar(pares) -> dict[str, dict]:
     return somas
 
 
+def _soma_da_origem(linhas: list[dict]) -> dict:
+    return {"materiais": len(linhas), "registros": sum(linha["registros_gravados"] for linha in linhas),
+            "valor": f'{sum((Decimal(linha["valor_gravado"]) for linha in linhas), Decimal(0)):f}'}
+
+
 def conciliar(tratados: Tratados, pasta: Path) -> dict:
     """Compara, por PDM, os registros da fonte com os relidos do Parquet já gravado.
 
     O lado de entrada lê os campos originais, sem passar pela normalização, para que um erro dela
-    apareça aqui. A soma é exata, em decimal.
+    apareça aqui. Da classe mantida, a entrada é o que a versão anterior declarou na conciliação dela. A soma é
+    exata, em decimal.
     """
-    registros = tratados.juncao["registros"]
+    registros, anterior = tratados.juncao["registros"], tratados.anterior
+    mantidos = anterior.conciliacao if anterior else {}
     lidas = Counter(str(registro.get("codigoPdm")).strip() for lote in tratados.carga.lotes for registro in lote)
     antes = _somar((str(r.get("codigoPdm")).strip(), r.get("precoUnitario"), r.get("quantidade")) for r in registros.values())
+    for pdm, declarado in mantidos.items():
+        lidas[pdm] = declarado["registros_gravados"]
+        antes[pdm] = {"registros": declarado["registros_gravados"], "valor": Decimal(declarado["valor_gravado"]),
+                      "sem_valor": declarado["sem_preco_ou_quantidade"]}
     gravadas, chaves = [], []
     for caminho in sorted((pasta / "dados" / "parquet").rglob("*.parquet")):
         tabela = pq.ParquetFile(caminho).read(columns=["registro", "pdm", "preco", "quantidade"]).to_pydict()
@@ -368,15 +452,19 @@ def conciliar(tratados: Tratados, pasta: Path) -> dict:
     por_pdm = []
     for pdm in sorted(set(antes) | set(depois), key=lambda valor: (len(valor), valor)):
         a, d = antes[pdm], depois[pdm]
-        por_pdm.append({"pdm": pdm, "linhas_lidas": lidas[pdm], "registros_de_entrada": a["registros"],
+        por_pdm.append({"pdm": pdm, **({"origem": DA_VERSAO_ANTERIOR if pdm in mantidos else DA_COLETA} if anterior else {}),
+                        "linhas_lidas": lidas[pdm], "registros_de_entrada": a["registros"],
                         "registros_gravados": d["registros"], "valor_de_entrada": f'{a["valor"]:f}',
                         "valor_gravado": f'{d["valor"]:f}', "sem_preco_ou_quantidade": a["sem_valor"], "fechou": a == d})
     juncao = tratados.juncao
     sem_perda = juncao["linhas"] - juncao["repetidas"] - juncao["substituidas"] == len(registros)
+    esperadas = [*registros, *(linha["registro"] for linha in anterior.linhas)] if anterior else [*registros]
     return {
-        "fechou": sem_perda and sorted(chaves) == sorted(registros) and all(linha["fechou"] for linha in por_pdm),
-        "linhas_lidas": juncao["linhas"], "repetidas": juncao["repetidas"], "versoes_antigas": juncao["substituidas"],
-        "registros_de_entrada": len(registros), "registros_gravados": len(chaves),
+        "fechou": sem_perda and sorted(chaves) == sorted(esperadas) and all(linha["fechou"] for linha in por_pdm),
+        **({"origens": {origem: _soma_da_origem([linha for linha in por_pdm if linha["origem"] == origem])
+                        for origem in (DA_COLETA, DA_VERSAO_ANTERIOR)}} if anterior else {}),
+        "linhas_lidas": sum(lidas.values()), "repetidas": juncao["repetidas"], "versoes_antigas": juncao["substituidas"],
+        "registros_de_entrada": len(esperadas), "registros_gravados": len(chaves),
         "valor_de_entrada": f'{sum((a["valor"] for a in antes.values()), Decimal(0)):f}',
         "valor_gravado": f'{sum((d["valor"] for d in depois.values()), Decimal(0)):f}', "por_pdm": por_pdm}
 
@@ -425,6 +513,8 @@ def _valores_do_json(valor):
             yield chave
             if chave == "sha256" and isinstance(dentro, str) and _SHA256.fullmatch(dentro):
                 continue  # onze algarismos seguidos no meio de um resumo não são documento
+            if chave in CAMPOS_DE_SOMA and isinstance(dentro, str) and _SOMA.fullmatch(dentro):
+                continue
             yield from _valores_do_json(dentro)
     elif isinstance(valor, list):
         for dentro in valor:

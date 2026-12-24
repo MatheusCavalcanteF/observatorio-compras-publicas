@@ -26,14 +26,19 @@ Anexos de versão
 ----------------
 Entre uma publicação e outra, o acervo tratado fica em anexos de versão do GitHub. `preparar_release`
 separa os Parquet já mascarados, o manifesto e a conciliação, com um índice de tamanhos e SHA-256.
-Anexo não tem pasta, então a classe e o ano vão no nome do arquivo. `verificar_release` confere uma
-pasta baixada sem precisar dos dados brutos. Ela diz se os arquivos estão íntegros e coerentes entre
-si, não quem os publicou.
+Anexo não tem pasta, então a classe e o ano vão no nome do arquivo. Dois anexos só existem na versão: o
+que a rodada seguinte precisa para manter as classes já publicadas (`acervo.py`). `verificar_release` confere
+uma pasta baixada sem precisar dos dados brutos. Ela diz se os arquivos estão íntegros e coerentes entre si,
+não quem os publicou.
+
+Com --base-release, a versão nova junta as classes desta coleta com as que ela não pediu, tiradas dos anexos de
+uma versão anterior. A pasta dela passa por `verificar_release` antes de qualquer leitura.
 
 Rodar: python -m observatorio.coletar coletar --classe 7510 [--pdm N ...] [--codigo N ...]
        python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
        python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
        python -m observatorio.coletar verificar-release build/release
+Para somar a uma versão anterior já baixada, --base-release <pasta> na geração e em preparar-release.
 """
 from __future__ import annotations
 
@@ -52,7 +57,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import pyarrow as pa
-import pyarrow.parquet as pq
 
 from investigacao import coleta
 from investigacao import privacidade as p
@@ -61,9 +65,11 @@ from investigacao.comum import PDM, PRECO_MATERIAL
 from investigacao.documento import cnpj_valido
 from investigacao.m05_precos import CriterioDesconhecido
 from investigacao.m15_cruzamento_do_cnpj import MedicaoInterrompida
-from observatorio import exportar, fornecedores, precos
+from observatorio import acervo, exportar, fornecedores, precos
+from observatorio.acervo import AcumuloInvalido, ReleaseInvalido, _natural
 
 VERSAO = 1
+VERSAO_DO_INDICE = 2  # a 1 não tinha os anexos de acervo.py
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "dados" / "coleta_fase1"
 PASTAS_DA_INVESTIGACAO = ("cache", "cnpj", "derivado")
@@ -76,6 +82,7 @@ RELEASE = RAIZ / "build" / "release"
 INDICE = "release-manifesto.json"
 MANIFESTO = "dados/manifesto.json"
 CONCILIACAO = "dados/conciliacao.json"
+SO_NA_VERSAO = {f"acervo/{nome}": nome for nome in (acervo.CLASSES, acervo.COMPLEMENTO)}  # não existem no site
 # Limites dos anexos de versão do GitHub, lidos em 26/11/2026 (docs/plano.md).
 ANEXOS_POR_VERSAO = 1000
 BYTES_POR_ANEXO = 2 * 1024**3
@@ -114,20 +121,12 @@ class ColetaCorrompida(RuntimeError):
     """O que está na pasta não bate com o checkpoint."""
 
 
-class ReleaseInvalido(RuntimeError):
-    """Os arquivos não são os que o manifesto e o índice descrevem."""
-
-
 class _PaginasAndaram(Exception):
     """As páginas já lidas não valem mais; a consulta precisa recomeçar."""
 
 
 def _recusar(mensagem: str, erro: type[Exception] = precos.ContratoInvalido):
     raise erro(mensagem) from None  # a causa pode citar o conteúdo do registro
-
-
-def _natural(valor) -> bool:
-    return isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0
 
 
 def _gravar_inteiro(caminho: Path, conteudo) -> None:
@@ -504,15 +503,18 @@ def carregar_carga(pasta: Path) -> exportar.Carga:
         totais[consulta.tipo][consulta.codigo] = ponto["total"]
     return exportar.Carga(lotes=lotes, coleta_inicio=resumo["coleta_inicio"], coleta_fim=resumo["coleta_fim"],
                           totais_por_pdm={str(pdm): total for pdm, total in totais["codigoPdm"].items()},
-                          totais_por_codigo=totais["codigoItemCatalogo"])
+                          totais_por_codigo=totais["codigoItemCatalogo"],
+                          classes=frozenset(_ler_estado(pasta)["pedido"]["classes"]))
 
 
 # ---------- anexos de versão ----------
 
 def _nome_do_anexo(origem) -> str:
-    """Nome sem pasta de um arquivo do site. Só os três tipos de arquivo já mascarados têm um."""
+    """Nome sem pasta de um anexo. Só os arquivos já mascarados têm um."""
     if origem in (MANIFESTO, CONCILIACAO):
         return origem.removeprefix("dados/")
+    if isinstance(origem, str) and origem in SO_NA_VERSAO:
+        return SO_NA_VERSAO[origem]
     partes = _PARQUET.fullmatch(origem) if isinstance(origem, str) else None
     if not partes:
         raise ReleaseInvalido("Há um arquivo que não é Parquet de classe e ano, manifesto nem conciliação")
@@ -552,12 +554,13 @@ def _do_manifesto(manifesto: dict) -> dict[str, dict]:
             if nome == CONCILIACAO or str(nome).startswith("dados/parquet/")}
 
 
-def preparar_release(pasta_site: Path, destino: Path, guarda: fornecedores.Guarda) -> dict:
+def preparar_release(pasta_site: Path, destino: Path, tratados: exportar.Tratados) -> dict:
     """Separa em `destino` os anexos de uma versão e devolve o índice gravado.
 
+    `tratados` é o que gerou o site: dele saem os dois anexos de `acervo.py` e a guarda da varredura.
     `destino` precisa ser novo ou estar vazio. A montagem é numa pasta ao lado, e só vira `destino`
-    depois de o SHA-256 bater com o manifesto, de a varredura com a `guarda` da geração não achar nada
-    e de `verificar_release` aprovar.
+    depois de o SHA-256 bater com o manifesto, de a varredura não achar nada e de `verificar_release`
+    aprovar.
     """
     pasta_site, destino = Path(pasta_site), Path(destino)
     if destino.exists() and (not destino.is_dir() or any(destino.iterdir())):
@@ -569,25 +572,28 @@ def preparar_release(pasta_site: Path, destino: Path, guarda: fornecedores.Guard
                if caminho.is_file()} | {CONCILIACAO}
     if set(declarados) != no_site:
         raise ReleaseInvalido("Os Parquet do site não são os que o manifesto declara")
-    if len(declarados) + 2 > ANEXOS_POR_VERSAO:  # mais o manifesto e o índice
-        raise ReleaseInvalido(f"{len(declarados) + 2} anexos passam do limite de {ANEXOS_POR_VERSAO} por versão")
+    anexos = len(declarados) + len(SO_NA_VERSAO) + 2  # mais o manifesto e o índice
+    if anexos > ANEXOS_POR_VERSAO:
+        raise ReleaseInvalido(f"{anexos} anexos passam do limite de {ANEXOS_POR_VERSAO} por versão")
 
     nova = destino.with_name(f"{destino.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
     try:
         arquivos = []
-        for origem in sorted([*declarados, MANIFESTO]):
+        acervo.gravar(tratados, nova)
+        for origem in sorted([*declarados, MANIFESTO, *SO_NA_VERSAO]):
             copia = nova / _nome_do_anexo(origem)
-            shutil.copyfile(pasta_site / origem, copia)
+            if origem not in SO_NA_VERSAO:
+                shutil.copyfile(pasta_site / origem, copia)
             if origem in declarados:
                 _conferir_arquivo(copia, declarados[origem])
             tamanho = copia.stat().st_size
             if tamanho >= BYTES_POR_ANEXO:
                 raise ReleaseInvalido(f"{copia.name}: {tamanho} bytes passam do limite de {BYTES_POR_ANEXO} por anexo")
             arquivos.append({"arquivo": copia.name, "origem": origem, "bytes": tamanho, "sha256": exportar.sha256(copia)})
-        indice = {"versao": VERSAO, **{campo: manifesto.get(campo) for campo in _PROCEDENCIA}, "arquivos": arquivos}
+        indice = {"versao": VERSAO_DO_INDICE, **{campo: manifesto.get(campo) for campo in _PROCEDENCIA}, "arquivos": arquivos}
         exportar.gravar_json(nova / INDICE, indice)
-        exportar.varrer(nova, guarda)
+        exportar.varrer(nova, tratados.fornecedores.guarda)
         verificar_release(nova)
         if destino.exists():
             destino.rmdir()
@@ -597,7 +603,9 @@ def preparar_release(pasta_site: Path, destino: Path, guarda: fornecedores.Guard
     return indice
 
 
-_PROCEDENCIA = ("fonte", "coleta_inicio", "coleta_fim", "cadastro_do_cnpj", "registros")
+_PROCEDENCIA = ("fonte", "coleta_inicio", "coleta_fim", "cadastro_do_cnpj", "versao_anterior", "registros")
+_COLUNAS_CONFERIDAS = ["registro", "codigo", "pdm", "classe", "preco", "quantidade", "unidade", "marca", "criterio",
+                       "fornecedor_classe"]
 
 
 def _conferir_fornecedores(nome: str, tabela: pa.Table) -> None:
@@ -614,21 +622,15 @@ def _conferir_fornecedores(nome: str, tabela: pa.Table) -> None:
 
 
 def _conferir_conteudo(pasta: Path, nomes: list[str], conciliacao: dict) -> int:
-    """Relê os Parquet: colunas do esquema, mascaramento, chave única e os valores da conciliação, por PDM."""
-    linhas, chaves = [], []
+    """Relê os Parquet: colunas do esquema, mascaramento, chave única, os valores da conciliação, por PDM, e os dois
+    anexos que só existem na versão."""
+    linhas = []
     for nome in nomes:
-        try:
-            arquivo = pq.ParquetFile(pasta / nome)
-            tabela, metadados = arquivo.read(), set(arquivo.metadata.metadata or {})
-            arquivo.close()
-        except (pa.ArrowException, OSError):
-            _recusar(f"{nome}: não é um Parquet que dê para ler", ReleaseInvalido)
-        if tabela.schema.remove_metadata() != exportar.ESQUEMA or metadados - {b"ARROW:schema"}:
-            raise ReleaseInvalido(f"{nome}: as colunas não são as do esquema")
+        tabela = acervo.ler_tabela(pasta / nome, exportar.ESQUEMA)
         _conferir_fornecedores(nome, tabela)
-        linhas += zip(*(tabela.column(coluna).to_pylist() for coluna in ("pdm", "preco", "quantidade")))
-        chaves += tabela.column("registro").to_pylist()
-    somas = exportar._somar(linhas)
+        linhas += tabela.select(_COLUNAS_CONFERIDAS).to_pylist()
+    chaves = [linha["registro"] for linha in linhas]
+    somas = exportar._somar((linha["pdm"], linha["preco"], linha["quantidade"]) for linha in linhas)
     try:
         conciliados = {linha["pdm"]: {"registros": linha["registros_gravados"], "valor": Decimal(linha["valor_gravado"]),
                                       "sem_valor": linha["sem_preco_ou_quantidade"]} for linha in conciliacao["por_pdm"]}
@@ -636,18 +638,27 @@ def _conferir_conteudo(pasta: Path, nomes: list[str], conciliacao: dict) -> int:
         _recusar("A conciliação está fora do formato", ReleaseInvalido)
     if len(set(chaves)) != len(chaves) or dict(somas) != conciliados:
         raise exportar.ConciliacaoAberta("Os Parquet não somam o que a conciliação declara")
+    acervo.conferir(linhas, acervo.ler_tabela(pasta / acervo.COMPLEMENTO, acervo.ESQUEMA),
+                    _ler_objeto(pasta / acervo.CLASSES, ReleaseInvalido, acervo.CLASSES))
     return len(chaves)
+
+
+def _parquets_de(por_origem: dict[str, dict]) -> list[str]:
+    """Os nomes dos Parquet públicos, que são os de classe e ano."""
+    return sorted(arquivo["arquivo"] for origem, arquivo in por_origem.items() if _PARQUET.fullmatch(origem))
 
 
 def verificar_release(pasta_release: Path) -> dict:
     """Confere uma pasta de anexos inteira e devolve o índice. Não precisa dos dados brutos nem da rede.
 
     Confere que os arquivos são só os declarados, com o tamanho e o SHA-256 do índice e do manifesto; que
-    a conciliação está fechada e os Parquet, relidos, somam o que ela diz; e que nada tem forma de CPF nem
-    fornecedor fora da regra de mascaramento.
+    a conciliação está fechada e os Parquet, relidos, somam o que ela diz; que o complemento do acervo descreve os
+    mesmos registros; e que nada tem forma de CPF nem fornecedor fora da regra de mascaramento.
     """
     pasta = Path(pasta_release)
     indice = _ler_objeto(pasta / INDICE, ReleaseInvalido, f"O índice {INDICE}")
+    if indice.get("versao") != VERSAO_DO_INDICE:
+        raise ReleaseInvalido(f"O índice não é do formato {VERSAO_DO_INDICE}: prepare a versão de novo com o programa atual")
     por_origem = _arquivos_declarados(indice, "origem")
     por_nome = _arquivos_declarados(indice, "arquivo")
     if any(_nome_do_anexo(origem) != arquivo["arquivo"] for origem, arquivo in por_origem.items()):
@@ -662,34 +673,45 @@ def verificar_release(pasta_release: Path) -> dict:
             raise ReleaseInvalido(f"{nome} não é um arquivo")
         _conferir_arquivo(pasta / nome, arquivo)
 
-    if not {MANIFESTO, CONCILIACAO} <= set(por_origem):
-        raise ReleaseInvalido("Falta o manifesto ou a conciliação")
+    if not {MANIFESTO, CONCILIACAO, *SO_NA_VERSAO} <= set(por_origem):
+        raise ReleaseInvalido("Falta o manifesto, a conciliação ou o complemento do acervo")
     manifesto = _ler_objeto(pasta / _nome_do_anexo(MANIFESTO), ReleaseInvalido, "O manifesto")
     conciliacao = _ler_objeto(pasta / _nome_do_anexo(CONCILIACAO), ReleaseInvalido, "A conciliação")
     _conferir_fechada(conciliacao)
     do_manifesto = {origem: arquivo["sha256"] for origem, arquivo in _do_manifesto(manifesto).items()}
-    if do_manifesto != {origem: arquivo["sha256"] for origem, arquivo in por_origem.items() if origem != MANIFESTO}:
+    if do_manifesto != {origem: arquivo["sha256"] for origem, arquivo in por_origem.items()
+                        if origem != MANIFESTO and origem not in SO_NA_VERSAO}:
         raise ReleaseInvalido("O índice e o manifesto não descrevem os mesmos arquivos")
-    registros = _conferir_conteudo(pasta, sorted(nome for nome in por_nome if nome.endswith(".parquet")), conciliacao)
+    registros = _conferir_conteudo(pasta, _parquets_de(por_origem), conciliacao)
     if any(indice.get(campo) != manifesto.get(campo) for campo in _PROCEDENCIA) or indice.get("registros") != registros:
         raise ReleaseInvalido("A procedência ou a contagem de registros do índice não é a do manifesto")
     exportar.varrer(pasta, fornecedores.Guarda())
     return indice
 
 
+def carregar_base(pasta_release: Path) -> exportar.Anterior:
+    """Uma versão anterior na forma que a geração usa. Nada dela é lido antes de `verificar_release` aprovar a pasta."""
+    pasta = Path(pasta_release)
+    indice = verificar_release(pasta)
+    return acervo.ler(pasta, _parquets_de(_arquivos_declarados(indice, "origem")),
+                      _ler_objeto(pasta / acervo.CLASSES, ReleaseInvalido, acervo.CLASSES),
+                      _ler_objeto(pasta / _nome_do_anexo(CONCILIACAO), ReleaseInvalido, "A conciliação"),
+                      exportar.sha256(pasta / INDICE))
+
+
 # ---------- linha de comando ----------
 
-def _guarda_do_site(site: Path, pasta_da_coleta: Path | None, sem_cadastro: bool, cnpj: Path | None) -> fornecedores.Guarda:
-    """A guarda refeita a partir da carga que gerou o site, conferida pela procedência."""
+def _tratados_do_site(site: Path, pasta_da_coleta: Path | None, sem_cadastro: bool, cnpj: Path | None,
+                      base: Path | None) -> exportar.Tratados:
+    """O tratamento refeito a partir da carga e da versão anterior que geraram o site, conferido pela procedência."""
     from observatorio import gerar  # aqui dentro porque gerar.py também importa este módulo
-    carga, cadastro = gerar.entrada(pasta_da_coleta, sem_cadastro, cnpj)
-    registros = precos.juntar(carga.lotes)["registros"]
+    tratados = gerar.tratar(*gerar.entrada(pasta_da_coleta, sem_cadastro, cnpj, base))
     manifesto = _ler_objeto(site / MANIFESTO, ReleaseInvalido, "O manifesto do site")
-    da_carga = {"fonte": carga.fonte, "coleta_inicio": carga.coleta_inicio, "coleta_fim": carga.coleta_fim,
-                "cadastro_do_cnpj": cadastro.mes, "registros": len(registros)}
-    if any(manifesto.get(campo) != valor for campo, valor in da_carga.items()):
-        raise ReleaseInvalido("O site foi gerado de outra carga ou com outro cadastro; use as mesmas opções da geração")
-    return fornecedores.identificar(registros, cadastro).guarda
+    esperado = {**exportar.procedencia(tratados), "registros": len(tratados.linhas)}
+    if any(manifesto.get(campo) != esperado.get(campo) for campo in _PROCEDENCIA):
+        raise ReleaseInvalido("O site foi gerado de outra carga, com outro cadastro ou com outra versão anterior; use as mesmas "
+                              "opções da geração")
+    return tratados
 
 
 def _comando(opcoes: argparse.Namespace) -> dict:
@@ -698,8 +720,8 @@ def _comando(opcoes: argparse.Namespace) -> dict:
         return coletar(opcoes.pasta, opcoes.classe, opcoes.pdm, opcoes.codigo, coletor,
                        avisar=lambda linha: print(linha, file=sys.stderr, flush=True))
     if opcoes.comando == "preparar-release":
-        guarda = _guarda_do_site(opcoes.site, opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj)
-        indice = preparar_release(opcoes.site, opcoes.destino, guarda)
+        tratados = _tratados_do_site(opcoes.site, opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj, opcoes.base_release)
+        indice = preparar_release(opcoes.site, opcoes.destino, tratados)
     else:
         indice = verificar_release(opcoes.pasta)
     return {"arquivos": len(indice["arquivos"]) + 1, "bytes": sum(arquivo["bytes"] for arquivo in indice["arquivos"]),
@@ -722,6 +744,7 @@ def main(argumentos: list[str] | None = None) -> int:
     r.add_argument("--coleta", type=Path, help="a pasta de coleta usada na geração; sem ela, o cache da investigação")
     r.add_argument("--cnpj", type=Path, help="a pasta do cadastro usada na geração, se ela foi feita com --cnpj")
     r.add_argument("--sem-cadastro", action="store_true", help="se a geração foi feita com --sem-cadastro")
+    r.add_argument("--base-release", type=Path, help="a pasta da versão anterior usada na geração, se ela foi feita com --base-release")
     v = comandos.add_parser("verificar-release", help="confere uma pasta de anexos (sem rede)")
     v.add_argument("pasta", type=Path)
     opcoes = leitor.parse_args(argumentos)
@@ -734,7 +757,7 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"{erro}. Rode o mesmo comando para retomar de onde parou.", file=sys.stderr)
         return SAIDA_RETOMAVEL
     except (coleta.ErroDeColeta, PedidoInvalido, precos.ContratoInvalido, CriterioDesconhecido, ColetaIncompleta, ColetaCorrompida,
-            ReleaseInvalido, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida, fornecedores.CruzamentoIncompleto,
+            ReleaseInvalido, AcumuloInvalido, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida, fornecedores.CruzamentoIncompleto,
             MedicaoInterrompida) as erro:
         print(f"{'Fonte bloqueada: ' if isinstance(erro, coleta.FonteBloqueada) else ''}{erro}", file=sys.stderr)
         return SAIDA_ERRO

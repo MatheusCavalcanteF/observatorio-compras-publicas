@@ -13,13 +13,18 @@ Duas proteções são deste módulo, porque só aparecem na montagem dos arquivo
 
 O identificador e a razão social de quem é mascarado ficam só na memória, na `Guarda`, que confere os
 arquivos prontos. Nenhuma mensagem de erro deste módulo traz nome, CPF ou CNPJ.
+
+Classe mantida de uma versão anterior chega já mascarada (`acervo.py`), sem o identificador de quem ficou
+sem nome. A contagem de fornecedores distintos dela é a que a versão guardou, por código e unidade: não há
+como refazê-la a partir das linhas. E `mascarar_mantidas` tira o nome de quem aparecia na versão anterior e
+que a coleta nova mascara.
 """
 from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from investigacao import m15_cruzamento_do_cnpj as m15
@@ -163,6 +168,17 @@ class Guarda:
             if forma in m16.FORMAS_DE_CNPJ:
                 self._raizes.add(documento[:8])
 
+    def com(self, nomes_mascarados: Iterable[str] = (), documentos_mascarados: Iterable[tuple[str, str]] = (),
+            nomes_exibidos: Iterable[str] = ()) -> Guarda:
+        """Outra guarda, com tudo o que esta conhece e mais o que é dado."""
+        outra = Guarda(nomes_mascarados, documentos_mascarados, nomes_exibidos)
+        for meus, dela in ((self._mascarados, outra._mascarados), (self._exibidos, outra._exibidos)):
+            for primeira, nomes in meus.por_primeira.items():
+                dela.por_primeira[primeira] |= nomes
+        outra._documentos |= self._documentos
+        outra._raizes |= self._raizes
+        return outra
+
     def traz_nome(self, texto: str) -> bool:
         """Algum nome mascarado aparece inteiro no texto."""
         palavras = _palavras(texto)
@@ -195,12 +211,25 @@ class Guarda:
 class Fornecedores:
     """`publicos[i]` é o que pode sair sobre o fornecedor i; `de_registro` diz qual é o de cada registro.
 
-    O número do fornecedor existe só na memória, para contar fornecedores distintos.
+    O número do fornecedor existe só na memória, para contar fornecedores distintos. `mascarados_por_raiz` tem
+    a classe e os nomes de cada CNPJ básico mascarado, também só na memória.
+
+    `distintos_mantidos` é das classes que vieram de uma versão anterior: por código e unidade, quantos
+    fornecedores distintos há em cada classe sem nome. Os registros delas não estão em `de_registro`.
     """
     publicos: list[dict]
     de_registro: dict[int, int]
     nomes_mascarados: dict[int, frozenset[str]]
     guarda: Guarda
+    mascarados_por_raiz: dict[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
+    distintos_mantidos: dict[tuple[int, str], dict[str, int]] = field(default_factory=dict)
+
+    def distintos_sem_nome(self, linhas: list[dict]) -> dict[str, int]:
+        """Quantos fornecedores distintos há em cada classe sem nome, nas linhas de um código numa unidade."""
+        if linhas and linhas[0]["registro"] not in self.de_registro:
+            return self.distintos_mantidos.get((linhas[0]["codigo"], linhas[0]["unidade"]), {})
+        numeros = {self.de_registro[linha["registro"]] for linha in linhas}
+        return Counter(self.publicos[n]["classe"] for n in numeros if self.publicos[n]["classe"] != p.PESSOA_JURIDICA)
 
 
 def _classe_pelos_registros(dados: dict, registros: dict[int, dict], cadastro: CadastroDoMes) -> str | None:
@@ -282,7 +311,13 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
         documentos_mascarados={(dados["documento"], dados["forma"]) for chave, dados in grupos.items()
                                if classe_de[chave] != p.PESSOA_JURIDICA},
         nomes_exibidos={publico["nome"] for publico in publicos if publico["nome"]})
-    return Fornecedores(publicos, de_registro, nomes_mascarados, guarda)
+    por_raiz = defaultdict(list)
+    for numero, (_, dados) in enumerate(sorted(grupos.items())):
+        if numero in nomes_mascarados and dados["forma"] in m16.FORMAS_DE_CNPJ:
+            por_raiz[dados["documento"][:8]].append(numero)
+    mascarados_por_raiz = {raiz: (m16._mais_mascarada({publicos[n]["classe"] for n in numeros}),
+                                  frozenset().union(*(nomes_mascarados[n] for n in numeros))) for raiz, numeros in por_raiz.items()}
+    return Fornecedores(publicos, de_registro, nomes_mascarados, guarda, mascarados_por_raiz)
 
 
 def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | None, guarda: Guarda) -> bool:
@@ -312,11 +347,54 @@ def aplicar(linhas: list[dict], registros: dict[int, dict], cadastro: CadastroDo
         linha["fornecedor_classe"] = publico["classe"]
         linha["fornecedor_documento"] = publico["documento"]
         linha["fornecedor_nome"] = publico["nome"]
+        linha["fornecedor_ressalva"] = publico["ressalva"]
         linha["marca_omitida"] = marca_identifica(linha["marca"], fornecedores.nomes_mascarados.get(numero),
                                                   fornecedores.guarda)
         if linha["marca_omitida"]:
             linha["marca"] = None
     return fornecedores
+
+
+def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dict[str, int]], novas: list[dict],
+                      fornecedores: Fornecedores, comparavel: Callable[[dict], bool]) -> tuple[Fornecedores, dict]:
+    """Aplica às linhas mantidas de uma versão anterior o que a coleta nova sabe de quem não pode ter nome.
+
+    Um CNPJ exibido na versão anterior pode ser de uma pessoa só no cadastro usado agora. Se a coleta nova
+    mascara algum CNPJ da mesma raiz, a linha mantida perde o nome e o documento e fica com a classe nova. Quem
+    já estava sem nome continua sem nome. A guarda passa a conhecer também o nome e o CNPJ que a versão anterior
+    mostrava, e a marca que identificaria um deles sai das linhas mantidas e das novas.
+
+    Muda as linhas. Devolve os fornecedores das duas partes juntas e quantos perderam o nome. Cada um deles era
+    contado à parte dos que já não tinham nome, então a contagem de distintos do grupo continua exata.
+    """
+    distintos = {grupo: dict(classes) for grupo, classes in distintos.items()}
+    perderam: dict[str, set[str]] = defaultdict(set)  # documento: nomes que a versão anterior mostrava
+    nomes_da_linha, por_grupo = {}, defaultdict(set)
+    for linha in mantidas:
+        documento = linha["fornecedor_documento"]
+        if documento is None or documento[:8] not in fornecedores.mascarados_por_raiz:
+            continue
+        classe, nomes = fornecedores.mascarados_por_raiz[documento[:8]]
+        perderam[documento].add(linha["fornecedor_nome"])
+        nomes_da_linha[linha["registro"]] = nomes | {linha["fornecedor_nome"]}
+        if comparavel(linha):
+            por_grupo[(linha["codigo"], linha["unidade"])].add((documento, classe))
+        linha.update(fornecedor_classe=classe, fornecedor_documento=None, fornecedor_nome=None, fornecedor_ressalva=None)
+    for grupo, do_grupo in por_grupo.items():
+        contagem = distintos.setdefault(grupo, {})
+        for _, classe in do_grupo:
+            contagem[classe] = contagem.get(classe, 0) + 1
+    guarda = fornecedores.guarda.com(
+        nomes_mascarados={nome for nomes in perderam.values() for nome in nomes},
+        documentos_mascarados={(documento, m16.forma_do_identificador(documento)) for documento in perderam},
+        nomes_exibidos={linha["fornecedor_nome"] for linha in mantidas if linha["fornecedor_nome"]})
+    marcas = 0
+    for linha in [*mantidas, *novas]:
+        if marca_identifica(linha["marca"], nomes_da_linha.get(linha["registro"]), guarda):
+            linha.update(marca=None, marca_omitida=True)
+            marcas += 1
+    return (replace(fornecedores, guarda=guarda, distintos_mantidos=distintos),
+            {"fornecedores": len(perderam), "registros": len(nomes_da_linha), "marcas": marcas})
 
 
 # ---------- lista de quem fornece ----------
@@ -326,27 +404,30 @@ def quem_fornece(linhas: list[dict], fornecedores: Fornecedores, limite: int = C
 
     Conta fornecedores distintos e a parcela dos preços de cada linha. `linhas` são as que entram nas
     estatísticas do grupo, então as parcelas somam o grupo inteiro. Quem passa de `limite` fornecedores
-    com nome fica somado em `demais_com_nome`.
+    com nome fica somado em `demais_com_nome`. Quem tem nome sai das próprias linhas; dos outros, só
+    `fornecedores` sabe quantos são.
     """
     total = len(linhas)
-    precos = Counter(fornecedores.de_registro[linha["registro"]] for linha in linhas)
+    exibidas = [linha for linha in linhas if linha["fornecedor_classe"] == p.PESSOA_JURIDICA]
+    linha_de = {linha["fornecedor_documento"]: linha for linha in exibidas}
+    precos = Counter(linha["fornecedor_documento"] for linha in exibidas)
+    precos_sem_nome = Counter(linha["fornecedor_classe"] for linha in linhas if linha["fornecedor_classe"] != p.PESSOA_JURIDICA)
+    distintos = fornecedores.distintos_sem_nome(linhas)
 
-    def soma(numeros) -> dict:
-        quantos = sum(precos[numero] for numero in numeros)
-        return {"fornecedores": len(numeros), "precos": quantos, "parcela": round(quantos / total, 4)}
+    def soma(quantos: int, dos_precos: int) -> dict:
+        return {"fornecedores": quantos, "precos": dos_precos, "parcela": round(dos_precos / total, 4)}
 
-    com_nome = sorted((n for n in precos if fornecedores.publicos[n]["classe"] == p.PESSOA_JURIDICA),
-                      key=lambda n: (-precos[n], fornecedores.publicos[n]["documento"]))
-    por_classe = defaultdict(list)
-    for numero in precos:
-        if fornecedores.publicos[numero]["classe"] != p.PESSOA_JURIDICA:
-            por_classe[fornecedores.publicos[numero]["classe"]].append(numero)
-    demais = com_nome[limite:]
+    def com_nome(documento: str) -> dict:
+        nome, ressalva = linha_de[documento]["fornecedor_nome"], linha_de[documento]["fornecedor_ressalva"]
+        return {"documento": documento, "nome": nome, **({"ressalva": ressalva} if ressalva else {}),
+                "precos": precos[documento], "parcela": round(precos[documento] / total, 4)}
+
+    em_ordem = sorted(precos, key=lambda documento: (-precos[documento], documento))
+    demais = em_ordem[limite:]
     return {
-        "fornecedores": len(precos), "precos": total,
-        "com_nome": [{**{k: v for k, v in fornecedores.publicos[n].items() if k in ("nome", "documento")},
-                      **({"ressalva": fornecedores.publicos[n]["ressalva"]} if fornecedores.publicos[n]["ressalva"] else {}),
-                      "precos": precos[n], "parcela": round(precos[n] / total, 4)} for n in com_nome[:limite]],
-        "demais_com_nome": soma(demais) if demais else None,
-        "sem_nome": [{"classe": classe, **soma(por_classe[classe])} for classe in p.MASCARADOS if classe in por_classe],
+        "fornecedores": len(precos) + sum(distintos.values()), "precos": total,
+        "com_nome": [com_nome(documento) for documento in em_ordem[:limite]],
+        "demais_com_nome": soma(len(demais), sum(precos[documento] for documento in demais)) if demais else None,
+        "sem_nome": [{"classe": classe, **soma(distintos[classe], precos_sem_nome[classe])}
+                     for classe in p.MASCARADOS if classe in precos_sem_nome],
     }

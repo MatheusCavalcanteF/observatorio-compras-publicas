@@ -6,11 +6,14 @@ terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
 Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE, TAG_RELEASE,
-CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
+RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
 
 Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
 público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
 canal de erro é a página de issues do repositório.
+
+RELEASE_ANTERIOR é a tag de uma versão já publicada. O fluxo baixa os anexos dela para `build/release-anterior`,
+e a geração mantém as classes que esta rodada não pediu. Vazia, o site sai só com as classes da rodada.
 
 Passos, na ordem: validar, coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta fica em
 `dados/coleta_workflow`, o site em `build/site` e os anexos em `build/release`.
@@ -35,6 +38,7 @@ from observatorio import cnpj, coletar, gerar, site
 COLETA = coletar.RAIZ / "dados" / "coleta_workflow"
 SITE = coletar.RAIZ / "build" / "site"
 RELEASE = coletar.RELEASE
+RELEASE_ANTERIOR = coletar.RAIZ / "build" / "release-anterior"
 
 # fullmatch em todas: com ^ e $, um valor terminado em quebra de linha passaria.
 _CODIGO = re.compile(r"[0-9]{1,10}")  # dez algarismos é o que cabe no nome de um Parquet
@@ -51,7 +55,8 @@ class ParametroInvalido(ValueError):
 
 @dataclass(frozen=True)
 class Parametros:
-    """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro."""
+    """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro, e `release_anterior`, quando o
+    site sai só com as classes da rodada."""
     classes: tuple[int, ...]
     mes_cnpj: str | None
     teto: int
@@ -60,6 +65,7 @@ class Parametros:
     tag: str | None
     canal: str
     canal_retirada: str | None
+    release_anterior: str | None = None
 
 
 # ---------- conferência ----------
@@ -94,16 +100,24 @@ def _teto(ambiente: Mapping[str, str]) -> int:
     return int(valor)
 
 
-def _tag(ambiente: Mapping[str, str], publicar_release: bool) -> str | None:
-    valor = ambiente.get("TAG_RELEASE", "")
+def _tag(ambiente: Mapping[str, str], nome: str) -> str | None:
+    valor = ambiente.get(nome, "")
     if not valor:
-        if publicar_release:
-            raise ParametroInvalido("TAG_RELEASE é obrigatória para criar a versão")
         return None
     if not _TAG.fullmatch(valor) or ".." in valor or valor.endswith((".", ".lock")):  # as três últimas o Git recusa
-        raise ParametroInvalido("TAG_RELEASE só pode ter letras sem acento, algarismos, ponto, sublinhado e hífen, começa por "
+        raise ParametroInvalido(f"{nome} só pode ter letras sem acento, algarismos, ponto, sublinhado e hífen, começa por "
                                 "letra ou algarismo e precisa ser um nome de tag que o Git aceite")
     return valor
+
+
+def _tags(ambiente: Mapping[str, str], publicar_release: bool) -> tuple[str | None, str | None]:
+    """A tag da versão nova e a da anterior."""
+    nova, anterior = _tag(ambiente, "TAG_RELEASE"), _tag(ambiente, "RELEASE_ANTERIOR")
+    if publicar_release and nova is None:
+        raise ParametroInvalido("TAG_RELEASE é obrigatória para criar a versão")
+    if publicar_release and nova == anterior:
+        raise ParametroInvalido("TAG_RELEASE precisa ser diferente de RELEASE_ANTERIOR: a versão nova não substitui a que ela usa")
+    return nova, anterior
 
 
 def _endereco(ambiente: Mapping[str, str], nome: str, obrigatorio: bool) -> str | None:
@@ -136,10 +150,11 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
     canal_retirada = _endereco(ambiente, "CANAL_RETIRADA_URL", publicar_site)
     if canal_retirada and _NO_GITHUB.fullmatch(canal_retirada):
         raise ParametroInvalido("CANAL_RETIRADA_URL precisa ser um formulário privado, e o que se escreve no GitHub é público")
+    tag, release_anterior = _tags(ambiente, publicar_release)
     return Parametros(
         classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
-        publicar_site=publicar_site, publicar_release=publicar_release, tag=_tag(ambiente, publicar_release),
-        canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada)
+        publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
+        canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior)
 
 
 # ---------- passos ----------
@@ -151,7 +166,8 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
     """Os programas de cada passo, com os argumentos em lista."""
     mes = parametros.mes_cnpj
     da_coleta = ["--coleta", str(COLETA)]
-    da_geracao = [*da_coleta, *(["--cnpj", str(cnpj.pasta_do_mes(mes))] if mes else ["--sem-cadastro"])]
+    da_geracao = [*da_coleta, *(["--cnpj", str(cnpj.pasta_do_mes(mes))] if mes else ["--sem-cadastro"]),
+                  *(["--base-release", str(RELEASE_ANTERIOR)] if parametros.release_anterior else [])]
     canais = ["--canal", parametros.canal]
     if parametros.canal_retirada:
         canais += ["--canal-retirada", parametros.canal_retirada]

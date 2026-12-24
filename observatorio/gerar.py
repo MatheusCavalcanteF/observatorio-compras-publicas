@@ -7,6 +7,9 @@ pasta mensal preparada por `cnpj.py`, que cobre qualquer coleta; fornecedor fora
 geração. Com --sem-cadastro, o cadastro não é lido e nenhum fornecedor sai com nome: é a saída para quando
 os arquivos do CNPJ não estão disponíveis.
 
+Com --base-release, as classes que a coleta não pediu são mantidas da pasta de anexos de uma versão anterior, e
+o site sai com as duas partes (`acervo.py`). A pasta é conferida inteira antes de qualquer outra leitura.
+
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
 versão anterior. Se algo falha, a versão anterior continua como estava.
@@ -14,6 +17,7 @@ versão anterior. Se algo falha, a versão anterior continua como estava.
 As medidas da geração vão para um arquivo fora da pasta do site, só com contagens.
 
 Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
+                                    [--base-release pasta]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -27,7 +31,7 @@ from collections import Counter
 from pathlib import Path
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
-from observatorio import coletar, exportar, fornecedores, precos, site
+from observatorio import acervo, coletar, exportar, fornecedores, precos, site
 
 SAIDA = Path(__file__).resolve().parent.parent / "build" / "fase1"
 
@@ -52,25 +56,39 @@ def carga_do_cache() -> exportar.Carga:
                           totais_por_pdm=por_pdm, totais_por_codigo=por_codigo)
 
 
-def entrada(coleta: Path | None = None, sem_cadastro: bool = False,
-            cnpj: Path | None = None) -> tuple[exportar.Carga, fornecedores.CadastroDoMes]:
-    """A carga e o cadastro de uma geração.
+def entrada(coleta: Path | None = None, sem_cadastro: bool = False, cnpj: Path | None = None,
+            base: Path | None = None) -> tuple[exportar.Carga, fornecedores.CadastroDoMes, exportar.Anterior | None]:
+    """A carga, o cadastro e a versão anterior de uma geração.
 
     A carga vem do cache da investigação ou de uma pasta de coleta. O cadastro vem dos intermediários da
-    investigação, de uma pasta mensal de `cnpj.py` ou de lugar nenhum, com todos mascarados.
+    investigação, de uma pasta mensal de `cnpj.py` ou de lugar nenhum, com todos mascarados. A versão anterior é
+    a primeira a ser conferida: se ela não serve, nada mais é lido.
     """
     if cnpj and sem_cadastro:
         raise coletar.PedidoInvalido("--cnpj e --sem-cadastro não podem ser usados juntos: um pede o cruzamento, o outro o dispensa")
+    anterior = coletar.carregar_base(base) if base else None
     carga = coletar.carregar_carga(coleta) if coleta else carga_do_cache()
     if sem_cadastro:
-        return carga, fornecedores.SEM_CADASTRO
+        return carga, fornecedores.SEM_CADASTRO, anterior
     registros = precos.juntar(carga.lotes)["registros"]
-    return carga, fornecedores.cadastro_do_mes(cnpj, registros, coleta) if cnpj else fornecedores.cadastro_local(registros)
+    cadastro = fornecedores.cadastro_do_mes(cnpj, registros, coleta) if cnpj else fornecedores.cadastro_local(registros)
+    return carga, cadastro, anterior
+
+
+def tratar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, anterior: exportar.Anterior | None = None) -> exportar.Tratados:
+    """A carga tratada, somada às classes mantidas da versão anterior, se houver uma."""
+    tratados = exportar.tratar(carga, cadastro)
+    return acervo.acumular(tratados, anterior) if anterior else tratados
 
 
 def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: int, varridos: int, teto: int) -> dict:
-    """Contagens da geração. Nada aqui identifica fornecedor."""
-    linhas, publicos = tratados.linhas, tratados.fornecedores.publicos
+    """Contagens da geração. Nada aqui identifica fornecedor.
+
+    Os fornecedores distintos são os da coleta. Das classes mantidas só dá para contar os que têm nome: quem está
+    sem nome não tem identificador na versão anterior e pode ser alguém da coleta nova.
+    """
+    linhas, publicos, anterior = tratados.linhas, tratados.fornecedores.publicos, tratados.anterior
+    da_coleta = "" if anterior is None else "_da_coleta"
     atipicos = [linha for linha in linhas if linha["valor_atipico"]]
     conferir = [linha for linha in linhas if linha["unidade_a_conferir"]]
     arquivos = [caminho for caminho in pasta.rglob("*") if caminho.is_file()]
@@ -86,8 +104,13 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
         "unidade_a_conferir_por_motivo": dict(sorted(Counter(linha["motivo_da_unidade"] for linha in conferir).items())),
         "unidade_a_conferir_e_valor_atipico": sum(1 for linha in conferir if linha["valor_atipico"]),
         "marcas_omitidas": sum(1 for linha in linhas if linha["marca_omitida"]),
-        "fornecedores": len(publicos), "fornecedores_por_classe": dict(sorted(Counter(f["classe"] for f in publicos).items())),
+        f"fornecedores{da_coleta}": len(publicos),
+        f"fornecedores_por_classe{da_coleta}": dict(sorted(Counter(f["classe"] for f in publicos).items())),
         "registros_por_classe_de_fornecedor": dict(sorted(Counter(linha["fornecedor_classe"] for linha in linhas).items())),
+        **({"versao_anterior": {
+            "sha256": anterior.sha256, "classes_mantidas": sorted(anterior.origens), "classes_substituidas": sorted(anterior.substituidas),
+            "registros_mantidos": len(anterior.linhas), "perderam_o_nome": anterior.perderam_o_nome,
+            "fornecedores_com_nome": len({linha["fornecedor_documento"] for linha in anterior.linhas} - {None})}} if anterior else {}),
         "conciliacao": {chave: valor for chave, valor in conciliacao.items() if chave != "por_pdm"},
         "pdms_conciliados": sum(1 for linha in conciliacao["por_pdm"] if linha["fechou"]),
         "paginas_html": paginas, "arquivos_varridos": varridos, "por_formato": exportar.tamanho_por_formato(pasta),
@@ -116,13 +139,13 @@ def _trocar(nova: Path, saida: Path) -> None:
 
 
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
-          canal: str | None = None, canal_retirada: str | None = None) -> dict:
+          canal: str | None = None, canal_retirada: str | None = None, anterior: exportar.Anterior | None = None) -> dict:
     """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas."""
     if not _pode_substituir(saida):
         raise SaidaOcupada(f"{saida} tem arquivos que não são de uma geração anterior; escolha outra pasta")
     canal = site.canal_valido(canal)
     canal_retirada = site.canal_valido(canal_retirada)
-    tratados = exportar.tratar(carga, cadastro)
+    tratados = tratar(carga, cadastro, anterior)
     nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
     try:
@@ -145,13 +168,14 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--coleta", type=Path, help="pasta de uma coleta terminada; sem ela, o cache das medições 5 e 6")
     leitor.add_argument("--cnpj", type=Path, help="pasta mensal preparada por observatorio.cnpj; sem ela, a da investigação")
     leitor.add_argument("--sem-cadastro", action="store_true", help="não lê o cadastro do CNPJ e mascara todos os fornecedores")
+    leitor.add_argument("--base-release", type=Path, help="pasta com os anexos de uma versão anterior; mantém as classes que a coleta não pediu")
     opcoes = leitor.parse_args(argumentos)
     try:
-        carga, cadastro = entrada(opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj)
+        carga, cadastro, anterior = entrada(opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj, opcoes.base_release)
     except coletar.PedidoInvalido as erro:
         leitor.error(str(erro))
     saida = opcoes.saida.resolve()
-    medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada)
+    medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)
     saida.with_name(saida.name + "-medidas.json").write_text(texto + "\n", encoding="utf-8", newline="\n")
     print(texto)

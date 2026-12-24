@@ -14,6 +14,7 @@ from collections import namedtuple
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pyarrow.parquet as pq
 import pytest
 
 from investigacao import cadastro_cnpj as cad
@@ -693,7 +694,7 @@ def test_da_coleta_nova_aos_anexos_com_nome_de_pessoa_juridica(cruzada, receita,
 
 def _linhas(site: Path) -> list[dict]:
     return [linha for arquivo in (site / "dados" / "parquet").rglob("*.parquet")
-            for linha in coletar.pq.ParquetFile(arquivo).read().to_pylist()]
+            for linha in pq.ParquetFile(arquivo).read().to_pylist()]
 
 
 def test_site_com_o_indice_e_igual_ao_do_cadastro_em_memoria(cruzada, tmp_path):

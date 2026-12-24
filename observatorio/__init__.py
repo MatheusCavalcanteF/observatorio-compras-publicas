@@ -5,6 +5,7 @@
 - `exportar.py`: Parquet, JSON e CSV já mascarados, manifesto, conciliação e travas;
 - `site.py`: páginas estáticas, montadas só a partir dos JSON já mascarados;
 - `gerar.py`: a geração inteira a partir do cache local ou de uma coleta pronta, sem rede;
+- `acervo.py`: o que uma versão guarda para a rodada seguinte e a junção das classes mantidas com a coleta nova;
 - `coletar.py`: coleta retomável, com checkpoint por consulta, e anexos de versão com o acervo mascarado;
 - `cnpj.py`: arquivos mensais do CNPJ e o índice que cruza qualquer coleta com eles;
 - `publicar.py`: entradas do fluxo de publicação, conferidas antes de cada passo.

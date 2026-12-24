@@ -43,6 +43,11 @@ on:
         required: false
         default: ""
         type: string
+      release_anterior:
+        description: Tag da versão anterior, para manter as classes que esta rodada não pede. Vazio troca o site inteiro
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -65,6 +70,7 @@ jobs:
       PUBLICAR_SITE: ${{ inputs.publicar_site }}
       PUBLICAR_RELEASE: ${{ inputs.publicar_release }}
       TAG_RELEASE: ${{ inputs.tag_release }}
+      RELEASE_ANTERIOR: ${{ inputs.release_anterior }}
       CANAL_URL: ${{ vars.CANAL_URL }}
       CANAL_RETIRADA_URL: ${{ vars.CANAL_RETIRADA_URL }}
     steps:
@@ -86,6 +92,18 @@ jobs:
       - name: Conferir as entradas
         run: python -m observatorio.publicar validar
 
+      # Antes da coleta: uma tag errada ou um anexo corrompido param aqui, sem gastar pedido às fontes. O token só
+      # existe neste passo, com a permissão de leitura do job.
+      - name: Baixar os anexos da versão anterior
+        if: inputs.release_anterior != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$RELEASE_ANTERIOR" --dir build/release-anterior
+
+      - name: Conferir os anexos da versão anterior
+        if: inputs.release_anterior != ''
+        run: python -m observatorio.coletar verificar-release build/release-anterior
+
       # observatorio.coletar coletar, com as classes e o teto pedidos.
       - name: Coletar as classes
         run: python -m observatorio.publicar coletar
@@ -94,7 +112,7 @@ jobs:
       - name: Cruzar com o cadastro do CNPJ
         run: python -m observatorio.publicar cadastro
 
-      # observatorio.gerar, com --cnpj ou --sem-cadastro e os canais.
+      # observatorio.gerar, com --cnpj ou --sem-cadastro, os canais e, se houver versão anterior, --base-release.
       - name: Gerar o site
         run: python -m observatorio.publicar gerar
 

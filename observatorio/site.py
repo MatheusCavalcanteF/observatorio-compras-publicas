@@ -451,11 +451,20 @@ def _cobertura_do_material(material: dict) -> str:
             f"não estão aqui.{detalhe}</p>")
 
 
+def _mantidas(conteudo: dict) -> dict | None:
+    """As contagens das classes mantidas de uma publicação anterior; None se tudo é da mesma coleta."""
+    anterior = conteudo.get("versao_anterior")
+    return anterior if anterior and anterior["classes"] else None
+
+
 def procedencia_do(conteudo: dict, coleta: str) -> str:
     periodo = conteudo["periodo"]
     compras = f' Compras de {data(periodo[0])} a {data(periodo[1])}.' if periodo else ""
     cadastro = conteudo["cadastro_do_cnpj"]
     receita = f" Fornecedores conferidos no cadastro do CNPJ de {mes_e_ano(cadastro)}." if cadastro else ""
+    if not cadastro and conteudo.get("cadastros_do_cnpj"):
+        meses = " ou ".join(mes_e_ano(mes) for mes in conteudo["cadastros_do_cnpj"])
+        receita = f" Fornecedores conferidos no cadastro do CNPJ de {meses}, conforme a classe."
     return f'Fonte: {e(conteudo["fonte"])}.{compras} Última coleta: {data(coleta)}.{receita}'
 
 
@@ -504,7 +513,9 @@ def _tabela_de_materiais(materiais: list[dict], legenda: str) -> str:
 def pagina_inicial(indice: dict) -> str:
     materiais = indice["materiais"]
     maiores = sorted(materiais, key=lambda m: (-m["registros"], int(m["pdm"])))[:MAIORES_NA_INICIAL]
-    periodo = indice["periodo"]
+    periodo, mantidas = indice["periodo"], _mantidas(indice)
+    de_antes = (f' {plural(mantidas["registros"], "registro é", "registros são")} de coletas anteriores, e cada página diz a data da '
+                "coleta dela." if mantidas else "")
     corpo = f'''<h1>Quanto o poder público pagou por um material</h1>
 <p class="guia">Mediana e faixa de preços por código e unidade, quem fornece, e um link para cada compra original.</p>
 <div class="busca" role="search" id="caixa-de-busca" hidden>
@@ -518,7 +529,7 @@ def pagina_inicial(indice: dict) -> str:
 <p>{COBERTURA}</p>
 <p>Esta carga ainda é parcial: {plural(indice["registros"], "registro de preço", "registros de preço")} de
 {plural(len(materiais), "material", "materiais")}{f", de compras feitas entre {data(periodo[0])} e {data(periodo[1])}" if periodo else ""}.
-Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice["coleta_fim"])}</strong>.</p>
+Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice["coleta_fim"])}</strong>.{de_antes}</p>
 <h2>Materiais com mais registros nesta carga</h2>
 {_tabela_de_materiais(maiores, "O número de registros reflete o que já foi coletado, não o tamanho da compra")}
 <p><a href="materiais.html">Ver os {inteiro(len(materiais))} materiais</a></p>'''
@@ -557,6 +568,14 @@ def pagina_dos_dados(manifesto: dict, conciliacao: dict) -> str:
                f'<a href="{e(a["arquivo"])}" download="classe-{int(a["classe"])}-{e(a["ano"])}.parquet">baixar</a>'] for a in parquet]
     colunas = [[f"<code>{e(c['nome'])}</code>", e(COLUNAS_EXPLICADAS[c["nome"]]), e(c["tipo"])]
                for c in manifesto["colunas_do_parquet"]]
+    classes = ""
+    if _mantidas(manifesto):
+        por_classe = [[f'{int(c["classe"])}, {e(c["nome_da_classe"])}', inteiro(c["registros"]), data(c["coleta_fim"]),
+                       mes_e_ano(c["cadastro_do_cnpj"]) if c["cadastro_do_cnpj"] else "não usado"] for c in manifesto["classes"]]
+        classes = f'''<h2 id="classes">Classes</h2>
+<p>Cada classe vem inteira de uma coleta só. As que não entraram na mais recente foram mantidas da publicação anterior.</p>
+{tabela(["Classe", "Registros", "Coleta", "Cadastro do CNPJ"], por_classe, "Data da coleta e mês do cadastro de cada classe", (1,), texto=(0,))}
+'''
     corpo = f'''<h1>Baixar dados</h1>
 <p class="guia">Todos os registros desta carga em Parquet, um arquivo por classe e ano da compra. Os arquivos já saem com os
 fornecedores mascarados.</p>
@@ -564,7 +583,7 @@ fornecedores mascarados.</p>
 A <a href="dados/conciliacao.json">conciliação</a> mostra, por material, que os {inteiro(conciliacao["registros_de_entrada"])}
 registros coletados são os {inteiro(conciliacao["registros_gravados"])} gravados, com a mesma soma de preço vezes quantidade.
 O CSV de cada material está na página dele.</p>
-<h2>Arquivos</h2>
+{classes}<h2>Arquivos</h2>
 {tabela(["Classe", "Ano", "Registros", "Tamanho", "Arquivo"], linhas, "Arquivos Parquet por classe e ano", (2, 3), texto=(0,))}
 <h2>Colunas</h2>
 {tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}'''
@@ -600,7 +619,17 @@ def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None 
                           canal_retirada: str | None = None) -> str:
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
     multiplo = numero(float(precos.MULTIPLO))
-    cadastro = manifesto["cadastro_do_cnpj"]
+    cadastro, mantidas = manifesto["cadastro_do_cnpj"], _mantidas(manifesto)
+    edicao = f", na edição de {mes_e_ano(cadastro)}" if cadastro else ""
+    if not cadastro and manifesto.get("cadastros_do_cnpj"):
+        edicao = ', na edição usada em cada classe, que está em <a href="dados.html#classes">Baixar dados</a>'
+    de_antes = (f'''<p>{plural(mantidas["classes"], "classe foi mantida", "classes foram mantidas")} de uma publicação anterior, porque não
+{"entrou" if mantidas["classes"] == 1 else "entraram"} na última coleta. A data da coleta e o cadastro de cada classe estão em <a
+href="dados.html#classes">Baixar dados</a>. Uma classe nunca mistura duas coletas. Quem perde o direito de aparecer com nome numa coleta
+nova perde o nome também nas classes mantidas.</p>
+''' if mantidas else "")
+    conferidos = (f''' Dos gravados, {inteiro(mantidas["registros"])} são de classes mantidas e foram comparados com o que a publicação
+anterior declarou.''' if mantidas else "")
     corpo = f'''<h1>Metodologia</h1>
 <p class="guia">De onde vêm os números, quais contas são feitas e o que fica de fora.</p>
 
@@ -609,7 +638,7 @@ def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None 
 <p>A carga atual é parcial. Ela tem {plural(manifesto["registros"], "registro", "registros")}, e a última coleta terminou em
 {data(manifesto["coleta_fim"])}. As datas de coleta seguem o horário UTC. Cada página de material diz quantos registros a fonte
 informa e quantos foram usados. Por isso, o número de registros de um material não diz quanto o governo comprou dele.</p>
-<p>Os valores são os da época da compra, sem correção pela inflação.</p>
+{de_antes}<p>Os valores são os da época da compra, sem correção pela inflação.</p>
 
 <h2 id="unidade">Código e unidade</h2>
 <p>Um preço só é comparado com outros do mesmo código de catálogo e da mesma unidade de fornecimento. Quilo, pacote de 500 gramas
@@ -645,7 +674,7 @@ uma unidade.</li>
 quando a quantidade é maior que 1.</p>
 
 <h2 id="fornecedores">Quem fornece, e quem fica sem nome</h2>
-<p>Só aparece com nome e CNPJ a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{f", na edição de {mes_e_ano(cadastro)}" if cadastro else ""}.
+<p>Só aparece com nome e CNPJ a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{edicao}.
 Os demais aparecem pela classe, com o número de fornecedores diferentes e a parcela dos preços:</p>
 <ul>
 <li><strong>pessoa física</strong>;</li>
@@ -667,7 +696,7 @@ algumas marcas legítimas. Nesta carga foram {plural(manifesto["marcas_omitidas"
 <h2 id="conferencia">Conferência</h2>
 <p>A cada geração, os registros coletados são comparados com os gravados, material por material, em quantidade e na soma de preço vezes
 quantidade. Se um deles não bate, o site não é gerado. Nesta carga: {inteiro(conciliacao["linhas_lidas"])} linhas lidas,
-{inteiro(conciliacao["repetidas"])} repetidas em mais de uma consulta e {inteiro(conciliacao["registros_gravados"])} registros gravados.
+{inteiro(conciliacao["repetidas"])} repetidas em mais de uma consulta e {inteiro(conciliacao["registros_gravados"])} registros gravados.{conferidos}
 O resultado está na <a href="dados/conciliacao.json">conciliação</a>.</p>
 <p>O CSV usa ponto e vírgula e vírgula decimal, abre direto na planilha em português e traz até {inteiro(LINHAS_NO_CSV)} registros por
 material, os mais recentes. A página mostra as {COMPRAS_RECENTES} compras mais recentes de cada grupo. O Parquet traz todas.</p>

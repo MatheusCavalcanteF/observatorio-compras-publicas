@@ -216,9 +216,14 @@ def marcar(linhas: list[dict]) -> None:
             linha["unidade_a_conferir"] = linha["motivo_da_unidade"] is not None
 
 
+def ordem(linha: dict) -> tuple:
+    """A posição da linha em todos os arquivos. O registro desempata, então a ordem é uma só."""
+    return linha["codigo"], linha["data"] or "", linha["item"], linha["registro"]
+
+
 def tratar(registros: dict[int, dict]) -> list[dict]:
     """Todas as linhas do esquema, marcadas e em ordem estável. O fornecedor entra depois."""
     linhas = [normalizar(registro) for registro in registros.values()]
-    linhas.sort(key=lambda linha: (linha["codigo"], linha["data"] or "", linha["item"], linha["registro"]))
+    linhas.sort(key=ordem)
     marcar(linhas)
     return linhas

@@ -547,10 +547,10 @@ def test_gerar_sem_opcao_nova_continua_no_cache_com_cadastro(tmp_path, capsys, m
 # ---------- anexos de versão ----------
 
 @pytest.fixture(scope="module")
-def modelo(tmp_path_factory) -> tuple[Path, fornecedores.Guarda]:
+def modelo(tmp_path_factory) -> tuple[Path, exportar.Tratados]:
     pasta = tmp_path_factory.mktemp("modelo") / "site"
     gerar.gerar(ficticio.carga(), ficticio.cadastro(), pasta)
-    return pasta, exportar.tratar(ficticio.carga(), ficticio.cadastro()).fornecedores.guarda
+    return pasta, exportar.tratar(ficticio.carga(), ficticio.cadastro())
 
 
 @pytest.fixture
@@ -559,13 +559,13 @@ def publicado(modelo, tmp_path) -> Path:
 
 
 @pytest.fixture
-def guarda(modelo):
+def tratados(modelo) -> exportar.Tratados:
     return modelo[1]
 
 
 @pytest.fixture
-def anexos(publicado, guarda, tmp_path) -> Path:
-    coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+def anexos(publicado, tratados, tmp_path) -> Path:
+    coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     return tmp_path / "anexos"
 
 
@@ -584,22 +584,24 @@ def sha(caminho: Path) -> str:
     return hashlib.sha256(caminho.read_bytes()).hexdigest()
 
 
-def test_release_leva_so_o_que_ja_esta_mascarado(publicado, guarda, tmp_path):
+def test_release_leva_so_o_que_ja_esta_mascarado(publicado, tratados, tmp_path):
     (publicado / "bruto.jsonl").write_text(ficticio.CPF, encoding="utf-8")
-    indice = coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+    indice = coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     pasta = tmp_path / "anexos"
     # Anexo de versão não tem pasta: a classe e o ano vão no nome.
-    assert {arquivo.name for arquivo in pasta.iterdir()} == PARQUETS | {"manifesto.json", "conciliacao.json", "release-manifesto.json"}
+    assert {arquivo.name for arquivo in pasta.iterdir()} == PARQUETS | {
+        "manifesto.json", "conciliacao.json", "release-manifesto.json", "acervo-complemento.parquet", "acervo-classes.json"}
     assert indice == ler(pasta / "release-manifesto.json")
     assert {a["arquivo"]: a["origem"] for a in indice["arquivos"]}["classe-7510-2026.parquet"] == "dados/parquet/classe-7510/2026.parquet"
     for arquivo in indice["arquivos"]:
-        assert (pasta / arquivo["arquivo"]).read_bytes() == (publicado / arquivo["origem"]).read_bytes()
+        if arquivo["origem"] not in coletar.SO_NA_VERSAO:
+            assert (pasta / arquivo["arquivo"]).read_bytes() == (publicado / arquivo["origem"]).read_bytes()
         assert (arquivo["bytes"], arquivo["sha256"]) == ((pasta / arquivo["arquivo"]).stat().st_size, sha(pasta / arquivo["arquivo"]))
     assert (indice["registros"], indice["coleta_fim"], indice["cadastro_do_cnpj"]) == (61, "2026-11-13T04:14:12Z", "2026-11")
     assert coletar.verificar_release(pasta) == indice
 
 
-def test_release_recusa_conciliacao_aberta(publicado, guarda, tmp_path):
+def test_release_recusa_conciliacao_aberta(publicado, tratados, tmp_path):
     caminho, manifesto = publicado / "dados" / "conciliacao.json", ler(publicado / "dados" / "manifesto.json")
     for mudanca in ({"fechou": False}, {"por_pdm": [{**linha, "fechou": False} for linha in ler(caminho)["por_pdm"]]}):
         gravar(caminho, {**ler(caminho), **mudanca})
@@ -608,7 +610,7 @@ def test_release_recusa_conciliacao_aberta(publicado, guarda, tmp_path):
                 arquivo.update(sha256=sha(caminho), bytes=caminho.stat().st_size)
         gravar(publicado / "dados" / "manifesto.json", manifesto)
         with pytest.raises(exportar.ConciliacaoAberta):
-            coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+            coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
         assert not (tmp_path / "anexos").exists()
 
 
@@ -621,10 +623,10 @@ def test_release_recusa_conciliacao_aberta(publicado, guarda, tmp_path):
     lambda s: (s / "dados/manifesto.json").unlink(),
     lambda s: (s / "dados/manifesto.json").write_text("{", encoding="utf-8"),
 ], ids=["parquet-trocado", "conciliacao-mudada", "falta", "sobra", "outro-formato", "sem-manifesto", "manifesto-quebrado"])
-def test_release_recusa_site_que_nao_bate_com_o_manifesto(publicado, guarda, tmp_path, estrago):
+def test_release_recusa_site_que_nao_bate_com_o_manifesto(publicado, tratados, tmp_path, estrago):
     estrago(publicado)
     with pytest.raises(coletar.ReleaseInvalido):
-        coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+        coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     assert [caminho.name for caminho in tmp_path.iterdir()] == ["site"]
 
 
@@ -643,29 +645,29 @@ def _refazer_manifesto(publicado: Path) -> None:
     gravar(publicado / "dados" / "manifesto.json", manifesto)
 
 
-def test_release_recusa_vazamento_mesmo_com_o_manifesto_certo(publicado, guarda, tmp_path):
+def test_release_recusa_vazamento_mesmo_com_o_manifesto_certo(publicado, tratados, tmp_path):
     _trocar_valor(publicado / "dados/parquet/classe-7510/2026.parquet", 1, marca=ficticio.NOMES_SECRETOS["mei"])
     _refazer_manifesto(publicado)
     with pytest.raises(exportar.DadoPessoalNaSaida) as erro:
-        coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+        coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     assert "classe-7510-2026.parquet" in str(erro.value) and "OCULTO" not in str(erro.value)
     assert [caminho.name for caminho in tmp_path.iterdir()] == ["site"]
 
 
-def test_release_nao_escreve_por_cima(publicado, guarda, tmp_path):
+def test_release_nao_escreve_por_cima(publicado, tratados, tmp_path):
     (tmp_path / "anexos").mkdir()
     (tmp_path / "anexos" / "meu.txt").write_text("importante", encoding="utf-8")
     with pytest.raises(coletar.ReleaseInvalido, match="vazia"):
-        coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+        coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     assert (tmp_path / "anexos" / "meu.txt").read_text(encoding="utf-8") == "importante"
 
 
 @pytest.mark.parametrize("limite,valor", [("ANEXOS_POR_VERSAO", 5), ("BYTES_POR_ANEXO", 1000)])
-def test_release_respeita_os_limites_de_anexo(publicado, guarda, tmp_path, monkeypatch, limite, valor):
+def test_release_respeita_os_limites_de_anexo(publicado, tratados, tmp_path, monkeypatch, limite, valor):
     assert (coletar.ANEXOS_POR_VERSAO, coletar.BYTES_POR_ANEXO) == (1000, 2 * 1024**3)
     monkeypatch.setattr(coletar, limite, valor)
     with pytest.raises(coletar.ReleaseInvalido, match="limite"):
-        coletar.preparar_release(publicado, tmp_path / "anexos", guarda)
+        coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
 
 
 # ---------- verificação ----------
@@ -977,7 +979,8 @@ def test_entradas_do_disparo_vem_com_as_travas_desligadas():
     assert {nome: (e["type"], e["required"], e.get("default")) for nome, e in entradas.items()} == {
         "classes": ("string", "true", None), "mes_cnpj": ("string", "false", '""'), "sem_cadastro": ("boolean", "false", "false"),
         "teto_requisicoes": ("string", "false", '"200"'), "publicar_site": ("boolean", "false", "false"),
-        "publicar_release": ("boolean", "false", "false"), "tag_release": ("string", "false", '""')}
+        "publicar_release": ("boolean", "false", "false"), "tag_release": ("string", "false", '""'),
+        "release_anterior": ("string", "false", '""')}
 
 
 def test_cada_job_tem_so_a_permissao_que_usa(jobs):
@@ -997,22 +1000,45 @@ def test_publicar_depende_da_construcao_e_da_trava(jobs):
 
 def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
     linhas = [linha.strip() for linha in _sem_comentarios(_ler_fluxo(PUBLICACAO)).split("\n") if "${{" in linha]
-    entradas = ("classes", "mes_cnpj", "sem_cadastro", "teto_requisicoes", "publicar_site", "publicar_release", "tag_release")
+    entradas = ("classes", "mes_cnpj", "sem_cadastro", "teto_requisicoes", "publicar_site", "publicar_release", "tag_release",
+                "release_anterior")
     esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
         nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL")}
     assert _bloco(jobs["construir"], "env", 4) == esperadas
     assert sorted(linhas) == sorted([*(f"{nome}: {valor}" for nome, valor in esperadas.items()),
-                                     "url: ${{ steps.deploy.outputs.page_url }}", "GH_TOKEN: ${{ github.token }}",
+                                     "url: ${{ steps.deploy.outputs.page_url }}", *["GH_TOKEN: ${{ github.token }}"] * 2,
                                      "TAG_RELEASE: ${{ inputs.tag_release }}"])
+
+
+BAIXAR_A_ANTERIOR = 'gh release download "$RELEASE_ANTERIOR" --dir build/release-anterior'
+
+
+def test_versao_anterior_so_e_baixada_se_pedida_e_e_conferida_antes_da_coleta(jobs):
+    """O token é o de leitura do job e só existe no passo que baixa. Sem a tag, os dois passos são pulados."""
+    passos = _passos(jobs["construir"])
+    validar, baixar, conferir, coletar_classes = (
+        next(i for i, passo in enumerate(passos) if comando in passo)
+        for comando in ("publicar validar", "gh release download", "verificar-release build/release-anterior", "publicar coletar"))
+    assert [baixar, conferir, coletar_classes] == [validar + 1, validar + 2, validar + 3]
+    for i in (baixar, conferir):
+        assert "        if: inputs.release_anterior != ''\n" in passos[i]
+    assert _bloco(passos[baixar], "env", 8) == {"GH_TOKEN": "${{ github.token }}"}
+    assert _blocos_run("      - " + passos[baixar]) == [BAIXAR_A_ANTERIOR]
+    assert [i for i, passo in enumerate(passos) if "GH_TOKEN" in passo or "github.token" in passo] == [baixar]
+    assert _bloco(jobs["construir"], "permissions", 4) == {"contents": "read"}
+    assert publicar.RELEASE_ANTERIOR == RAIZ / "build" / "release-anterior"
+    # Fora dos dois passos condicionais, nada mais no job depende de haver uma versão anterior.
+    assert len(re.findall(r"^        if: ", jobs["construir"], re.MULTILINE)) == 4
 
 
 def test_construcao_testa_e_confere_antes_de_coletar_e_verifica_antes_de_guardar(jobs):
     assert _blocos_run(jobs["construir"]) == [
         "python -m pip install -r requirements.txt", "python -m pytest -q", "python -m observatorio.publicar validar",
+        BAIXAR_A_ANTERIOR, "python -m observatorio.coletar verificar-release build/release-anterior",
         *(f"python -m observatorio.publicar {passo}" for passo in publicar.PASSOS),
         "python -m observatorio.coletar verificar-release build/release"]
     passos = _passos(jobs["construir"])
-    conferido = next(i for i, passo in enumerate(passos) if "verificar-release" in passo)
+    conferido = next(i for i, passo in enumerate(passos) if passo.rstrip().endswith("verificar-release build/release"))
     guardam = [i for i, passo in enumerate(passos) if "upload" in passo]
     assert guardam == [conferido + 1, conferido + 2] == [len(passos) - 2, len(passos) - 1]
 
@@ -1044,8 +1070,10 @@ def test_release_baixa_so_os_anexos_e_verifica_de_novo_antes_de_criar(jobs):
     assert _bloco(criar, "env", 8) == {"GH_TOKEN": "${{ github.token }}", "TAG_RELEASE": "${{ inputs.tag_release }}"}
     comando, = _blocos_run("      - " + criar)
     assert comando.startswith('gh release create "$TAG_RELEASE" build/release/* \\\n--target "$GITHUB_SHA" \\\n')
+    assert jobs["publicar_release"].count("github.token") == jobs["publicar_release"].count("GH_TOKEN") == 1
     texto = _sem_comentarios(_ler_fluxo(PUBLICACAO))
-    assert texto.count("github.token") == texto.count("GH_TOKEN") == texto.count("gh release") == 1
+    assert re.findall(r"\bgh +(\w+ \w+)", texto) == ["release download", "release create"]
+    assert texto.count("github.token") == texto.count("GH_TOKEN") == 2
 
 
 def test_anexo_de_cada_versao_tem_o_que_o_comando_da_release_envia(anexos):

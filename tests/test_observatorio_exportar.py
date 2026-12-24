@@ -222,6 +222,10 @@ CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{fic
     ("a.json", json.dumps({"sha256": ficticio.MEI})),               # a exceção do SHA-256 exige o formato dele
     ("a.json", json.dumps({"sha256": NOME})),
     ("a.json", json.dumps({"marca": "a" * 26 + ficticio.CPF + "b" * 27})),  # 64 caracteres, mas em outro campo
+    ("a.json", json.dumps({"valor_gravado": ficticio.CPF})),        # a das somas exige a parte decimal
+    ("a.json", json.dumps({"valor": CPF_PONTUADO})),
+    ("a.json", json.dumps({"valor": f"{ficticio.CPF}."})),
+    ("a.json", json.dumps({"marca": f"{ficticio.CPF}.50"})),        # e só vale nos campos de soma
     ("a.csv", f"a;b\r\n1;{MEI_PONTUADO}\r\n"),
     ("a.csv", f'a;b\r\n1;"{NOME}"\r\n'),
     ("a.html", f"<p>{NOME}</p>"),
@@ -247,6 +251,14 @@ def test_varredura_le_o_parquet(tmp_path, coluna):
     pq.write_table(pa.table({"coluna": coluna}), tmp_path / "a.parquet")
     with pytest.raises(exportar.DadoPessoalNaSaida, match="a.parquet"):
         exportar.varrer(tmp_path, GUARDA)
+
+
+def test_soma_acima_de_dez_bilhoes_nao_e_tomada_por_cpf(tmp_path):
+    carga = exportar.Carga([[registro(1, precoUnitario=123.45, quantidade=1e8)]], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z")
+    tratados = exportar.tratar(carga, ficticio.cadastro())
+    conciliacao = exportar.gravar_dados(tratados, tmp_path)
+    assert len(conciliacao["valor_gravado"].split(".")[0]) == 11
+    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 6
 
 
 def test_varredura_aceita_o_que_pode_sair(tmp_path):

@@ -1,5 +1,6 @@
 """Parâmetros e passos do fluxo de publicação. As fontes são falsas e qualquer conexão é recusada."""
 import json
+import shutil
 import socket
 from collections import namedtuple
 from urllib.parse import urlsplit
@@ -18,7 +19,7 @@ FORMULARIO = "https://formulario.exemplo.org/retirada?id=1"
 
 # O que o runner entrega quando o formulário sai com os valores padrão e as variáveis do repositório não existem.
 ENSAIO = {"CLASSES": "2340", "MES_CNPJ": MES, "SEM_CADASTRO": "false", "TETO_REQUISICOES": "200", "PUBLICAR_SITE": "false",
-          "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
+          "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "", "RELEASE_ANTERIOR": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
           "GITHUB_REPOSITORY": "exemplo/observatorio"}
 PUBLICACAO = {**ENSAIO, "PUBLICAR_SITE": "true", "PUBLICAR_RELEASE": "true", "TAG_RELEASE": "dados-2026-12-23",
               "CANAL_URL": ISSUES, "CANAL_RETIRADA_URL": FORMULARIO}
@@ -37,7 +38,7 @@ def sem_rede(monkeypatch):
 def test_ensaio_usa_as_issues_do_repositorio_e_dispensa_o_canal_de_retirada():
     parametros = publicar.conferir(ENSAIO)
     assert parametros == publicar.Parametros(classes=(2340,), mes_cnpj=MES, teto=200, publicar_site=False, publicar_release=False,
-                                             tag=None, canal=ISSUES, canal_retirada=None)
+                                             tag=None, canal=ISSUES, canal_retirada=None, release_anterior=None)
 
 
 def test_publicacao_com_os_dois_canais_e_tag():
@@ -117,12 +118,27 @@ def test_release_sem_tag_e_recusada():
 
 
 # As que começam com hífen virariam opção do gh; as demais do fim da lista o Git não aceita como nome de tag.
-@pytest.mark.parametrize("tag", ["dados 1", "dados/1", "dados;id", "$(id)", "`id`", "dados\n", "dados\nid", "dados#1", "dádos", "a&b",
-                                 "--draft", "-R", ".dados", "dados..1", "dados.", "dados.lock"])
+@pytest.mark.parametrize("tag", [" ", "dados 1", "dados/1", "../dados", "dados;id", "$(id)", "`id`", "$RELEASE_ANTERIOR", "dados\n",
+                                 "dados\nid", "dados\r", "dados#1", "dádos", "a&b", "a|b", "*", "'a'", '"a"', "--draft", "--dir", "-R",
+                                 "-", ".dados", "..", "dados..1", "dados.", "dados.lock"])
+@pytest.mark.parametrize("nome", ["TAG_RELEASE", "RELEASE_ANTERIOR"])
 @pytest.mark.parametrize("publicar_release", ["true", "false"])
-def test_tag_invalida_e_recusada_mesmo_no_ensaio(tag, publicar_release):
-    with pytest.raises(publicar.ParametroInvalido, match="TAG_RELEASE"):
-        publicar.conferir({**PUBLICACAO, "TAG_RELEASE": tag, "PUBLICAR_RELEASE": publicar_release})
+def test_tag_invalida_e_recusada_mesmo_no_ensaio(nome, tag, publicar_release):
+    with pytest.raises(publicar.ParametroInvalido, match=nome):
+        publicar.conferir({**PUBLICACAO, nome: tag, "PUBLICAR_RELEASE": publicar_release})
+
+
+def test_versao_anterior_e_opcional_e_vale_no_ensaio():
+    assert publicar.conferir(PUBLICACAO).release_anterior is None
+    for ambiente in (ENSAIO, PUBLICACAO):
+        assert publicar.conferir({**ambiente, "RELEASE_ANTERIOR": "dados-2026-11-30"}).release_anterior == "dados-2026-11-30"
+
+
+def test_versao_nova_nao_pode_ter_a_tag_da_anterior():
+    iguais = {"TAG_RELEASE": "dados-1", "RELEASE_ANTERIOR": "dados-1"}
+    with pytest.raises(publicar.ParametroInvalido, match="TAG_RELEASE.*RELEASE_ANTERIOR"):
+        publicar.conferir({**PUBLICACAO, **iguais})
+    assert publicar.conferir({**ENSAIO, **iguais}).release_anterior == "dados-1"  # sem criar versão, não há conflito
 
 
 @pytest.mark.parametrize("nome", ["CANAL_URL", "CANAL_RETIRADA_URL"])
@@ -162,7 +178,7 @@ def test_ensaio_sem_canal_precisa_do_nome_do_repositorio(repositorio):
         publicar.conferir({**ENSAIO, "GITHUB_REPOSITORY": repositorio})
 
 
-@pytest.mark.parametrize("nome", [nome for nome in ENSAIO if nome not in ("GITHUB_REPOSITORY", "TAG_RELEASE")])
+@pytest.mark.parametrize("nome", [nome for nome in ENSAIO if nome not in ("GITHUB_REPOSITORY", "TAG_RELEASE", "RELEASE_ANTERIOR")])
 def test_variavel_que_o_fluxo_deixou_de_passar_nao_vira_padrao(nome):
     ambiente = {chave: valor for chave, valor in PUBLICACAO.items() if chave != nome}
     with pytest.raises(publicar.ParametroInvalido, match=nome):
@@ -198,6 +214,20 @@ def test_comandos_sem_cadastro_nao_vao_a_receita():
     assert feitos["preparar-release"][0][1][-1] == "--sem-cadastro"
 
 
+def test_versao_anterior_vai_para_a_geracao_e_para_os_anexos():
+    base = ["--base-release", str(publicar.RELEASE_ANTERIOR)]
+    sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"})
+    for passo in ("gerar", "preparar-release"):
+        (_, argumentos), = com[passo]
+        assert "--base-release" not in str(sem[passo])
+        inicio = argumentos.index("--base-release")
+        assert argumentos[inicio:inicio + 2] == base
+        assert argumentos[:inicio] + argumentos[inicio + 2:] == sem[passo][0][1]
+    assert (com["coletar"], com["cadastro"]) == (sem["coletar"], sem["cadastro"])  # a tag não chega à coleta
+    assert "dados-1" not in str(com)
+    assert publicar.RELEASE_ANTERIOR == coletar.RAIZ / "build" / "release-anterior"
+
+
 def test_a_coleta_bruta_fica_em_dados_e_as_saidas_fora_dela():
     assert publicar.COLETA == coletar.RAIZ / "dados" / "coleta_workflow" == coletar._conferir_pasta(publicar.COLETA)
     assert (publicar.SITE, publicar.RELEASE) == (coletar.RAIZ / "build" / "site", coletar.RAIZ / "build" / "release")
@@ -209,7 +239,7 @@ def test_validar_mostra_os_parametros_aceitos(capsys):
     assert publicar.main(["validar"], PUBLICACAO) == 0
     assert json.loads(capsys.readouterr().out) == {
         "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
-        "canal": ISSUES, "canal_retirada": FORMULARIO}
+        "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None}
 
 
 @pytest.mark.parametrize("passo", ["validar", "coletar", "cadastro", "gerar", "preparar-release"])
@@ -241,7 +271,7 @@ def runner(tmp_path, monkeypatch):
     monkeypatch.setattr(coletar.time, "sleep", lambda segundos: None)
     monkeypatch.setattr(cnpj, "PASTA_DESTINO", tmp_path / "cnpj")
     monkeypatch.setattr(cnpj.shutil, "disk_usage", lambda pasta: namedtuple("uso", "total used free")(10**12, 0, 10**12))
-    for nome, pasta in (("COLETA", "coleta"), ("SITE", "site"), ("RELEASE", "release")):
+    for nome, pasta in (("COLETA", "coleta"), ("SITE", "site"), ("RELEASE", "release"), ("RELEASE_ANTERIOR", "release-anterior")):
         monkeypatch.setattr(publicar, nome, tmp_path / pasta)
     return namedtuple("Runner", "pasta compras receita")(tmp_path, compras, receita)
 
@@ -279,6 +309,33 @@ def test_ensaio_de_ponta_a_ponta_sem_cadastro(runner, capsys):
     assert not _segredos_em(_textos(runner.pasta / "site"))
     # A página do ensaio avisa que falta o formulário privado.
     assert "ainda não publicada" in (runner.pasta / "site" / "metodologia.html").read_text(encoding="utf-8")
+
+
+def test_duas_publicacoes_acumulam_as_classes(runner, capsys):
+    """A segunda rodada parte só dos anexos da primeira: o runner não guarda a coleta bruta."""
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510"}, runner.pasta)
+    (runner.pasta / "release").rename(runner.pasta / "release-anterior")
+    for nome in ("coleta", "site"):
+        shutil.rmtree(runner.pasta / nome)
+    runner.compras.pedidos.clear()
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "8110", "TAG_RELEASE": "dados-2", "RELEASE_ANTERIOR": "dados-1"}, runner.pasta)
+    saida = capsys.readouterr()
+    assert not _segredos_em(saida.out + saida.err)
+    assert "classe-7510" not in str(runner.compras.pedidos) and "pdm-500" not in str(runner.compras.pedidos)
+    manifesto = json.loads((runner.pasta / "site" / "dados" / "manifesto.json").read_text(encoding="utf-8"))
+    assert {c["classe"]: (c["origem"], c["registros"]) for c in manifesto["classes"]} == {
+        7510: ("versão anterior", 58), 8110: ("coleta", 3)}
+    for publicada in ("site", "release"):
+        assert not _segredos_em(_textos(runner.pasta / publicada))
+    assert {a.stem for a in (runner.pasta / "site" / "material").iterdir()} == {"500", "600"}
+
+
+def test_versao_anterior_que_nao_foi_baixada_para_a_geracao(runner):
+    ambiente = {**ENSAIO, "CLASSES": "7510", "SEM_CADASTRO": "true", "RELEASE_ANTERIOR": "dados-1"}
+    assert publicar.main(["coletar"], ambiente) == 0
+    with pytest.raises(coletar.ReleaseInvalido):
+        publicar.main(["gerar"], ambiente)
+    assert not (runner.pasta / "site").exists()
 
 
 def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):
