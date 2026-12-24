@@ -185,13 +185,19 @@ class Guarda:
 
     `raizes_retiradas` são as dos pedidos de retirada: nenhum CNPJ que comece por uma delas pode aparecer, mesmo de
     uma filial que não está na carga.
+
+    `filiais_sem_nome` são os CNPJs mascarados só porque a compra não trouxe a razão social. O CNPJ completo deles não
+    pode sair; a raiz é a da empresa e só é segredo enquanto nenhuma filial dela aparece com nome (`raizes_exibidas`).
+    Quem monta a guarda aplica o mesmo aos nomes (`_segredos_da_filial`).
     """
 
-    def __init__(self, nomes_mascarados=(), documentos_mascarados=(), nomes_exibidos=(), raizes_retiradas=()):
+    def __init__(self, nomes_mascarados=(), documentos_mascarados=(), nomes_exibidos=(), raizes_retiradas=(),
+                 filiais_sem_nome=(), raizes_exibidas=()):
         self._mascarados = _Nomes(nomes_mascarados, sem_digitos_nas_pontas=True)
         self._exibidos = _Nomes(nomes_exibidos)
         self._retiradas = set(raizes_retiradas)
-        self._documentos, self._raizes = set(), set(raizes_retiradas)
+        self._documentos, self._raizes = set(filiais_sem_nome), set(raizes_retiradas)
+        self._raizes_das_filiais, self._raizes_exibidas = {documento[:8] for documento in filiais_sem_nome}, set(raizes_exibidas)
         for documento, forma in documentos_mascarados:
             if documento in m16.MARCADORES or len(documento) < m16.TAMANHO_MINIMO_PARA_VARRER:
                 continue
@@ -200,16 +206,23 @@ class Guarda:
                 self._raizes.add(documento[:8])
 
     def com(self, nomes_mascarados: Iterable[str] = (), documentos_mascarados: Iterable[tuple[str, str]] = (),
-            nomes_exibidos: Iterable[str] = ()) -> Guarda:
+            nomes_exibidos: Iterable[str] = (), filiais_sem_nome: Iterable[str] = (),
+            raizes_exibidas: Iterable[str] = ()) -> Guarda:
         """Outra guarda, com tudo o que esta conhece e mais o que é dado."""
-        outra = Guarda(nomes_mascarados, documentos_mascarados, nomes_exibidos)
+        outra = Guarda(nomes_mascarados, documentos_mascarados, nomes_exibidos, filiais_sem_nome=set(filiais_sem_nome),
+                       raizes_exibidas=raizes_exibidas)
         for meus, dela in ((self._mascarados, outra._mascarados), (self._exibidos, outra._exibidos)):
             for primeira, nomes in meus.por_primeira.items():
                 dela.por_primeira[primeira] |= nomes
         outra._documentos |= self._documentos
         outra._raizes |= self._raizes
         outra._retiradas |= self._retiradas
+        outra._raizes_das_filiais |= self._raizes_das_filiais
+        outra._raizes_exibidas |= self._raizes_exibidas
         return outra
+
+    def _raiz_secreta(self, raiz: str) -> bool:
+        return raiz in self._raizes or (raiz in self._raizes_das_filiais and raiz not in self._raizes_exibidas)
 
     def traz_nome(self, texto: str) -> bool:
         """Algum nome mascarado aparece inteiro no texto."""
@@ -228,7 +241,7 @@ class Guarda:
             return "documento"
         if self._retiradas and any("".join(raiz) in self._retiradas for raiz in _CNPJ_NO_TEXTO.findall(maiusculo)):
             return "documento"
-        if any(raiz.replace(".", "") in self._raizes for raiz in _RAIZ_PONTUADA.findall(maiusculo)):
+        if any(self._raiz_secreta(raiz.replace(".", "")) for raiz in _RAIZ_PONTUADA.findall(maiusculo)):
             return "raiz de CNPJ"
         palavras, i = _palavras(texto), 0
         while i < len(palavras):
@@ -246,7 +259,8 @@ class Fornecedores:
     """`publicos[i]` é o que pode sair sobre o fornecedor i; `de_registro` diz qual é o de cada registro.
 
     O número do fornecedor existe só na memória, para contar fornecedores distintos. `mascarados_por_raiz` tem
-    a classe e os nomes de cada CNPJ básico mascarado, também só na memória.
+    a classe e os nomes de cada CNPJ básico mascarado, também só na memória. `filiais_sem_nome` tem o mesmo, por CNPJ
+    completo, de quem ficou sem nome só porque a compra não trouxe a razão social: isso não diz nada das outras filiais.
 
     `distintos_mantidos` é das classes que vieram de uma versão anterior: por código e unidade, quantos
     fornecedores distintos há em cada classe sem nome. Os registros delas não estão em `de_registro`.
@@ -256,6 +270,7 @@ class Fornecedores:
     nomes_mascarados: dict[int, frozenset[str]]
     guarda: Guarda
     mascarados_por_raiz: dict[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
+    filiais_sem_nome: dict[str, tuple[str, frozenset[str]]] = field(default_factory=dict)
     distintos_mantidos: dict[tuple[int, str], dict[str, int]] = field(default_factory=dict)
 
     def distintos_sem_nome(self, linhas: list[dict]) -> dict[str, int]:
@@ -285,8 +300,9 @@ def _classe_pelos_registros(dados: dict, registros: dict[int, dict], cadastro: C
         for r in informados})
 
 
-def _classificar(grupos: dict, registros: dict[int, dict], cadastro: CadastroDoMes) -> tuple[dict, dict]:
-    """Classe final de cada fornecedor e a razão social do cadastro dos que passaram pela regra do nome."""
+def _classificar(grupos: dict, registros: dict[int, dict], cadastro: CadastroDoMes) -> tuple[dict, dict, set]:
+    """Classe final de cada fornecedor, a razão social do cadastro dos que passaram pela regra do nome e quais deles
+    ficaram sem confirmação só porque nenhum registro da compra traz a razão social."""
     def pela_medicao_16(dados, marcas=None):
         return m16.classe_do_fornecedor(dados, cadastro.natureza, cadastro.opcao_mei, cadastro.socios,
                                         cadastro.repetidos, marcas)["classe"]
@@ -318,7 +334,13 @@ def _classificar(grupos: dict, registros: dict[int, dict], cadastro: CadastroDoM
     for chave, dados in visiveis.items():
         if dados["documento"][:8] in de_pessoa:
             classe_de[chave] = m16._mais_mascarada(de_pessoa[dados["documento"][:8]])
-    return classe_de, do_cadastro
+    return classe_de, do_cadastro, {chave for chave in visiveis if classe_de[chave] == p.SEM_CONFIRMACAO}
+
+
+def _segredos_da_filial(proprios: Iterable[str], da_empresa: Iterable[str], exibida: bool, exibidos: set[str]) -> set[str]:
+    """Os nomes que não podem sair por causa de uma filial sem razão social na compra. Se outra filial aparece com nome, a
+    razão social da empresa é pública, e só continua em segredo o nome que era desta e não está em lugar nenhum."""
+    return set(proprios) - exibidos if exibida else {*proprios, *da_empresa}
 
 
 def _sem_nome(classe: str) -> dict:
@@ -333,12 +355,18 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
 
     Quem pediu a retirada pelo CNPJ e teria nome fica em CLASSE_DOS_RETIRADOS. O registro retirado sozinho conta
     como um fornecedor à parte: ligá-lo aos outros do mesmo fornecedor diria de quem ele é.
+
+    A filial sem razão social na compra fica sem nome, e as outras da empresa seguem a regra delas. Na linha da que ficou
+    sem nome, a marca é conferida com a razão social de todas.
     """
     grupos = m16.agrupar_fornecedores(registros)
-    classe_de, do_cadastro = _classificar(grupos, registros, cadastro)
+    classe_de, do_cadastro, sem_razao_social = _classificar(grupos, registros, cadastro)
     dos_retirados = cadastro.ler_razoes_sociais(retiradas.raizes) if retiradas.raizes else {}
-    publicos, de_registro, nomes_mascarados, por_raiz = [], {}, {}, defaultdict(list)
-    documentos_mascarados = set()
+    publicos, de_registro, nomes_mascarados, por_raiz, filiais = [], {}, {}, defaultdict(list), {}
+    documentos_mascarados, nomes_da_empresa, segredos = set(), defaultdict(set), set()
+    for dados in grupos.values():
+        if dados["forma"] in m16.FORMAS_DE_CNPJ:
+            nomes_da_empresa[dados["documento"][:8]] |= dados["nomes"]
     for chave, dados in sorted(grupos.items()):
         raiz = dados["documento"][:8] if dados["forma"] in m16.FORMAS_DE_CNPJ else None
         classe = CLASSE_DOS_RETIRADOS if classe_de[chave] == p.PESSOA_JURIDICA and raiz in retiradas.raizes else classe_de[chave]
@@ -354,8 +382,9 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
         # confirma quem é, como na compra em que todos os registros vêm sem razão social.
         da_compra = [(registros[r].get("dataCompra"), registros[r]["nomeFornecedor"]) for r in dele
                      if str(registros[r].get("nomeFornecedor") or "").strip()]
+        so_a_filial = chave in sem_razao_social
         if classe == p.PESSOA_JURIDICA and not (da_compra or na_base):
-            classe = p.SEM_CONFIRMACAO
+            classe, so_a_filial = p.SEM_CONFIRMACAO, True
         numero, publico = len(publicos), _sem_nome(classe)
         if classe == p.PESSOA_JURIDICA:
             nome, ressalva = p.nome_para_exibir(da_compra or [(None, na_base)], na_base)
@@ -363,23 +392,28 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
                 raise CruzamentoIncompleto("A regra do nome mascararia um fornecedor que a classe exibe")
             publico.update(documento=dados["documento"], nome=" ".join(nome.split()), ressalva=ressalva)
         else:
-            nomes_mascarados[numero] = frozenset(
-                nome for nome in dados["nomes"] | {na_base} | dos_retirados.get(raiz, frozenset()) if nome)
-            documentos_mascarados.add((dados["documento"], dados["forma"]))
-            if raiz:
-                por_raiz[raiz].append(numero)
+            outros_nomes = nomes_da_empresa[raiz] if so_a_filial else dos_retirados.get(raiz, frozenset())
+            nomes_mascarados[numero] = frozenset(nome for nome in dados["nomes"] | {na_base} | outros_nomes if nome)
+            if so_a_filial:
+                filiais[dados["documento"]] = (classe, nomes_mascarados[numero])
+            else:
+                segredos |= nomes_mascarados[numero]
+                documentos_mascarados.add((dados["documento"], dados["forma"]))
+                if raiz:
+                    por_raiz[raiz].append(numero)
         publicos.append(publico)
         de_registro.update((registro, numero) for registro in dele)
     mascarados_por_raiz = {raiz: (m16._mais_mascarada({publicos[n]["classe"] for n in numeros}),
                                   frozenset().union(*(nomes_mascarados[n] for n in numeros))) for raiz, numeros in por_raiz.items()}
     for raiz in retiradas.raizes.difference(mascarados_por_raiz):  # não vendeu nada nesta coleta, mas pode estar na versão anterior
         mascarados_por_raiz[raiz] = (CLASSE_DOS_RETIRADOS, dos_retirados.get(raiz, frozenset()))
-    guarda = Guarda(
-        nomes_mascarados={nome for _, nomes in mascarados_por_raiz.values() for nome in nomes}
-        | {nome for nomes in nomes_mascarados.values() for nome in nomes},
-        documentos_mascarados=documentos_mascarados,
-        nomes_exibidos={publico["nome"] for publico in publicos if publico["nome"]}, raizes_retiradas=retiradas.raizes)
-    return Fornecedores(publicos, de_registro, nomes_mascarados, guarda, mascarados_por_raiz)
+    raizes_exibidas = {publico["documento"][:8] for publico in publicos if publico["documento"]}
+    nomes_exibidos = {publico["nome"] for publico in publicos if publico["nome"]}
+    segredos |= {nome for _, nomes in mascarados_por_raiz.values() for nome in nomes}
+    for documento, (_, nomes) in filiais.items():
+        segredos |= _segredos_da_filial(grupos[documento]["nomes"], nomes, documento[:8] in raizes_exibidas, nomes_exibidos)
+    guarda = Guarda(segredos, documentos_mascarados, nomes_exibidos, retiradas.raizes, filiais, raizes_exibidas)
+    return Fornecedores(publicos, de_registro, nomes_mascarados, guarda, mascarados_por_raiz, filiais)
 
 
 def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | None, guarda: Guarda) -> bool:
@@ -435,7 +469,7 @@ def reclassificar(mantidas: list[dict], cadastro: CadastroDoMes) -> dict[str, tu
     if not registros:
         return {}
     grupos = m16.agrupar_fornecedores(registros)
-    classe_de, _ = _classificar(grupos, registros, cadastro)
+    classe_de, _, _ = _classificar(grupos, registros, cadastro)
     por_raiz = defaultdict(set)
     for chave, dados in grupos.items():
         if classe_de[chave] != p.PESSOA_JURIDICA:
@@ -450,7 +484,7 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
                       registros_retirados: frozenset[int] = frozenset()) -> tuple[Fornecedores, dict]:
     """Tira das linhas mantidas de uma versão anterior o nome de quem não pode mais aparecer.
 
-    São três motivos: a coleta nova mascara algum CNPJ da mesma raiz, o cadastro da rodada não o exibe mais
+    São três motivos: a coleta nova mascara a empresa ou aquele CNPJ, o cadastro da rodada não o exibe mais
     (`reclassificados`) ou houve pedido de retirada, pelo CNPJ ou pelo registro. A linha perde o nome e o documento e
     fica com a classe nova. Quem já estava sem nome continua sem nome. A guarda passa a conhecer também o nome e o
     CNPJ que a versão anterior mostrava, e a marca que identificaria um deles sai das linhas mantidas e das novas.
@@ -464,14 +498,16 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
         outra, mais_nomes = por_raiz.get(raiz, (classe, frozenset()))
         por_raiz[raiz] = (m16._mais_mascarada({classe, outra}), nomes | mais_nomes)
     distintos = {grupo: dict(classes) for grupo, classes in distintos.items()}
-    perderam, nomes_da_linha, por_grupo, mudaram = set(), {}, defaultdict(set), 0
+    perderam: dict[str, set[str]] = defaultdict(set)  # documento: nomes que a versão anterior mostrava
+    nomes_da_linha, por_grupo, mudaram = {}, defaultdict(set), 0
     for linha in mantidas:
         documento, registro = linha["fornecedor_documento"], linha["registro"]
-        if documento is None or (documento[:8] not in por_raiz and registro not in registros_retirados):
+        mascara = documento and (por_raiz.get(documento[:8]) or fornecedores.filiais_sem_nome.get(documento))
+        if not mascara and (documento is None or registro not in registros_retirados):
             continue
-        if documento[:8] in por_raiz:
-            classe, nomes = por_raiz[documento[:8]]
-            perderam.add(documento)
+        if mascara:
+            classe, nomes = mascara
+            perderam[documento].add(linha["fornecedor_nome"])
             nomes_da_linha[registro] = nomes | {linha["fornecedor_nome"]}
             quem = documento
         else:
@@ -484,10 +520,18 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
         contagem = distintos.setdefault(grupo, {})
         for _, classe in do_grupo:
             contagem[classe] = contagem.get(classe, 0) + 1
-    guarda = fornecedores.guarda.com(
-        nomes_mascarados={nome for nomes in nomes_da_linha.values() for nome in nomes},
-        documentos_mascarados={(documento, m16.forma_do_identificador(documento)) for documento in perderam},
-        nomes_exibidos={linha["fornecedor_nome"] for linha in mantidas if linha["fornecedor_nome"]})
+    exibidas = basicos_com_nome([*mantidas, *novas])
+    nomes_exibidos = {linha["fornecedor_nome"] for linha in [*mantidas, *novas] if linha["fornecedor_nome"]}
+    documentos, filiais, segredos = set(), set(), set()
+    for documento, proprios in perderam.items():
+        if documento[:8] in por_raiz:
+            documentos.add((documento, m16.forma_do_identificador(documento)))
+            segredos |= proprios | por_raiz[documento[:8]][1]
+        else:
+            filiais.add(documento)
+            segredos |= _segredos_da_filial(proprios, fornecedores.filiais_sem_nome[documento][1], documento[:8] in exibidas,
+                                            nomes_exibidos)
+    guarda = fornecedores.guarda.com(segredos, documentos, nomes_exibidos, filiais, exibidas)
     marcas = 0
     for linha in [*mantidas, *novas]:
         if marca_identifica(linha["marca"], nomes_da_linha.get(linha["registro"]), guarda) \

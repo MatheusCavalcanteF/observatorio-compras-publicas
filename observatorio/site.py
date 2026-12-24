@@ -687,8 +687,8 @@ decidir ou o nome saiu a pedido. O pedido atendido fica junto dos outros casos p
 quando não há CNPJ para conferir.</li>
 </ul>
 <p>Basta um sinal de que há uma pessoa só para o nome sair, no cadastro, na compra ou na razão social. Se uma filial fica sem nome
-por esse motivo, as outras também ficam. Cada CNPJ conta como um fornecedor, e a filial tem o seu. Onde o identificador não aponta
-um fornecedor só, cada registro conta como um. Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
+por esse motivo, as outras também ficam. Se a compra não traz a razão social de uma filial, só ela fica sem nome. Cada CNPJ conta como
+um fornecedor, e a filial tem o seu. Onde o identificador não aponta um fornecedor só, cada registro conta como um. Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
 <p>O nome dos sócios não é usado nem guardado. Quando um nome sai a pedido, o preço, a quantidade e o órgão continuam no acervo, e o
 registro original continua na fonte.</p>
 <h3 id="marca-omitida">Marca omitida</h3>
