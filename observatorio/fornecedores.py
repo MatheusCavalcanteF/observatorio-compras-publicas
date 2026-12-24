@@ -350,11 +350,14 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
         dele = [registro for registro in dados["registros"] if registro not in de_registro]
         if not dele:
             continue
+        # O nome sai só dos registros que ficam. Se nenhum deles traz razão social, vale a do cadastro; sem ela, ninguém
+        # confirma quem é, como na compra em que todos os registros vêm sem razão social.
+        da_compra = [(registros[r].get("dataCompra"), registros[r]["nomeFornecedor"]) for r in dele
+                     if str(registros[r].get("nomeFornecedor") or "").strip()]
+        if classe == p.PESSOA_JURIDICA and not (da_compra or na_base):
+            classe = p.SEM_CONFIRMACAO
         numero, publico = len(publicos), _sem_nome(classe)
         if classe == p.PESSOA_JURIDICA:
-            # O nome sai só dos registros que ficam. Se nenhum deles traz razão social, vale a do cadastro.
-            da_compra = [(registros[r].get("dataCompra"), registros[r]["nomeFornecedor"]) for r in dele
-                         if str(registros[r].get("nomeFornecedor") or "").strip()]
             nome, ressalva = p.nome_para_exibir(da_compra or [(None, na_base)], na_base)
             if nome is None:
                 raise CruzamentoIncompleto("A regra do nome mascararia um fornecedor que a classe exibe")

@@ -251,13 +251,15 @@ def test_retirada_por_registro_so_muda_aquela_linha(tmp_path, com_marca):
     (("ZIRCONIA NOME LTDA", "NOME QUE FICA LTDA"), None, "NOME QUE FICA LTDA"),                  # seria o da compra mais recente
     (("ZIRCONIA NOME LTDA", "NOME QUE FICA LTDA"), "TERCEIRO NOME LTDA", "NOME QUE FICA LTDA"),  # seria o do cadastro
     (("ZIRCONIA NOME LTDA", ""), "TERCEIRO NOME LTDA", "TERCEIRO NOME LTDA"),                    # só o retirado trazia razão social
-], ids=["mais-recente", "do-cadastro", "sem-outro"])
+    (("ZIRCONIA NOME LTDA", ""), None, None),                                                     # e o cadastro também não traz
+], ids=["mais-recente", "do-cadastro", "sem-outro", "sem-nenhum"])
 def test_nome_do_registro_retirado_nao_decide_o_das_outras_linhas(tmp_path, nomes, no_cadastro, esperado):
     registros = [registro(1, nomeFornecedor=nomes[0], dataCompra="2026-06-01"), registro(2, nomeFornecedor=nomes[1], dataCompra="2026-01-01")]
     do_mes = replace(cadastro(), ler_razoes_sociais=lambda _: ficticio.razoes({"33444555": no_cadastro} if no_cadastro else {}))
     rodada = publicar(tmp_path, carga(registros, A), do_mes, pedidos=de_registro(1))
     linhas = linhas_de(rodada.anexos)
     assert (linhas[1]["fornecedor_nome"], linhas[2]["fornecedor_nome"]) == (None, esperado)
+    assert linhas[2]["fornecedor_classe"] == (p.PESSOA_JURIDICA if esperado else p.SEM_CONFIRMACAO)
     assert segredos_em(tmp_path, ("ZIRCONIA",)) == []
 
 
@@ -350,7 +352,7 @@ def test_guarda_acusa_o_retirado_mesmo_que_ele_nao_esteja_na_carga(texto):
 def test_guarda_acusa_a_raiz_com_letras_e_pontos():
     """O CNPJ com letras vale desde julho de 2026."""
     guarda = fornecedores.Guarda(raizes_retiradas=["12ABC345"])
-    for texto in ("raiz 12.ABC.345", "12.abc.345", "CNPJ:12.ABC.345/"):
+    for texto in ("raiz 12.ABC.345", "12.abc.345", "CNPJ:12.ABC.345/", "CNPJ12.ABC.345", "12.ABC.345LTDA"):  # colada numa palavra também
         assert guarda.achado(texto) == "raiz de CNPJ"
     assert guarda.achado("12.ABD.345") is None and fornecedores.Guarda().achado("12.ABC.345") is None
 

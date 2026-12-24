@@ -617,6 +617,7 @@ def test_release_recusa_cadastro_de_outro_mes_quando_ha_classe_sem_cadastro(tmp_
     preparar = ["preparar-release", "--site", str(tmp_path / "site"), "--destino", str(tmp_path / "anexos"), *da_coleta]
     monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro("2026-12"))
     assert coletar.main(preparar) == coletar.SAIDA_ERRO and "outro cadastro" in capsys.readouterr().err
+    assert coletar.main([*preparar, "--sem-cadastro"]) == coletar.SAIDA_ERRO and "outro cadastro" in capsys.readouterr().err
     monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro("2026-11"))
     assert coletar.main(preparar) == 0
 
