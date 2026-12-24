@@ -1,0 +1,287 @@
+"""Parâmetros e passos do fluxo de publicação. As fontes são falsas e qualquer conexão é recusada."""
+import json
+import socket
+from collections import namedtuple
+from urllib.parse import urlsplit
+
+import pytest
+
+from investigacao import coleta
+from investigacao import privacidade as p
+from observatorio import cnpj, coletar, publicar
+from tests import ficticio
+from tests.test_observatorio_cnpj import CPF_DE_SOCIO, MES, Receita
+from tests.test_observatorio_coletar import Fonte, _textos
+
+ISSUES = "https://github.com/exemplo/observatorio/issues"
+FORMULARIO = "https://formulario.exemplo.org/retirada?id=1"
+
+# O que o runner entrega quando o formulário sai com os valores padrão e as variáveis do repositório não existem.
+ENSAIO = {"CLASSES": "2340", "MES_CNPJ": MES, "SEM_CADASTRO": "false", "TETO_REQUISICOES": "200", "PUBLICAR_SITE": "false",
+          "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
+          "GITHUB_REPOSITORY": "exemplo/observatorio"}
+PUBLICACAO = {**ENSAIO, "PUBLICAR_SITE": "true", "PUBLICAR_RELEASE": "true", "TAG_RELEASE": "dados-2026-12-23",
+              "CANAL_URL": ISSUES, "CANAL_RETIRADA_URL": FORMULARIO}
+
+
+@pytest.fixture(autouse=True)
+def sem_rede(monkeypatch):
+    def recusar(*_, **__):
+        raise AssertionError("O teste tentou abrir uma conexão")
+    monkeypatch.setattr(socket.socket, "connect", recusar)
+    monkeypatch.setattr(socket, "create_connection", recusar)
+
+
+# ---------- parâmetros aceitos ----------
+
+def test_ensaio_usa_as_issues_do_repositorio_e_dispensa_o_canal_de_retirada():
+    parametros = publicar.conferir(ENSAIO)
+    assert parametros == publicar.Parametros(classes=(2340,), mes_cnpj=MES, teto=200, publicar_site=False, publicar_release=False,
+                                             tag=None, canal=ISSUES, canal_retirada=None)
+
+
+def test_publicacao_com_os_dois_canais_e_tag():
+    parametros = publicar.conferir(PUBLICACAO)
+    assert (parametros.publicar_site, parametros.publicar_release, parametros.tag) == (True, True, "dados-2026-12-23")
+    assert (parametros.canal, parametros.canal_retirada) == (ISSUES, FORMULARIO)
+
+
+def test_ensaio_aproveita_os_canais_ja_configurados():
+    parametros = publicar.conferir({**ENSAIO, "CANAL_URL": "https://exemplo.org/erros", "CANAL_RETIRADA_URL": FORMULARIO})
+    assert (parametros.canal, parametros.canal_retirada) == ("https://exemplo.org/erros", FORMULARIO)
+
+
+def test_release_sem_site_nao_exige_os_canais():
+    parametros = publicar.conferir({**ENSAIO, "PUBLICAR_RELEASE": "true", "TAG_RELEASE": "dados-1"})
+    assert (parametros.publicar_site, parametros.tag, parametros.canal, parametros.canal_retirada) == (False, "dados-1", ISSUES, None)
+
+
+@pytest.mark.parametrize("texto,classes", [("2340", (2340,)), ("7510 8110", (7510, 8110)), ("  7510   8110 ", (7510, 8110))])
+def test_classes_separadas_por_espaco(texto, classes):
+    assert publicar.conferir({**ENSAIO, "CLASSES": texto}).classes == classes
+
+
+@pytest.mark.parametrize("mes", ["", MES])
+def test_sem_cadastro_dispensa_o_mes_e_ignora_o_que_veio(mes):
+    assert publicar.conferir({**ENSAIO, "SEM_CADASTRO": "true", "MES_CNPJ": mes}).mes_cnpj is None
+
+
+# ---------- parâmetros recusados ----------
+
+INJECOES = ["; rm -rf /", "$(id)", "`id`", "2340; id", "2340 && id", "2340|id", "2340\nid", "2340\n", "2340\t7510", "--pasta", "-1",
+            "2340 --depois-de-bloqueio", "$CLASSES", "*", "../dados", "'2340'", '"2340"', "2340,7510", "2.340", "٢٣٤٠", "²"]
+
+
+@pytest.mark.parametrize("classes", ["", "   ", "0", "abc", "12345678901", "9" * 5000, *INJECOES])
+def test_classes_invalidas_sao_recusadas(classes):
+    with pytest.raises(publicar.ParametroInvalido, match="CLASSES"):
+        publicar.conferir({**ENSAIO, "CLASSES": classes})
+
+
+@pytest.mark.parametrize("mes", ["2026", "2026-1", "2026-13", "2026-00", "26-11", "2026/11", "2026-11-01", "../2026-11", "2026-11\n",
+                                 " 2026-11", "2026-11; id", "$(id)", "--pasta", "٢٠٢٦-١١"])
+@pytest.mark.parametrize("sem_cadastro", ["false", "true"])
+def test_mes_invalido_e_recusado_ate_sem_cadastro(mes, sem_cadastro):
+    with pytest.raises(publicar.ParametroInvalido, match="MES_CNPJ"):
+        publicar.conferir({**ENSAIO, "MES_CNPJ": mes, "SEM_CADASTRO": sem_cadastro})
+
+
+def test_mes_ausente_com_cadastro_e_recusado():
+    with pytest.raises(publicar.ParametroInvalido, match="MES_CNPJ.*SEM_CADASTRO"):
+        publicar.conferir({**ENSAIO, "MES_CNPJ": ""})
+
+
+@pytest.mark.parametrize("teto", ["", "0", "-1", "+5", "1.5", "2e2", "1_000", "duzentos", "200\n", " 200", "200; id", "٢٠٠", "9" * 5000])
+def test_teto_que_nao_e_inteiro_positivo_e_recusado(teto):
+    with pytest.raises(publicar.ParametroInvalido, match="TETO_REQUISICOES"):
+        publicar.conferir({**ENSAIO, "TETO_REQUISICOES": teto})
+
+
+def test_teto_nao_passa_do_catalogo_de_fontes():
+    maximo = coleta.carregar_catalogo()["fontes"][coletar.DOMINIO]["teto"]
+    assert publicar.conferir({**ENSAIO, "TETO_REQUISICOES": str(maximo)}).teto == maximo
+    with pytest.raises(publicar.ParametroInvalido, match=str(maximo)):
+        publicar.conferir({**ENSAIO, "TETO_REQUISICOES": str(maximo + 1)})
+
+
+@pytest.mark.parametrize("nome", ["SEM_CADASTRO", "PUBLICAR_SITE", "PUBLICAR_RELEASE"])
+@pytest.mark.parametrize("valor", ["", "True", "1", "sim", "true\n", "false; id"])
+def test_trava_que_nao_e_true_nem_false_e_recusada(nome, valor):
+    with pytest.raises(publicar.ParametroInvalido, match=nome):
+        publicar.conferir({**PUBLICACAO, nome: valor})
+
+
+def test_release_sem_tag_e_recusada():
+    with pytest.raises(publicar.ParametroInvalido, match="TAG_RELEASE"):
+        publicar.conferir({**PUBLICACAO, "TAG_RELEASE": ""})
+
+
+# As que começam com hífen virariam opção do gh; as demais do fim da lista o Git não aceita como nome de tag.
+@pytest.mark.parametrize("tag", ["dados 1", "dados/1", "dados;id", "$(id)", "`id`", "dados\n", "dados\nid", "dados#1", "dádos", "a&b",
+                                 "--draft", "-R", ".dados", "dados..1", "dados.", "dados.lock"])
+@pytest.mark.parametrize("publicar_release", ["true", "false"])
+def test_tag_invalida_e_recusada_mesmo_no_ensaio(tag, publicar_release):
+    with pytest.raises(publicar.ParametroInvalido, match="TAG_RELEASE"):
+        publicar.conferir({**PUBLICACAO, "TAG_RELEASE": tag, "PUBLICAR_RELEASE": publicar_release})
+
+
+@pytest.mark.parametrize("nome", ["CANAL_URL", "CANAL_RETIRADA_URL"])
+def test_site_sem_um_dos_canais_e_recusado(nome):
+    with pytest.raises(publicar.ParametroInvalido, match=nome):
+        publicar.conferir({**PUBLICACAO, nome: ""})
+
+
+@pytest.mark.parametrize("nome", ["CANAL_URL", "CANAL_RETIRADA_URL"])
+@pytest.mark.parametrize("canal", ["http://exemplo.org", "javascript:alert(1)", "mailto:a@exemplo.org", "exemplo.org", "https://",
+                                   "https://exemplo.org/ x", "https://exemplo.org/\"x", "https://exemplo.org/$(id)",
+                                   "https://exemplo.org/\n", "https://usuario@exemplo.org/", " https://exemplo.org"])
+@pytest.mark.parametrize("ambiente", [ENSAIO, PUBLICACAO], ids=["ensaio", "publicacao"])
+def test_canal_que_nao_e_https_simples_e_recusado(nome, canal, ambiente):
+    with pytest.raises(publicar.ParametroInvalido, match=nome):
+        publicar.conferir({**ambiente, nome: canal})
+
+
+@pytest.mark.parametrize("retirada", [
+    ISSUES, f"{ISSUES}/", f"{ISSUES}/new", f"{ISSUES}?q=1", f"{ISSUES}/new?template=retirada.yml", ISSUES.replace("github", "GitHub"),
+    "https://www.github.com/exemplo/observatorio/issues", "https://github.com./exemplo/observatorio/issues",
+    "https://github.com//exemplo/observatorio/issues", "https://github.com/exemplo/observatorio/%69ssues",
+    "https://github.com/outro/repositorio/issues", "https://github.com/exemplo/observatorio/discussions", "https://github.com"])
+def test_retirada_em_pagina_publica_do_github_e_recusada(retirada):
+    with pytest.raises(publicar.ParametroInvalido, match="CANAL_RETIRADA_URL.*privado"):
+        publicar.conferir({**PUBLICACAO, "CANAL_RETIRADA_URL": retirada})
+
+
+@pytest.mark.parametrize("retirada", ["https://exemplo.org/github.com/issues", "https://naogithub.com/issues", FORMULARIO])
+def test_formulario_fora_do_github_e_aceito(retirada):
+    assert publicar.conferir({**PUBLICACAO, "CANAL_RETIRADA_URL": retirada}).canal_retirada == retirada
+
+
+@pytest.mark.parametrize("repositorio", ["", "observatorio", "a/b/c", "a b/c", "a/b\n", "a/$(id)"])
+def test_ensaio_sem_canal_precisa_do_nome_do_repositorio(repositorio):
+    with pytest.raises(publicar.ParametroInvalido, match="GITHUB_REPOSITORY"):
+        publicar.conferir({**ENSAIO, "GITHUB_REPOSITORY": repositorio})
+
+
+@pytest.mark.parametrize("nome", [nome for nome in ENSAIO if nome not in ("GITHUB_REPOSITORY", "TAG_RELEASE")])
+def test_variavel_que_o_fluxo_deixou_de_passar_nao_vira_padrao(nome):
+    ambiente = {chave: valor for chave, valor in PUBLICACAO.items() if chave != nome}
+    with pytest.raises(publicar.ParametroInvalido, match=nome):
+        publicar.conferir(ambiente)
+
+
+# ---------- comandos ----------
+
+DA_COLETA = ["--coleta", str(publicar.COLETA)]
+
+
+def _argumentos(ambiente: dict) -> dict[str, list[tuple[str, list[str]]]]:
+    return {passo: [(modulo.__name__, argumentos) for modulo, argumentos in lista]
+            for passo, lista in publicar.comandos(publicar.conferir(ambiente)).items()}
+
+
+def test_comandos_com_cadastro_e_os_dois_canais():
+    do_mes = ["--cnpj", str(cnpj.pasta_do_mes(MES))]
+    assert _argumentos({**PUBLICACAO, "CLASSES": "7510 8110"}) == {
+        "coletar": [("observatorio.coletar", ["coletar", "--pasta", str(publicar.COLETA), "--teto", "200", "--classe", "7510", "8110"])],
+        "cadastro": [("observatorio.cnpj", ["baixar", "--mes", MES]),
+                     ("observatorio.cnpj", ["atualizar-socios", "--mes", MES, *DA_COLETA])],
+        "gerar": [("observatorio.gerar", [*DA_COLETA, *do_mes, "--saida", str(publicar.SITE), "--canal", ISSUES,
+                                          "--canal-retirada", FORMULARIO])],
+        "preparar-release": [("observatorio.coletar", ["preparar-release", "--site", str(publicar.SITE), "--destino",
+                                                       str(publicar.RELEASE), *DA_COLETA, *do_mes])]}
+
+
+def test_comandos_sem_cadastro_nao_vao_a_receita():
+    feitos = _argumentos({**ENSAIO, "SEM_CADASTRO": "true", "MES_CNPJ": MES})
+    assert feitos["cadastro"] == []
+    assert feitos["gerar"] == [("observatorio.gerar", [*DA_COLETA, "--sem-cadastro", "--saida", str(publicar.SITE), "--canal", ISSUES])]
+    assert feitos["preparar-release"][0][1][-1] == "--sem-cadastro"
+
+
+def test_a_coleta_bruta_fica_em_dados_e_as_saidas_fora_dela():
+    assert publicar.COLETA == coletar.RAIZ / "dados" / "coleta_workflow" == coletar._conferir_pasta(publicar.COLETA)
+    assert (publicar.SITE, publicar.RELEASE) == (coletar.RAIZ / "build" / "site", coletar.RAIZ / "build" / "release")
+
+
+# ---------- linha de comando ----------
+
+def test_validar_mostra_os_parametros_aceitos(capsys):
+    assert publicar.main(["validar"], PUBLICACAO) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
+        "canal": ISSUES, "canal_retirada": FORMULARIO}
+
+
+@pytest.mark.parametrize("passo", ["validar", "coletar", "cadastro", "gerar", "preparar-release"])
+def test_parametro_recusado_para_qualquer_passo_e_nao_volta_para_o_log(passo, capsys, monkeypatch):
+    monkeypatch.setattr(publicar, "comandos", lambda parametros: pytest.fail("montou os comandos antes de conferir"))
+    # Uma linha começada por "::" no log seria lida pelo runner como comando.
+    assert publicar.main([passo], {**ENSAIO, "CLASSES": "2340\n::error::injetado"}) == coletar.SAIDA_ERRO
+    saida = capsys.readouterr()
+    assert "CLASSES" in saida.err and "injetado" not in saida.err + saida.out and "::" not in saida.err + saida.out
+
+
+def test_comando_que_falha_interrompe_o_passo(capsys, monkeypatch):
+    chamados = []
+    monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or coletar.SAIDA_RETOMAVEL)
+    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_RETOMAVEL and chamados == ["baixar"]
+
+
+# ---------- os passos do job, na ordem, com as fontes falsas ----------
+
+@pytest.fixture
+def runner(tmp_path, monkeypatch):
+    """As duas fontes em memória e as pastas do fluxo dentro de tmp_path."""
+    compras, receita = Fonte(), Receita()
+
+    def transporte(url, *resto, **pedido):
+        return (compras if urlsplit(url).hostname == coletar.DOMINIO else receita.transporte)(url, *resto, **pedido)
+    monkeypatch.setattr(coletar, "transporte_urllib", transporte)
+    monkeypatch.setattr(coletar, "transporte_em_fluxo_urllib", receita.em_fluxo)
+    monkeypatch.setattr(coletar.time, "sleep", lambda segundos: None)
+    monkeypatch.setattr(cnpj, "PASTA_DESTINO", tmp_path / "cnpj")
+    monkeypatch.setattr(cnpj.shutil, "disk_usage", lambda pasta: namedtuple("uso", "total used free")(10**12, 0, 10**12))
+    for nome, pasta in (("COLETA", "coleta"), ("SITE", "site"), ("RELEASE", "release")):
+        monkeypatch.setattr(publicar, nome, tmp_path / pasta)
+    return namedtuple("Runner", "pasta compras receita")(tmp_path, compras, receita)
+
+
+def _rodar_o_job(ambiente: dict, pasta) -> None:
+    for passo in ("validar", "coletar", "cadastro", "gerar", "preparar-release"):
+        assert publicar.main([passo], ambiente) == 0, passo
+    assert coletar.main(["verificar-release", str(pasta / "release")]) == 0
+
+
+def _segredos_em(texto: str) -> list[str]:
+    segredos = (*ficticio.PALAVRAS_SECRETAS, *ficticio.DOCUMENTOS_SECRETOS, CPF_DE_SOCIO)
+    return [segredo for segredo in segredos if segredo in texto.upper()]
+
+
+def test_publicacao_de_ponta_a_ponta_com_cadastro(runner, capsys):
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510 8110"}, runner.pasta)
+    saida = capsys.readouterr()
+    assert not _segredos_em(saida.out + saida.err)
+    indice = json.loads((runner.pasta / "release" / coletar.INDICE).read_text(encoding="utf-8"))
+    assert indice["cadastro_do_cnpj"] == MES
+    for publicada in ("site", "release"):
+        texto = _textos(runner.pasta / publicada)
+        assert "DISTRIBUIDORA MODELO LTDA" in texto and not _segredos_em(texto)
+    metodologia = (runner.pasta / "site" / "metodologia.html").read_text(encoding="utf-8")
+    assert ISSUES in metodologia and FORMULARIO in metodologia and "ainda não publicada" not in metodologia
+
+
+def test_ensaio_de_ponta_a_ponta_sem_cadastro(runner, capsys):
+    _rodar_o_job({**ENSAIO, "CLASSES": "7510", "MES_CNPJ": "", "SEM_CADASTRO": "true"}, runner.pasta)
+    capsys.readouterr()
+    assert runner.receita.pedidos == [] and not (runner.pasta / "cnpj").exists()
+    medidas = json.loads((runner.pasta / "site-medidas.json").read_text(encoding="utf-8"))
+    assert medidas["cadastro_do_cnpj"] is None and p.PESSOA_JURIDICA not in medidas["registros_por_classe_de_fornecedor"]
+    assert not _segredos_em(_textos(runner.pasta / "site"))
+    # A página do ensaio avisa que falta o formulário privado.
+    assert "ainda não publicada" in (runner.pasta / "site" / "metodologia.html").read_text(encoding="utf-8")
+
+
+def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):
+    ambiente = {**ENSAIO, "CLASSES": "7510", "TETO_REQUISICOES": "1", "SEM_CADASTRO": "true"}
+    assert publicar.main(["coletar"], ambiente) == coletar.SAIDA_RETOMAVEL
+    assert "teto" in capsys.readouterr().err.lower()

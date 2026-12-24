@@ -19,18 +19,24 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
-  versão do acervo mascarado (`coletar.py`), e o cadastro mensal do CNPJ, que cruza qualquer
-  coleta com os arquivos da Receita (`cnpj.py`). A coleta e os passos de rede do cadastro ainda
-  não rodaram contra as fontes; os arquivos de 2026-11 em uso são os da medição 15.
+  versão do acervo mascarado (`coletar.py`), o cadastro mensal do CNPJ, que cruza qualquer
+  coleta com os arquivos da Receita (`cnpj.py`), e as entradas do fluxo de publicação
+  (`publicar.py`). Um piloto com a classe 2340 rodou contra as fontes reais em 23/12/2026: 1.111
+  registros de 5 materiais, com a conciliação fechada, e 482 fornecedores, dos quais 150 ficam
+  com nome. Os sócios vieram da Receita nesse dia; Empresas e Simples são os que a medição 15
+  baixou, e `cnpj baixar` ainda não rodou contra a fonte.
 - `.github/workflows/ci.yml`: testes sem rede e auditoria das dependências.
+- `.github/workflows/publicar.yml`: publicação sob demanda no GitHub Pages e em versões do
+  repositório, descrita em "Como publicar". Ainda não rodou no GitHub.
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
   fornecedor (com cada código de natureza jurídica), da validação de CNPJ numérico e
   alfanumérico, do escape de texto, do resumo de preços, da página de prova, da leitura da
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
-  Simples e sócios, da classificação dos fornecedores da pesquisa de preços e do pacote
-  `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão.
+  Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
+  `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, e das regras de
+  segurança dos fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -107,4 +113,35 @@ comando a rodar. Se a Receita publica outra versão dos arquivos do mês, o índ
 `preparar-release` precisa das mesmas opções da geração. Sem os arquivos do CNPJ, `--sem-cadastro`
 no lugar de `--cnpj` gera o site com todos os fornecedores sem nome.
 
+A página de metodologia mostra dois endereços, passados à geração. Os dois precisam ser `https://`:
+
+- `--canal`: onde reportar erro nos dados ou no código, como as issues do repositório;
+- `--canal-retirada`: formulário privado para pedir a retirada de um dado pessoal. Sem ele, e com
+  as issues em `--canal`, a página avisa que é uma versão de trabalho.
+
 As medições estão descritas em `investigacao/README.md`.
+
+## Como publicar
+
+O fluxo `publicar.yml` só roda por disparo manual, em Actions > Publicar. Ele roda os testes,
+confere as entradas, coleta as classes pedidas, cruza com o cadastro do CNPJ, gera o site e
+verifica os anexos. O que acontece depois depende de duas travas, desligadas por padrão:
+
+- com as duas desligadas é um ensaio: nada é publicado nem guardado, e o resultado fica no log;
+- `publicar_site` publica no GitHub Pages. O site inteiro é trocado pelo das classes pedidas;
+- `publicar_release` cria uma versão com os anexos já mascarados, na tag de `tag_release`. Eles
+  são verificados outra vez antes do envio.
+
+As outras entradas são `classes` (códigos separados por espaço), `mes_cnpj` (AAAA-MM),
+`sem_cadastro` (todos os fornecedores sem nome, sem ir à Receita) e `teto_requisicoes`. Se a
+coleta não cabe no teto, a rodada para, e a seguinte começa do zero: a coleta bruta tem dado
+pessoal e não sai do executor, nem como artefato nem como cache.
+
+Antes da primeira publicação, em Settings do repositório:
+
+1. em Pages, escolha GitHub Actions como origem;
+2. em Secrets and variables > Actions > Variables, crie `CANAL_URL` e `CANAL_RETIRADA_URL`.
+
+Sem os dois endereços, o fluxo recusa publicar o site. `CANAL_RETIRADA_URL` também é recusado se
+estiver no GitHub, porque lá o pedido ficaria público. No ensaio, sem `CANAL_URL`, valem as issues
+do repositório.

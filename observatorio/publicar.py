@@ -1,0 +1,191 @@
+"""Entradas e passos do fluxo de publicação, `.github/workflows/publicar.yml`.
+
+O fluxo passa tudo o que foi digitado no disparo por variável de ambiente. Cada passo confere todas elas de
+novo antes de fazer qualquer coisa e chama os outros programas do pacote com uma lista de argumentos, sem
+terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz o nome da variável, nunca o
+valor: uma linha estranha no log do runner poderia ser lida como comando.
+
+Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE, TAG_RELEASE,
+CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
+
+Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
+público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
+canal de erro é a página de issues do repositório.
+
+Passos, na ordem: validar, coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta fica em
+`dados/coleta_workflow`, o site em `build/site` e os anexos em `build/release`.
+
+Rodar: python -m observatorio.publicar validar
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from types import ModuleType
+
+from investigacao.coleta import carregar_catalogo
+from observatorio import cnpj, coletar, gerar, site
+
+COLETA = coletar.RAIZ / "dados" / "coleta_workflow"
+SITE = coletar.RAIZ / "build" / "site"
+RELEASE = coletar.RELEASE
+
+# fullmatch em todas: com ^ e $, um valor terminado em quebra de linha passaria.
+_CODIGO = re.compile(r"[0-9]{1,10}")  # dez algarismos é o que cabe no nome de um Parquet
+_MES = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
+_TETO = re.compile(r"[0-9]{1,9}")
+_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # começando por hífen, o gh leria uma opção
+_REPOSITORIO = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9._-]+")
+_NO_GITHUB = re.compile(r"https://(?:[^/]*\.)?github\.com\.?(?:/.*)?", re.IGNORECASE)
+
+
+class ParametroInvalido(ValueError):
+    """Uma entrada do fluxo não tem a forma esperada. A mensagem traz o nome da variável, nunca o valor."""
+
+
+@dataclass(frozen=True)
+class Parametros:
+    """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro."""
+    classes: tuple[int, ...]
+    mes_cnpj: str | None
+    teto: int
+    publicar_site: bool
+    publicar_release: bool
+    tag: str | None
+    canal: str
+    canal_retirada: str | None
+
+
+# ---------- conferência ----------
+
+def _trava(ambiente: Mapping[str, str], nome: str) -> bool:
+    valor = ambiente.get(nome, "")
+    if valor not in ("true", "false"):
+        raise ParametroInvalido(f"{nome} precisa ser true ou false")
+    return valor == "true"
+
+
+def _classes(ambiente: Mapping[str, str]) -> tuple[int, ...]:
+    partes = [parte for parte in ambiente.get("CLASSES", "").split(" ") if parte]
+    if not partes or not all(_CODIGO.fullmatch(parte) and int(parte) for parte in partes):
+        raise ParametroInvalido("CLASSES precisa ter um ou mais códigos de classe, só com algarismos, separados por espaço")
+    return tuple(int(parte) for parte in partes)
+
+
+def _mes(ambiente: Mapping[str, str], sem_cadastro: bool) -> str | None:
+    valor = ambiente.get("MES_CNPJ", "")
+    if valor and not _MES.fullmatch(valor):
+        raise ParametroInvalido("MES_CNPJ precisa estar no formato AAAA-MM")
+    if not valor and not sem_cadastro:
+        raise ParametroInvalido("MES_CNPJ é obrigatório; para gerar sem nome de fornecedor, use SEM_CADASTRO")
+    return None if sem_cadastro else valor
+
+
+def _teto(ambiente: Mapping[str, str]) -> int:
+    valor, maximo = ambiente.get("TETO_REQUISICOES", ""), carregar_catalogo()["fontes"][coletar.DOMINIO]["teto"]
+    if not _TETO.fullmatch(valor) or not 0 < int(valor) <= maximo:
+        raise ParametroInvalido(f"TETO_REQUISICOES precisa ser um inteiro de 1 a {maximo}, o teto do catálogo de fontes")
+    return int(valor)
+
+
+def _tag(ambiente: Mapping[str, str], publicar_release: bool) -> str | None:
+    valor = ambiente.get("TAG_RELEASE", "")
+    if not valor:
+        if publicar_release:
+            raise ParametroInvalido("TAG_RELEASE é obrigatória para criar a versão")
+        return None
+    if not _TAG.fullmatch(valor) or ".." in valor or valor.endswith((".", ".lock")):  # as três últimas o Git recusa
+        raise ParametroInvalido("TAG_RELEASE só pode ter letras sem acento, algarismos, ponto, sublinhado e hífen, começa por "
+                                "letra ou algarismo e precisa ser um nome de tag que o Git aceite")
+    return valor
+
+
+def _endereco(ambiente: Mapping[str, str], nome: str, obrigatorio: bool) -> str | None:
+    valor = ambiente.get(nome, "")
+    if not valor:
+        if obrigatorio:
+            raise ParametroInvalido(f"{nome} é obrigatório para publicar o site: configure a variável do repositório")
+        return None
+    try:
+        return site.canal_valido(valor)
+    except ValueError:
+        raise ParametroInvalido(f"{nome} precisa ser um endereço https simples") from None
+
+
+def _issues_do_repositorio(ambiente: Mapping[str, str]) -> str:
+    repositorio = ambiente.get("GITHUB_REPOSITORY", "")
+    if not _REPOSITORIO.fullmatch(repositorio):
+        raise ParametroInvalido("GITHUB_REPOSITORY precisa ser dono/repositório quando CANAL_URL não está configurado")
+    return f"https://github.com/{repositorio}/issues"
+
+
+def conferir(ambiente: Mapping[str, str]) -> Parametros:
+    """As entradas do fluxo, ou ParametroInvalido na primeira que não serve.
+
+    O formato é conferido mesmo no que a rodada não vai usar: a tag de um ensaio e o mês de uma geração sem
+    cadastro também são recusados se estiverem errados.
+    """
+    publicar_site, publicar_release = _trava(ambiente, "PUBLICAR_SITE"), _trava(ambiente, "PUBLICAR_RELEASE")
+    canal = _endereco(ambiente, "CANAL_URL", publicar_site)
+    canal_retirada = _endereco(ambiente, "CANAL_RETIRADA_URL", publicar_site)
+    if canal_retirada and _NO_GITHUB.fullmatch(canal_retirada):
+        raise ParametroInvalido("CANAL_RETIRADA_URL precisa ser um formulário privado, e o que se escreve no GitHub é público")
+    return Parametros(
+        classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
+        publicar_site=publicar_site, publicar_release=publicar_release, tag=_tag(ambiente, publicar_release),
+        canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada)
+
+
+# ---------- passos ----------
+
+PASSOS = ("coletar", "cadastro", "gerar", "preparar-release")
+
+
+def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[str]]]]:
+    """Os programas de cada passo, com os argumentos em lista."""
+    mes = parametros.mes_cnpj
+    da_coleta = ["--coleta", str(COLETA)]
+    da_geracao = [*da_coleta, *(["--cnpj", str(cnpj.pasta_do_mes(mes))] if mes else ["--sem-cadastro"])]
+    canais = ["--canal", parametros.canal]
+    if parametros.canal_retirada:
+        canais += ["--canal-retirada", parametros.canal_retirada]
+    return {
+        "coletar": [(coletar, ["coletar", "--pasta", str(COLETA), "--teto", str(parametros.teto),
+                               "--classe", *map(str, parametros.classes)])],
+        "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *da_coleta])] if mes else [],
+        "gerar": [(gerar, [*da_geracao, "--saida", str(SITE), *canais])],
+        "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
+
+
+def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None = None) -> int:
+    leitor = argparse.ArgumentParser(prog="python -m observatorio.publicar", description=__doc__.splitlines()[0])
+    leitor.add_argument("passo", choices=("validar", *PASSOS), help="validar só confere as entradas; os outros conferem e rodam")
+    passo = leitor.parse_args(argumentos).passo
+    try:
+        parametros = conferir(os.environ if ambiente is None else ambiente)
+    except ParametroInvalido as erro:
+        print(f"Entrada recusada: {erro}", file=sys.stderr)
+        return coletar.SAIDA_ERRO
+    if passo == "validar":
+        print(json.dumps(asdict(parametros), ensure_ascii=False, indent=1))
+        return 0
+    da_vez = comandos(parametros)[passo]
+    if not da_vez:
+        print("Geração sem cadastro: nada a buscar na Receita", file=sys.stderr)
+    for modulo, lista in da_vez:
+        print(f"python -m {modulo.__name__} {shlex.join(lista)}", file=sys.stderr, flush=True)
+        if codigo := modulo.main(lista):
+            return codigo
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    raise SystemExit(main())

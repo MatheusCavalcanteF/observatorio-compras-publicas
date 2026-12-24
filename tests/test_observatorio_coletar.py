@@ -16,7 +16,7 @@ from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
 from investigacao.m05_precos import CriterioDesconhecido
-from observatorio import coletar, exportar, fornecedores, gerar, precos
+from observatorio import coletar, exportar, fornecedores, gerar, precos, publicar
 from tests import ficticio
 from tests.ficticio import registro
 
@@ -812,19 +812,116 @@ def test_comando_de_release_recusa_site_de_outra_carga(pronta, publicado, tmp_pa
     assert "outra carga" in capsys.readouterr().err and not (tmp_path / "anexos").exists()
 
 
-# ---------- fluxo de testes no repositório ----------
+# ---------- regras de todos os fluxos do repositório ----------
 
+FLUXOS = sorted((RAIZ / ".github" / "workflows").iterdir())
 FLUXO = RAIZ / ".github" / "workflows" / "ci.yml"
+PUBLICACAO = RAIZ / ".github" / "workflows" / "publicar.yml"
+# As únicas ações aceitas. A de cache fica de fora: a coleta bruta tem CPF e não pode ir para um cache compartilhado.
+ACOES = {
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+    "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7",
+    "actions/upload-pages-artifact": "184611a949513b20f61dfa428290541c8711cfdf # v5",
+    "actions/deploy-pages": "368f82528645a54fb793d4d04e342629a3f51346 # v5",
+    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7",
+    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8"}
+CHECKOUT_SEM_CREDENCIAL = re.compile(r"uses: actions/checkout@.*\n +with:\n(?: +(?!- ).*\n)*? +persist-credentials: false$", re.MULTILINE)
 
 
-def test_fluxos_tem_permissao_minima_e_nao_rodam_codigo_de_fora_com_segredo():
-    fluxos = sorted(FLUXO.parent.iterdir())
-    assert FLUXO in fluxos
-    for fluxo in fluxos:
-        texto = fluxo.read_text(encoding="utf-8")
-        assert re.findall(r"^ *permissions:.*(?:\n +.*)*", texto, re.MULTILINE) == ["permissions:\n  contents: read"], fluxo.name
-        assert not re.search(r"pull_request_target|workflow_run|issue_comment|secrets\.|write-all|: *write\b", texto), fluxo.name
-        assert "${{" not in texto, fluxo.name  # nada do evento entra num comando
+def _sem_comentarios(texto: str) -> str:
+    return "\n".join(linha for linha in texto.split("\n") if not linha.lstrip().startswith("#"))
+
+
+def _blocos_run(texto: str) -> list[str]:
+    """O comando de cada `run:`, escrito na mesma linha ou num bloco recuado."""
+    linhas, blocos = texto.split("\n"), []
+    for i, linha in enumerate(linhas):
+        if achado := re.match(r"( *(?:- )?)run:(.*)", linha):
+            bloco = [achado[2].strip().removeprefix("|")]
+            for seguinte in linhas[i + 1:]:
+                if seguinte.strip() and len(seguinte) - len(seguinte.lstrip()) <= len(achado[1]):
+                    break
+                bloco.append(seguinte.strip())
+            blocos.append("\n".join(bloco).strip())
+    return blocos
+
+
+def _problemas(texto: str) -> set[str]:
+    """As regras de segurança que o fluxo descumpre. Elas valem para qualquer arquivo de `.github/workflows/`."""
+    codigo = _sem_comentarios(texto)
+    # Os comandos vêm do texto inteiro: o runner troca a expressão até num comentário dentro do bloco.
+    usos, blocos = re.findall(r"uses: *(.*)", codigo), _blocos_run(texto)
+    regras = {
+        "permissão do topo": re.findall(r"^permissions:.*(?:\n +.*)*", codigo, re.MULTILINE) == ["permissions:\n  contents: read"],
+        "gatilho ou segredo": not re.search(r"pull_request_target|workflow_run|issue_comment|write-all|\bsecrets\b", codigo),
+        "ação sem hash conhecido": all(uso.partition("@")[2] == ACOES.get(uso.partition("@")[0]) for uso in usos),
+        "interpolação em comando": not any("${{" in bloco for bloco in blocos),
+        "credencial no checkout": codigo.count("actions/checkout@") == len(CHECKOUT_SEM_CREDENCIAL.findall(codigo)),
+        "falha ignorada": not re.search(r"continue-on-error|\|\| *(?:true|:)|always\(|failure\(|cancelled\(", codigo),
+        "caminho fora de build": set(re.findall(r"""(?<![\w-])path["']?: *(.*)""", codigo)) <= {"build/site", "build/release"},
+        # Uma chave escrita de outro jeito escaparia das buscas acima.
+        "chave fora do formato": len(re.findall(r"""\buses["']?\s*:""", codigo)) == len(usos)
+                                 and len(re.findall(r"""\brun["']?\s*:""", codigo)) == len(blocos),
+        "fim de linha": "\r" not in texto}
+    return {regra for regra, cumprida in regras.items() if not cumprida}
+
+
+def _ler_fluxo(caminho: Path) -> str:
+    return caminho.read_bytes().decode("utf-8")  # read_text trocaria o fim de linha
+
+
+@pytest.mark.parametrize("fluxo", FLUXOS, ids=lambda caminho: caminho.name)
+def test_todo_fluxo_segue_as_regras_de_seguranca(fluxo):
+    assert _problemas(_ler_fluxo(fluxo)) == set()
+
+
+def test_os_dois_fluxos_estao_entre_os_conferidos():
+    assert {FLUXO, PUBLICACAO} <= set(FLUXOS)
+
+
+@pytest.mark.parametrize("certo,errado,regra", [
+    ("permissions:\n  contents: read\n\nconc", "permissions:\n  contents: write\n\nconc", "permissão do topo"),
+    ("permissions:\n  contents: read\n\nconc", "permissions: {}\n\nconc", "permissão do topo"),
+    ("\npermissions:\n  contents: read\n\nconc", "\nconc", "permissão do topo"),
+    ("  workflow_dispatch:", "  pull_request_target:\n  workflow_dispatch:", "gatilho ou segredo"),
+    ("  workflow_dispatch:", "  issue_comment:\n  workflow_dispatch:", "gatilho ou segredo"),
+    ("${{ github.token }}", "${{ secrets.TOKEN }}", "gatilho ou segredo"),
+    ("${{ github.token }}", "${{ secrets['TOKEN'] }}", "gatilho ou segredo"),
+    ("@368f82528645a54fb793d4d04e342629a3f51346 # v5", "@v5", "ação sem hash conhecido"),
+    ("@368f82528645a54fb793d4d04e342629a3f51346 # v5", "@368f82528645a54fb793d4d04e342629a3f51347 # v5", "ação sem hash conhecido"),
+    ("actions/deploy-pages@", "outro/deploy-pages@", "ação sem hash conhecido"),
+    ("uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5",
+     "uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6\n        with:\n          path: dados", "ação sem hash conhecido"),
+    ("run: python -m pytest -q", "run: echo ${{ inputs.classes }}", "interpolação em comando"),
+    ("run: python -m pytest -q", "run: |\n          python -m pytest -q\n\n          echo ${{ inputs.classes }}", "interpolação em comando"),
+    ("run: python -m pytest -q", "run: |\n          # ${{ inputs.classes }}\n          python -m pytest -q", "interpolação em comando"),
+    ('gh release create "$TAG_RELEASE"', 'gh release create "${{ inputs.tag_release }}"', "interpolação em comando"),
+    ("persist-credentials: false", "persist-credentials: true", "credencial no checkout"),
+    ("        with:\n          persist-credentials: false\n", "", "credencial no checkout"),
+    ("run: python -m observatorio.coletar verificar-release build/release",
+     "run: python -m observatorio.coletar verificar-release build/release || true", "falha ignorada"),
+    ("run: python -m pytest -q", "continue-on-error: true\n        run: python -m pytest -q", "falha ignorada"),
+    ("if: inputs.publicar_release", "if: always() && inputs.publicar_release", "falha ignorada"),
+    ("path: build/release", "path: dados/coleta_workflow", "caminho fora de build"),
+    ("path: build/release", "path: |\n            build/release\n            dados", "caminho fora de build"),
+    ("path: build/site", "path: .", "caminho fora de build"),
+    ("        with:\n          path: build/site", '        with: {"path": dados}', "caminho fora de build"),
+    ("run: python -m pytest -q", '"run": echo ${{ inputs.classes }}', "chave fora do formato"),
+    ("\n", "\r\n", "fim de linha"),
+])
+def test_as_regras_pegam_um_fluxo_estragado(certo, errado, regra):
+    texto = _ler_fluxo(PUBLICACAO)
+    assert certo in texto
+    assert regra in _problemas(texto.replace(certo, errado, 1))
+
+
+# ---------- fluxo de testes ----------
+
+def test_fluxo_de_testes_so_le_e_nao_usa_nada_do_evento():
+    texto = FLUXO.read_text(encoding="utf-8")
+    assert re.findall(r"^ *permissions:.*(?:\n +.*)*", texto, re.MULTILINE) == ["permissions:\n  contents: read"]
+    assert not re.search(r"pull_request_target|workflow_run|issue_comment|secrets\.|write-all|: *write\b", texto)
+    assert "${{" not in texto  # nada do evento entra num comando
 
 
 def test_acoes_fixadas_pelo_hash_do_commit():
@@ -842,3 +939,115 @@ def test_fluxo_roda_os_testes_e_a_auditoria_nos_gatilhos_certos():
                    "pip install pip-audit==2.10.1", "pip-audit -r requirements.txt"):
         assert trecho in texto
     assert b"\r" not in FLUXO.read_bytes()
+
+
+# ---------- fluxo de publicação ----------
+
+def _jobs(texto: str) -> dict[str, str]:
+    partes = re.split(r"^  (\w+):\n", _sem_comentarios(texto).split("\njobs:\n")[1], flags=re.MULTILINE)
+    return dict(zip(partes[1::2], partes[2::2]))
+
+
+def _bloco(trecho: str, chave: str, recuo: int) -> dict[str, str]:
+    """As linhas `nome: valor` logo abaixo de uma chave com esse recuo."""
+    achado, = re.findall(rf"^ {{{recuo}}}{chave}:\n((?: {{{recuo + 2}}}\S.*\n)+)", trecho, re.MULTILINE)
+    return dict(linha.strip().split(": ", 1) for linha in achado.splitlines())
+
+
+@pytest.fixture(scope="module")
+def jobs() -> dict[str, str]:
+    return _jobs(_ler_fluxo(PUBLICACAO))
+
+
+def _passos(job: str) -> list[str]:
+    return re.split(r"^      - ", job.split("    steps:\n")[1], flags=re.MULTILINE)[1:]
+
+
+def test_publicacao_so_por_disparo_manual_e_uma_por_vez():
+    texto = _ler_fluxo(PUBLICACAO)
+    gatilhos = texto.split("\non:\n")[1].split("\npermissions:\n")[0]
+    assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["workflow_dispatch"]
+    assert "\nconcurrency:\n  group: publicar\n  cancel-in-progress: false\n\n" in texto
+
+
+def test_entradas_do_disparo_vem_com_as_travas_desligadas():
+    texto = _ler_fluxo(PUBLICACAO)
+    nomes = re.findall(r"^      (\w+):$", texto.split("\npermissions:\n")[0], re.MULTILINE)
+    entradas = {nome: _bloco(texto, nome, 6) for nome in nomes}
+    assert {nome: (e["type"], e["required"], e.get("default")) for nome, e in entradas.items()} == {
+        "classes": ("string", "true", None), "mes_cnpj": ("string", "false", '""'), "sem_cadastro": ("boolean", "false", "false"),
+        "teto_requisicoes": ("string", "false", '"200"'), "publicar_site": ("boolean", "false", "false"),
+        "publicar_release": ("boolean", "false", "false"), "tag_release": ("string", "false", '""')}
+
+
+def test_cada_job_tem_so_a_permissao_que_usa(jobs):
+    assert {nome: _bloco(job, "permissions", 4) for nome, job in jobs.items()} == {
+        "construir": {"contents": "read"}, "publicar_pages": {"pages": "write", "id-token": "write"},
+        "publicar_release": {"contents": "write"}}
+    texto = _ler_fluxo(PUBLICACAO)
+    assert texto.count("permissions:") == 4 and texto.count(": write") == 3
+    assert all(re.search(r"^    timeout-minutes: \d+$", job, re.MULTILINE) for job in jobs.values())
+
+
+def test_publicar_depende_da_construcao_e_da_trava(jobs):
+    for nome, trava in (("publicar_pages", "inputs.publicar_site"), ("publicar_release", "inputs.publicar_release")):
+        assert f"    needs: construir\n    if: {trava}\n" in jobs[nome]
+    assert not re.search(r"^    (?:needs|if):", jobs["construir"], re.MULTILINE)
+
+
+def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
+    linhas = [linha.strip() for linha in _sem_comentarios(_ler_fluxo(PUBLICACAO)).split("\n") if "${{" in linha]
+    entradas = ("classes", "mes_cnpj", "sem_cadastro", "teto_requisicoes", "publicar_site", "publicar_release", "tag_release")
+    esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
+        nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL")}
+    assert _bloco(jobs["construir"], "env", 4) == esperadas
+    assert sorted(linhas) == sorted([*(f"{nome}: {valor}" for nome, valor in esperadas.items()),
+                                     "url: ${{ steps.deploy.outputs.page_url }}", "GH_TOKEN: ${{ github.token }}",
+                                     "TAG_RELEASE: ${{ inputs.tag_release }}"])
+
+
+def test_construcao_testa_e_confere_antes_de_coletar_e_verifica_antes_de_guardar(jobs):
+    assert _blocos_run(jobs["construir"]) == [
+        "python -m pip install -r requirements.txt", "python -m pytest -q", "python -m observatorio.publicar validar",
+        *(f"python -m observatorio.publicar {passo}" for passo in publicar.PASSOS),
+        "python -m observatorio.coletar verificar-release build/release"]
+    passos = _passos(jobs["construir"])
+    conferido = next(i for i, passo in enumerate(passos) if "verificar-release" in passo)
+    guardam = [i for i, passo in enumerate(passos) if "upload" in passo]
+    assert guardam == [conferido + 1, conferido + 2] == [len(passos) - 2, len(passos) - 1]
+
+
+def test_so_o_que_ja_foi_mascarado_vira_artefato(jobs):
+    do_site, dos_anexos = _passos(jobs["construir"])[-2:]
+    assert "        if: inputs.publicar_site\n        uses: actions/upload-pages-artifact@" in do_site
+    assert _bloco(do_site, "with", 8) == {"path": "build/site"}
+    assert "        if: inputs.publicar_release\n        uses: actions/upload-artifact@" in dos_anexos
+    assert _bloco(dos_anexos, "with", 8) == {"name": "release", "path": "build/release", "if-no-files-found": "error",
+                                             "retention-days": "7"}
+    assert (publicar.SITE, publicar.RELEASE) == (RAIZ / "build" / "site", RAIZ / "build" / "release")
+    # A pasta da coleta nem é citada, e não há cache nenhum, nem o do pip.
+    assert not re.search(r"\bdados/|\bcache\b", _sem_comentarios(_ler_fluxo(PUBLICACAO)))
+
+
+def test_pages_so_publica_o_artefato(jobs):
+    job = jobs["publicar_pages"]
+    assert _bloco(job, "environment", 4) == {"name": "github-pages", "url": "${{ steps.deploy.outputs.page_url }}"}
+    assert re.findall(r"uses: (\S+)@", job) == ["actions/deploy-pages"] and "        id: deploy\n" in job
+    assert _blocos_run(job) == []
+
+
+def test_release_baixa_so_os_anexos_e_verifica_de_novo_antes_de_criar(jobs):
+    passos = _passos(jobs["publicar_release"])
+    baixar, verificar, criar = passos[-3:]
+    assert "uses: actions/download-artifact@" in baixar and _bloco(baixar, "with", 8) == {"name": "release", "path": "build/release"}
+    assert _blocos_run("      - " + verificar) == ["python -m observatorio.coletar verificar-release build/release"]
+    assert _bloco(criar, "env", 8) == {"GH_TOKEN": "${{ github.token }}", "TAG_RELEASE": "${{ inputs.tag_release }}"}
+    comando, = _blocos_run("      - " + criar)
+    assert comando.startswith('gh release create "$TAG_RELEASE" build/release/* \\\n--target "$GITHUB_SHA" \\\n')
+    texto = _sem_comentarios(_ler_fluxo(PUBLICACAO))
+    assert texto.count("github.token") == texto.count("GH_TOKEN") == texto.count("gh release") == 1
+
+
+def test_anexo_de_cada_versao_tem_o_que_o_comando_da_release_envia(anexos):
+    # O `*` do comando não alcança arquivo oculto nem subpasta, e o gh lê `#` no nome como rótulo.
+    assert all(caminho.is_file() and re.fullmatch(r"[a-z0-9][a-z0-9.-]*", caminho.name) for caminho in anexos.iterdir())
