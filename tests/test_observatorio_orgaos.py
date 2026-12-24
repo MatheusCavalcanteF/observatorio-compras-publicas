@@ -233,6 +233,21 @@ def test_diferenca_de_dez_vezes_leva_aviso_para_cima_e_para_baixo(do_orgao_, raz
     assert (feito["razao"], feito["aviso"]) == (razao, aviso)
 
 
+@pytest.mark.parametrize("do_orgao_,dos_pares,razao", [(1.4, 0.14, 10.0), (2.3, 0.23, 10.0), (0.14, 1.4, 0.1), (0.03, 0.3, 0.1)])
+def test_dez_vezes_exatas_levam_aviso_mesmo_com_a_conta_em_binario(do_orgao_, dos_pares, razao):
+    """1,40 dividido por 0,14 dá 9,999999999999998 no computador, e a página mostra 10,00."""
+    feito = comparacao(compras(ORGAO, 1, [do_orgao_] * 20, quantidade=50.0) + pares_de(5, (dos_pares, dos_pares)))
+    assert (feito["razao"], feito["aviso"]) == (razao, "confira a unidade")
+
+
+def test_preco_quase_zero_dos_pares_nao_para_a_geracao(tmp_path):
+    """A mediana sai arredondada em seis casas, e a conta usa a que não foi."""
+    registros = compras(ORGAO, 1, [1.0] * 20) + pares_de(5, (1e-7, 1e-7))
+    feito = comparacao(registros)
+    assert (feito["pares"]["mediana"], feito["razao"], feito["aviso"]) == (0.0, 1e7, "confira a unidade")
+    assert publicar(tmp_path, carga(registros, A), cadastro()).medidas["conciliacao"]["fechou"] is True
+
+
 @pytest.mark.parametrize("alto,razao,aviso", [(50.0, 1.0, None), (50.1, None, "faixa dos pares larga demais")])
 def test_pares_que_nao_informam_a_mesma_coisa_nao_dao_razao(tmp_path, alto, razao, aviso):
     """Metade deles lança a peça a 10 e metade a caixa a 50: a mediana cai entre as duas e não é o preço de nenhuma."""
@@ -506,6 +521,9 @@ def test_lista_inteira_esta_na_pagina_sem_script(tmp_path):
     lista = (rodada.site / "orgaos.html").read_text(encoding="utf-8")
     assert '<div class="busca" role="search" id="caixa-de-busca" hidden>' in lista
     assert "UNIDADE 100001" in lista and "UNIDADE 100002" in lista and "<tr hidden" not in lista
+    # O filtro lê só as quatro primeiras colunas: "20" não pode achar quem tem 20 registros.
+    assert re.findall(r'<th scope="col"[^>]*>(.*?)</th>', lista)[:4] == ["Unidade compradora", "Esfera", "UF", "Município"]
+    assert "COLUNAS_COM_TEXTO = 4" in (site.ESTATICOS / "orgaos.js").read_text(encoding="utf-8")
     for caminho in rodada.site.rglob("*.html"):
         raiz = "../" if caminho.parent != rodada.site else ""
         assert f'<a href="{raiz}orgaos.html"' in caminho.read_text(encoding="utf-8"), caminho.name

@@ -77,29 +77,31 @@ def _periodo(datas) -> list[str] | None:
 # ---------- pares ----------
 
 def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple]) -> dict[tuple, list[tuple]]:
-    """Os preços comparáveis em ordem, por código, unidade e esfera: (preço, UASG, UF, data)."""
+    """Os preços comparáveis em ordem, como (preço, UASG, data). A chave é (código, unidade, esfera) para o Brasil e a mesma
+    com a UF para cada estado: quem tem pares na UF não percorre os do país inteiro."""
     ofertas = defaultdict(list)
     for linha in linhas:
         if linha["uasg"] is not None and comparavel(linha):
             esfera, uf = lugar_de[linha["uasg"]]
-            ofertas[(linha["codigo"], linha["unidade"], esfera)].append((linha["preco"], linha["uasg"], uf, linha["data"]))
+            no_brasil = (linha["codigo"], linha["unidade"], esfera)
+            for chave in (no_brasil, (*no_brasil, uf)):
+                ofertas[chave].append((linha["preco"], linha["uasg"], linha["data"]))
     for lista in ofertas.values():
         lista.sort(key=lambda oferta: oferta[0])
     return ofertas
 
 
-def _pares(ofertas: list[tuple], uasg: str, uf: str | None) -> dict:
-    """O grupo de pares usado e a distribuição dos preços dele. `ofertas` são as da esfera do órgão."""
-    outras = [oferta for oferta in ofertas if oferta[1] != uasg]
-    na_uf = [oferta for oferta in outras if oferta[2] == uf] if uf else []
-    for grupo, escolhidas in ((MESMA_UF, na_uf), (NO_BRASIL, outras)):
+def _pares(ofertas: dict[tuple, list[tuple]], no_brasil: tuple, uasg: str, uf: str | None) -> dict:
+    """O grupo de pares usado e a distribuição dos preços dele, sem arredondar. Sem esfera, não há pares; sem UF, só os do Brasil."""
+    esfera, valores, orgaos = no_brasil[-1], [], 0
+    for grupo, chave in ((MESMA_UF, (*no_brasil, uf) if uf else None), (NO_BRASIL, no_brasil)):
+        escolhidas = [oferta for oferta in ofertas.get(chave, ()) if oferta[1] != uasg] if esfera else []
         valores, orgaos = [oferta[0] for oferta in escolhidas], len({oferta[1] for oferta in escolhidas})
         if orgaos >= MINIMO_DE_PARES and len(valores) >= MINIMO_DE_PRECOS_DOS_PARES:
-            q1, mediana, q3 = (round(estatistica.quantil(valores, ponto), 6) for ponto in (0.25, 0.5, 0.75))
+            q1, mediana, q3 = (estatistica.quantil(valores, ponto) for ponto in (0.25, 0.5, 0.75))
             return {"grupo": grupo, "orgaos": orgaos, "precos": len(valores), "mediana": mediana, "q1": q1, "q3": q3,
-                    "periodo": _periodo(oferta[3] for oferta in escolhidas)}
-    return {"grupo": SEM_PARES, "orgaos": len({oferta[1] for oferta in outras}), "precos": len(outras), "mediana": None, "q1": None,
-            "q3": None, "periodo": None}
+                    "periodo": _periodo(oferta[2] for oferta in escolhidas)}
+    return {"grupo": SEM_PARES, "orgaos": orgaos, "precos": len(valores), "mediana": None, "q1": None, "q3": None, "periodo": None}
 
 
 def _razao(mediana: float, pares: dict) -> tuple[float | None, str | None]:
@@ -108,8 +110,8 @@ def _razao(mediana: float, pares: dict) -> tuple[float | None, str | None]:
         return None, None
     if pares["q3"] > FAIXA_MAXIMA * pares["q1"]:
         return None, FAIXA_LARGA
-    razao = mediana / pares["mediana"]
-    return round(razao, 4), CONFERIR if razao >= DIFERENCA_A_CONFERIR or razao <= 1 / DIFERENCA_A_CONFERIR else None
+    razao = round(mediana / pares["mediana"], 4)  # o aviso vale para o número que sai: 1,40 por 0,14 não dá 10 em binário
+    return razao, CONFERIR if razao >= DIFERENCA_A_CONFERIR or razao <= 1 / DIFERENCA_A_CONFERIR else None
 
 
 def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str, esfera: str | None, uf: str | None) -> dict:
@@ -117,9 +119,10 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str
     primeira, usadas = linhas[0], [linha for linha in linhas if comparavel(linha)]
     nas_estatisticas = sum(1 for linha in linhas if precos.comparavel(linha))
     mediana = estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5) if usadas else None
-    da_esfera = ofertas.get((primeira["codigo"], primeira["unidade"], esfera), []) if esfera else []
-    pares = _pares(da_esfera, uasg, uf) if usadas else None
+    pares = _pares(ofertas, (primeira["codigo"], primeira["unidade"], esfera), uasg, uf) if usadas else None
     razao, aviso = _razao(mediana, pares) if pares else (None, None)
+    if pares and pares["mediana"] is not None:
+        pares.update({ponto: round(pares[ponto], 6) for ponto in ("mediana", "q1", "q3")})
     return {
         "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
         "registros": len(linhas), "precos": len(usadas), "mediana": round(mediana, 6) if usadas else None,

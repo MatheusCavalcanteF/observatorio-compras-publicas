@@ -1,6 +1,7 @@
 // Filtro da tabela de órgãos. Sem script, a tabela inteira continua na página. Nada digitado aqui sai do navegador.
 (function () {
   "use strict";
+  var COLUNAS_COM_TEXTO = 4;  // nome com o código, esfera, UF e município; as outras são contagens
   var campo = document.getElementById("busca"), situacao = document.getElementById("situacao"),
     caixa = document.getElementById("caixa-de-busca"), espera = null;
   if (!campo || !situacao || !caixa) { return; }
@@ -11,14 +12,18 @@
   }
 
   function textoDa(linha) {
-    var partes = [], textos = document.createTreeWalker(linha, NodeFilter.SHOW_TEXT);
-    while (textos.nextNode()) { partes.push(textos.currentNode.data); }
+    var partes = [];
+    Array.prototype.slice.call(linha.cells, 0, COLUNAS_COM_TEXTO).forEach(function (celula) {
+      var textos = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
+      while (textos.nextNode()) { partes.push(textos.currentNode.data); }
+    });
     return comparavel(partes.join(" "));
   }
 
   var linhas = Array.prototype.map.call(document.querySelectorAll("main tbody tr"), function (linha) {
     return { linha: linha, texto: textoDa(linha) };
   });
+  if (!linhas.length) { return; }
 
   // Cada palavra digitada precisa começar uma palavra da linha. No meio dela não vale: "SP" acharia todo hospital.
   function filtrar() {
