@@ -372,6 +372,52 @@ A lacuna que sobra: nenhuma ferramenta aberta mostra, para qualquer pessoa e sem
 distribuição de preços de um item separada por unidade, com o link para cada compra, a regra
 de marcação explicada e uma medida da qualidade do dado publicado.
 
+## Classificação de itens sem código
+
+`observatorio/classificar.py` compara a descrição com textos de classe conhecida (itens com código e nomes do
+catálogo) por TF-IDF e cosseno. A classe só sai com semelhança de 0,55 ou mais e 0,10 de distância
+para a segunda classe. A medição 19 confere isso com os itens da amostra que têm código, todos de antes do
+corte de abril de 2026: 13.801 itens de 582 compras. As compras inteiras foram repartidas em treino (325),
+validação (131) e teste (126), e os limites saíram só da validação [m19].
+
+**O alvo é a classe de material.** São 323 classes na base. No treino, 181 têm cinco itens ou mais. O PDM
+tem 1.992 valores no treino e só 413 com cinco itens, pouco para medir. Serviço com código só traz o grupo.
+
+**A base é mais fácil que o problema.** O item com código traz o texto do próprio catálogo: em 99% deles o
+campo curto abre com o nome do PDM. Por isso o teste mede três formas do texto, e a última tira do texto
+longo todas as palavras do nome do PDM, como substituto pessimista da descrição escrita à mão:
+
+| Texto (2.659 itens do teste) | Precisão | Intervalo de 95% | Cobertura | Só a consulta ao nome do catálogo |
+|---|---|---|---|---|
+| Nome curto | 99,8% | 99,6% a 100% | 90,4% | 99,5% de precisão, 90,9% de cobertura |
+| Texto longo | 99,6% | 99,3% a 99,9% | 84,1% | 99,9% de precisão, 91,0% de cobertura |
+| Sem o nome | 94,1% | 92,2% a 95,8% | 43,0% | não funciona: 43 inferidos, nenhum certo |
+
+O que isso diz:
+
+- **Onde o texto segue o catálogo, a consulta simples basta.** Procurar o nome de catálogo mais longo que abre a
+  descrição alcança mais itens que a semelhança, com precisão parecida. Ela dá uma classe a 93,8% dos 21.837
+  materiais sem código que o Compras.gov.br publicou depois do corte; a semelhança, a 80,5%.
+- **A semelhança vale onde o nome falta, e ali é menos segura.** O limite foi escolhido para 95% de precisão na
+  validação e ficou em 94,1% no teste. Quando o PDM também não estava no treino, a precisão cai para 81,9%
+  (127 inferidos em 719 itens).
+- **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 95,5% de precisão e 37,6%
+  de cobertura com confiança de 0,60; 99,1% e 17,0% com 0,75.
+- **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 96 têm 95% de precisão ou
+  mais, 3 não têm nenhuma inferência e 11 ficam com menos da metade dos itens inferidos. A tabela inteira e as trocas entre classes estão no resultado.
+
+**O que falta medir é o texto livre.** Fora do teste há duas conferências pequenas. Nos 76 itens que o módulo
+publica sem código e a pesquisa de preços traz com classe, a semelhança e a consulta acertaram todos, mas são 16 classes
+e texto de catálogo. Nos outros sistemas do PNCP, só 21 itens, de uma compra, têm classe conhecida: a
+semelhança inferiu 9 e acertou os 9. Nesses sistemas ela dá classe a 29,6% de 297 materiais, sem que se saiba
+quantos estão certos. Antes de usar a inferência em compra municipal, é preciso conferir à mão uma amostra
+desses itens.
+
+**Informado e inferido não se misturam.** A inferência só entra em campos próprios (`classe_inferida`,
+`confianca`, `margem`, `motivo`, `origem`, `metodo` e `versao_modelo`). Se a fonte trouxe código, PDM, grupo ou classe,
+nada é inferido. Serviço não recebe classe de material: sem essa trava, 3,5% de 6.300 itens que não são
+material receberiam uma. Nenhuma página do site usa a inferência ainda.
+
 ## Outras fontes
 
 Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
@@ -379,7 +425,7 @@ frequência conforme a página de cada fonte.
 
 | Fonte | Para quê | Acesso em 13/11/2026 | Observação |
 |---|---|---|---|
-| IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18] |
+| IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18]. O [ensaio 51683685079](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51683685079) baixou a série de dentro do GitHub Actions |
 | [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons |
 | [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado |
 | [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
@@ -780,7 +826,8 @@ decisões de 25/11/2026.
   do PNCP na amostra, só 8% delas vieram do Compras.gov.br, e quase não trazem código. Os
   itens com código anteriores a abril de 2026 servem de base de teste. Começa com
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
-  publica o acerto por classe. Código inferido nunca se mistura com código informado.
+  publica o acerto por classe. Código inferido nunca se mistura com código informado. O núcleo e a
+  medição estão prontos, fora do site [m19]; falta conferir o acerto em texto livre.
 - **Fase 4: preços de referência e serviços.** ANP e CMED respondem e têm planilhas. SINAPI
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
@@ -802,6 +849,11 @@ decisões de 25/11/2026.
   esfera [m03].
 - **Classe.** Só existe para item com código, então a quebra por classe descreve os itens
   com código.
+- **Linhas sem a compra.** Na amostra de itens, 2.015 linhas vêm com `idCompra` sem os 17 algarismos. Nelas o
+  `idCompraItem` vira só o número do item, e itens de compras diferentes ficam com a mesma chave. A medição 3
+  as reduz a 451 itens, 1% da amostra. A medição 19 as deixa de fora.
+- **Classificação.** O catálogo usado é o de novembro de 2026, posterior às compras do teste. O intervalo
+  reamostra compras inteiras e não capta os dias que ficaram fora da amostra [m19].
 - **Reprodução.** Os scripts refazem os números a partir das respostas guardadas no cache
   local. Sem o cache, eles consultam as fontes de novo e podem encontrar dados diferentes.
 - **Respostas sem script no cache.** O cache guarda 4 respostas da pesquisa de preços, com 518

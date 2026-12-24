@@ -19,7 +19,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
   publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
-  (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), páginas estáticas (`site.py`), geração
+  (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
+  fora do site (`classificar.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -43,7 +44,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
-  órgãos, da correção pelo IPCA e das regras de segurança dos fluxos do GitHub Actions.
+  órgãos, da correção pelo IPCA, da classificação de itens sem código e das regras de segurança dos
+  fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -227,6 +229,26 @@ A série oficial vem do IBGE num pedido só, sem chave, e fica em `dados/`, fora
 
 A [medição 18](investigacao/README.md) conferiu a fonte: 564 meses sem buraco, e a inflação de 2021 a 2024
 calculada pela série é a que o IBGE anunciou.
+
+### Itens sem código
+
+`observatorio/classificar.py` sugere a classe de material pela semelhança da descrição com itens que têm código e com os
+nomes do catálogo. Ele só responde com semelhança e distância mínimas para a segunda classe; nos outros casos
+deixa sem classe e diz o motivo. Roda na máquina, sem rede e só com a biblioteca padrão. **Nenhuma página do site
+usa isso ainda.**
+
+```
+.venv/Scripts/python -m investigacao.m19_classificacao
+```
+
+No teste, com 2.659 itens de 126 compras que não entraram no treino [medição 19](investigacao/README.md):
+
+- com o texto do catálogo, 99,6% das classes inferidas estavam certas, em 84,1% dos itens;
+- sem o nome do material no texto, que imita uma descrição escrita à mão, 94,1%, em 43,0% dos itens.
+
+O acerto em descrição livre de verdade, como a de muitos municípios, ainda não foi medido: quase não há item desses
+com código. O que é inferido fica em campos próprios e nunca preenche nem troca o código ou a classe que o órgão
+informou.
 
 ### Atender um pedido de retirada
 

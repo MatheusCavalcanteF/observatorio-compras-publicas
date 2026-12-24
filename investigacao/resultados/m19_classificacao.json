@@ -1,0 +1,5394 @@
+{
+ "script": "Medição 19: classe de material inferida pela descrição, contra a classe informada pelo órgão.",
+ "semente": 20261113,
+ "respostas_usadas": 661,
+ "coleta_inicio": "2026-11-13T03:51:09Z",
+ "coleta_fim": "2026-11-26T02:42:44Z",
+ "tipo": "avaliação em amostra por conglomerado (a da medição 3); ver no cabeçalho do script o que a base não mede",
+ "metodo": "texto mais parecido de cada classe, TF-IDF com cosseno",
+ "base": {
+  "itens_com_classe_de_material": 13801,
+  "compras": 582,
+  "classes": 323,
+  "pdms": 2605,
+  "fora_da_base": {
+   "linhas_sem_a_compra": 2015,
+   "servicos_com_codigo": 836
+  },
+  "nome_do_pdm_abre_o_texto_curto": 0.9899,
+  "catalogo": {
+   "pdms": 20446,
+   "pdms_ativos": 15043,
+   "classes_dos_ativos": 560,
+   "nomes_ativos_em_mais_de_uma_classe": 423
+  }
+ },
+ "alvo": {
+  "escolhido": "classe de material",
+  "suporte_por_classe": {
+   "treino": {
+    "distintos": 295,
+    "com_5_itens_ou_mais": 181,
+    "com_10_itens_ou_mais": 140,
+    "com_20_itens_ou_mais": 85,
+    "com_50_itens_ou_mais": 33
+   },
+   "validacao": {
+    "distintos": 195,
+    "com_5_itens_ou_mais": 97,
+    "com_10_itens_ou_mais": 64,
+    "com_20_itens_ou_mais": 37,
+    "com_50_itens_ou_mais": 15
+   },
+   "teste": {
+    "distintos": 209,
+    "com_5_itens_ou_mais": 100,
+    "com_10_itens_ou_mais": 60,
+    "com_20_itens_ou_mais": 34,
+    "com_50_itens_ou_mais": 8
+   }
+  },
+  "suporte_por_pdm": {
+   "treino": {
+    "distintos": 1992,
+    "com_5_itens_ou_mais": 413,
+    "com_10_itens_ou_mais": 149,
+    "com_20_itens_ou_mais": 49,
+    "com_50_itens_ou_mais": 12
+   },
+   "validacao": {
+    "distintos": 862,
+    "com_5_itens_ou_mais": 156,
+    "com_10_itens_ou_mais": 60,
+    "com_20_itens_ou_mais": 18,
+    "com_50_itens_ou_mais": 4
+   },
+   "teste": {
+    "distintos": 1055,
+    "com_5_itens_ou_mais": 128,
+    "com_10_itens_ou_mais": 40,
+    "com_20_itens_ou_mais": 7,
+    "com_50_itens_ou_mais": 0
+   }
+  }
+ },
+ "divisao": {
+  "chave": "compra, juntando as que têm o mesmo número de controle no PNCP",
+  "parcelas": {
+   "treino": 0.6,
+   "validacao": 0.2,
+   "teste": 0.2
+  },
+  "partes": {
+   "treino": {
+    "itens": 7799,
+    "compras": 325
+   },
+   "validacao": {
+    "itens": 3343,
+    "compras": 131
+   },
+   "teste": {
+    "itens": 2659,
+    "compras": 126
+   }
+  },
+  "compras_em_mais_de_uma_parte": 0,
+  "classes_do_teste_sem_item_no_treino": 18
+ },
+ "escolha_na_validacao": {
+  "precisao_minima_em_cada_forma": 0.95,
+  "combinacoes": [
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.0,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.6962,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3107,
+       "acertos": 3102,
+       "precisao": 0.9984,
+       "cobertura": 0.9294
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2193,
+       "acertos": 2153,
+       "precisao": 0.9818,
+       "cobertura": 0.656
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1682,
+       "acertos": 1604,
+       "precisao": 0.9536,
+       "cobertura": 0.5031
+      }
+     }
+    }
+   },
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.05,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.7292,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3071,
+       "acertos": 3071,
+       "precisao": 1.0,
+       "cobertura": 0.9186
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2737,
+       "acertos": 2725,
+       "precisao": 0.9956,
+       "cobertura": 0.8187
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1505,
+       "acertos": 1449,
+       "precisao": 0.9628,
+       "cobertura": 0.4502
+      }
+     }
+    }
+   },
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.1,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.7472,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3134,
+       "acertos": 3134,
+       "precisao": 1.0,
+       "cobertura": 0.9375
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2927,
+       "acertos": 2915,
+       "precisao": 0.9959,
+       "cobertura": 0.8756
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1432,
+       "acertos": 1367,
+       "precisao": 0.9546,
+       "cobertura": 0.4284
+      }
+     }
+    }
+   },
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.15,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.7303,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3073,
+       "acertos": 3073,
+       "precisao": 1.0,
+       "cobertura": 0.9192
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2974,
+       "acertos": 2966,
+       "precisao": 0.9973,
+       "cobertura": 0.8896
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1277,
+       "acertos": 1217,
+       "precisao": 0.953,
+       "cobertura": 0.382
+      }
+     }
+    }
+   },
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.2,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.01,
+     "cobertura_media": 0.6888,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3136,
+       "acertos": 3132,
+       "precisao": 0.9987,
+       "cobertura": 0.9381
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2945,
+       "acertos": 2924,
+       "precisao": 0.9929,
+       "cobertura": 0.8809
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 827,
+       "acertos": 786,
+       "precisao": 0.9504,
+       "cobertura": 0.2474
+      }
+     }
+    }
+   },
+   {
+    "fontes": "itens do treino e catálogo",
+    "peso_da_posicao": 0.25,
+    "documentos": 19963,
+    "limites": {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6479,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3032,
+       "acertos": 3032,
+       "precisao": 1.0,
+       "cobertura": 0.907
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2896,
+       "acertos": 2893,
+       "precisao": 0.999,
+       "cobertura": 0.8663
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 570,
+       "acertos": 542,
+       "precisao": 0.9509,
+       "cobertura": 0.1705
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.0,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.6324,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2692,
+       "acertos": 2608,
+       "precisao": 0.9688,
+       "cobertura": 0.8053
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2043,
+       "acertos": 2002,
+       "precisao": 0.9799,
+       "cobertura": 0.6111
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1607,
+       "acertos": 1544,
+       "precisao": 0.9608,
+       "cobertura": 0.4807
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.05,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.6796,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2689,
+       "acertos": 2621,
+       "precisao": 0.9747,
+       "cobertura": 0.8044
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2554,
+       "acertos": 2529,
+       "precisao": 0.9902,
+       "cobertura": 0.764
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1573,
+       "acertos": 1503,
+       "precisao": 0.9555,
+       "cobertura": 0.4705
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.1,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6609,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2625,
+       "acertos": 2569,
+       "precisao": 0.9787,
+       "cobertura": 0.7852
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2602,
+       "acertos": 2588,
+       "precisao": 0.9946,
+       "cobertura": 0.7783
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1401,
+       "acertos": 1355,
+       "precisao": 0.9672,
+       "cobertura": 0.4191
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.15,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6504,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2624,
+       "acertos": 2567,
+       "precisao": 0.9783,
+       "cobertura": 0.7849
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2599,
+       "acertos": 2586,
+       "precisao": 0.995,
+       "cobertura": 0.7774
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1300,
+       "acertos": 1242,
+       "precisao": 0.9554,
+       "cobertura": 0.3889
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.2,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6209,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2592,
+       "acertos": 2545,
+       "precisao": 0.9819,
+       "cobertura": 0.7754
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2564,
+       "acertos": 2553,
+       "precisao": 0.9957,
+       "cobertura": 0.767
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1071,
+       "acertos": 1021,
+       "precisao": 0.9533,
+       "cobertura": 0.3204
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só itens do treino",
+    "peso_da_posicao": 0.25,
+    "documentos": 6584,
+    "limites": {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "cobertura_media": 0.5715,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2517,
+       "acertos": 2485,
+       "precisao": 0.9873,
+       "cobertura": 0.7529
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2489,
+       "acertos": 2482,
+       "precisao": 0.9972,
+       "cobertura": 0.7445
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 726,
+       "acertos": 693,
+       "precisao": 0.9545,
+       "cobertura": 0.2172
+      }
+     }
+    }
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.0,
+    "documentos": 14988,
+    "limites": null
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.05,
+    "documentos": 14988,
+    "limites": null
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.1,
+    "documentos": 14988,
+    "limites": null
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.15,
+    "documentos": 14988,
+    "limites": null
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.2,
+    "documentos": 14988,
+    "limites": null
+   },
+   {
+    "fontes": "só catálogo",
+    "peso_da_posicao": 0.25,
+    "documentos": 14988,
+    "limites": null
+   }
+  ],
+  "escolhida": {
+   "fontes": "itens do treino e catálogo",
+   "peso_da_posicao": 0.1,
+   "confianca_minima": 0.55,
+   "margem_minima": 0.1
+  }
+ },
+ "modelo": {
+  "versao": "1b03df8ca485e537",
+  "documentos": 19963,
+  "palavras": 11129
+ },
+ "teste": {
+  "por_forma": {
+   "nome curto": {
+    "com_os_limites": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2405,
+     "acertos": 2401,
+     "precisao": 0.9983,
+     "cobertura": 0.9045,
+     "ic95_da_precisao": [
+      0.996,
+      1.0
+     ]
+    },
+    "sem_limite_nenhum": {
+     "itens": 2659,
+     "inferidos": 2430,
+     "acertos": 2424,
+     "precisao": 0.9975,
+     "cobertura": 0.9139
+    },
+    "consulta_ao_nome_do_catalogo": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2416,
+     "acertos": 2404,
+     "precisao": 0.995,
+     "cobertura": 0.9086,
+     "ic95_da_precisao": [
+      0.9896,
+      0.9992
+     ]
+    }
+   },
+   "texto longo": {
+    "com_os_limites": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2235,
+     "acertos": 2226,
+     "precisao": 0.996,
+     "cobertura": 0.8405,
+     "ic95_da_precisao": [
+      0.9928,
+      0.9988
+     ]
+    },
+    "sem_limite_nenhum": {
+     "itens": 2659,
+     "inferidos": 2570,
+     "acertos": 2532,
+     "precisao": 0.9852,
+     "cobertura": 0.9665
+    },
+    "consulta_ao_nome_do_catalogo": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2421,
+     "acertos": 2418,
+     "precisao": 0.9988,
+     "cobertura": 0.9105,
+     "ic95_da_precisao": [
+      0.9968,
+      1.0
+     ]
+    }
+   },
+   "sem o nome": {
+    "com_os_limites": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 1143,
+     "acertos": 1076,
+     "precisao": 0.9414,
+     "cobertura": 0.4299,
+     "ic95_da_precisao": [
+      0.9217,
+      0.9583
+     ]
+    },
+    "sem_limite_nenhum": {
+     "itens": 2659,
+     "inferidos": 2628,
+     "acertos": 1776,
+     "precisao": 0.6758,
+     "cobertura": 0.9883
+    },
+    "consulta_ao_nome_do_catalogo": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 43,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 0.0162
+    }
+   }
+  },
+  "por_novidade": {
+   "texto longo": {
+    "texto": {
+     "visto_no_treino": {
+      "compras": 61,
+      "itens": 627,
+      "inferidos": 627,
+      "acertos": 627,
+      "precisao": 1.0,
+      "cobertura": 1.0
+     },
+     "novo": {
+      "compras": 118,
+      "itens": 2032,
+      "inferidos": 1608,
+      "acertos": 1599,
+      "precisao": 0.9944,
+      "cobertura": 0.7913,
+      "ic95_da_precisao": [
+       0.9902,
+       0.9983
+      ]
+     }
+    },
+    "pdm": {
+     "visto_no_treino": {
+      "compras": 99,
+      "itens": 1940,
+      "inferidos": 1734,
+      "acertos": 1732,
+      "precisao": 0.9988,
+      "cobertura": 0.8938,
+      "ic95_da_precisao": [
+       0.9967,
+       1.0
+      ]
+     },
+     "novo": {
+      "compras": 84,
+      "itens": 719,
+      "inferidos": 501,
+      "acertos": 494,
+      "precisao": 0.986,
+      "cobertura": 0.6968,
+      "ic95_da_precisao": [
+       0.9719,
+       0.9977
+      ]
+     }
+    },
+    "unidade_compradora": {
+     "visto_no_treino": {
+      "compras": 41,
+      "itens": 676,
+      "inferidos": 576,
+      "acertos": 576,
+      "precisao": 1.0,
+      "cobertura": 0.8521
+     },
+     "novo": {
+      "compras": 85,
+      "itens": 1983,
+      "inferidos": 1659,
+      "acertos": 1650,
+      "precisao": 0.9946,
+      "cobertura": 0.8366,
+      "ic95_da_precisao": [
+       0.9903,
+       0.9984
+      ]
+     }
+    }
+   },
+   "sem o nome": {
+    "texto": {
+     "visto_no_treino": {
+      "compras": 61,
+      "itens": 627,
+      "inferidos": 577,
+      "acertos": 570,
+      "precisao": 0.9879,
+      "cobertura": 0.9203,
+      "ic95_da_precisao": [
+       0.9805,
+       0.9959
+      ]
+     },
+     "novo": {
+      "compras": 118,
+      "itens": 2032,
+      "inferidos": 566,
+      "acertos": 506,
+      "precisao": 0.894,
+      "cobertura": 0.2785,
+      "ic95_da_precisao": [
+       0.8549,
+       0.9259
+      ]
+     }
+    },
+    "pdm": {
+     "visto_no_treino": {
+      "compras": 99,
+      "itens": 1940,
+      "inferidos": 1016,
+      "acertos": 972,
+      "precisao": 0.9567,
+      "cobertura": 0.5237,
+      "ic95_da_precisao": [
+       0.9396,
+       0.9714
+      ]
+     },
+     "novo": {
+      "compras": 84,
+      "itens": 719,
+      "inferidos": 127,
+      "acertos": 104,
+      "precisao": 0.8189,
+      "cobertura": 0.1766,
+      "ic95_da_precisao": [
+       0.6173,
+       0.9091
+      ]
+     }
+    },
+    "unidade_compradora": {
+     "visto_no_treino": {
+      "compras": 41,
+      "itens": 676,
+      "inferidos": 312,
+      "acertos": 295,
+      "precisao": 0.9455,
+      "cobertura": 0.4615,
+      "ic95_da_precisao": [
+       0.9091,
+       0.9722
+      ]
+     },
+     "novo": {
+      "compras": 85,
+      "itens": 1983,
+      "inferidos": 831,
+      "acertos": 781,
+      "precisao": 0.9398,
+      "cobertura": 0.4191,
+      "ic95_da_precisao": [
+       0.913,
+       0.9611
+      ]
+     }
+    }
+   }
+  },
+  "curva": {
+   "nome curto": [
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2423,
+     "precisao": 0.9975,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.01,
+     "inferidos": 2427,
+     "acertos": 2421,
+     "precisao": 0.9975,
+     "cobertura": 0.9127
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.01,
+     "inferidos": 2427,
+     "acertos": 2421,
+     "precisao": 0.9975,
+     "cobertura": 0.9127
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.01,
+     "inferidos": 2423,
+     "acertos": 2417,
+     "precisao": 0.9975,
+     "cobertura": 0.9112
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.01,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.01,
+     "inferidos": 2409,
+     "acertos": 2405,
+     "precisao": 0.9983,
+     "cobertura": 0.906
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.01,
+     "inferidos": 2396,
+     "acertos": 2392,
+     "precisao": 0.9983,
+     "cobertura": 0.9011
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.01,
+     "inferidos": 2388,
+     "acertos": 2384,
+     "precisao": 0.9983,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.01,
+     "inferidos": 2382,
+     "acertos": 2378,
+     "precisao": 0.9983,
+     "cobertura": 0.8958
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.01,
+     "inferidos": 2373,
+     "acertos": 2369,
+     "precisao": 0.9983,
+     "cobertura": 0.8924
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.01,
+     "inferidos": 2369,
+     "acertos": 2365,
+     "precisao": 0.9983,
+     "cobertura": 0.8909
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.01,
+     "inferidos": 2361,
+     "acertos": 2357,
+     "precisao": 0.9983,
+     "cobertura": 0.8879
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.01,
+     "inferidos": 2357,
+     "acertos": 2353,
+     "precisao": 0.9983,
+     "cobertura": 0.8864
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.05,
+     "inferidos": 2425,
+     "acertos": 2421,
+     "precisao": 0.9984,
+     "cobertura": 0.912
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.05,
+     "inferidos": 2424,
+     "acertos": 2420,
+     "precisao": 0.9983,
+     "cobertura": 0.9116
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 2424,
+     "acertos": 2420,
+     "precisao": 0.9983,
+     "cobertura": 0.9116
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.05,
+     "inferidos": 2420,
+     "acertos": 2416,
+     "precisao": 0.9983,
+     "cobertura": 0.9101
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.05,
+     "inferidos": 2409,
+     "acertos": 2405,
+     "precisao": 0.9983,
+     "cobertura": 0.906
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.05,
+     "inferidos": 2396,
+     "acertos": 2392,
+     "precisao": 0.9983,
+     "cobertura": 0.9011
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.05,
+     "inferidos": 2388,
+     "acertos": 2384,
+     "precisao": 0.9983,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.05,
+     "inferidos": 2382,
+     "acertos": 2378,
+     "precisao": 0.9983,
+     "cobertura": 0.8958
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.05,
+     "inferidos": 2373,
+     "acertos": 2369,
+     "precisao": 0.9983,
+     "cobertura": 0.8924
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.05,
+     "inferidos": 2369,
+     "acertos": 2365,
+     "precisao": 0.9983,
+     "cobertura": 0.8909
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.05,
+     "inferidos": 2361,
+     "acertos": 2357,
+     "precisao": 0.9983,
+     "cobertura": 0.8879
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.05,
+     "inferidos": 2357,
+     "acertos": 2353,
+     "precisao": 0.9983,
+     "cobertura": 0.8864
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.1,
+     "inferidos": 2414,
+     "acertos": 2410,
+     "precisao": 0.9983,
+     "cobertura": 0.9079
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "inferidos": 2410,
+     "acertos": 2406,
+     "precisao": 0.9983,
+     "cobertura": 0.9064
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.1,
+     "inferidos": 2405,
+     "acertos": 2401,
+     "precisao": 0.9983,
+     "cobertura": 0.9045
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.1,
+     "inferidos": 2400,
+     "acertos": 2396,
+     "precisao": 0.9983,
+     "cobertura": 0.9026
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.1,
+     "inferidos": 2387,
+     "acertos": 2383,
+     "precisao": 0.9983,
+     "cobertura": 0.8977
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.1,
+     "inferidos": 2379,
+     "acertos": 2375,
+     "precisao": 0.9983,
+     "cobertura": 0.8947
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.1,
+     "inferidos": 2373,
+     "acertos": 2369,
+     "precisao": 0.9983,
+     "cobertura": 0.8924
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.1,
+     "inferidos": 2364,
+     "acertos": 2360,
+     "precisao": 0.9983,
+     "cobertura": 0.8891
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.1,
+     "inferidos": 2360,
+     "acertos": 2356,
+     "precisao": 0.9983,
+     "cobertura": 0.8876
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.1,
+     "inferidos": 2352,
+     "acertos": 2348,
+     "precisao": 0.9983,
+     "cobertura": 0.8845
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.1,
+     "inferidos": 2348,
+     "acertos": 2344,
+     "precisao": 0.9983,
+     "cobertura": 0.883
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.2,
+     "inferidos": 2192,
+     "acertos": 2189,
+     "precisao": 0.9986,
+     "cobertura": 0.8244
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.2,
+     "inferidos": 2190,
+     "acertos": 2187,
+     "precisao": 0.9986,
+     "cobertura": 0.8236
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.2,
+     "inferidos": 2188,
+     "acertos": 2185,
+     "precisao": 0.9986,
+     "cobertura": 0.8229
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "inferidos": 2187,
+     "acertos": 2184,
+     "precisao": 0.9986,
+     "cobertura": 0.8225
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.2,
+     "inferidos": 2175,
+     "acertos": 2172,
+     "precisao": 0.9986,
+     "cobertura": 0.818
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.2,
+     "inferidos": 2170,
+     "acertos": 2167,
+     "precisao": 0.9986,
+     "cobertura": 0.8161
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.2,
+     "inferidos": 2166,
+     "acertos": 2163,
+     "precisao": 0.9986,
+     "cobertura": 0.8146
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.2,
+     "inferidos": 2157,
+     "acertos": 2154,
+     "precisao": 0.9986,
+     "cobertura": 0.8112
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.2,
+     "inferidos": 2153,
+     "acertos": 2150,
+     "precisao": 0.9986,
+     "cobertura": 0.8097
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.2,
+     "inferidos": 2145,
+     "acertos": 2142,
+     "precisao": 0.9986,
+     "cobertura": 0.8067
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.2,
+     "inferidos": 2141,
+     "acertos": 2138,
+     "precisao": 0.9986,
+     "cobertura": 0.8052
+    }
+   ],
+   "texto longo": [
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.01,
+     "inferidos": 2559,
+     "acertos": 2526,
+     "precisao": 0.9871,
+     "cobertura": 0.9624
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.01,
+     "inferidos": 2559,
+     "acertos": 2526,
+     "precisao": 0.9871,
+     "cobertura": 0.9624
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.01,
+     "inferidos": 2559,
+     "acertos": 2526,
+     "precisao": 0.9871,
+     "cobertura": 0.9624
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.01,
+     "inferidos": 2559,
+     "acertos": 2526,
+     "precisao": 0.9871,
+     "cobertura": 0.9624
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.01,
+     "inferidos": 2555,
+     "acertos": 2522,
+     "precisao": 0.9871,
+     "cobertura": 0.9609
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.01,
+     "inferidos": 2547,
+     "acertos": 2514,
+     "precisao": 0.987,
+     "cobertura": 0.9579
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.01,
+     "inferidos": 2541,
+     "acertos": 2509,
+     "precisao": 0.9874,
+     "cobertura": 0.9556
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.01,
+     "inferidos": 2520,
+     "acertos": 2490,
+     "precisao": 0.9881,
+     "cobertura": 0.9477
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.01,
+     "inferidos": 2473,
+     "acertos": 2445,
+     "precisao": 0.9887,
+     "cobertura": 0.93
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.01,
+     "inferidos": 2321,
+     "acertos": 2298,
+     "precisao": 0.9901,
+     "cobertura": 0.8729
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.01,
+     "inferidos": 2117,
+     "acertos": 2099,
+     "precisao": 0.9915,
+     "cobertura": 0.7962
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.01,
+     "inferidos": 1880,
+     "acertos": 1864,
+     "precisao": 0.9915,
+     "cobertura": 0.707
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.01,
+     "inferidos": 1631,
+     "acertos": 1625,
+     "precisao": 0.9963,
+     "cobertura": 0.6134
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.01,
+     "inferidos": 1338,
+     "acertos": 1333,
+     "precisao": 0.9963,
+     "cobertura": 0.5032
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.01,
+     "inferidos": 1154,
+     "acertos": 1151,
+     "precisao": 0.9974,
+     "cobertura": 0.434
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.01,
+     "inferidos": 963,
+     "acertos": 962,
+     "precisao": 0.999,
+     "cobertura": 0.3622
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.01,
+     "inferidos": 785,
+     "acertos": 785,
+     "precisao": 1.0,
+     "cobertura": 0.2952
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.01,
+     "inferidos": 622,
+     "acertos": 622,
+     "precisao": 1.0,
+     "cobertura": 0.2339
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.05,
+     "inferidos": 2503,
+     "acertos": 2477,
+     "precisao": 0.9896,
+     "cobertura": 0.9413
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.05,
+     "inferidos": 2499,
+     "acertos": 2473,
+     "precisao": 0.9896,
+     "cobertura": 0.9398
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 2481,
+     "acertos": 2456,
+     "precisao": 0.9899,
+     "cobertura": 0.9331
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.05,
+     "inferidos": 2441,
+     "acertos": 2418,
+     "precisao": 0.9906,
+     "cobertura": 0.918
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "inferidos": 2303,
+     "acertos": 2284,
+     "precisao": 0.9917,
+     "cobertura": 0.8661
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.05,
+     "inferidos": 2109,
+     "acertos": 2093,
+     "precisao": 0.9924,
+     "cobertura": 0.7932
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.05,
+     "inferidos": 1874,
+     "acertos": 1859,
+     "precisao": 0.992,
+     "cobertura": 0.7048
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.05,
+     "inferidos": 1629,
+     "acertos": 1624,
+     "precisao": 0.9969,
+     "cobertura": 0.6126
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.05,
+     "inferidos": 1337,
+     "acertos": 1333,
+     "precisao": 0.997,
+     "cobertura": 0.5028
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.05,
+     "inferidos": 1153,
+     "acertos": 1151,
+     "precisao": 0.9983,
+     "cobertura": 0.4336
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.05,
+     "inferidos": 962,
+     "acertos": 962,
+     "precisao": 1.0,
+     "cobertura": 0.3618
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.05,
+     "inferidos": 785,
+     "acertos": 785,
+     "precisao": 1.0,
+     "cobertura": 0.2952
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.05,
+     "inferidos": 622,
+     "acertos": 622,
+     "precisao": 1.0,
+     "cobertura": 0.2339
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.1,
+     "inferidos": 2388,
+     "acertos": 2378,
+     "precisao": 0.9958,
+     "cobertura": 0.8981
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.1,
+     "inferidos": 2387,
+     "acertos": 2377,
+     "precisao": 0.9958,
+     "cobertura": 0.8977
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.1,
+     "inferidos": 2374,
+     "acertos": 2364,
+     "precisao": 0.9958,
+     "cobertura": 0.8928
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "inferidos": 2344,
+     "acertos": 2334,
+     "precisao": 0.9957,
+     "cobertura": 0.8815
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.1,
+     "inferidos": 2235,
+     "acertos": 2226,
+     "precisao": 0.996,
+     "cobertura": 0.8405
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.1,
+     "inferidos": 2063,
+     "acertos": 2056,
+     "precisao": 0.9966,
+     "cobertura": 0.7759
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.1,
+     "inferidos": 1842,
+     "acertos": 1836,
+     "precisao": 0.9967,
+     "cobertura": 0.6927
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.1,
+     "inferidos": 1616,
+     "acertos": 1612,
+     "precisao": 0.9975,
+     "cobertura": 0.6077
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.1,
+     "inferidos": 1330,
+     "acertos": 1327,
+     "precisao": 0.9977,
+     "cobertura": 0.5002
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.1,
+     "inferidos": 1147,
+     "acertos": 1145,
+     "precisao": 0.9983,
+     "cobertura": 0.4314
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.1,
+     "inferidos": 961,
+     "acertos": 961,
+     "precisao": 1.0,
+     "cobertura": 0.3614
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.1,
+     "inferidos": 785,
+     "acertos": 785,
+     "precisao": 1.0,
+     "cobertura": 0.2952
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.1,
+     "inferidos": 622,
+     "acertos": 622,
+     "precisao": 1.0,
+     "cobertura": 0.2339
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.2,
+     "inferidos": 2017,
+     "acertos": 2015,
+     "precisao": 0.999,
+     "cobertura": 0.7586
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.2,
+     "inferidos": 2016,
+     "acertos": 2014,
+     "precisao": 0.999,
+     "cobertura": 0.7582
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.2,
+     "inferidos": 2005,
+     "acertos": 2003,
+     "precisao": 0.999,
+     "cobertura": 0.754
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.2,
+     "inferidos": 1955,
+     "acertos": 1953,
+     "precisao": 0.999,
+     "cobertura": 0.7352
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "inferidos": 1870,
+     "acertos": 1868,
+     "precisao": 0.9989,
+     "cobertura": 0.7033
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.2,
+     "inferidos": 1721,
+     "acertos": 1719,
+     "precisao": 0.9988,
+     "cobertura": 0.6472
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.2,
+     "inferidos": 1544,
+     "acertos": 1542,
+     "precisao": 0.9987,
+     "cobertura": 0.5807
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.2,
+     "inferidos": 1289,
+     "acertos": 1287,
+     "precisao": 0.9984,
+     "cobertura": 0.4848
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.2,
+     "inferidos": 1120,
+     "acertos": 1118,
+     "precisao": 0.9982,
+     "cobertura": 0.4212
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.2,
+     "inferidos": 942,
+     "acertos": 942,
+     "precisao": 1.0,
+     "cobertura": 0.3543
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.2,
+     "inferidos": 769,
+     "acertos": 769,
+     "precisao": 1.0,
+     "cobertura": 0.2892
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.2,
+     "inferidos": 608,
+     "acertos": 608,
+     "precisao": 1.0,
+     "cobertura": 0.2287
+    }
+   ],
+   "sem o nome": [
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.01,
+     "inferidos": 2445,
+     "acertos": 1738,
+     "precisao": 0.7108,
+     "cobertura": 0.9195
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.01,
+     "inferidos": 2443,
+     "acertos": 1738,
+     "precisao": 0.7114,
+     "cobertura": 0.9188
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.01,
+     "inferidos": 2441,
+     "acertos": 1738,
+     "precisao": 0.712,
+     "cobertura": 0.918
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.01,
+     "inferidos": 2416,
+     "acertos": 1735,
+     "precisao": 0.7181,
+     "cobertura": 0.9086
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.01,
+     "inferidos": 2342,
+     "acertos": 1725,
+     "precisao": 0.7365,
+     "cobertura": 0.8808
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.01,
+     "inferidos": 2222,
+     "acertos": 1685,
+     "precisao": 0.7583,
+     "cobertura": 0.8357
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.01,
+     "inferidos": 2027,
+     "acertos": 1602,
+     "precisao": 0.7903,
+     "cobertura": 0.7623
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.01,
+     "inferidos": 1774,
+     "acertos": 1476,
+     "precisao": 0.832,
+     "cobertura": 0.6672
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.01,
+     "inferidos": 1508,
+     "acertos": 1323,
+     "precisao": 0.8773,
+     "cobertura": 0.5671
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.01,
+     "inferidos": 1290,
+     "acertos": 1165,
+     "precisao": 0.9031,
+     "cobertura": 0.4851
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.01,
+     "inferidos": 1084,
+     "acertos": 1005,
+     "precisao": 0.9271,
+     "cobertura": 0.4077
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.01,
+     "inferidos": 797,
+     "acertos": 761,
+     "precisao": 0.9548,
+     "cobertura": 0.2997
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.01,
+     "inferidos": 620,
+     "acertos": 600,
+     "precisao": 0.9677,
+     "cobertura": 0.2332
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.01,
+     "inferidos": 456,
+     "acertos": 451,
+     "precisao": 0.989,
+     "cobertura": 0.1715
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.01,
+     "inferidos": 258,
+     "acertos": 256,
+     "precisao": 0.9922,
+     "cobertura": 0.097
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.01,
+     "inferidos": 103,
+     "acertos": 103,
+     "precisao": 1.0,
+     "cobertura": 0.0387
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.01,
+     "inferidos": 17,
+     "acertos": 17,
+     "precisao": 1.0,
+     "cobertura": 0.0064
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.01,
+     "inferidos": 0,
+     "acertos": 0,
+     "precisao": null,
+     "cobertura": 0.0
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.05,
+     "inferidos": 1947,
+     "acertos": 1560,
+     "precisao": 0.8012,
+     "cobertura": 0.7322
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.05,
+     "inferidos": 1947,
+     "acertos": 1560,
+     "precisao": 0.8012,
+     "cobertura": 0.7322
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.05,
+     "inferidos": 1947,
+     "acertos": 1560,
+     "precisao": 0.8012,
+     "cobertura": 0.7322
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.05,
+     "inferidos": 1946,
+     "acertos": 1559,
+     "precisao": 0.8011,
+     "cobertura": 0.7319
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.05,
+     "inferidos": 1920,
+     "acertos": 1556,
+     "precisao": 0.8104,
+     "cobertura": 0.7221
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.05,
+     "inferidos": 1883,
+     "acertos": 1538,
+     "precisao": 0.8168,
+     "cobertura": 0.7082
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.05,
+     "inferidos": 1758,
+     "acertos": 1484,
+     "precisao": 0.8441,
+     "cobertura": 0.6612
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 1607,
+     "acertos": 1394,
+     "precisao": 0.8675,
+     "cobertura": 0.6044
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.05,
+     "inferidos": 1403,
+     "acertos": 1266,
+     "precisao": 0.9024,
+     "cobertura": 0.5276
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "inferidos": 1227,
+     "acertos": 1129,
+     "precisao": 0.9201,
+     "cobertura": 0.4615
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.05,
+     "inferidos": 1048,
+     "acertos": 985,
+     "precisao": 0.9399,
+     "cobertura": 0.3941
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.05,
+     "inferidos": 786,
+     "acertos": 754,
+     "precisao": 0.9593,
+     "cobertura": 0.2956
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.05,
+     "inferidos": 613,
+     "acertos": 595,
+     "precisao": 0.9706,
+     "cobertura": 0.2305
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.05,
+     "inferidos": 454,
+     "acertos": 449,
+     "precisao": 0.989,
+     "cobertura": 0.1707
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.05,
+     "inferidos": 258,
+     "acertos": 256,
+     "precisao": 0.9922,
+     "cobertura": 0.097
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.05,
+     "inferidos": 103,
+     "acertos": 103,
+     "precisao": 1.0,
+     "cobertura": 0.0387
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.05,
+     "inferidos": 17,
+     "acertos": 17,
+     "precisao": 1.0,
+     "cobertura": 0.0064
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.05,
+     "inferidos": 0,
+     "acertos": 0,
+     "precisao": null,
+     "cobertura": 0.0
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.1,
+     "inferidos": 1522,
+     "acertos": 1369,
+     "precisao": 0.8995,
+     "cobertura": 0.5724
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.1,
+     "inferidos": 1522,
+     "acertos": 1369,
+     "precisao": 0.8995,
+     "cobertura": 0.5724
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.1,
+     "inferidos": 1522,
+     "acertos": 1369,
+     "precisao": 0.8995,
+     "cobertura": 0.5724
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.1,
+     "inferidos": 1522,
+     "acertos": 1369,
+     "precisao": 0.8995,
+     "cobertura": 0.5724
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.1,
+     "inferidos": 1518,
+     "acertos": 1369,
+     "precisao": 0.9018,
+     "cobertura": 0.5709
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.1,
+     "inferidos": 1508,
+     "acertos": 1360,
+     "precisao": 0.9019,
+     "cobertura": 0.5671
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.1,
+     "inferidos": 1466,
+     "acertos": 1332,
+     "precisao": 0.9086,
+     "cobertura": 0.5513
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.1,
+     "inferidos": 1394,
+     "acertos": 1279,
+     "precisao": 0.9175,
+     "cobertura": 0.5243
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "inferidos": 1270,
+     "acertos": 1181,
+     "precisao": 0.9299,
+     "cobertura": 0.4776
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.1,
+     "inferidos": 1143,
+     "acertos": 1076,
+     "precisao": 0.9414,
+     "cobertura": 0.4299
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.1,
+     "inferidos": 1001,
+     "acertos": 956,
+     "precisao": 0.955,
+     "cobertura": 0.3765
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.1,
+     "inferidos": 761,
+     "acertos": 738,
+     "precisao": 0.9698,
+     "cobertura": 0.2862
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.1,
+     "inferidos": 601,
+     "acertos": 588,
+     "precisao": 0.9784,
+     "cobertura": 0.226
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.1,
+     "inferidos": 452,
+     "acertos": 448,
+     "precisao": 0.9912,
+     "cobertura": 0.17
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.1,
+     "inferidos": 257,
+     "acertos": 255,
+     "precisao": 0.9922,
+     "cobertura": 0.0967
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.1,
+     "inferidos": 103,
+     "acertos": 103,
+     "precisao": 1.0,
+     "cobertura": 0.0387
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.1,
+     "inferidos": 17,
+     "acertos": 17,
+     "precisao": 1.0,
+     "cobertura": 0.0064
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.1,
+     "inferidos": 0,
+     "acertos": 0,
+     "precisao": null,
+     "cobertura": 0.0
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.2,
+     "inferidos": 1058,
+     "acertos": 1025,
+     "precisao": 0.9688,
+     "cobertura": 0.3979
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.2,
+     "inferidos": 1039,
+     "acertos": 1008,
+     "precisao": 0.9702,
+     "cobertura": 0.3907
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.2,
+     "inferidos": 1003,
+     "acertos": 974,
+     "precisao": 0.9711,
+     "cobertura": 0.3772
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.2,
+     "inferidos": 939,
+     "acertos": 917,
+     "precisao": 0.9766,
+     "cobertura": 0.3531
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "inferidos": 856,
+     "acertos": 840,
+     "precisao": 0.9813,
+     "cobertura": 0.3219
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.2,
+     "inferidos": 681,
+     "acertos": 672,
+     "precisao": 0.9868,
+     "cobertura": 0.2561
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.2,
+     "inferidos": 554,
+     "acertos": 550,
+     "precisao": 0.9928,
+     "cobertura": 0.2083
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.2,
+     "inferidos": 428,
+     "acertos": 428,
+     "precisao": 1.0,
+     "cobertura": 0.161
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.2,
+     "inferidos": 252,
+     "acertos": 252,
+     "precisao": 1.0,
+     "cobertura": 0.0948
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.2,
+     "inferidos": 101,
+     "acertos": 101,
+     "precisao": 1.0,
+     "cobertura": 0.038
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.2,
+     "inferidos": 17,
+     "acertos": 17,
+     "precisao": 1.0,
+     "cobertura": 0.0064
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.2,
+     "inferidos": 0,
+     "acertos": 0,
+     "precisao": null,
+     "cobertura": 0.0
+    }
+   ]
+  },
+  "classes_por_suporte": {
+   "1_itens_ou_mais": {
+    "classes": 209,
+    "sem_nenhuma_inferencia": 23,
+    "com_precisao_de_95_ou_mais": 183,
+    "com_cobertura_abaixo_de_metade": 33
+   },
+   "5_itens_ou_mais": {
+    "classes": 100,
+    "sem_nenhuma_inferencia": 3,
+    "com_precisao_de_95_ou_mais": 96,
+    "com_cobertura_abaixo_de_metade": 11
+   },
+   "10_itens_ou_mais": {
+    "classes": 60,
+    "sem_nenhuma_inferencia": 1,
+    "com_precisao_de_95_ou_mais": 58,
+    "com_cobertura_abaixo_de_metade": 2
+   },
+   "20_itens_ou_mais": {
+    "classes": 34,
+    "sem_nenhuma_inferencia": 0,
+    "com_precisao_de_95_ou_mais": 33,
+    "com_cobertura_abaixo_de_metade": 0
+   },
+   "50_itens_ou_mais": {
+    "classes": 8,
+    "sem_nenhuma_inferencia": 0,
+    "com_precisao_de_95_ou_mais": 8,
+    "com_cobertura_abaixo_de_metade": 0
+   }
+  },
+  "por_classe": {
+   "forma_do_texto": "texto longo",
+   "classes": [
+    {
+     "classe": 6505,
+     "nome": "DROGAS E MEDICAMENTOS",
+     "itens": 284,
+     "compras": 16,
+     "inferidos": 222,
+     "acertos": 222,
+     "cobertura": 0.7817,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 222,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6515,
+     "nome": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
+     "itens": 206,
+     "compras": 18,
+     "inferidos": 188,
+     "acertos": 188,
+     "cobertura": 0.9126,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 188,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6520,
+     "nome": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
+     "itens": 135,
+     "compras": 4,
+     "inferidos": 120,
+     "acertos": 120,
+     "cobertura": 0.8889,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 120,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8905,
+     "nome": "CARNES, AVES E PEIXES",
+     "itens": 111,
+     "compras": 4,
+     "inferidos": 111,
+     "acertos": 111,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 112,
+     "precisao_da_atribuicao": 0.9911
+    },
+    {
+     "classe": 8915,
+     "nome": "FRUTAS, VERDURAS E LEGUMES",
+     "itens": 94,
+     "compras": 4,
+     "inferidos": 92,
+     "acertos": 92,
+     "cobertura": 0.9787,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 92,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8920,
+     "nome": "PRODUTOS DE PANIFICAÇÃO E CEREAIS",
+     "itens": 89,
+     "compras": 5,
+     "inferidos": 81,
+     "acertos": 81,
+     "cobertura": 0.9101,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 81,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7510,
+     "nome": "ARTIGOS PARA ESCRITÓRIO",
+     "itens": 76,
+     "compras": 8,
+     "inferidos": 69,
+     "acertos": 68,
+     "cobertura": 0.9079,
+     "precisao_nos_itens_da_classe": 0.9855,
+     "atribuidos_a_classe": 68,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7330,
+     "nome": "UTENSÍLIOS E FERRAMENTAS MANUAIS DE COZINHA",
+     "itens": 69,
+     "compras": 3,
+     "inferidos": 59,
+     "acertos": 59,
+     "cobertura": 0.8551,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 59,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7350,
+     "nome": "LOUÇA E ARTIGOS DE MESA",
+     "itens": 48,
+     "compras": 5,
+     "inferidos": 45,
+     "acertos": 45,
+     "cobertura": 0.9375,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 45,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7340,
+     "nome": "CUTELARIA E TALHERES",
+     "itens": 45,
+     "compras": 4,
+     "inferidos": 42,
+     "acertos": 40,
+     "cobertura": 0.9333,
+     "precisao_nos_itens_da_classe": 0.9524,
+     "atribuidos_a_classe": 40,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8415,
+     "nome": "VESTUÁRIO PARA FINS ESPECIAIS",
+     "itens": 45,
+     "compras": 11,
+     "inferidos": 25,
+     "acertos": 25,
+     "cobertura": 0.5556,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 25,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8010,
+     "nome": "TINTAS, VERNIZES E PRODUTOS CORRELATOS",
+     "itens": 44,
+     "compras": 4,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 0.5455,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 24,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7090,
+     "nome": "SUPRIMENTOS DE INFORMÁTICA - TIC",
+     "itens": 41,
+     "compras": 2,
+     "inferidos": 41,
+     "acertos": 41,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 42,
+     "precisao_da_atribuicao": 0.9762
+    },
+    {
+     "classe": 4240,
+     "nome": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
+     "itens": 40,
+     "compras": 7,
+     "inferidos": 26,
+     "acertos": 26,
+     "cobertura": 0.65,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 26,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8940,
+     "nome": "ALIMENTOS ESPECIAIS DIETÉTICOS E PREPARADOS ALIMENTÍCIOS",
+     "itens": 39,
+     "compras": 4,
+     "inferidos": 39,
+     "acertos": 39,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 39,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 2940,
+     "nome": "FILTROS DE AR E DE ÓLEO, ELEMENTOS FILTRANTES E PURIFICADO- RES DE MOTORES, EXCETO DE AERONAVES",
+     "itens": 34,
+     "compras": 2,
+     "inferidos": 29,
+     "acertos": 29,
+     "cobertura": 0.8529,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 29,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5975,
+     "nome": "FERRAGENS E SUPRIMENTOS DE ELETRICIDADE",
+     "itens": 34,
+     "compras": 4,
+     "inferidos": 29,
+     "acertos": 29,
+     "cobertura": 0.8529,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 29,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5510,
+     "nome": "TÁBUAS E ARTIGOS CORRELATOS À BASE DE MADEIRA",
+     "itens": 31,
+     "compras": 2,
+     "inferidos": 23,
+     "acertos": 22,
+     "cobertura": 0.7419,
+     "precisao_nos_itens_da_classe": 0.9565,
+     "atribuidos_a_classe": 22,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6640,
+     "nome": "EQUIPAMENTOS E ARTIGOS DE LABORATÓRIO",
+     "itens": 31,
+     "compras": 7,
+     "inferidos": 23,
+     "acertos": 23,
+     "cobertura": 0.7419,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 23,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8950,
+     "nome": "CONDIMENTOS E PRODUTOS CORRELATOS",
+     "itens": 30,
+     "compras": 4,
+     "inferidos": 29,
+     "acertos": 27,
+     "cobertura": 0.9667,
+     "precisao_nos_itens_da_classe": 0.931,
+     "atribuidos_a_classe": 27,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8910,
+     "nome": "OVOS E LATICÍNIOS",
+     "itens": 27,
+     "compras": 5,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 0.8889,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 24,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6145,
+     "nome": "FIOS E CABOS ELÉTRICOS",
+     "itens": 26,
+     "compras": 6,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 0.9231,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 24,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7930,
+     "nome": "COMPOSTOS E PREPARADOS PARA LIMPEZA E POLIMENTO",
+     "itens": 26,
+     "compras": 6,
+     "inferidos": 20,
+     "acertos": 20,
+     "cobertura": 0.7692,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 20,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5610,
+     "nome": "MATERIAIS DE ORIGEM MINERAL PARA CONSTRUÇÃO, A GRANEL",
+     "itens": 25,
+     "compras": 5,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 0.96,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 24,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 2920,
+     "nome": "COMPONENTES DO SISTEMA ELÉTRICO DE MOTORES, EXCETO OS DE AE-RONAVES",
+     "itens": 24,
+     "compras": 1,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 24,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6550,
+     "nome": "SUBSTÂNCIAS PARA DIAGNÓSTICO \"IN VITRO\", REAGENTES, CONJUNTOS E JOGOS PARA TESTE",
+     "itens": 24,
+     "compras": 9,
+     "inferidos": 23,
+     "acertos": 23,
+     "cobertura": 0.9583,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 23,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8710,
+     "nome": "FORRAGENS E ALIMENTOS",
+     "itens": 24,
+     "compras": 4,
+     "inferidos": 21,
+     "acertos": 21,
+     "cobertura": 0.875,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 21,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6532,
+     "nome": "VESTUÁRIO HOSPITALAR E CIRÚRGICO E ITENS CORRELATOS DE FINALIDADES ESPECIAIS",
+     "itens": 23,
+     "compras": 11,
+     "inferidos": 23,
+     "acertos": 23,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 23,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8925,
+     "nome": "AÇÚCAR, CONFEITOS, CASTANHAS, NOZES E SIMILARES",
+     "itens": 23,
+     "compras": 6,
+     "inferidos": 21,
+     "acertos": 21,
+     "cobertura": 0.913,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 21,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7520,
+     "nome": "ACESSÓRIOS E DISPOSITIVOS PARA ESCRITÓRIO",
+     "itens": 22,
+     "compras": 5,
+     "inferidos": 21,
+     "acertos": 21,
+     "cobertura": 0.9545,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 21,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7920,
+     "nome": "VASSOURAS, ESCOVAS, RODOS, ESPONJAS E ESFREGÕES",
+     "itens": 22,
+     "compras": 6,
+     "inferidos": 20,
+     "acertos": 20,
+     "cobertura": 0.9091,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 20,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7210,
+     "nome": "UTENSÍLIOS DOMÉSTICOS",
+     "itens": 21,
+     "compras": 4,
+     "inferidos": 17,
+     "acertos": 17,
+     "cobertura": 0.8095,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 17,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8020,
+     "nome": "PINCEL PARA ARTISTAS E PINTORES",
+     "itens": 21,
+     "compras": 1,
+     "inferidos": 21,
+     "acertos": 21,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 21,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7310,
+     "nome": "EQUIPAMENTOS PARA COZINHAR, ASSAR E SERVIR ALIMENTOS",
+     "itens": 20,
+     "compras": 2,
+     "inferidos": 17,
+     "acertos": 17,
+     "cobertura": 0.85,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 17,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7240,
+     "nome": "RECEPIENTES PARA USO DOMÉSTICO E COMERCIAL",
+     "itens": 18,
+     "compras": 6,
+     "inferidos": 17,
+     "acertos": 17,
+     "cobertura": 0.9444,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 17,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6510,
+     "nome": "MATERIAIS CIRÚRGICOS PARA CURATIVOS",
+     "itens": 16,
+     "compras": 5,
+     "inferidos": 16,
+     "acertos": 16,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 16,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7060,
+     "nome": "PEÇAS E ACESSÓRIOS PARA COMPUTADORES",
+     "itens": 16,
+     "compras": 6,
+     "inferidos": 13,
+     "acertos": 13,
+     "cobertura": 0.8125,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 13,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7320,
+     "nome": "EQUIPAMENTOS E APARELHOS DE COZINHA",
+     "itens": 16,
+     "compras": 3,
+     "inferidos": 15,
+     "acertos": 15,
+     "cobertura": 0.9375,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 15,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8315,
+     "nome": "MIUDEZAS E AVIAMENTOS PARA COSTURA",
+     "itens": 16,
+     "compras": 2,
+     "inferidos": 12,
+     "acertos": 12,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 12,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7110,
+     "nome": "MOBILIÁRIO PARA ESCRITÓRIO",
+     "itens": 15,
+     "compras": 3,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 0.5333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5120,
+     "nome": "FERRAMENTAS MANUAIS SEM CORTE, NÃO ACIONADAS POR FORÇA MOTRIZ",
+     "itens": 14,
+     "compras": 5,
+     "inferidos": 13,
+     "acertos": 13,
+     "cobertura": 0.9286,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 13,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6140,
+     "nome": "BATERIAS RECARREGÁVEIS",
+     "itens": 14,
+     "compras": 4,
+     "inferidos": 14,
+     "acertos": 14,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 14,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6310,
+     "nome": "SISTEMA DE SINALIZAÇÃO DE TRÁFEGO E TRÂNSITO",
+     "itens": 14,
+     "compras": 2,
+     "inferidos": 14,
+     "acertos": 14,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 14,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8955,
+     "nome": "CAFÉ, CHÁ E CHOCOLATE",
+     "itens": 14,
+     "compras": 6,
+     "inferidos": 14,
+     "acertos": 14,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 14,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5935,
+     "nome": "CONECTORES ELÉTRICOS",
+     "itens": 13,
+     "compras": 5,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 0.6154,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7610,
+     "nome": "LIVROS E FOLHETOS",
+     "itens": 13,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 5670,
+     "nome": "COMPONENTES PRÉ-FABRICADOS PARA CONSTRUÇÃO",
+     "itens": 12,
+     "compras": 3,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8540,
+     "nome": "ARTIGOS DE PAPEL PARA HIGIENE",
+     "itens": 12,
+     "compras": 6,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 0.8333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 10,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8960,
+     "nome": "BEBIDAS NÃO ALCOÓLICAS",
+     "itens": 12,
+     "compras": 5,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 0.8333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 10,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9150,
+     "nome": "ÓLEOS E GRAXAS PARA CORTE, LUBRIFICAÇÃO E SISTEMAS HIDRÁULICOS",
+     "itens": 12,
+     "compras": 3,
+     "inferidos": 11,
+     "acertos": 11,
+     "cobertura": 0.9167,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 11,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3770,
+     "nome": "SELARIA, ARREAMENTO, CHICOTE E ACESSÓRIOS CORRELATOS PARA ANIMAIS",
+     "itens": 11,
+     "compras": 1,
+     "inferidos": 11,
+     "acertos": 11,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 11,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4730,
+     "nome": "ACESSÓRIOS E FERRAGENS ESPECIAIS PARA MANGUEIRAS, CANOS E TUBOS",
+     "itens": 11,
+     "compras": 3,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 0.8182,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6350,
+     "nome": "SISTEMAS DIVERSOS DE SINALIZAÇÃO, ALARME E DETECÇÃO PARA SEGURANÇA",
+     "itens": 11,
+     "compras": 3,
+     "inferidos": 11,
+     "acertos": 11,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 11,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4110,
+     "nome": "EQUIPAMENTO PARA REFRIGERAÇÃO",
+     "itens": 10,
+     "compras": 3,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 0.9,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4130,
+     "nome": "COMPONENTES DE EQUIPAMENTOS PARA REFRIGERAÇÃO E AR CONDICIONADO",
+     "itens": 10,
+     "compras": 3,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 0.9,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7010,
+     "nome": "COMPUTADORES",
+     "itens": 10,
+     "compras": 4,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 10,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8105,
+     "nome": "SACOS E BOLSAS",
+     "itens": 10,
+     "compras": 6,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 0.9,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8520,
+     "nome": "SABONETES, ARTIGOS PARA BARBEAR E DENTIFRÍCIOS",
+     "itens": 10,
+     "compras": 5,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 10,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9330,
+     "nome": "ARTIGOS DE PLÁSTICO",
+     "itens": 10,
+     "compras": 4,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 10,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9390,
+     "nome": "PRODUTOS DIVERSOS NÃO METÁLICOS",
+     "itens": 10,
+     "compras": 5,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.4,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4710,
+     "nome": "CANOS E TUBOS",
+     "itens": 9,
+     "compras": 5,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.4444,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6525,
+     "nome": "EQUIPAMENTOS E SUPRIMENTOS DE RAIOS-X DE USO MÉDICO, DENTÁRIO E VETERINÁRIO",
+     "itens": 9,
+     "compras": 3,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 0.8889,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6840,
+     "nome": "PESTICIDAS E DESINFETANTES",
+     "itens": 9,
+     "compras": 6,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 0.7778,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 7,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6850,
+     "nome": "ESPECIALIDADES QUÍMICAS DIVERSAS",
+     "itens": 9,
+     "compras": 4,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.4444,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7195,
+     "nome": "MOBILIÁRIOS DIVERSOS E ACESSÓRIOS",
+     "itens": 9,
+     "compras": 4,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 0.7778,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 0.7778
+    },
+    {
+     "classe": 8530,
+     "nome": "ARTIGOS PARA HIGIENE PESSOAL",
+     "itens": 9,
+     "compras": 3,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6530,
+     "nome": "MOBILIÁRIO, EQUIPAMENTOS, UTENSÍLIOS E SUPRIMENTOS HOSPITALARES",
+     "itens": 8,
+     "compras": 4,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 0.625,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6630,
+     "nome": "INSTRUMENTOS PARA ANÁLISES QUÍMICAS",
+     "itens": 8,
+     "compras": 2,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7125,
+     "nome": "ARMÁRIOS E ESTANTES",
+     "itens": 8,
+     "compras": 4,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7540,
+     "nome": "FORMULÁRIOS PADRONIZADOS",
+     "itens": 8,
+     "compras": 2,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9310,
+     "nome": "PAPÉIS E PAPELÕES",
+     "itens": 8,
+     "compras": 5,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9999,
+     "nome": "ITENS DIVERSOS",
+     "itens": 8,
+     "compras": 7,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5325,
+     "nome": "DISPOSITIVOS PARA FIXAÇÃO",
+     "itens": 7,
+     "compras": 3,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.5714,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5350,
+     "nome": "MATERIAIS ABRASIVOS",
+     "itens": 7,
+     "compras": 2,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 7,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6810,
+     "nome": "PRODUTOS QUÍMICOS",
+     "itens": 7,
+     "compras": 5,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 0.7143,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7360,
+     "nome": "JOGOS, CONJUNTOS E EQUIPAMENTOS PARA PREPARAR E SERVIR ALIMENTOS",
+     "itens": 7,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.1429,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 0.3333
+    },
+    {
+     "classe": 8305,
+     "nome": "TECIDOS",
+     "itens": 7,
+     "compras": 5,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.5714,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8405,
+     "nome": "VESTUÁRIO EXTERNO MASCULINO",
+     "itens": 7,
+     "compras": 4,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 0.7143,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6670,
+     "nome": "ESCALAS E BALANÇAS",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7030,
+     "nome": "EQUIPAMENTOS DE ARMAZENAMENTO DE DADOS",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7050,
+     "nome": "EQUIPAMENTOS DE REDE DE TIC - LOCAL E REMOTA",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 0.8333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7070,
+     "nome": "PEÇAS E ACESSÓRIOS PARA IMPRESSORAS",
+     "itens": 6,
+     "compras": 1,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7105,
+     "nome": "MOBILIÁRIO DOMÉSTICO",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.3333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8030,
+     "nome": "COMPOSTOS PRESERVATIVOS E VEDANTES",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.3333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8135,
+     "nome": "MATERIAIS A GRANEL PARA ACONDICIONAMENTO E EMBALAGEM",
+     "itens": 6,
+     "compras": 3,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8945,
+     "nome": "ÓLEOS E GORDURAS COMESTÍVEIS",
+     "itens": 6,
+     "compras": 4,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9905,
+     "nome": "CARTAZES, MOSTRUÁRIOS E PLACAS DE IDENTIFICAÇÃO",
+     "itens": 6,
+     "compras": 2,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3605,
+     "nome": "MÁQUINAS E EQUIPAMENTOS PARA PRODUTOS ALIMENTÍCIOS",
+     "itens": 5,
+     "compras": 1,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4210,
+     "nome": "EQUIPAMENTOS PARA COMBATE A INCÊNDIO",
+     "itens": 5,
+     "compras": 1,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4810,
+     "nome": "VÁLVULAS ACIONADAS POR FORÇA MOTRIZ",
+     "itens": 5,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 5110,
+     "nome": "FERRAMENTAS MANUAIS DE CORTE, NÃO ACIONADAS POR FORÇA MOTRIZ",
+     "itens": 5,
+     "compras": 2,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6110,
+     "nome": "EQUIPAMENTOS DE CONTROLE ELÉTRICO",
+     "itens": 5,
+     "compras": 3,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.2,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6130,
+     "nome": "CONVERSORES ELÉTRICOS ESTÁTICOS",
+     "itens": 5,
+     "compras": 4,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 0.8,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6135,
+     "nome": "BATERIAS NAO RECARREGÁVEIS",
+     "itens": 5,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.6,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6508,
+     "nome": "COSMÉTICOS E ARTIGOS DE TOUCADOR DE NATUREZA MEDICINAL",
+     "itens": 5,
+     "compras": 3,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6650,
+     "nome": "INSTRUMENTOS ÓTICOS, EQUIPAMENTOS DE TESTE, COMPONENTES E ACESSÓRIOS",
+     "itens": 5,
+     "compras": 3,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8040,
+     "nome": "ADESIVOS",
+     "itens": 5,
+     "compras": 4,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.6,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8115,
+     "nome": "CAIXAS, CAIXOTES E ENGRADADOS",
+     "itens": 5,
+     "compras": 3,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8465,
+     "nome": "EQUIPAMENTOS INDIVIDUAIS",
+     "itens": 5,
+     "compras": 4,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.4,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9510,
+     "nome": "BARRAS E VERGALHÕES DE FERRO E DE AÇO",
+     "itens": 5,
+     "compras": 1,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 2310,
+     "nome": "VEÍCULOS MOTORIZADOS DE PASSAGEIROS",
+     "itens": 4,
+     "compras": 3,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3710,
+     "nome": "EQUIPAMENTO PARA PREPARAÇÃO DO SOLO",
+     "itens": 4,
+     "compras": 1,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3920,
+     "nome": "EQUIPAMENTOS NÃO AUTOPROPULSIONADO PARA MOVIMENTAÇÃO DE MATERIAIS",
+     "itens": 4,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5210,
+     "nome": "INSTRUMENTOS DE MEDIÇÃO PARA ARTÍFICES",
+     "itens": 4,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5940,
+     "nome": "BORNES, TERMINAIS E LÂMINAS TERMINAIS",
+     "itens": 4,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.25,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5963,
+     "nome": "MÓDULOS ELETRÔNICOS",
+     "itens": 4,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 6210,
+     "nome": "APARELHOS DE ILUMINAÇÃO ELÉTRICA DE USO INTERNO E EXTERNO",
+     "itens": 4,
+     "compras": 4,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6625,
+     "nome": "INSTRUMENTO DE TESTE E DE MEDIÇÃO DE PROPRIEDADES ELÉTRICAS E ELETRÔNICAS",
+     "itens": 4,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.75,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6730,
+     "nome": "EQUIPAMENTO PARA PROJEÇÃO FOTOGRÁFICA",
+     "itens": 4,
+     "compras": 3,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7290,
+     "nome": "UTENSÍLIOS COMERCIAIS E DOMÉSTICOS DIVERSOS",
+     "itens": 4,
+     "compras": 4,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7810,
+     "nome": "EQUIPAMENTO PARA ATLETISMO E DESPORTO",
+     "itens": 4,
+     "compras": 3,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8145,
+     "nome": "RECIPIENTES ESPECIALIZADOS PARA TRANSPORTE E ARMAZENAGEM",
+     "itens": 4,
+     "compras": 2,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 4,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3650,
+     "nome": "MÁQUINAS PARA INDÚSTRIAS DE PRODUTOS QUÍMICOS E FARMACÊUTICOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4330,
+     "nome": "CENTRIFUGADORES, SEPARADORES E FILTROS DE PRESSÃO E A VÁCUO",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4430,
+     "nome": "FORNALHAS, FORNOS E ESTUFAS INDUSTRIAIS",
+     "itens": 3,
+     "compras": 1,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4610,
+     "nome": "EQUIPAMENTOS PARA PURIFICAÇÃO DE ÁGUA",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.3333,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5520,
+     "nome": "ESQUADRIAS",
+     "itens": 3,
+     "compras": 3,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5530,
+     "nome": "COMPENSADOS E FOLHEADOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5680,
+     "nome": "MATERIAIS DIVERSOS PARA CONSTRUÇÃO",
+     "itens": 3,
+     "compras": 3,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5805,
+     "nome": "EQUIPAMENTO TELEFÔNICO E TELEGRÁFICO",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 0.3333,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5895,
+     "nome": "EQUIPAMENTOS DIVERSOS PARA COMUNICAÇÕES",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5962,
+     "nome": "MICROCIRCUITOS ELETRÔNICOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 5995,
+     "nome": "CONJUNTOS DE CABOS, CORDÕES E FIOS ELÉTRICOS PARA EQUIPAMENTOS DE COMUNICAÇÕES",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6125,
+     "nome": "CONVERSORES ELÉTRICOS ROTATIVOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6540,
+     "nome": "EQUIPAMENTOS, INSTRUMENTOS E SUPRIMENTOS OFTALMOLÓGICOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8430,
+     "nome": "CALÇADOS MASCULINOS",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8440,
+     "nome": "MEIAS, LUVAS E OUTROS COMPLEMENTOS DO VESTUARIO MASCULINO",
+     "itens": 3,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8455,
+     "nome": "DISTINTIVOS E INSÍGNIAS",
+     "itens": 3,
+     "compras": 3,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.6667,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9320,
+     "nome": "ARTIGOS DE BORRACHA",
+     "itens": 3,
+     "compras": 3,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 2320,
+     "nome": "VEÍCULOS SOBRE RODAS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 2610,
+     "nome": "PNEUS E CÂMARAS DE AR, EXCETO OS DE AERONAVES",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3590,
+     "nome": "EQUIPAMENTOS DIVERSOS PARA SERVIÇOS PROFISSIONAIS E COMERCIAIS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 3610,
+     "nome": "EQUIPAMENTO PARA IMPRESSÃO, DUPLICAÇÃO E ENCADERNAÇÃO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 3740,
+     "nome": "EQUIPAMENTO PARA CONTROLE DE PRAGAS, DOENÇAS E GEADAS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3895,
+     "nome": "EQUIPAMENTOS DIVERSOS PARA CONSTRUÇÃO",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4020,
+     "nome": "CABOS DE FIBRA, CORDOALHAS E BARBANTES",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4120,
+     "nome": "EQUIPAMENTO DE AR CONDICIONADO",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4310,
+     "nome": "BOMBAS E COMPRESSORES A VÁCUO",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4540,
+     "nome": "EQUIPAMENTOS DIVERSOS DE INSTALAÇÕES HIDRÁULICAS, SANITÁRIASE DE CALEFAÇÃO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4720,
+     "nome": "MANGUEIRAS E TUBULAÇÕES FLEXÍVEIS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4820,
+     "nome": "VÁLVULAS NÃO ACIONADAS POR FORÇA MOTRIZ",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5180,
+     "nome": "JOGOS E CONJUNTOS DE FERRAMENTAS MANUAIS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5305,
+     "nome": "PARAFUSOS SEM PORCA",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5340,
+     "nome": "FERRAGENS DIVERSAS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5345,
+     "nome": "DISCOS E PEDRAS ABRASIVOS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5620,
+     "nome": "VIDROS, TELHAS, TIJOLOS E BLOCOS PARA CONSTRUÇÃO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5640,
+     "nome": "PAINEL DE PAPELÃO,PAPEL EMPREGADO EM CONSTRUÇÃO E MATERIAIS DE ISOLAMENTO TÉRMICO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5660,
+     "nome": "CERCAS, GRADES E PORTÕES",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 0.6667
+    },
+    {
+     "classe": 5930,
+     "nome": "CHAVES ELÉTRICAS",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5945,
+     "nome": "RELÉS E SOLENÓIDES",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5970,
+     "nome": "ISOLADORES ELÉTRICOS E MATERIAIS ISOLANTES",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6117,
+     "nome": "SISTEMA DE ENERGIA ELÉTRICA SOLAR",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6685,
+     "nome": "INSTRUMENTOS PARA MEDIÇÃO E CONTROLE DE PRESSÃO,TEMPERATURA E UMIDADE",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 7020,
+     "nome": "IMPRESSORAS",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 7080,
+     "nome": "PEÇAS, ACESSÓRIOS E FERRAMENTAS PARA REDES DE TIC",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7230,
+     "nome": "TAPEÇARIAS, CORTINAS E PERSIANAS",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7830,
+     "nome": "EQUIPAMENTO PARA GINÁSTICA E RECREAÇÃO",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8310,
+     "nome": "FIOS E LINHAS",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8450,
+     "nome": "VESTUÁRIO INFANTO-JUVENIL E COMPLEMENTOS",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8820,
+     "nome": "ANIMAIS VIVOS, NÃO CRIADOS PARA ALIMENTAÇÃO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9515,
+     "nome": "PLACAS, CHAPAS, FITAS E LAMINADOS FINOS DE FERRO E DE AÇO",
+     "itens": 2,
+     "compras": 2,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9930,
+     "nome": "EQUIPAMENTOS E ARTIGOS MORTUÁRIOS E DE CEMITÉRIO",
+     "itens": 2,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3432,
+     "nome": "EQUIPAMENTO PARA SOLDA A RESISTÊNCIA ELÉTRICA",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3460,
+     "nome": "ACESSÓRIOS PARA MÁQUINAS-FERRAMENTAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3540,
+     "nome": "MÁQUINAS DE EMBALAR E EMPACOTAR",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3694,
+     "nome": "EQUIPAMENTOS E INSTALAÇÕES PARA SANEAMENTO AMBIENTAL",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3720,
+     "nome": "EQUIPAMENTO DE COLHEITA",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3730,
+     "nome": "EQUIPAMENTO DE LATICÍNIOS, AVICULTURA E PECUÁRIA",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3750,
+     "nome": "IMPLEMENTOS E FERRAMENTAS DE JARDINAGEM",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3805,
+     "nome": "EQUIPAMENTOS PARA MOVIMENTAÇÃO E ESCAVAÇÃO DE TERRA",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 3820,
+     "nome": "EQUIPAMENTOS PARA MINERAÇÃO, PERFURAÇÃO DE ROCHAS, TERRA E CORRELATOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4010,
+     "nome": "CORRENTES E CABOS DE AÇO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 4030,
+     "nome": "ACESSÓRIOS PARA CORDAS, CABOS E CORRENTES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4320,
+     "nome": "BOMBAS MANUAIS E MECÂNICAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 4440,
+     "nome": "SECADORES, DESIDRATADORES E ANTI-HIDRATADORES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 4510,
+     "nome": "DISPOSITIVOS E ACESSÓRIOS PARA INSTALAÇÕES HIDRÁULICAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5220,
+     "nome": "CALIBRES DE INSPEÇÃO E FERRAMENTAS DE PRECISÃO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5330,
+     "nome": "GAXETAS E OUTROS MATERIAIS PARA VEDAÇÃO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5410,
+     "nome": "EDIFICAÇÕES PRÉ-FABRICADAS E PORTÁTEIS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5440,
+     "nome": "EQUIPAMENTOS PARA MONTAGEM DE ANDAIME E FORMAS DE CONCRETO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5650,
+     "nome": "MATERIAIS PARA TELHADOS E REVESTIMENTO DE PAREDES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5830,
+     "nome": "SISTEMAS DE INTERCOMUNICAÇÃO E AMPLIFICAÇÃO DE VOZ, EXCETOOS DE AERONAVES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5836,
+     "nome": "EQUIPAMENTOS PARA GRAVAÇÃO E REPRODUÇÃO DE VÍDEO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5915,
+     "nome": "FILTROS E REDES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 5925,
+     "nome": "DISJUNTORES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5961,
+     "nome": "DISPOSITIVOS A SEMICONDUTOR E PLACAS ASSOCIADAS (CIRCUITOS)",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 5999,
+     "nome": "COMPONENTES ELÉTRICOS E ELETRÔNICOS DIVERSOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6115,
+     "nome": "GERADORES E CONJUNTOS GERADORES ELÉTRICOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6150,
+     "nome": "EQUIPAMENTOS DIVERSOS PARA GERAÇÃO E DISTRIBUIÇÃO DE ENERGIA",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 6230,
+     "nome": "EQUIPAMENTOS DE ILUMINAÇÃO ELÉTRICA MANUAL E PORTÁTIL",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 6635,
+     "nome": "EQUIPAMENTOS PARA TESTES DE PROPRIEDADES FÍSICAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 6645,
+     "nome": "INSTRUMENTOS PARA MEDIÇÃO DE TEMPO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6680,
+     "nome": "INSTRUMENTOS PARA MEDIÇÃO DE FLUXO DE LÍQUIDO E GÁS, NÍVEL DE LÍQUIDOS E DE MOVIMENTOS MECÂNICOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6760,
+     "nome": "EQUIPAMENTO FOTOGRÁFICO E ACESSÓRIOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 6830,
+     "nome": "GASES COMPRIMIDOS E LIQUEFEITOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6940,
+     "nome": "ACESSÓRIOS PARA TREINAMENTO DE COMUNICAÇÕES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 7040,
+     "nome": "EQUIPAMENTOS DE ENTRADA DE DADOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 7220,
+     "nome": "REVESTIMENTOS PARA PISOS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7420,
+     "nome": "MÁQUINAS DE CONTABILIDADE E DE CALCULAR",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7435,
+     "nome": "EQUIPAMENTOS DE SISTEMAS DE INFORMAÇÕES PARA ESCRITÓRIO",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8110,
+     "nome": "TAMBORES E LATAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8120,
+     "nome": "CILINDROS COMERCIAIS E INDUSTRIAIS PARA GASES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8125,
+     "nome": "GARRAFAS E JARROS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8130,
+     "nome": "CARRETÉIS E BOBINAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8510,
+     "nome": "PERFUMES, ARTIGOS PARA TOALETE E TOUCADOR",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8730,
+     "nome": "SEMENTES E MUDAS DE PLANTAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": 0.0,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 8930,
+     "nome": "GELEIAS, CONSERVAS E GELATINAS",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 0,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 0.0,
+     "atribuidos_a_classe": 0,
+     "precisao_da_atribuicao": null
+    },
+    {
+     "classe": 9505,
+     "nome": "ARAMES DE FERRO E DE AÇO, NÃO UTILIZÁVEIS EM ELETRICIDADE",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 9920,
+     "nome": "ARTIGOS PARA FUMANTES",
+     "itens": 1,
+     "compras": 1,
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8935,
+     "nome": "SOPAS E CALDOS",
+     "itens": 0,
+     "compras": 0,
+     "inferidos": 0,
+     "acertos": 0,
+     "cobertura": null,
+     "precisao_nos_itens_da_classe": null,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 0.0
+    }
+   ]
+  },
+  "confusoes": {
+   "nome curto": [
+    {
+     "informada": 6515,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
+     "inferida": 9330,
+     "nome_da_inferida": "ARTIGOS DE PLÁSTICO",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 6520,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
+     "inferida": 6810,
+     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 8930,
+     "nome_da_informada": "GELEIAS, CONSERVAS E GELATINAS",
+     "inferida": 8905,
+     "nome_da_inferida": "CARNES, AVES E PEIXES",
+     "itens": 1,
+     "compras": 1
+    }
+   ],
+   "texto longo": [
+    {
+     "informada": 5805,
+     "nome_da_informada": "EQUIPAMENTO TELEFÔNICO E TELEGRÁFICO",
+     "inferida": 7195,
+     "nome_da_inferida": "MOBILIÁRIOS DIVERSOS E ACESSÓRIOS",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 7340,
+     "nome_da_informada": "CUTELARIA E TALHERES",
+     "inferida": 7360,
+     "nome_da_inferida": "JOGOS, CONJUNTOS E EQUIPAMENTOS PARA PREPARAR E SERVIR ALIMENTOS",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 8950,
+     "nome_da_informada": "CONDIMENTOS E PRODUTOS CORRELATOS",
+     "inferida": 8935,
+     "nome_da_inferida": "SOPAS E CALDOS",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 5510,
+     "nome_da_informada": "TÁBUAS E ARTIGOS CORRELATOS À BASE DE MADEIRA",
+     "inferida": 5660,
+     "nome_da_inferida": "CERCAS, GRADES E PORTÕES",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 7510,
+     "nome_da_informada": "ARTIGOS PARA ESCRITÓRIO",
+     "inferida": 7090,
+     "nome_da_inferida": "SUPRIMENTOS DE INFORMÁTICA - TIC",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 8930,
+     "nome_da_informada": "GELEIAS, CONSERVAS E GELATINAS",
+     "inferida": 8905,
+     "nome_da_inferida": "CARNES, AVES E PEIXES",
+     "itens": 1,
+     "compras": 1
+    }
+   ],
+   "sem o nome": [
+    {
+     "informada": 7210,
+     "nome_da_informada": "UTENSÍLIOS DOMÉSTICOS",
+     "inferida": 8305,
+     "nome_da_inferida": "TECIDOS",
+     "itens": 6,
+     "compras": 1
+    },
+    {
+     "informada": 8415,
+     "nome_da_informada": "VESTUÁRIO PARA FINS ESPECIAIS",
+     "inferida": 8305,
+     "nome_da_inferida": "TECIDOS",
+     "itens": 4,
+     "compras": 1
+    },
+    {
+     "informada": 7110,
+     "nome_da_informada": "MOBILIÁRIO PARA ESCRITÓRIO",
+     "inferida": 7125,
+     "nome_da_inferida": "ARMÁRIOS E ESTANTES",
+     "itens": 3,
+     "compras": 1
+    },
+    {
+     "informada": 7330,
+     "nome_da_informada": "UTENSÍLIOS E FERRAMENTAS MANUAIS DE COZINHA",
+     "inferida": 6810,
+     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "itens": 3,
+     "compras": 2
+    },
+    {
+     "informada": 8915,
+     "nome_da_informada": "FRUTAS, VERDURAS E LEGUMES",
+     "inferida": 8920,
+     "nome_da_inferida": "PRODUTOS DE PANIFICAÇÃO E CEREAIS",
+     "itens": 3,
+     "compras": 2
+    },
+    {
+     "informada": 3610,
+     "nome_da_informada": "EQUIPAMENTO PARA IMPRESSÃO, DUPLICAÇÃO E ENCADERNAÇÃO",
+     "inferida": 7090,
+     "nome_da_inferida": "SUPRIMENTOS DE INFORMÁTICA - TIC",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 6520,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
+     "inferida": 8910,
+     "nome_da_inferida": "OVOS E LATICÍNIOS",
+     "itens": 2,
+     "compras": 2
+    },
+    {
+     "informada": 7510,
+     "nome_da_informada": "ARTIGOS PARA ESCRITÓRIO",
+     "inferida": 7090,
+     "nome_da_inferida": "SUPRIMENTOS DE INFORMÁTICA - TIC",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 7510,
+     "nome_da_informada": "ARTIGOS PARA ESCRITÓRIO",
+     "inferida": 9310,
+     "nome_da_inferida": "PAPÉIS E PAPELÕES",
+     "itens": 2,
+     "compras": 2
+    },
+    {
+     "informada": 8925,
+     "nome_da_informada": "AÇÚCAR, CONFEITOS, CASTANHAS, NOZES E SIMILARES",
+     "inferida": 6810,
+     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 8950,
+     "nome_da_informada": "CONDIMENTOS E PRODUTOS CORRELATOS",
+     "inferida": 8935,
+     "nome_da_inferida": "SOPAS E CALDOS",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 2940,
+     "nome_da_informada": "FILTROS DE AR E DE ÓLEO, ELEMENTOS FILTRANTES E PURIFICADO- RES DE MOTORES, EXCETO DE AERONAVES",
+     "inferida": 2320,
+     "nome_da_inferida": "VEÍCULOS SOBRE RODAS",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 4130,
+     "nome_da_informada": "COMPONENTES DE EQUIPAMENTOS PARA REFRIGERAÇÃO E AR CONDICIONADO",
+     "inferida": 4120,
+     "nome_da_inferida": "EQUIPAMENTO DE AR CONDICIONADO",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 4210,
+     "nome_da_informada": "EQUIPAMENTOS PARA COMBATE A INCÊNDIO",
+     "inferida": 4240,
+     "nome_da_inferida": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
+     "itens": 1,
+     "compras": 1
+    },
+    {
+     "informada": 4240,
+     "nome_da_informada": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
+     "inferida": 8330,
+     "nome_da_inferida": "COUROS",
+     "itens": 1,
+     "compras": 1
+    }
+   ]
+  }
+ },
+ "fora_do_teste": {
+  "sem_codigo_no_modulo_e_com_classe_na_pesquisa_de_precos": {
+   "excluidos_por_ser_de_compra_do_treino_ou_da_validacao": 1,
+   "classes": 16,
+   "semelhanca": {
+    "compras": 57,
+    "itens": 76,
+    "inferidos": 76,
+    "acertos": 76,
+    "precisao": 1.0,
+    "cobertura": 1.0
+   },
+   "consulta_ao_nome_do_catalogo": {
+    "compras": 57,
+    "itens": 76,
+    "inferidos": 76,
+    "acertos": 76,
+    "precisao": 1.0,
+    "cobertura": 1.0
+   }
+  },
+  "outros_sistemas_do_pncp_com_codigo_do_catalogo": {
+   "itens_com_codigo": 22,
+   "classes": 3,
+   "semelhanca": {
+    "compras": 1,
+    "itens": 21,
+    "inferidos": 9,
+    "acertos": 9,
+    "precisao": 1.0,
+    "cobertura": 0.4286
+   },
+   "consulta_ao_nome_do_catalogo": {
+    "compras": 1,
+    "itens": 21,
+    "inferidos": 3,
+    "acertos": 2,
+    "precisao": 0.6667,
+    "cobertura": 0.1429,
+    "ic95_da_precisao": [
+     0.6667,
+     0.6667
+    ]
+   }
+  },
+  "servico_com_classe_de_material_atribuida": {
+   "itens": 6300,
+   "compras": 2650,
+   "com_classe_inferida": 0.0348,
+   "recusas_por_motivo": {
+    "confiança abaixo do limiar": 5988,
+    "empate entre classes": 93
+   },
+   "consulta_ao_nome_do_catalogo": 0.0233
+  }
+ },
+ "alcance_em_itens_sem_codigo": {
+  "compras_gov_antes_do_corte": {
+   "itens": 2288,
+   "compras": 434,
+   "com_classe_inferida": 0.7889,
+   "recusas_por_motivo": {
+    "confiança abaixo do limiar": 337,
+    "empate entre classes": 146
+   },
+   "consulta_ao_nome_do_catalogo": 0.9034
+  },
+  "compras_gov_depois_do_corte": {
+   "itens": 21837,
+   "compras": 1933,
+   "com_classe_inferida": 0.8049,
+   "recusas_por_motivo": {
+    "confiança abaixo do limiar": 3354,
+    "empate entre classes": 906
+   },
+   "consulta_ao_nome_do_catalogo": 0.9384
+  },
+  "outros_sistemas_do_pncp": {
+   "itens": 297,
+   "compras": 38,
+   "com_classe_inferida": 0.2963,
+   "recusas_por_motivo": {
+    "confiança abaixo do limiar": 171,
+    "empate entre classes": 38
+   },
+   "consulta_ao_nome_do_catalogo": 0.4007
+  }
+ },
+ "maquina": {
+  "segundos_para_treinar": 0.52,
+  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 0.94,
+  "bytes_do_arquivo": 1113998,
+  "mb_do_modelo_na_memoria": 22.0,
+  "mb_no_pico_da_leitura": 30.9,
+  "classificacoes": 24125,
+  "ms_por_item": {
+   "mediana": 1.95,
+   "p95": 4.09,
+   "maximo": 6.67
+  }
+ }
+}
