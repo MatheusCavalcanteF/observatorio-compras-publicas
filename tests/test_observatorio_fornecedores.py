@@ -65,7 +65,7 @@ def test_nome_da_compra_mais_recente_com_ressalva_quando_o_cadastro_nao_traz():
 
 def test_razao_social_do_cadastro_com_sinal_de_uma_pessoa_mascara():
     cadastro = f.CadastroDoMes(natureza=ficticio.NATUREZA, socios=ficticio.SOCIOS,
-                               ler_razoes_sociais=lambda basicos: {"33444555": "33.444.555 FULANA SECRETA DE EXEMPLO"})
+                               ler_razoes_sociais=lambda basicos: ficticio.razoes({"33444555": "33.444.555 FULANA SECRETA DE EXEMPLO"}))
     linhas, _ = tratar([registro(1)], cadastro)
     assert linhas[1]["fornecedor_classe"] == p.MEI and linhas[1]["fornecedor_nome"] is None
 

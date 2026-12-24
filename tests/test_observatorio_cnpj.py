@@ -12,6 +12,7 @@ import shutil
 import socket
 import zipfile
 from collections import namedtuple
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,6 +27,7 @@ from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
 from investigacao.arquivos_cnpj import DownloadInvalido, EspacoInsuficiente
 from observatorio import acervo, cnpj, coletar, fornecedores, gerar, precos
+from observatorio.retiradas import Retiradas
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_coletar import Fonte, _textos, _virar_byte, rodar
@@ -571,7 +573,7 @@ def test_carregar_da_o_mesmo_cadastro_e_le_razao_social_so_em_memoria(cruzada, r
     cadastro = cnpj.carregar_cadastro(cruzada, da_carga())
     assert (cadastro.mes, cadastro.natureza, cadastro.opcao_mei) == (MES, ficticio.NATUREZA, ficticio.OPCAO_MEI)
     assert cadastro.socios == {basico: quadro for basico, quadro in SOCIOS_ESPERADOS.items() if quadro}
-    assert cadastro.ler_razoes_sociais(frozenset({"33444555"})) == {"33444555": "DISTRIBUIDORA MODELO LTDA"}
+    assert cadastro.ler_razoes_sociais(frozenset({"33444555"})) == ficticio.razoes({"33444555": "DISTRIBUIDORA MODELO LTDA"})
     assert receita.pedidos == [] and fornecedores.cadastro_do_mes(cruzada, da_carga()).natureza == cadastro.natureza
 
 
@@ -705,7 +707,7 @@ def test_site_com_o_indice_e_igual_ao_do_cadastro_em_memoria(cruzada, tmp_path):
     carga = coletar.carregar_carga(coletada(tmp_path / "coleta"))
     em_memoria = fornecedores.CadastroDoMes(
         mes=MES, natureza=ficticio.NATUREZA, opcao_mei=ficticio.OPCAO_MEI, socios=ficticio.SOCIOS,
-        ler_razoes_sociais=lambda pedidos: {basico: RAZOES[basico] for basico in pedidos})
+        ler_razoes_sociais=lambda pedidos: ficticio.razoes({basico: RAZOES[basico] for basico in pedidos}))
     gerar.gerar(carga, em_memoria, tmp_path / "a")
     gerar.gerar(carga, cnpj.carregar_cadastro(cruzada, precos.juntar(carga.lotes)["registros"]), tmp_path / "b")
     assert _arvore(tmp_path / "a") == _arvore(tmp_path / "b")
@@ -856,6 +858,73 @@ def test_versao_anterior_adulterada_para_o_cruzamento_antes_da_coleta(linha_de_c
     saida = capsys.readouterr()
     assert saida.err and saida.out == "" and sem_identificador(saida.err)
     assert linha_de_comando.pedidos == [] and indice(cruzada) == antes
+
+
+def test_carga_sem_nenhum_cnpj_nao_precisa_do_indice(linha_de_comando, tmp_path, capsys):
+    """Só pessoas físicas: não há o que cruzar, e nenhum índice é gravado."""
+    so_pessoas = [registro(chave, niFornecedor=ficticio.CPF, nomeFornecedor=ficticio.NOMES_SECRETOS["pf"]) for chave in (1, 2)]
+    do_mes, coleta_nova = tmp_path / "cadastro", coletada(tmp_path / "coleta", so_pessoas, pdms=[500])
+    assert cnpj.main(["baixar", "--mes", MES, "--pasta", str(do_mes)]) == 0
+    assert cnpj.main(["atualizar-socios", "--mes", MES, "--pasta", str(do_mes), "--coleta", str(coleta_nova)]) == 0
+    assert not (do_mes / "indice_fornecedores.json").exists()
+    capsys.readouterr()
+    assert gerar.main(["--coleta", str(coleta_nova), "--cnpj", str(do_mes), "--saida", str(tmp_path / "site")]) == 0
+    assert json.loads(capsys.readouterr().out)["registros_por_classe_de_fornecedor"] == {p.PESSOA_FISICA: 2}
+
+
+# ---------- CNPJ básico repetido em Empresas ----------
+
+OUTRA_RAZAO = "SEGUNDA RAZAO ESCONDIDA LTDA"
+
+
+@pytest.fixture(params=["no-mesmo-arquivo", "em-dois-arquivos"])
+def com_repetido(request, tmp_path) -> Path:
+    """O cadastro em que a distribuidora aparece duas vezes, com razões sociais diferentes. Acontece no cadastro real."""
+    arquivos = arquivos_da_receita()
+    dela, outra = empresa("33444555", "2062", "DISTRIBUIDORA MODELO LTDA"), empresa("33444555", "2062", OUTRA_RAZAO)
+    if request.param == "no-mesmo-arquivo":
+        arquivos["Empresas3.zip"] = zipado([dela, outra])
+    else:
+        arquivos["Empresas9.zip"] = zipado([outra])
+    receita, destino = Receita(arquivos), tmp_path / "repetido" / MES
+    cnpj.baixar(MES, destino, receita.cliente(destino))
+    cnpj.atualizar_socios(destino, basicos(), receita.cliente(destino))
+    return destino
+
+
+def test_retirada_de_cnpj_repetido_em_empresas_nao_para_a_geracao(com_repetido):
+    """E as duas razões sociais entram na guarda, com ele na coleta nova ou fora dela."""
+    so_a_industria = da_carga([registro(1, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A")])
+    pedidos = Retiradas(frozenset({"33444555"}), pedidos=1)
+    for registros in (da_carga(), so_a_industria):
+        guarda = fornecedores.identificar(registros, cnpj.carregar_cadastro(com_repetido, registros), pedidos).guarda
+        assert guarda.achado("Distribuidora Modelo Ltda") == guarda.achado(OUTRA_RAZAO.title()) == "nome"
+
+
+def test_quem_passa_a_repetido_perde_o_nome_na_classe_mantida(com_repetido, versao, tmp_path):
+    """Só a versão anterior o mostra: a coleta nova traz outro fornecedor, com uma das razões sociais dele na marca."""
+    da_industria = {"codigoItemCatalogo": 200, "codigoPdm": 600, "codigoClasse": 8110, "niFornecedor": ficticio.INDUSTRIA,
+                    "nomeFornecedor": "INDUSTRIA EXEMPLO S/A"}
+    novos = [registro(101, **da_industria, marca=OUTRA_RAZAO.title()), registro(102, **da_industria, marca="OUTRA")]
+    opcoes = ["--coleta", str(coletada(tmp_path / "coleta2", novos, classes=[8110])), "--cnpj", str(com_repetido),
+              "--base-release", str(versao)]
+    assert "DISTRIBUIDORA" in _textos(versao)
+    assert gerar.main([*opcoes, "--saida", str(tmp_path / "site2")]) == 0
+    assert coletar.main(["preparar-release", "--site", str(tmp_path / "site2"), "--destino", str(tmp_path / "anexos2"), *opcoes]) == 0
+    linhas = {linha["registro"]: linha for linha in _linhas(tmp_path / "site2")}
+    assert (linhas[1]["fornecedor_classe"], linhas[1]["fornecedor_nome"]) == (p.SEM_CONFIRMACAO, None)
+    assert (linhas[101]["marca"], linhas[102]["marca"], linhas[102]["fornecedor_documento"]) == (None, "OUTRA", ficticio.INDUSTRIA)
+    for pasta in (tmp_path / "site2", tmp_path / "anexos2"):
+        texto = _textos(pasta).upper()
+        assert not [s for s in ("DISTRIBUIDORA", "ESCONDIDA", ficticio.DISTRIBUIDORA) if s in texto]
+
+
+def test_nome_ambiguo_que_o_indice_nao_marcou_para_a_geracao(com_repetido):
+    """Quem tem nome nunca é um repetido. Se o índice e os arquivos discordam, não dá para escolher uma das razões sociais."""
+    cadastro = replace(cnpj.carregar_cadastro(com_repetido, da_carga()), repetidos=frozenset())
+    with pytest.raises(fornecedores.CruzamentoIncompleto, match="mais de uma razão social") as parada:
+        fornecedores.identificar(da_carga(), cadastro)
+    assert sem_identificador(str(parada.value)) and "ESCONDIDA" not in str(parada.value)
 
 
 def test_interrupcao_pelo_teclado_e_retomavel(linha_de_comando, tmp_path, capsys, monkeypatch):

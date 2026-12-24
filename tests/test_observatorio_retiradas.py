@@ -217,7 +217,7 @@ def test_razao_social_do_retirado_sai_da_marca_dos_outros(tmp_path):
 def test_pedido_de_quem_ja_estava_sem_nome_tira_da_marca_o_nome_que_so_o_cadastro_traz(tmp_path):
     registros = [registro(1, niFornecedor=ficticio.MEI, nomeFornecedor=f"66.777.888 {ficticio.NOMES_SECRETOS['mei']}"),
                  registro(2, marca="Zulmira Escondida")]
-    do_mes = replace(cadastro(), ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "66777888": "66.777.888 ZULMIRA ESCONDIDA"})
+    do_mes = replace(cadastro(), ler_razoes_sociais=lambda _: ficticio.razoes({**ficticio.RAZOES_SOCIAIS, "66777888": "66.777.888 ZULMIRA ESCONDIDA"}))
     sem = publicar(tmp_path / "sem", carga(registros, A), do_mes)
     com = publicar(tmp_path / "com", carga(registros, A), do_mes, pedidos=de_cnpj("66777888"))
     assert linhas_de(sem.anexos)[2]["marca"] == "Zulmira Escondida"  # só a leitura do cadastro, que o pedido causa, a reconhece
@@ -245,6 +245,20 @@ def test_retirada_por_registro_so_muda_aquela_linha(tmp_path, com_marca):
     assert (novo["fornecedores"], novo["precos"]) == (velho["fornecedores"] + 1, velho["precos"])
     assert ler(rodada.site / "dados/conciliacao.json") == ler(com_marca.site / "dados/conciliacao.json")
     assert rodada.medidas["retiradas"] == {"pedidos": 1, "cnpjs_basicos": 0, "registros": 3, "registros_fora_do_acervo": 1}
+
+
+@pytest.mark.parametrize("nomes,no_cadastro,esperado", [
+    (("ZIRCONIA NOME LTDA", "NOME QUE FICA LTDA"), None, "NOME QUE FICA LTDA"),                  # seria o da compra mais recente
+    (("ZIRCONIA NOME LTDA", "NOME QUE FICA LTDA"), "TERCEIRO NOME LTDA", "NOME QUE FICA LTDA"),  # seria o do cadastro
+    (("ZIRCONIA NOME LTDA", ""), "TERCEIRO NOME LTDA", "TERCEIRO NOME LTDA"),                    # só o retirado trazia razão social
+], ids=["mais-recente", "do-cadastro", "sem-outro"])
+def test_nome_do_registro_retirado_nao_decide_o_das_outras_linhas(tmp_path, nomes, no_cadastro, esperado):
+    registros = [registro(1, nomeFornecedor=nomes[0], dataCompra="2026-06-01"), registro(2, nomeFornecedor=nomes[1], dataCompra="2026-01-01")]
+    do_mes = replace(cadastro(), ler_razoes_sociais=lambda _: ficticio.razoes({"33444555": no_cadastro} if no_cadastro else {}))
+    rodada = publicar(tmp_path, carga(registros, A), do_mes, pedidos=de_registro(1))
+    linhas = linhas_de(rodada.anexos)
+    assert (linhas[1]["fornecedor_nome"], linhas[2]["fornecedor_nome"]) == (None, esperado)
+    assert segredos_em(tmp_path, ("ZIRCONIA",)) == []
 
 
 def test_fornecedor_com_todos_os_registros_retirados_some_da_lista(tmp_path, so_a):
@@ -331,6 +345,14 @@ def test_guarda_acusa_o_retirado_mesmo_que_ele_nao_esteja_na_carga(texto):
     com = fornecedores.identificar(registros, cadastro(), de_cnpj("33444555")).guarda
     assert com.achado(texto) and com.com().achado(texto)
     assert fornecedores.identificar(registros, cadastro()).guarda.achado(texto) is None
+
+
+def test_guarda_acusa_a_raiz_com_letras_e_pontos():
+    """O CNPJ com letras vale desde julho de 2026."""
+    guarda = fornecedores.Guarda(raizes_retiradas=["12ABC345"])
+    for texto in ("raiz 12.ABC.345", "12.abc.345", "CNPJ:12.ABC.345/"):
+        assert guarda.achado(texto) == "raiz de CNPJ"
+    assert guarda.achado("12.ABD.345") is None and fornecedores.Guarda().achado("12.ABC.345") is None
 
 
 @pytest.mark.parametrize("texto", ["33444555", "registro 33444555", "0133444555000112", INDUSTRIA, "INDUSTRIA EXEMPLO S/A"])

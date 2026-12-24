@@ -344,12 +344,14 @@ COLUNA_RAZAO_SOCIAL = 1
 
 
 def razoes_sociais(blocos: Iterable[bytes], basicos: set[str] | frozenset[str], nome: str = "Empresas",
-                   limite: int = LIMITE_DESCOMPACTADO) -> dict[str, str]:
+                   limite: int = LIMITE_DESCOMPACTADO, repetidas: dict[str, set[str]] | None = None) -> dict[str, str]:
     """Razão social de cada CNPJ básico dado, de um arquivo Empresas*.zip, sem espaços nas pontas.
 
     Só para fornecedores que a regra de mascaramento já exibe (decisão de 28/11/2026: com mais de
     uma razão social na compra, o site mostra a do cadastro). Quem chama guarda o texto só na
-    memória. CNPJ básico dado que aparece duas vezes no arquivo para a leitura, sem dizer qual.
+    memória. CNPJ básico dado que aparece duas vezes no arquivo para a leitura, sem dizer qual. Quem
+    precisa de todas as razões sociais dele, para conferir que nenhuma saiu, passa `repetidas`: as
+    que vêm depois da primeira vão para esse dicionário, e a leitura continua.
     """
     _conferir_interesse(basicos)
     rotulo = f"de {nome}"
@@ -358,9 +360,13 @@ def razoes_sociais(blocos: Iterable[bytes], basicos: set[str] | frozenset[str], 
         for numero, celulas in linhas:
             cnpj = celulas[0]
             if cnpj in basicos:
-                if cnpj in resultado:
+                razao_social = celulas[COLUNA_RAZAO_SOCIAL].strip()
+                if cnpj not in resultado:
+                    resultado[cnpj] = razao_social
+                elif repetidas is None:
                     raise ArquivoInvalido(f"Linha {numero} {rotulo}: CNPJ básico pedido aparece duas vezes")
-                resultado[cnpj] = celulas[COLUNA_RAZAO_SOCIAL].strip()
+                else:
+                    repetidas.setdefault(cnpj, set()).add(razao_social)
             celulas = None
     return resultado
 

@@ -48,15 +48,20 @@ RAZOES_SOCIAIS = {"22333444": "INDUSTRIA EXEMPLO S.A.", "33444555": "DISTRIBUIDO
                   "77888999": f"FABRICA {ATAQUE} S.A.", "88999000": NOMES_SECRETOS["matriz"]}
 
 
+def razoes(por_basico: dict[str, str]) -> dict[str, frozenset[str]]:
+    """As razões sociais na forma em que o cadastro do mês as devolve: todas as de cada CNPJ básico."""
+    return {basico: frozenset({nome}) for basico, nome in por_basico.items()}
+
+
 class Cadastro:
     """Cadastro fictício que anota de quem a razão social foi pedida."""
 
     def __init__(self):
         self.pedidos: list[frozenset[str]] = []
 
-    def ler(self, basicos: frozenset[str]) -> dict[str, str]:
+    def ler(self, basicos: frozenset[str]) -> dict[str, frozenset[str]]:
         self.pedidos.append(basicos)
-        return {basico: RAZOES_SOCIAIS[basico] for basico in basicos if basico in RAZOES_SOCIAIS}
+        return razoes({basico: RAZOES_SOCIAIS[basico] for basico in basicos if basico in RAZOES_SOCIAIS})
 
     def do_mes(self) -> CadastroDoMes:
         return CadastroDoMes(mes="2026-11", natureza=NATUREZA, opcao_mei=OPCAO_MEI, socios=SOCIOS, ler_razoes_sociais=self.ler)

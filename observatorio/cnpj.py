@@ -440,7 +440,7 @@ def carregar_cadastro(pasta: Path, registros: dict[int, dict], coleta: Path | No
 
     return fornecedores.CadastroDoMes(
         mes=manifesto["mes"], natureza=achados("natureza"), opcao_mei=achados("opcao_mei"), socios=achados("socios"),
-        repetidos=basicos & set(indice["basicos_repetidos_em_empresas"]),
+        repetidos=basicos & set(indice["basicos_repetidos_em_empresas"]) if basicos else frozenset(),  # sem CNPJ, não há índice
         ler_razoes_sociais=fornecedores._razoes_sociais_em_disco(manifesto, pasta))
 
 

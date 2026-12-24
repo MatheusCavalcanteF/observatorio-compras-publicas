@@ -47,7 +47,7 @@ _ONZE_DIGITOS = re.compile(r"(?:[0-9][ ./-]?){10}[0-9]")
 _DOCUMENTO = re.compile(r"[0-9A-Z][0-9A-Z./-]*[0-9A-Z]")
 # Onze dígitos soltos ou no desenho do CPF: nenhum campo publicado tem esse tamanho, então param a geração.
 _FORMA_DE_CPF = re.compile(r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})(?![0-9])")
-_RAIZ_PONTUADA = re.compile(r"(?<![0-9.])[0-9]{2}\.[0-9]{3}\.[0-9]{3}(?![0-9.])")
+_RAIZ_PONTUADA = re.compile(r"(?<![0-9.])[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}(?![0-9.])")
 _CNPJ_NO_TEXTO = re.compile(r"(?<![0-9A-Z])([0-9A-Z]{2})\.?([0-9A-Z]{3})\.?([0-9A-Z]{3})/?[0-9A-Z]{4}-?[0-9]{2}(?![0-9A-Z])")
 
 
@@ -57,7 +57,7 @@ class CruzamentoIncompleto(RuntimeError):
 
 # ---------- cadastro ----------
 
-def _sem_razao_social(basicos: frozenset[str]) -> dict[str, str]:
+def _sem_razao_social(basicos: frozenset[str]) -> dict[str, frozenset[str]]:
     return {}
 
 
@@ -66,21 +66,22 @@ class CadastroDoMes:
     """O que o cruzamento sabe de cada CNPJ básico.
 
     `ler_razoes_sociais` só é chamada para quem a regra exibe, para quem a versão anterior exibia e para quem pediu a
-    retirada, que a guarda precisa reconhecer.
+    retirada, que a guarda precisa reconhecer. Devolve todas as razões sociais de cada um: quem está repetido em Empresas
+    pode ter mais de uma, nunca aparece com nome e nenhuma delas pode sair.
     """
     mes: str | None = None
     natureza: dict = field(default_factory=dict)
     opcao_mei: dict = field(default_factory=dict)
     socios: dict = field(default_factory=dict)
     repetidos: frozenset = frozenset()
-    ler_razoes_sociais: Callable[[frozenset[str]], dict[str, str]] = _sem_razao_social
+    ler_razoes_sociais: Callable[[frozenset[str]], dict[str, frozenset[str]]] = _sem_razao_social
 
     def lendo_junto(self, basicos: frozenset[str]) -> CadastroDoMes:
         """O mesmo cadastro, em que a primeira leitura de razões sociais já inclui `basicos` e o que foi lido fica na
         memória. Cada leitura percorre os 10 arquivos de Empresas."""
         lidas, procurados = {}, set()
 
-        def ler(pedidos: frozenset[str]) -> dict[str, str]:
+        def ler(pedidos: frozenset[str]) -> dict[str, frozenset[str]]:
             if faltam := (pedidos | basicos) - procurados:
                 lidas.update(self.ler_razoes_sociais(frozenset(faltam)))
                 procurados.update(faltam)
@@ -91,17 +92,17 @@ class CadastroDoMes:
 SEM_CADASTRO = CadastroDoMes()  # nenhum CNPJ confirmado: todos ficam mascarados
 
 
-def _razoes_sociais_em_disco(manifesto: dict, pasta: Path | None = None) -> Callable[[frozenset[str]], dict[str, str]]:
+def _razoes_sociais_em_disco(manifesto: dict, pasta: Path | None = None) -> Callable[[frozenset[str]], dict[str, frozenset[str]]]:
     """Leitor das razões sociais em Empresas, na pasta do mês da investigação ou em `pasta`. O texto fica só na memória."""
-    def ler(basicos: frozenset[str]) -> dict[str, str]:
-        do_cadastro: dict[str, str] = {}
+    def ler(basicos: frozenset[str]) -> dict[str, frozenset[str]]:
+        do_cadastro: dict[str, set[str]] = defaultdict(set)
         for registro in m15._arquivos_do_grupo(manifesto, "Empresas"):
+            repetidas: dict[str, set[str]] = {}
             parte = m15.ler_conferido(m15._caminho_do_registro(registro, pasta), registro["sha256"],
-                                      lambda blocos: razoes_sociais(blocos, basicos, nome=registro["nome"]))
-            if set(parte) & set(do_cadastro):
-                raise CruzamentoIncompleto("Um CNPJ básico pedido aparece em dois arquivos de Empresas")
-            do_cadastro.update(parte)
-        return do_cadastro
+                                      lambda blocos: razoes_sociais(blocos, basicos, nome=registro["nome"], repetidas=repetidas))
+            for basico, nome in parte.items():
+                do_cadastro[basico] |= {nome, *repetidas.get(basico, ())} - {""}
+        return {basico: frozenset(nomes) for basico, nomes in do_cadastro.items()}
     return ler
 
 
@@ -301,7 +302,11 @@ def _classificar(grupos: dict, registros: dict[int, dict], cadastro: CadastroDoM
         classe_de[chave] = m16._mais_mascarada(classes)
     visiveis = m16._visiveis(classe_de, grupos)
     basicos = frozenset(dados["documento"][:8] for dados in visiveis.values())
-    do_cadastro = cadastro.ler_razoes_sociais(basicos) if basicos else {}
+    razoes = cadastro.ler_razoes_sociais(basicos) if basicos else {}
+    if any(len(nomes) > 1 for nomes in razoes.values()):
+        raise CruzamentoIncompleto("Um CNPJ básico que teria nome tem mais de uma razão social em Empresas, e o cruzamento não o marcou "
+                                   "como repetido: refaça o cruzamento")
+    do_cadastro = {basico: nome for basico, nomes in razoes.items() for nome in nomes}
     marcas = m16.marcar_nomes(visiveis, registros, do_cadastro)
     for chave, dados in visiveis.items():
         classe_de[chave] = pela_medicao_16(dados, marcas)
@@ -332,7 +337,6 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
     grupos = m16.agrupar_fornecedores(registros)
     classe_de, do_cadastro = _classificar(grupos, registros, cadastro)
     dos_retirados = cadastro.ler_razoes_sociais(retiradas.raizes) if retiradas.raizes else {}
-    do_cadastro = {**do_cadastro, **dos_retirados}
     publicos, de_registro, nomes_mascarados, por_raiz = [], {}, {}, defaultdict(list)
     documentos_mascarados = set()
     for chave, dados in sorted(grupos.items()):
@@ -348,13 +352,16 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
             continue
         numero, publico = len(publicos), _sem_nome(classe)
         if classe == p.PESSOA_JURIDICA:
-            nome, ressalva = p.nome_para_exibir(
-                [(registros[r].get("dataCompra"), registros[r].get("nomeFornecedor")) for r in dados["registros"]], na_base)
+            # O nome sai só dos registros que ficam. Se nenhum deles traz razão social, vale a do cadastro.
+            da_compra = [(registros[r].get("dataCompra"), registros[r]["nomeFornecedor"]) for r in dele
+                         if str(registros[r].get("nomeFornecedor") or "").strip()]
+            nome, ressalva = p.nome_para_exibir(da_compra or [(None, na_base)], na_base)
             if nome is None:
                 raise CruzamentoIncompleto("A regra do nome mascararia um fornecedor que a classe exibe")
             publico.update(documento=dados["documento"], nome=" ".join(nome.split()), ressalva=ressalva)
         else:
-            nomes_mascarados[numero] = frozenset(nome for nome in dados["nomes"] | {na_base} if nome)
+            nomes_mascarados[numero] = frozenset(
+                nome for nome in dados["nomes"] | {na_base} | dos_retirados.get(raiz, frozenset()) if nome)
             documentos_mascarados.add((dados["documento"], dados["forma"]))
             if raiz:
                 por_raiz[raiz].append(numero)
@@ -363,7 +370,7 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
     mascarados_por_raiz = {raiz: (m16._mais_mascarada({publicos[n]["classe"] for n in numeros}),
                                   frozenset().union(*(nomes_mascarados[n] for n in numeros))) for raiz, numeros in por_raiz.items()}
     for raiz in retiradas.raizes.difference(mascarados_por_raiz):  # não vendeu nada nesta coleta, mas pode estar na versão anterior
-        mascarados_por_raiz[raiz] = (CLASSE_DOS_RETIRADOS, frozenset({dos_retirados[raiz]} if raiz in dos_retirados else ()))
+        mascarados_por_raiz[raiz] = (CLASSE_DOS_RETIRADOS, dos_retirados.get(raiz, frozenset()))
     guarda = Guarda(
         nomes_mascarados={nome for _, nomes in mascarados_por_raiz.values() for nome in nomes}
         | {nome for nomes in nomes_mascarados.values() for nome in nomes},
@@ -431,8 +438,7 @@ def reclassificar(mantidas: list[dict], cadastro: CadastroDoMes) -> dict[str, tu
         if classe_de[chave] != p.PESSOA_JURIDICA:
             por_raiz[dados["documento"][:8]].add(classe_de[chave])
     do_cadastro = cadastro.ler_razoes_sociais(frozenset(por_raiz)) if por_raiz else {}
-    return {raiz: (m16._mais_mascarada(classes), frozenset({do_cadastro[raiz]} if do_cadastro.get(raiz) else ()))
-            for raiz, classes in por_raiz.items()}
+    return {raiz: (m16._mais_mascarada(classes), do_cadastro.get(raiz, frozenset())) for raiz, classes in por_raiz.items()}
 
 
 def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dict[str, int]], novas: list[dict],

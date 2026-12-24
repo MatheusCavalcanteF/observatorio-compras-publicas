@@ -728,8 +728,8 @@ def _tratados_do_site(site: Path, pasta_da_coleta: Path | None, sem_cadastro: bo
     pedidos = retiradas.carregar(arquivo_de_retiradas) if arquivo_de_retiradas else retiradas.NENHUMA
     tratados = gerar.tratar(*gerar.entrada(pasta_da_coleta, sem_cadastro, cnpj, base, pedidos), pedidos)
     manifesto = _ler_objeto(site / MANIFESTO, ReleaseInvalido, "O manifesto do site")
-    esperado = {**exportar.procedencia(tratados), "registros": len(tratados.linhas)}
-    if any(manifesto.get(campo) != esperado.get(campo) for campo in _PROCEDENCIA):
+    esperado = {**dict.fromkeys(_PROCEDENCIA), **exportar.procedencia(tratados), "registros": len(tratados.linhas)}
+    if any(manifesto.get(campo) != valor for campo, valor in esperado.items()):
         raise ReleaseInvalido("O site foi gerado de outra carga, com outro cadastro ou com outra versão anterior; use as mesmas "
                               "opções da geração")
     return tratados

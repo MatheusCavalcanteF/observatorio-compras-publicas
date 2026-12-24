@@ -349,6 +349,13 @@ def test_razao_social_so_dos_cnpjs_pedidos():
     assert lidos == {"11222333": "EXEMPLO COMERCIO S.A.", "77888999": ""}
 
 
+def test_todas_as_razoes_sociais_de_um_repetido_para_quem_pede():
+    empresas = EMPRESAS + EMPRESAS.replace(b"EXEMPLO COMERCIO S.A.", b"OUTRO NOME S.A.")
+    repetidas = {}
+    lidos = cad.razoes_sociais([zip_com(("e.csv", empresas))], {"11222333"}, repetidas=repetidas)
+    assert (lidos, repetidas) == ({"11222333": "EXEMPLO COMERCIO S.A."}, {"11222333": {"OUTRO NOME S.A."}})
+
+
 def test_razao_social_de_cnpj_pedido_repetido_para_sem_mostrar_o_conteudo():
     with pytest.raises(cad.ArquivoInvalido, match="Linha 2") as erro:
         cad.razoes_sociais([zip_com(("e.csv", EMPRESAS[:EMPRESAS.index(b"\r\n") + 2] * 2))], {"11222333"})

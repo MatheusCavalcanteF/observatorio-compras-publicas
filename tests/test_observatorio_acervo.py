@@ -407,7 +407,7 @@ def da_industria(**campos) -> fornecedores.CadastroDoMes:
     (da_industria(natureza={**ficticio.NATUREZA, "22333444": "2062"}, socios={**ficticio.SOCIOS, "22333444": [1, "2"]}), p.UMA_PESSOA),
     (da_industria(natureza={**ficticio.NATUREZA, "22333444": "2135"}), p.MEI),
     (da_industria(opcao_mei={**ficticio.OPCAO_MEI, "22333444": "S"}), p.MEI),
-    (da_industria(ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "22333444": f"22.333.444 {NOME_NOVO}"}), p.MEI),
+    (da_industria(ler_razoes_sociais=lambda _: ficticio.razoes({"22333444": f"22.333.444 {NOME_NOVO}"})), p.MEI),
     (da_industria(natureza={raiz: n for raiz, n in ficticio.NATUREZA.items() if raiz != "22333444"}), p.SEM_CONFIRMACAO),
     (da_industria(repetidos=frozenset({"22333444"})), p.SEM_CONFIRMACAO),
 ], ids=["um-socio", "empresario-individual", "mei", "razao-social", "fora-da-base", "repetido"])
@@ -451,7 +451,7 @@ def test_nome_que_so_o_cadastro_novo_traz_tambem_sai_das_marcas(tmp_path):
     de_a = [registro(1, marca=marca), registro(2, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A", marca="Zulmira")]
     base = publicar(tmp_path / "1", carga(de_a, A), cadastro())
     novo = da_industria(natureza={**ficticio.NATUREZA, "22333444": "2135"},
-                        ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "22333444": NOME_NOVO})
+                        ler_razoes_sociais=lambda _: ficticio.razoes({**ficticio.RAZOES_SOCIAIS, "22333444": NOME_NOVO}))
     segunda = publicar(tmp_path / "2", carga([de_b(201, marca=marca), de_b(202)], B), novo, base.anexos)
     assert {chave: linha["marca"] for chave, linha in linhas_de(segunda.anexos).items()} == {
         1: None, 2: None, 201: None, 202: "MARCA EXEMPLO"}
@@ -460,7 +460,7 @@ def test_nome_que_so_o_cadastro_novo_traz_tambem_sai_das_marcas(tmp_path):
 
 def test_quem_continua_com_nome_fica_com_o_da_coleta_dele(tmp_path, so_a):
     """O cadastro de dezembro traz outra razão social. A classe mantida mostra a da compra dela, já conferida em dezembro."""
-    novo = replace(cadastro("2026-12"), ler_razoes_sociais=lambda _: {**ficticio.RAZOES_SOCIAIS, "33444555": "OUTRO NOME LTDA"})
+    novo = replace(cadastro("2026-12"), ler_razoes_sociais=lambda _: ficticio.razoes({**ficticio.RAZOES_SOCIAIS, "33444555": "OUTRO NOME LTDA"}))
     segunda = publicar(tmp_path, carga([de_b(201, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor="INDUSTRIA EXEMPLO S/A")], B), novo,
                        so_a.anexos)
     assert da_classe(segunda, A) == com_o_mes(da_classe(so_a, A), "2026-11", "2026-12")
@@ -476,7 +476,7 @@ def test_razoes_sociais_sao_lidas_uma_vez_so(tmp_path, so_a):
 def test_nome_mantido_que_contem_o_de_um_mascarado_nao_para_a_geracao(tmp_path):
     """Um nome mascarado que faz parte da razão social de quem pode aparecer não é vazamento, também na parte mantida."""
     nome = "FULANA SECRETA DE EXEMPLO COMERCIO S.A."
-    com_nome = replace(cadastro(), ler_razoes_sociais=lambda basicos: {"22333444": nome})
+    com_nome = replace(cadastro(), ler_razoes_sociais=lambda basicos: ficticio.razoes({"22333444": nome}))
     base = publicar(tmp_path / "1", carga([registro(1, niFornecedor=ficticio.INDUSTRIA, nomeFornecedor=nome)], A), com_nome)
     segunda = publicar(tmp_path / "2", carga(REGISTROS_DE_B, B), cadastro(), base.anexos)
     assert linhas_de(segunda.anexos)[1]["fornecedor_nome"] == nome
@@ -603,6 +603,34 @@ def test_release_recusa_site_gerado_com_outra_base_ou_sem_ela(tmp_path, so_a, a_
         with pytest.raises((coletar.ReleaseInvalido, exportar.ConciliacaoAberta)):
             coletar.preparar_release(a_mais_b.site, tmp_path / f"anexos{i}", errada)
         assert not (tmp_path / f"anexos{i}").exists()
+
+
+def test_release_recusa_cadastro_de_outro_mes_quando_ha_classe_sem_cadastro(tmp_path, capsys, monkeypatch):
+    """Com uma classe feita sem cadastro na base, o campo do mês único fica vazio com qualquer mês."""
+    base = publicar(tmp_path / "1", carga(REGISTROS_DE_A, A), fornecedores.SEM_CADASTRO)
+    rodar(tmp_path / "coleta", Fonte(REGISTROS_DE_B), classes=[B])
+    da_coleta = ["--coleta", str(tmp_path / "coleta"), "--base-release", str(base.anexos)]
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro("2026-11"))
+    assert gerar.main([*da_coleta, "--saida", str(tmp_path / "site")]) == 0
+    manifesto = ler(tmp_path / "site" / "dados" / "manifesto.json")
+    assert (manifesto["cadastro_do_cnpj"], manifesto["cadastros_do_cnpj"]) == (None, ["2026-11"])
+    preparar = ["preparar-release", "--site", str(tmp_path / "site"), "--destino", str(tmp_path / "anexos"), *da_coleta]
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro("2026-12"))
+    assert coletar.main(preparar) == coletar.SAIDA_ERRO and "outro cadastro" in capsys.readouterr().err
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro("2026-11"))
+    assert coletar.main(preparar) == 0
+
+
+def test_release_recusa_faltar_a_base_mesmo_sem_nenhuma_classe_mantida(tmp_path, capsys):
+    """Com todas as classes coletadas de novo, só o campo da versão anterior diz que houve uma base."""
+    rodar(tmp_path / "coleta", Fonte(), classes=[A])
+    da_coleta = ["--coleta", str(tmp_path / "coleta"), "--sem-cadastro"]
+    base = publicar(tmp_path / "1", carga(REGISTROS_DE_A, A), fornecedores.SEM_CADASTRO)
+    com_base = [*da_coleta, "--base-release", str(base.anexos)]
+    assert gerar.main([*com_base, "--saida", str(tmp_path / "site")]) == 0
+    preparar = ["preparar-release", "--site", str(tmp_path / "site"), "--destino", str(tmp_path / "anexos")]
+    assert coletar.main([*preparar, *da_coleta]) == coletar.SAIDA_ERRO and "outra versão anterior" in capsys.readouterr().err
+    assert coletar.main([*preparar, *com_base]) == 0
 
 
 def test_teto_do_site_conta_as_classes_mantidas(tmp_path, so_a, so_b):
