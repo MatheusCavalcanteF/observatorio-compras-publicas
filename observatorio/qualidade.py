@@ -49,14 +49,19 @@ def _contar(linhas: list[dict], condicao: Callable[[dict], bool]) -> int:
     return sum(1 for linha in linhas if condicao(linha))
 
 
-def _sem_unidade(linha: dict) -> bool:
+def sem_unidade(linha: dict) -> bool:
     return linha["unidade"] == SEM_UNIDADE
+
+
+def sem_capacidade(linha: dict) -> bool:
+    """A embalagem vem com uma medida, mas a fonte não diz quanto cabe nela ("EMB KG")."""
+    return _embalagem_com_medida(linha) and not linha["capacidade"]
 
 
 def _embalagem_com_medida(linha: dict) -> bool:
     """A unidade tem sigla e medida, como "EMB 5 KG" ou, sem a capacidade, "EMB KG". Vale porque as siglas da fonte não
     têm espaço: a unidade tratada junta as partes com um."""
-    return " " in linha["unidade"] and not _sem_unidade(linha)
+    return " " in linha["unidade"] and not sem_unidade(linha)
 
 
 def _marca_preenchida(linha: dict) -> bool:
@@ -71,7 +76,7 @@ def _criterio(linhas: list[dict]) -> dict:
 
 
 def _unidade(linhas: list[dict]) -> dict:
-    com_unidade = [linha for linha in linhas if not _sem_unidade(linha)]
+    com_unidade = [linha for linha in linhas if not sem_unidade(linha)]
     utilizaveis = [linha for linha in com_unidade if linha["unidade_a_conferir"] is not True]
     return {nome: _parte(quantos, len(linhas)) for nome, quantos in (
         ("utilizavel", len(utilizaveis)), ("a_conferir", len(com_unidade) - len(utilizaveis)),
@@ -83,8 +88,8 @@ def _campos(linhas: list[dict]) -> dict:
     com_medida = [linha for linha in linhas if _embalagem_com_medida(linha)]
     return {
         **{campo: _parte(_contar(linhas, lambda linha: linha[campo] is not None), len(linhas)) for campo in ("data", "uf", "municipio")},
-        "unidade": _parte(_contar(linhas, lambda linha: not _sem_unidade(linha)), len(linhas)),
-        "capacidade": {**_parte(_contar(com_medida, lambda linha: bool(linha["capacidade"])), len(com_medida)), "de": len(com_medida)},
+        "unidade": _parte(_contar(linhas, lambda linha: not sem_unidade(linha)), len(linhas)),
+        "capacidade": {**_parte(_contar(com_medida, lambda linha: not sem_capacidade(linha)), len(com_medida)), "de": len(com_medida)},
         "marca": {**_parte(_contar(linhas, _marca_preenchida), len(linhas)), "omitidas": _contar(linhas, lambda linha: linha["marca_omitida"])}}
 
 
@@ -104,17 +109,28 @@ def medir(linhas: list[dict], dia_da_coleta: dict[int, date]) -> dict:
             "idade": _idade(linhas, dia_da_coleta)}
 
 
-def _grupos(linhas: Iterable[dict], coluna: str) -> dict:
+def agrupar(linhas: Iterable[dict], coluna: str) -> dict:
     grupos = defaultdict(list)
     for linha in linhas:
         grupos[linha[coluna]].append(linha)
     return grupos
 
 
-def _nome_mais_recente(linhas: list[dict], coluna: str) -> str | None:
+def mais_recente(linhas: list[dict], coluna: str) -> str | None:
     """A fonte às vezes muda um nome: vale o da compra mais recente que o traz."""
-    com_nome = [linha for linha in linhas if linha[coluna]]
-    return max(com_nome, key=lambda linha: (linha["data"] or "", linha["registro"]))[coluna] if com_nome else None
+    preenchidas = [linha for linha in linhas if linha[coluna]]
+    return max(preenchidas, key=lambda linha: (linha["data"] or "", linha["registro"]))[coluna] if preenchidas else None
+
+
+def dias_da_coleta(coleta_de: dict[int, str]) -> dict[int, date]:
+    """O dia, em Brasília, em que terminou a coleta de cada classe. `coleta_de` traz o horário em UTC."""
+    return {classe: datetime.fromisoformat(fim).astimezone(_BRASILIA).date() for classe, fim in coleta_de.items()}
+
+
+def compradoras(linhas: list[dict]) -> dict[str, list[dict]]:
+    """As unidades compradoras com registros suficientes, na ordem do código."""
+    return {uasg: grupo for uasg, grupo in sorted((par for par in agrupar(linhas, "uasg").items() if par[0] is not None))
+            if len(grupo) >= MINIMO_DE_REGISTROS}
 
 
 def calcular(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
@@ -123,17 +139,16 @@ def calcular(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
     `coleta_de` é o fim da coleta de cada classe, em UTC. A ordem das listas é a do código ou da sigla, com o que não foi informado no
     fim. Nenhuma é ordenada por resultado.
     """
-    dias = {classe: datetime.fromisoformat(fim).astimezone(_BRASILIA).date() for classe, fim in coleta_de.items()}
-    por_esfera, por_uf, por_uasg = (_grupos(linhas, coluna) for coluna in ("esfera", "uf", "uasg"))
+    dias = dias_da_coleta(coleta_de)
+    por_esfera, por_uf = (agrupar(linhas, coluna) for coluna in ("esfera", "uf"))
     ordem_das_esferas = [*ESFERAS, *sorted(set(por_esfera) - set(ESFERAS) - {None}), None]
-    compradoras = {uasg: grupo for uasg, grupo in por_uasg.items() if uasg is not None and len(grupo) >= MINIMO_DE_REGISTROS}
     return {
         "o_que_mede": O_QUE_MEDE, "minimo_de_registros": MINIMO_DE_REGISTROS, "geral": medir(linhas, dias),
         "por_esfera": [{"esfera": esfera, "nome": ESFERAS.get(esfera), **medir(por_esfera[esfera], dias)}
                        for esfera in ordem_das_esferas if esfera in por_esfera],
         "por_uf": [{"uf": uf, **medir(por_uf[uf], dias)} for uf in sorted(por_uf, key=lambda uf: (uf is None, uf or ""))],
-        "por_classe": [{"classe": classe, "nome": _nome_mais_recente(grupo, "nome_da_classe"), **medir(grupo, dias)}
-                       for classe, grupo in sorted(_grupos(linhas, "classe").items())],
-        "unidades_compradoras": len(set(por_uasg) - {None}),
-        "por_unidade_compradora": [{"uasg": uasg, "nome": _nome_mais_recente(grupo, "nome_da_unidade_compradora"), **medir(grupo, dias)}
-                                   for uasg, grupo in sorted(compradoras.items())]}
+        "por_classe": [{"classe": classe, "nome": mais_recente(grupo, "nome_da_classe"), **medir(grupo, dias)}
+                       for classe, grupo in sorted(agrupar(linhas, "classe").items())],
+        "unidades_compradoras": len({linha["uasg"] for linha in linhas} - {None}),
+        "por_unidade_compradora": [{"uasg": uasg, "nome": mais_recente(grupo, "nome_da_unidade_compradora"), **medir(grupo, dias)}
+                                   for uasg, grupo in compradoras(linhas).items()]}

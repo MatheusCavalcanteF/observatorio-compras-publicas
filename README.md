@@ -18,7 +18,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`precos.py`), cruzamento com o cadastro do CNPJ, mascaramento e lista de quem fornece
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
-  publicados (`qualidade.py`), páginas estáticas (`site.py`), geração
+  publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
+  (`orgaos.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -41,8 +42,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
-  classes entre versões, dos pedidos de retirada, do indicador de qualidade e das regras de
-  segurança dos fluxos do GitHub Actions.
+  classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
+  órgãos e das regras de segurança dos fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
 
@@ -177,6 +178,30 @@ esfera, UF, classe e unidade compradora com 20 registros ou mais:
 - idade dos registros, da data da compra ao fim da coleta.
 
 O atraso de publicação não é medido: a pesquisa de preços não informa quando cada registro foi publicado.
+
+### Órgãos e órgãos parecidos
+
+Cada geração grava também o índice das unidades compradoras (`orgaos.html` e `dados/orgaos.json`) e, para
+cada uma com 20 registros ou mais, a página `orgao/<uasg>.html` e o arquivo `dados/orgao/<uasg>.json`.
+A página traz o que a unidade comprou, a mediana dos preços dela ao lado da de órgãos parecidos, de quem
+comprou, a qualidade dos dados publicados e as compras recentes. O código UASG precisa ter seis
+algarismos, porque vira nome de arquivo.
+
+- **Órgãos parecidos** são as outras unidades compradoras da mesma esfera e da mesma UF que compraram o
+  mesmo código na mesma unidade de fornecimento. São precisos 5 órgãos e 10 preços. Se faltar, valem os
+  da mesma esfera no Brasil; se ainda faltar, não há comparação. A página e o arquivo dizem qual grupo
+  foi usado.
+- **O próprio órgão nunca entra** na mediana dos pares.
+- **Quais preços entram:** os das estatísticas em que a unidade não deixa dúvida. Ficam fora o registro
+  sem unidade, o que tem a marca de unidade a conferir e a embalagem sem a capacidade. É mais rígido que
+  a página do material, porque aqui o órgão pode ter um preço só.
+- **Dois avisos.** Se o terceiro quartil dos pares passa de 5 vezes o primeiro, eles já não informam a
+  mesma coisa, e a razão não é calculada. Se a razão é de 10 vezes ou mais, para cima ou para baixo, ela
+  sai com "confira a unidade". As medianas continuam na página nos dois casos.
+- **Fornecedores sem nome** aparecem pela classe, com o número de registros. Quantos fornecedores são não
+  é informado, porque a classe mantida de uma versão anterior não permite saber.
+- As listas seguem o alfabeto. Não há nota nem ordem por preço, e a comparação serve de contexto, não de
+  avaliação de quem comprou.
 
 ### Atender um pedido de retirada
 

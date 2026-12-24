@@ -7,6 +7,8 @@ Dentro da pasta do site, em `dados/`:
 - `csv/<pdm>.csv`: as compras do material para abrir em planilha, até LINHAS_NO_CSV;
 - `indice.json`: o índice da busca;
 - `qualidade.json`: o indicador de qualidade dos dados publicados (`qualidade.py`);
+- `orgaos.json` e `orgao/<uasg>.json`: o índice das unidades compradoras e o que a página de cada uma mostra, com a
+  comparação com órgãos parecidos (`orgaos.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
 - `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
 
@@ -39,7 +41,7 @@ import pyarrow.parquet as pq
 from investigacao import estatistica
 from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, link_da_compra, por_mes
 from investigacao.texto import gerar_csv
-from observatorio import precos, qualidade
+from observatorio import orgaos, precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
 from observatorio.retiradas import NENHUMA, Retiradas
 
@@ -294,6 +296,39 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
             "codigos": codigos}
 
 
+# ---------- órgãos ----------
+
+def _compra_do_orgao(linha: dict) -> dict:
+    """Uma compra na página do órgão: no lugar de quem comprou, o material."""
+    compra = {campo: valor for campo, valor in _compra(linha).items() if campo not in ("orgao", "municipio", "uf", "esfera")}
+    return {"pdm": linha["pdm"], "material": linha["nome_do_pdm"], "codigo": linha["codigo"], "unidade": linha["unidade"], **compra}
+
+
+def _procedencia_do_orgao(linhas: list[dict], tratados: Tratados) -> dict:
+    """De onde vêm os registros de um órgão, que podem ser de classes coletadas em dias diferentes."""
+    origens = [tratados.origens[classe] for classe in sorted({linha["classe"] for linha in linhas})]
+    cadastros = {origem.cadastro for origem in origens}
+    return {"versao": VERSAO, "fonte": tratados.carga.fonte, "coleta_inicio": min(origem.coleta_inicio for origem in origens),
+            "coleta_fim": max(origem.coleta_fim for origem in origens),
+            "cadastro_do_cnpj": origens[0].cadastro if len(cadastros) == 1 else None,
+            **({"cadastros_do_cnpj": sorted(cadastros - {None})} if len(cadastros) > 1 else {}), "periodo": _periodo(linhas)}
+
+
+def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de_onde: dict) -> dict[Path, int]:
+    """O índice e um arquivo por unidade compradora com página. Devolve os registros de cada arquivo."""
+    indice, resumos = orgaos.calcular(tratados.linhas, coleta_de)
+    gravar_json(pasta / "dados" / "orgaos.json", {**de_onde, **indice})
+    registros_de, linhas_de = {}, qualidade.agrupar(tratados.linhas, "uasg")
+    for uasg, resumo in resumos.items():
+        if not orgaos.codigo_valido(uasg):
+            raise ValueError("Há uma unidade compradora com código fora do formato")
+        destino, linhas = pasta / "dados" / "orgao" / f"{uasg}.json", linhas_de[uasg]
+        gravar_json(destino, {**_procedencia_do_orgao(linhas, tratados), **resumo,
+                              "compras_recentes": [_compra_do_orgao(linha) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
+        registros_de[destino] = len(linhas)
+    return registros_de
+
+
 # ---------- CSV ----------
 
 COLUNAS_DO_CSV = ("data", "codigo", "descricao", "unidade", "preco_unitario", "quantidade", "valor_atipico",
@@ -376,6 +411,7 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     gravar_json(pasta / "dados" / "indice.json", {**de_onde, "registros": len(tratados.linhas), "materiais": materiais})
     coleta_de = {classe: origem.coleta_fim for classe, origem in tratados.origens.items()}
     gravar_json(pasta / "dados" / "qualidade.json", {**de_onde, **qualidade.calcular(tratados.linhas, coleta_de)})
+    registros_de.update(gravar_orgaos(tratados, coleta_de, pasta, de_onde))
     conciliacao = conciliar(tratados, pasta)
     gravar_json(pasta / "dados" / "conciliacao.json", {**de_onde, **conciliacao})
     if not conciliacao["fechou"]:

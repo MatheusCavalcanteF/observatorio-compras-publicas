@@ -206,7 +206,7 @@ def test_links_de_fora_sao_so_do_dominio_oficial_e_os_de_dentro_existem(paginas,
             assert alvo.is_file(), (nome, destino)
             if parte:
                 assert f'id="{parte}"' in alvo.read_text(encoding="utf-8"), (nome, destino)
-    assert oficiais == exportar.COMPRAS_RECENTES + 3
+    assert oficiais == exportar.COMPRAS_RECENTES + 3 + exportar.COMPRAS_RECENTES  # os dois materiais e a página do órgão
 
 
 @pytest.mark.parametrize("link", [
@@ -370,7 +370,7 @@ def test_medidas_da_geracao(geracao):
     assert (medidas["pdms"], medidas["codigos"], medidas["registros"], medidas["pdms_conciliados"]) == (2, 2, 61, 2)
     assert (medidas["precos_avaliados_pelas_regras"], medidas["valores_atipicos"], medidas["unidade_a_conferir"]) == (54, 3, 2)
     assert medidas["unidade_a_conferir_por_motivo"] == {precos.LOTE: 1, precos.PECA: 1}
-    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 7
+    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 9
     assert medidas["arquivos_varridos"] == len(resumos(pasta))
     assert medidas["bytes_do_site"] == sum(caminho.stat().st_size for caminho in pasta.rglob("*") if caminho.is_file())
 
