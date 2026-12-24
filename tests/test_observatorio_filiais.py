@@ -65,6 +65,13 @@ def test_filial_sem_razao_social_fica_sem_nome_e_a_outra_continua(tmp_path, do_m
     assert coletar.verificar_release(rodada.anexos)["registros"] == 5
 
 
+@pytest.mark.parametrize("informado", [{"tipoPessoa": "PJ"}, {"naturezaJuridicaId": "2062"}, {"tipoPessoa": "PJ", "naturezaJuridicaId": "2062"}])
+def test_tipo_de_pessoa_informado_na_compra_nao_muda_o_caso(tmp_path, informado):
+    """A pesquisa de preços não traz esses campos; o módulo de contratações, sim."""
+    rodada = publicar(tmp_path, carga([*COM_NOME, registro(4, niFornecedor=FILIAL, nomeFornecedor=None, **informado)], A), cadastro())
+    assert (quem(rodada)[1], quem(rodada)[4]) == (VISIVEL, OCULTA)
+
+
 def test_marca_da_filial_sem_nome_nao_entrega_a_empresa(tmp_path):
     """Na linha dela, uma palavra da razão social de qualquer filial basta para a marca sair. Nas da outra, a marca fica."""
     marcados = [registro(1, marca="Modelo"), registro(4, niFornecedor=FILIAL, nomeFornecedor=None, marca="Modelo"),
@@ -172,6 +179,13 @@ def test_pedido_por_registro_que_deixa_so_a_filial_sem_nome(tmp_path, com_base):
         rodada = publicar(tmp_path / "2", carga(COM_NOME + da_filial, A), sem_razao_no_cadastro(), pedidos=pedidos)
     assert (quem(rodada)[4], quem(rodada)[5], quem(rodada)[201 if com_base else 1]) == (OCULTA, OCULTA, VISIVEL)
     assert onde_aparece(tmp_path / "2", FILIAL) == [] and segredos_em(tmp_path / "2", ("ZIRCONIA",)) == []
+
+
+def test_pedido_da_empresa_em_que_so_a_filial_sem_nome_aparece(tmp_path):
+    """A razão social vem só do cadastro, e basta uma palavra dela para a marca sair da linha."""
+    registros = [registro(4, niFornecedor=FILIAL, nomeFornecedor=None, marca="Modelo"), registro(6, **DA_INDUSTRIA, marca="Distribuidora Modelo Ltda")]
+    rodada = publicar(tmp_path, carga(registros, A), cadastro(), pedidos=Retiradas(raizes=frozenset({"33444555"}), pedidos=1))
+    assert {chave: linha["marca"] for chave, linha in linhas_de(rodada.anexos).items()} == {4: None, 6: None}
 
 
 def test_pedido_por_registro_da_unica_linha_com_nome_deixa_a_raiz_em_segredo(tmp_path):

@@ -16,7 +16,7 @@ versão anterior, e nenhum campo de fornecedor é lido.
   - marca: a que o site omitiu para não identificar o fornecedor conta como preenchida, porque a fonte a publicou
     (`omitidas` diz quantas). Só pontuação, como um traço, conta como vazia. Um texto como "não se aplica" conta como
     preenchido: a regra não interpreta o que está escrito;
-- `idade`: dias entre a data da compra e o fim da coleta da classe.
+- `idade`: dias entre a data da compra e o fim da coleta da classe, no horário de Brasília, que é o da data da compra.
 
 A idade não é atraso de publicação. A pesquisa de preços não informa quando cada registro foi publicado, só a data da
 compra, e o acervo não guarda os horários de atualização da fonte. O que dá para observar é a compra mais recente que já
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from investigacao import estatistica
 from investigacao.m05_precos import MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, unidade_de
@@ -37,6 +37,7 @@ O_QUE_MEDE = ("Este indicador mede a qualidade dos dados publicados na fonte (pr
               "nunca a conduta do órgão comprador.")
 MINIMO_DE_REGISTROS = 20  # com menos que isto, a unidade compradora não entra e a idade não tem quartis
 SEM_UNIDADE = unidade_de({})
+_BRASILIA = timezone(timedelta(hours=-3))  # fixo: não há horário de verão desde 2019
 CAMPOS = ("data", "uf", "municipio", "unidade", "capacidade", "marca")
 
 
@@ -87,10 +88,9 @@ def _campos(linhas: list[dict]) -> dict:
         "marca": {**_parte(_contar(linhas, _marca_preenchida), len(linhas)), "omitidas": _contar(linhas, lambda linha: linha["marca_omitida"])}}
 
 
-def _idade(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
+def _idade(linhas: list[dict], dia_da_coleta: dict[int, date]) -> dict:
     """Em dias. Data de compra depois da coleta não tem idade: só é contada."""
-    dias = [(date.fromisoformat(coleta_de[linha["classe"]][:10]) - date.fromisoformat(linha["data"])).days
-            for linha in linhas if linha["data"]]
+    dias = [(dia_da_coleta[linha["classe"]] - date.fromisoformat(linha["data"])).days for linha in linhas if linha["data"]]
     idades = sorted(dia for dia in dias if dia >= 0)
     quartis = {nome: round(estatistica.quantil(idades, ponto), 1) if len(idades) >= MINIMO_DE_REGISTROS else None
                for nome, ponto in (("q1", 0.25), ("mediana", 0.5), ("q3", 0.75))}
@@ -98,10 +98,10 @@ def _idade(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
             "da_mais_recente": idades[0] if idades else None, **quartis, "da_mais_antiga": idades[-1] if idades else None}
 
 
-def medir(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
-    """As medidas de um conjunto de linhas. `coleta_de` é o fim da coleta de cada classe."""
+def medir(linhas: list[dict], dia_da_coleta: dict[int, date]) -> dict:
+    """As medidas de um conjunto de linhas."""
     return {"registros": len(linhas), "criterio": _criterio(linhas), "unidade": _unidade(linhas), "campos": _campos(linhas),
-            "idade": _idade(linhas, coleta_de)}
+            "idade": _idade(linhas, dia_da_coleta)}
 
 
 def _grupos(linhas: Iterable[dict], coluna: str) -> dict:
@@ -111,27 +111,29 @@ def _grupos(linhas: Iterable[dict], coluna: str) -> dict:
     return grupos
 
 
-def _nome_mais_recente(linhas: list[dict]) -> str | None:
-    """A fonte às vezes muda o nome da unidade compradora: vale o da compra mais recente que o traz."""
-    com_nome = [linha for linha in linhas if linha["nome_da_unidade_compradora"]]
-    return max(com_nome, key=lambda linha: (linha["data"] or "", linha["registro"]))["nome_da_unidade_compradora"] if com_nome else None
+def _nome_mais_recente(linhas: list[dict], coluna: str) -> str | None:
+    """A fonte às vezes muda um nome: vale o da compra mais recente que o traz."""
+    com_nome = [linha for linha in linhas if linha[coluna]]
+    return max(com_nome, key=lambda linha: (linha["data"] or "", linha["registro"]))[coluna] if com_nome else None
 
 
 def calcular(linhas: list[dict], coleta_de: dict[int, str]) -> dict:
     """O indicador inteiro: geral, por esfera, por UF, por classe e por unidade compradora com registros suficientes.
 
-    A ordem é a do código ou da sigla, com o que não foi informado no fim. Nenhuma lista é ordenada por resultado.
+    `coleta_de` é o fim da coleta de cada classe, em UTC. A ordem das listas é a do código ou da sigla, com o que não foi informado no
+    fim. Nenhuma é ordenada por resultado.
     """
+    dias = {classe: datetime.fromisoformat(fim).astimezone(_BRASILIA).date() for classe, fim in coleta_de.items()}
     por_esfera, por_uf, por_uasg = (_grupos(linhas, coluna) for coluna in ("esfera", "uf", "uasg"))
     ordem_das_esferas = [*ESFERAS, *sorted(set(por_esfera) - set(ESFERAS) - {None}), None]
     compradoras = {uasg: grupo for uasg, grupo in por_uasg.items() if uasg is not None and len(grupo) >= MINIMO_DE_REGISTROS}
     return {
-        "o_que_mede": O_QUE_MEDE, "minimo_de_registros": MINIMO_DE_REGISTROS, "geral": medir(linhas, coleta_de),
-        "por_esfera": [{"esfera": esfera, "nome": ESFERAS.get(esfera), **medir(por_esfera[esfera], coleta_de)}
+        "o_que_mede": O_QUE_MEDE, "minimo_de_registros": MINIMO_DE_REGISTROS, "geral": medir(linhas, dias),
+        "por_esfera": [{"esfera": esfera, "nome": ESFERAS.get(esfera), **medir(por_esfera[esfera], dias)}
                        for esfera in ordem_das_esferas if esfera in por_esfera],
-        "por_uf": [{"uf": uf, **medir(por_uf[uf], coleta_de)} for uf in sorted(por_uf, key=lambda uf: (uf is None, uf or ""))],
-        "por_classe": [{"classe": classe, "nome": grupo[0]["nome_da_classe"], **medir(grupo, coleta_de)}
+        "por_uf": [{"uf": uf, **medir(por_uf[uf], dias)} for uf in sorted(por_uf, key=lambda uf: (uf is None, uf or ""))],
+        "por_classe": [{"classe": classe, "nome": _nome_mais_recente(grupo, "nome_da_classe"), **medir(grupo, dias)}
                        for classe, grupo in sorted(_grupos(linhas, "classe").items())],
         "unidades_compradoras": len(set(por_uasg) - {None}),
-        "por_unidade_compradora": [{"uasg": uasg, "nome": _nome_mais_recente(grupo), **medir(grupo, coleta_de)}
+        "por_unidade_compradora": [{"uasg": uasg, "nome": _nome_mais_recente(grupo, "nome_da_unidade_compradora"), **medir(grupo, dias)}
                                    for uasg, grupo in sorted(compradoras.items())]}

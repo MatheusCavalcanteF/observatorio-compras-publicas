@@ -141,6 +141,13 @@ def test_idade_vai_da_compra_ao_fim_da_coleta_da_classe():
                      "da_mais_antiga": 10}
 
 
+@pytest.mark.parametrize("fim,recente", [("2026-11-13T01:30:00Z", 0), ("2026-11-13T02:59:59Z", 0), ("2026-11-13T03:00:00Z", 1)])
+def test_dia_da_coleta_e_o_de_brasilia(fim, recente):
+    """A coleta é anotada em UTC, e a data da compra é a daqui: às 22h30 do dia 12, a compra do dia 12 é de hoje."""
+    idade = calcular([registro(1, dataCompra="2026-11-12"), registro(2, dataCompra="2026-11-13")], {A: fim})["geral"]["idade"]
+    assert (idade["da_mais_antiga"], idade["compras_depois_da_coleta"]) == (recente, 1 - recente)
+
+
 def test_idade_so_tem_quartis_com_registros_suficientes():
     registros = [registro(i, dataCompra=f"2026-11-{i:02d}") for i in range(1, 13)] + [registro(i, dataCompra="2026-11-13") for i in range(13, 20)]
     assert calcular(registros)["geral"]["idade"]["mediana"] is None
@@ -152,6 +159,12 @@ def test_sem_nenhuma_data_nao_ha_idade(tmp_path):
     rodada = publicar(tmp_path, carga([registro(1, dataCompra=None)], A), cadastro())
     assert ler(rodada)["geral"]["idade"]["da_mais_recente"] is None
     assert "Nenhum registro desta carga traz a data da compra" in (rodada.site / "qualidade.html").read_text(encoding="utf-8")
+
+
+def test_so_com_datas_depois_da_coleta_a_pagina_nao_diz_que_falta_data(tmp_path):
+    rodada = publicar(tmp_path, carga([registro(1, dataCompra="2026-12-14"), registro(2, dataCompra=None)], A), cadastro())
+    pagina = (rodada.site / "qualidade.html").read_text(encoding="utf-8")
+    assert "1 registro traz uma data de compra posterior à coleta" in pagina and "traz a data da compra" not in pagina
 
 
 def test_nada_se_diz_medida_de_atraso(tudo, pagina):
@@ -204,6 +217,14 @@ def test_nome_da_unidade_compradora_e_o_da_compra_mais_recente():
                  *da_uasg("1", None, 50, 1, dataCompra="2026-07-01")]
     compradora, = calcular(registros)["por_unidade_compradora"]
     assert compradora["nome"] == "NOME NOVO"
+
+
+def test_nome_da_classe_vem_de_quem_o_traz(tmp_path):
+    feito = calcular([registro(1, nomeClasse=None, dataCompra="2026-06-01"), registro(2, dataCompra="2026-05-01"),
+                      registro(3, nomeClasse="NOME ANTIGO", dataCompra="2025-01-01")])
+    assert feito["por_classe"][0]["nome"] == "ARTIGOS DE EXEMPLO"
+    gerar.gerar(carga([registro(1, nomeClasse=None)], A), cadastro(), tmp_path / "s")
+    assert f'<th scope="row">{A}, sem nome</th>' in (tmp_path / "s" / "qualidade.html").read_text(encoding="utf-8")
 
 
 # ---------- versão anterior, retiradas e cadastro ----------

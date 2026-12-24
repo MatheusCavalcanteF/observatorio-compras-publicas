@@ -650,15 +650,15 @@ def _recorte(nome: str, linhas: list[tuple[str, dict]], legenda: str) -> str:
 
 
 def _idade_dos_registros(idade: dict) -> str:
-    if not idade["registros"]:
-        return "<p>Nenhum registro desta carga traz a data da compra.</p>"
-    partes = [f'<p>A compra mais recente já publicada tinha <strong>{_dias(idade["da_mais_recente"])}</strong> no dia da coleta.']
+    partes = []
+    if idade["registros"]:
+        partes.append(f'A compra mais recente já publicada tinha <strong>{_dias(idade["da_mais_recente"])}</strong> no dia da coleta.')
     if idade["mediana"] is not None:
-        partes.append(f' Metade dos registros tinha até {_dias(idade["mediana"])}, e o mais antigo, {_dias(idade["da_mais_antiga"])}.')
+        partes.append(f'Metade dos registros tinha até {_dias(idade["mediana"])}, e o mais antigo, {_dias(idade["da_mais_antiga"])}.')
     if idade["compras_depois_da_coleta"]:
-        partes.append(f' {plural(idade["compras_depois_da_coleta"], "registro traz", "registros trazem")} uma data de compra posterior à '
-                      "coleta e não entra nesta conta.")
-    return "".join(partes) + "</p>"
+        partes.append(f'{plural(idade["compras_depois_da_coleta"], "registro traz", "registros trazem")} uma data de compra posterior à '
+                      "coleta, que não entra nesta conta.")
+    return f'<p>{" ".join(partes) or "Nenhum registro desta carga traz a data da compra."}</p>'
 
 
 def pagina_da_qualidade(qualidade: dict) -> str:
@@ -720,7 +720,7 @@ medido aqui.</p>
 <h2>Por estado</h2>
 {_recorte("UF", [(e(m["uf"] or "Não informada"), m) for m in qualidade["por_uf"]], "Estado do órgão que comprou")}
 <h2>Por classe de material</h2>
-{_recorte("Classe", [(f'{int(m["classe"])}, {e(m["nome"])}', m) for m in qualidade["por_classe"]], "Classe do catálogo do governo federal")}
+{_recorte("Classe", [(f'{int(m["classe"])}, {e(m["nome"] or "sem nome")}', m) for m in qualidade["por_classe"]], "Classe do catálogo do governo federal")}
 <h2>Por unidade compradora</h2>
 {das_compradoras}'''
     return pagina(f"Qualidade dos dados publicados | {NOME}", corpo, atual="qualidade.html",
@@ -825,7 +825,8 @@ quando não há CNPJ para conferir.</li>
 </ul>
 <p>Basta um sinal de que há uma pessoa só para o nome sair, no cadastro, na compra ou na razão social. Se uma filial fica sem nome
 por esse motivo, as outras também ficam. Se a compra não traz a razão social de uma filial, só ela fica sem nome. Cada CNPJ conta como
-um fornecedor, e a filial tem o seu. Onde o identificador não aponta um fornecedor só, cada registro conta como um. Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
+um fornecedor, e a filial tem o seu. Onde o identificador não aponta um fornecedor só, cada registro conta como um.
+Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cadastro.</p>
 <p>O nome dos sócios não é usado nem guardado. Quando um nome sai a pedido, o preço, a quantidade e o órgão continuam no acervo, e o
 registro original continua na fonte.</p>
 <h3 id="marca-omitida">Marca omitida</h3>
@@ -854,8 +855,8 @@ capacidade, e zero é o normal na venda por quilo ou por unidade. Por isso ela s
 falta.</li>
 <li><strong>Marca:</strong> a omitida por este site conta como preenchida, porque a falta não é da fonte. Só pontuação, como um traço, conta
 como vazia. Textos como “não se aplica” contam como preenchidos, porque a regra não interpreta o que está escrito.</li>
-<li><strong>Idade:</strong> dias entre a data da compra e o fim da coleta daquela classe. A fonte não informa quando o registro foi publicado,
-e por isso o atraso de publicação não é medido.</li>
+<li><strong>Idade:</strong> dias entre a data da compra e o fim da coleta daquela classe, no horário de Brasília. A fonte
+não informa quando o registro foi publicado, e por isso o atraso de publicação não é medido.</li>
 </ul>
 <p>Cada unidade compradora só aparece com {MINIMO_DE_REGISTROS} registros ou mais. Não há nota, peso nem ordem por resultado.</p>
 
