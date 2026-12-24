@@ -71,10 +71,8 @@ def contratacoes_compras_gov(m: Medicao, dia: str) -> tuple[dict, dict]:
     return registros, por_modalidade
 
 
-def main() -> None:
-    m = Medicao()
-    dias = dias_da_medicao()
-
+def amostra_de_contratacoes(m: Medicao, dias: list[str]) -> tuple[list[dict], list[dict], dict, dict]:
+    """Linhas da amostra, contratações sem repetição, total de registros por dia e modalidade e nomes das modalidades."""
     # 2. Totais do PNCP por dia e modalidade.
     totais, registros, nomes = {}, {}, {}
     for dia in dias:
@@ -96,6 +94,28 @@ def main() -> None:
         if linha["numeroControlePNCP"] not in vistos:
             vistos.add(linha["numeroControlePNCP"])
             unicos.append(linha)
+    return amostra, unicos, registros, nomes
+
+
+def origem(linha: dict) -> str:
+    return (linha.get("usuarioNome") or "não informado").strip()
+
+
+def itens_das_sorteadas(m: Medicao, unicos: list[dict]) -> list[tuple[dict, list[dict]]]:
+    """Passo 6: as contratações sorteadas, cada uma com a primeira página de itens."""
+    pares = []
+    for linha in gerador(SEMENTE, "pncp-itens").sample(unicos, min(COMPRAS_COM_ITENS, len(unicos))):
+        endereco = (f"{PNCP_API}/orgaos/{linha['orgaoEntidade']['cnpj']}/compras/"
+                    f"{linha['anoCompra']}/{linha['sequencialCompra']}/itens")
+        resposta = m.obter(endereco, {"pagina": 1, "tamanhoPagina": 50})
+        pares.append((linha, resposta.json() if resposta.status == 200 and resposta.corpo else []))
+    return pares
+
+
+def main() -> None:
+    m = Medicao()
+    dias = dias_da_medicao()
+    amostra, unicos, registros, nomes = amostra_de_contratacoes(m, dias)
 
     # 4 e 5. Compras.gov.br nos mesmos dias e cruzamento.
     compras_gov, compras_gov_por_dia = {}, {}
@@ -103,9 +123,6 @@ def main() -> None:
         do_dia, por_modalidade = contratacoes_compras_gov(m, dia)
         compras_gov.update(do_dia)
         compras_gov_por_dia[dia] = {"contratacoes": len(do_dia), "por_modalidade_do_compras_gov": por_modalidade}
-
-    def origem(linha) -> str:
-        return (linha.get("usuarioNome") or "não informado").strip()
 
     def esfera(linha) -> str:
         return ESFERAS.get((linha.get("orgaoEntidade") or {}).get("esferaId"), "não informada")
@@ -121,13 +138,9 @@ def main() -> None:
     municipios = {(linha.get("unidadeOrgao") or {}).get("codigoIbge") for linha in unicos if esfera(linha) == "municipal"}
 
     # 6. Itens de contratações sorteadas.
-    sorteadas = gerador(SEMENTE, "pncp-itens").sample(unicos, min(COMPRAS_COM_ITENS, len(unicos)))
+    sorteadas = itens_das_sorteadas(m, unicos)
     itens, sem_itens = [], 0
-    for linha in sorteadas:
-        endereco = (f"{PNCP_API}/orgaos/{linha['orgaoEntidade']['cnpj']}/compras/"
-                    f"{linha['anoCompra']}/{linha['sequencialCompra']}/itens")
-        resposta = m.obter(endereco, {"pagina": 1, "tamanhoPagina": 50})
-        lista = resposta.json() if resposta.status == 200 and resposta.corpo else []
+    for linha, lista in sorteadas:
         sem_itens += 0 if lista else 1
         for item in lista:
             itens.append({"origem_compras_gov": origem(linha) == ORIGEM_COMPRAS, "esfera": esfera(linha), **item})
