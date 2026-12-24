@@ -216,8 +216,9 @@ A série oficial vem do IBGE num pedido só, sem chave, e fica em `dados/`, fora
   da compra. O arquivo é conferido a cada leitura: mês faltando, fora de ordem ou com índice que não faz
   sentido para tudo.
 - **O preço da compra não muda.** O corrigido aparece ao lado dele nas páginas dos materiais e em duas
-  colunas a mais no CSV. O Parquet, a conciliação e os anexos de uma versão têm só o da época, e por isso
-  `preparar-release` dispensa `--ipca` e uma versão anterior serve de base com qualquer mês.
+  colunas a mais no CSV, vazias no registro que fica fora das estatísticas. O Parquet, a conciliação e os
+  anexos de uma versão têm só o da época, e por isso `preparar-release` dispensa `--ipca` e uma versão
+  anterior serve de base com qualquer mês.
 - **A comparação entre órgãos** usa o preço corrigido dos dois lados. A página e o arquivo dizem para que
   mês, e a mediana da época vai junto.
 - **Compra de mês posterior ao último IPCA, ou sem data, fica sem correção.** Nada é estimado: ela conta só

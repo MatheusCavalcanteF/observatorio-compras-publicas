@@ -111,12 +111,12 @@ jobs:
         run: python -m observatorio.coletar verificar-release build/release-anterior
 
       # observatorio.ipca baixar, um pedido só ao IBGE. Se a série não vier ou não seguir o contrato, a rodada para aqui,
-      # antes das outras fontes. Com sem_ipca, não faz nada.
+      # antes das outras fontes. Também para antes da rede se a versão anterior foi feita com pedidos de retirada: o arquivo
+      # deles não vem para o runner. Com sem_ipca, não faz nenhum pedido.
       - name: Baixar a série do IPCA
         run: python -m observatorio.publicar ipca
 
-      # observatorio.coletar coletar, com as classes e o teto pedidos. Para antes da rede se a versão anterior foi feita
-      # com pedidos de retirada: o arquivo deles não vem para o runner.
+      # observatorio.coletar coletar, com as classes e o teto pedidos.
       - name: Coletar as classes
         run: python -m observatorio.publicar coletar
 

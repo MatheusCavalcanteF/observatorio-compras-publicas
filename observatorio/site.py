@@ -337,7 +337,9 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | Non
         menor, maior = min(menor, *(mes["mediana"] for mes in da_epoca)), max(maior, *(mes["mediana"] for mes in da_epoca))
     folga = (maior - menor) * 0.06 or maior * 0.1
     rotulo = preco(pontos[-1]["mediana"])
-    fim = DIREITA - 8 - 6.8 * len(rotulo)  # o rótulo do último mês fica à direita da linha, sem cobri-la
+    acaba_antes = pontos[-1]["mes"] != da_epoca[-1]["mes"]  # falta corrigir o fim da linha: o rótulo diz de que mês é o valor
+    letras = max(len(rotulo), len("em 00/0000") if acaba_antes else 0)
+    fim = DIREITA - 8 - 6.8 * letras  # o rótulo do último mês fica à direita da linha, sem cobri-la
     minimo, maximo = max(menor - folga, 0), maior + folga
     primeiro, ultimo = _indice_do_mes(da_epoca[0]["mes"]), _indice_do_mes(da_epoca[-1]["mes"])
 
@@ -372,7 +374,11 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | Non
         partes.append(f'<circle class="{"ponto" if visivel else "alvo"}" cx="{x(mes["mes"]):.1f}" cy="{y(mes["mediana"]):.1f}" '
                       f'r="{4.5 if visivel else 6}"><title>{mes_e_ano(mes["mes"])}: mediana {e(preco(mes["mediana"]))}{antes}, metade entre '
                       f'{e(preco(mes["q1"]))} e {e(preco(mes["q3"]))}, {inteiro(mes["precos"])} preços</title></circle>')
-    partes.append(f'<text class="forte" x="{fim + 9:.1f}" y="{y(pontos[-1]["mediana"]) + 4:.1f}">{e(rotulo)}</text>'
+    altura, de_que_mes = y(pontos[-1]["mediana"]) + 4, ""
+    if acaba_antes:
+        altura = min(altura, BASE - 18)  # o mês vai embaixo do valor, sem encostar no eixo
+        de_que_mes = f'<text x="{fim + 9:.1f}" y="{altura + 14:.1f}">em {mes_e_ano(pontos[-1]["mes"])}</text>'
+    partes.append(f'<text class="forte" x="{fim + 9:.1f}" y="{altura:.1f}">{e(rotulo)}</text>{de_que_mes}'
                   f'<line class="eixo" x1="{esquerda}" x2="{DIREITA}" y1="{BASE}" y2="{BASE}"/>'
                   f'<text x="{esquerda}" y="{BASE + 18}">{mes_e_ano(da_epoca[0]["mes"])}</text>'
                   f'<text x="{fim:.1f}" y="{BASE + 18}" text-anchor="end">{mes_e_ano(da_epoca[-1]["mes"])}</text></svg>')
@@ -853,7 +859,8 @@ def _linha_da_comparacao(comparacao: dict) -> list[str]:
                 + _contagem([str(int(comparacao["codigo"])), comparacao["unidade"]]))
     pares, registros = comparacao["pares"], inteiro(comparacao["registros"])
     if not pares:
-        return [material, registros, "sem preço comparável", "", "", "", ""]
+        so_falta_o_indice = comparacao["fora_da_comparacao"].get("sem_correcao")
+        return [material, registros, "sem correção pelo IPCA" if so_falta_o_indice else "sem preço comparável", "", "", "", ""]
     atipicos, da_epoca = comparacao["valores_atipicos"], comparacao.get("mediana_da_epoca")
     do_orgao = (e(preco(comparacao["mediana"])) + (_contagem([f"{preco(da_epoca)} na época"]) if da_epoca is not None else "")
                 + _contagem([plural(comparacao["precos"], "preço", "preços"), _anos(comparacao["periodo"])])
@@ -1020,7 +1027,8 @@ dinheiro de {referencia}, o último mês da série.</p>
 <li><strong>O preço da compra não muda.</strong> Ele continua ao lado do corrigido, na lista de compras, no CSV e no Parquet, e é o que está no
 registro original. A conferência também é feita só com ele.</li>
 <li><strong>Compra recente pode ficar sem correção.</strong> O IBGE divulga o índice de um mês no começo do mês seguinte. Até lá, a compra tem só o
-valor da época, e nenhuma inflação é estimada. A compra sem data também não tem correção. Nesta carga,
+valor da época, e nenhuma inflação é estimada. A compra sem data também não tem correção, nem o registro que fica fora das estatísticas,
+porque o campo dele pode não ser um preço. Nesta carga,
 {f"{inteiro(ipca['precos_corrigidos'])} preços foram corrigidos e {inteiro(sum(ipca['sem_correcao'].values()))} não: {fora}" if fora else f"os {inteiro(ipca['precos_corrigidos'])} preços usados nas contas foram corrigidos"}.</li>
 <li><strong>Valor atípico e unidade a conferir</strong> continuam calculados com o valor da época.</li>
 <li><strong>Nos gráficos por mês</strong>, a linha azul e a área clara são corrigidas, e a linha cinza é a mediana da época.</li>

@@ -17,8 +17,8 @@ o cruzamento confere de novo quem tem nome nela, e a geração mantém as classe
 site sai só com as classes da rodada.
 
 O runner não tem o arquivo de pedidos de retirada, que fica só na máquina de quem os atende. Uma versão feita com
-pedidos não serve de base aqui: o passo da coleta para antes do primeiro pedido à fonte, e essa rodada se faz na
-máquina que tem o arquivo.
+pedidos não serve de base aqui: a rodada para antes do primeiro pedido a qualquer fonte e se faz na máquina que tem o
+arquivo.
 
 A série do IPCA é o primeiro pedido da rodada, e um só. Se o IBGE não responde ou a série não segue o contrato, a rodada para
 ali, antes de gastar pedido às outras fontes: o site não perde os valores corrigidos sem alguém decidir. Para publicar assim
@@ -204,7 +204,7 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if passo == "validar":
         print(json.dumps(asdict(parametros), ensure_ascii=False, indent=1))
         return 0
-    if passo == "coletar" and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
+    if passo in ("ipca", "coletar") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
         print("A versão anterior foi feita com pedidos de retirada, e o arquivo deles não existe aqui. Rode a coleta e a geração na "
               "máquina que o tem, com --retiradas", file=sys.stderr)
         return coletar.SAIDA_ERRO

@@ -375,10 +375,11 @@ def decimal_brasileiro(valor: float | None) -> str:
 def csv_do_material(linhas: list[dict], serie: Serie | None = None) -> str:
     """As compras mais recentes primeiro. Identificador longo leva um texto antes, para a planilha não o arredondar.
 
-    Com `serie`, as duas últimas colunas trazem o preço corrigido e o mês dele, vazias em quem não tem correção.
+    Com `serie`, as duas últimas colunas trazem o preço corrigido e o mês dele, vazias em quem não tem correção e em quem fica
+    fora das estatísticas: no maior desconto, por exemplo, o campo pode nem ser um preço.
     """
     def do_ipca(linha: dict) -> list[str]:
-        corrigido = serie.corrigir(linha["preco"], linha["data"])
+        corrigido = serie.corrigir(linha["preco"], linha["data"]) if precos.comparavel(linha) else None
         return ["", ""] if corrigido is None else [decimal_brasileiro(_preco(corrigido)), serie.referencia]
 
     corpo = [[linha["data"], linha["codigo"], linha["descricao"], linha["unidade"], decimal_brasileiro(linha["preco"]),

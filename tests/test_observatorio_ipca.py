@@ -189,6 +189,12 @@ def test_arquivo_que_nao_e_uma_serie_e_recusado(tmp_path, conteudo):
         ipca.carregar(caminho)
 
 
+def test_arquivo_cortado_no_comeco_e_recusado(tmp_path):
+    """Sem dezembro de 1993 não dá para conferir a base, no arquivo como na resposta."""
+    with pytest.raises(ipca.IpcaInvalido, match="falta 1993-12, o mês da base"):
+        ipca.carregar(arquivo(tmp_path, indices=indices_ate(primeiro="2020-01")))
+
+
 def test_contrato_acompanha_a_medicao_da_fonte():
     """O endereço é o que a medição 18 leu, e os limites do salto contêm todos os que ela achou."""
     medida = json.loads((RAIZ / "investigacao/resultados/m18_ipca.json").read_text(encoding="utf-8"))
@@ -369,6 +375,28 @@ def test_grafico_mensal_tem_as_duas_linhas_a_legenda_e_a_tabela(com_ipca):
     assert dezembro.count("sem correção") == 3
 
 
+@pytest.mark.parametrize("ultimo,com_mes", [("2026-11", True), ("2026-12", False)])
+def test_rotulo_do_fim_diz_o_mes_quando_a_linha_corrigida_acaba_antes(tmp_path, ultimo, com_mes):
+    """No começo do mês, a linha da época vai um mês além da corrigida, e o valor ao lado parecia ser o do mês mais novo."""
+    registros = [registro(100 * mes + i, dataCompra=f"2026-{mes:02d}-10") for mes in (9, 10, 11, 12) for i in range(6)]
+    pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie(ultimo))
+    texto = pagina(pasta, "material/500.html")
+    evolucao = texto[texto.index("<h4>Evolução</h4>"):texto.index("<h4>Quem fornece</h4>")]
+    assert ('>em 11/2026</text>' in evolucao) is com_mes and evolucao.count('class="forte"') == 1
+
+
+def test_rotulo_com_o_mes_nao_encosta_no_eixo(tmp_path):
+    """Com o preço em queda, o último valor fica perto do eixo, e a linha dele riscava o mês escrito embaixo do valor."""
+    precos_do_mes = {9: 60.0, 10: 50.0, 11: 30.0, 12: 29.9}
+    registros = [registro(100 * mes + i, dataCompra=f"2026-{mes:02d}-10", precoUnitario=valor)
+                 for mes, valor in precos_do_mes.items() for i in range(6)]
+    pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
+    texto = pagina(pasta, "material/500.html")
+    evolucao = texto[texto.index("<h4>Evolução</h4>"):texto.index("<h4>Quem fornece</h4>")]
+    valor, mes = (float(re.search(rf'y="([0-9.]+)">{escrito}</text>', evolucao).group(1)) for escrito in ("R\\$ 30,00", "em 11/2026"))
+    assert mes - valor == pytest.approx(14) and mes <= site.BASE - 4
+
+
 def test_poucos_meses_corrigidos_deixam_o_grafico_na_epoca(tmp_path):
     """Só dois meses têm correção: a linha é a da época, sem legenda, e a tabela traz as duas."""
     registros = [registro(100 * mes + i, dataCompra=f"2026-{mes:02d}-10") for mes in (10, 11, 12) for i in range(6)]
@@ -401,6 +429,17 @@ def test_csv_ganha_duas_colunas_e_guarda_o_preco_da_compra(com_ipca, sem_ipca):
     assert float(com["1"]["preco_corrigido_ipca"].replace(",", ".")) == pytest.approx(11 * 495 / 486, abs=1e-6)
     for chave in ("901", "903"):
         assert (com[chave]["preco_unitario"] != "", com[chave]["preco_corrigido_ipca"], com[chave]["ipca_referencia"]) == (True, "", "")
+
+
+def test_csv_so_corrige_o_que_entra_nas_contas(tmp_path):
+    """No maior desconto, o campo de preço pode nem ser um preço. Corrigir um percentual pela inflação inventaria um número."""
+    fora = [{"criterioJulgamento": "D"}, {"criterioJulgamento": "V", "percentualMaiorDesconto": 5.0}, {"criterioJulgamento": "0"},
+            {"precoUnitario": 0.0}, {"precoUnitario": None}]
+    registros = [registro(1), *(registro(i, **campos) for i, campos in enumerate(fora, 2)), registro(9, precoUnitario=1200.0, quantidade=1.0)]
+    pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
+    linhas = csv.DictReader(io.StringIO((pasta / "dados/csv/500.csv").read_text(encoding="utf-8-sig"), newline=""), delimiter=";")
+    com_correcao = {linha["registro"] for linha in linhas if linha["preco_corrigido_ipca"] or linha["ipca_referencia"]}
+    assert com_correcao == {"1", "9"}
 
 
 def test_serie_publicada_e_a_usada_e_esta_no_manifesto(com_ipca):
@@ -539,6 +578,14 @@ def test_orgao_que_so_tem_compra_sem_correcao(tmp_path):
     pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
     texto = " ".join(pagina(pasta, f"orgao/{ORGAO}.html").split())
     assert "Fora da comparação: 20 registros sem correção pelo IPCA, por ser de mês posterior ao último divulgado ou não ter data" in texto
+    # O preço é comparável, só não tem correção ainda.
+    assert '<td class="num">sem correção pelo IPCA</td>' in texto and "sem preço comparável" not in texto
+
+
+def test_orgao_sem_preco_unitario_continua_sem_preco_comparavel(tmp_path):
+    registros = compras(ORGAO, 1, [30.0] * 20, criterioJulgamento="D")
+    pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
+    assert '<td class="num">sem preço comparável</td>' in pagina(pasta, f"orgao/{ORGAO}.html")
 
 
 def test_pagina_do_orgao_diz_que_a_comparacao_e_corrigida(tmp_path):

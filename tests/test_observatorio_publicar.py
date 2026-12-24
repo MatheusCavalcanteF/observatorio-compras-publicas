@@ -402,8 +402,11 @@ def test_versao_feita_com_retiradas_para_antes_da_rede(runner, capsys):
     classes.write_text(classes.read_text(encoding="utf-8").replace('"retiradas":false', '"retiradas":true'), encoding="utf-8")
     runner.compras.pedidos.clear()
     capsys.readouterr()
-    assert publicar.main(["coletar"], {**PUBLICACAO, "CLASSES": "7510", "RELEASE_ANTERIOR": "dados-1"}) == coletar.SAIDA_ERRO
-    assert "--retiradas" in capsys.readouterr().err and runner.compras.pedidos == []
+    pedidos = len(runner.ibge.pedidos)
+    for passo in ("ipca", "coletar"):  # a série é o primeiro pedido da rodada: nem ela é baixada
+        assert publicar.main([passo], {**PUBLICACAO, "CLASSES": "7510", "RELEASE_ANTERIOR": "dados-1"}) == coletar.SAIDA_ERRO
+        assert "--retiradas" in capsys.readouterr().err
+    assert runner.compras.pedidos == [] and len(runner.ibge.pedidos) == pedidos
 
 
 def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):

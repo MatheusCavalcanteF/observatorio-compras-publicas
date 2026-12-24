@@ -95,6 +95,12 @@ def validar(indices: dict[str, float]) -> dict[str, float]:
     return indices
 
 
+def _exigir_a_base(indices: dict[str, float]) -> None:
+    """Uma série cortada no começo passaria pelo resto do contrato, sem dar para conferir a base."""
+    if MES_DA_BASE not in indices:
+        _recusar(f"falta {MES_DA_BASE}, o mês da base")
+
+
 def _sem_chave_repetida(pares: list[tuple[str, object]]) -> dict:
     if len({chave for chave, _ in pares}) != len(pares):
         raise ValueError
@@ -139,8 +145,7 @@ def ler_resposta(corpo: bytes) -> dict[str, float]:
             _recusar(f"o índice de {mes} não é um número maior que zero")
         indices[mes] = float(valor)
     validar(indices)
-    if MES_DA_BASE not in indices:
-        _recusar(f"falta {MES_DA_BASE}, o mês da base")
+    _exigir_a_base(indices)
     return indices
 
 
@@ -202,7 +207,9 @@ def carregar(caminho: Path, referencia: str | None = None) -> Serie:
         certo = False
     if not certo:
         _recusar("o arquivo não tem a procedência esperada")
-    return montar(conteudo["indices"], referencia, {campo: valor for campo, valor in conteudo.items() if campo != "indices"})
+    serie = montar(conteudo["indices"], referencia, {campo: valor for campo, valor in conteudo.items() if campo != "indices"})
+    _exigir_a_base(serie.indices)
+    return serie
 
 
 # ---------- coleta ----------
