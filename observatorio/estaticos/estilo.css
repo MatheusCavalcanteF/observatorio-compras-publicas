@@ -49,7 +49,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .aviso { background: var(--painel); padding: .75rem 1rem; border-radius: 6px; }
 
 button { font: inherit; font-size: .9375rem; min-height: 44px; padding: 0 .9rem; color: var(--texto); background: none;
-  border: 1px solid var(--borda-forte); border-radius: 6px; cursor: pointer; transition: background-color .15s; }
+  border: 1px solid var(--borda-forte); border-radius: 6px; cursor: pointer; }
+/* Sem transição: na troca de tema, o texto e o fundo mudariam em tempos diferentes ou se cruzariam na mesma cor. */
 button:hover { background: var(--painel); }
 
 .busca { margin: 1.75rem 0 2.5rem; max-width: 44rem; }
@@ -143,5 +144,4 @@ figcaption { color: var(--texto2); font-size: .875rem; }
   .grupo > summary { grid-template-columns: 1.25rem minmax(0, 1fr); }
   .grupo > summary .valor { grid-column: 2; text-align: left; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { .topo nav, .topo button, .busca, .equivalente > summary { display: none; } }

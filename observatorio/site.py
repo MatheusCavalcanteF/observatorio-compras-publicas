@@ -8,7 +8,7 @@ aceita estilo, script e imagem do próprio site.
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
 `material/<pdm>.html`, `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
 de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem), `fornecedor/<cnpj>.html` (o
-que cada uma forneceu e para quem), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
+que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
 (regras e canal de erro).
 """
 from __future__ import annotations
@@ -131,7 +131,7 @@ def ancora(codigo: int, unidade: str) -> str:
 # ---------- peças da página ----------
 
 def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tuple[str, ...] = (),
-           conexao: bool = False, procedencia: str = "") -> str:
+           conexao: bool = False, procedencia: str = "", nos_buscadores: bool = True) -> str:
     """Moldura comum. `titulo` é texto; `corpo` e `procedencia` já chegam escapados."""
     politica = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
                 + ("connect-src 'self'; " if conexao else "") + "base-uri 'none'; form-action 'none'")
@@ -148,7 +148,7 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="{politica}">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="no-referrer">{"" if nos_buscadores else chr(10) + '<meta name="robots" content="noindex">'}
 <title>{e(titulo)}</title>
 <link rel="icon" href="{raiz}icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{raiz}estilo.css">
@@ -1173,7 +1173,9 @@ deste. {valores} <a href="../metodologia.html#paginas-de-fornecedor">O que a tab
 {tabela(["Compra", "Material", "Preço unitário", "Quantidade", "Quem comprou", "Marca"], compras,
         f"As {len(compras)} mais recentes de {inteiro(total)}; a data abre o registro original" if total > len(compras) else
         "Todos os registros; a data abre o registro original", (2, 3), "larga", (1, 4, 5))}'''
-    return pagina(f"{nome}: o que forneceu | {NOME}", corpo, raiz="../", procedencia=procedencia_do(fornecedor, fornecedor["coleta_fim"]))
+    # A razão social de uma limitada pode ter o sobrenome dos sócios: a página existe para quem está no site, não para quem busca o nome.
+    return pagina(f"{nome}: o que forneceu | {NOME}", corpo, raiz="../", procedencia=procedencia_do(fornecedor, fornecedor["coleta_fim"]),
+                  nos_buscadores=False)
 
 
 def _quem_nao_esta_na_lista(indice: dict) -> str:
@@ -1450,6 +1452,8 @@ sem dizer quantos fornecedores são: quando os registros vêm de uma publicaçã
 <p>{perfil.QUEM_ENTRA} As páginas estão em <a href="fornecedores.html">Fornecedores</a>, com a contagem de quem não está na lista.</p>
 <ul>
 <li><strong>Uma página por CNPJ:</strong> cada filial tem a sua, e os registros de uma não são somados aos da outra.</li>
+<li><strong>Fora dos buscadores:</strong> as páginas de cada fornecedor pedem para não aparecer em resultados de busca, porque a razão social
+pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente.</li>
 <li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
 estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
 iguais, e a tabela diz isso.</li>
