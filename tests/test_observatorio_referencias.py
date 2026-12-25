@@ -1,0 +1,664 @@
+"""Preços de referência da ANP e da CMED: contratos, agregação, limites, comparação e a medição 20. Sem rede, com dados fictícios."""
+import csv
+import io
+import json
+import math
+import zipfile
+from datetime import date
+from xml.sax.saxutils import escape
+
+import pytest
+
+from investigacao import m20_referencias as m20
+from investigacao.coleta import Coletor
+from investigacao.comum import PASTA_DADOS, em_pasta_versionada
+from observatorio import referencias as ref
+
+# ---------- fábricas ----------
+
+POSTO = " 11.222.333/0001-81"
+
+
+def linha_da_anp(produto="GASOLINA", uf="PA", dia="10/11/2026", preco="6,49", unidade="R$ / litro", posto=POSTO, **campos) -> dict:
+    return {**dict.fromkeys(ref.CABECALHO_DA_ANP, ""), "Regiao - Sigla": "N", "Estado - Sigla": uf, "Municipio": "BELEM",
+            "Revenda": "POSTO SEGREDO LTDA",
+            "CNPJ da Revenda": posto, "Nome da Rua": "RUA SEGREDO", "Cep": "66000-000", "Produto": produto, "Data da Coleta": dia,
+            "Valor de Venda": preco,
+            "Unidade de Medida": unidade, "Bandeira": "BRANCA", **campos}
+
+
+def csv_da_anp(linhas, cabecalho=ref.CABECALHO_DA_ANP, codificacao="utf-8-sig") -> bytes:
+    saida = io.StringIO(newline="")
+    escritor = csv.writer(saida, delimiter=";", lineterminator="\r\n")
+    escritor.writerow(cabecalho)
+    escritor.writerows([linha.get(coluna, "") for coluna in cabecalho] for linha in linhas)
+    return saida.getvalue().encode(codificacao)
+
+
+def arquivo(pasta, linhas, nome="mes.csv", **opcoes):
+    (pasta / nome).write_bytes(csv_da_anp(linhas, **opcoes))
+    return pasta / nome
+
+
+def posto(numero: int) -> str:
+    return f"44555666{numero:04d}81"
+
+
+def letra(posicao: int) -> str:
+    return (chr(64 + posicao // 26) if posicao // 26 else "") + chr(65 + posicao % 26)
+
+
+def folha(linhas, textos: list[str] | None) -> str:
+    """XML de uma aba. Com `textos`, as células apontam para a lista de textos comuns; sem, trazem o texto dentro."""
+    partes = []
+    for numero, linha in enumerate(linhas, 1):
+        celulas = []
+        for posicao, valor in enumerate(linha):
+            if valor is None:
+                continue
+            onde = f'r="{letra(posicao)}{numero}"'
+            if isinstance(valor, (int, float)):
+                celulas.append(f"<c {onde}><v>{valor}</v></c>")
+            elif textos is None:
+                celulas.append(f'<c {onde} t="inlineStr"><is><t>{escape(valor)}</t></is></c>')
+            else:
+                textos.append(valor)
+                celulas.append(f'<c {onde} t="s"><v>{len(textos) - 1}</v></c>')
+        partes.append(f'<row r="{numero}">{"".join(celulas)}</row>')
+    return f'<?xml version="1.0"?><worksheet xmlns="{ref._FOLHA[1:-1]}"><sheetData>{"".join(partes)}</sheetData></worksheet>'
+
+
+def xlsx(caminho, abas: dict[str, list[list]], comuns=True, trocar=None):
+    textos = [] if comuns else None
+    membros, folhas, relacoes = {}, [], []
+    for numero, (nome, linhas) in enumerate(abas.items(), 1):
+        membros[f"xl/worksheets/sheet{numero}.xml"] = folha(linhas, textos)
+        folhas.append(f'<sheet name="{escape(nome)}" sheetId="{numero}" r:id="rId{numero}"/>')
+        relacoes.append(f'<Relationship Id="rId{numero}" Target="worksheets/sheet{numero}.xml"/>')
+    membros["xl/workbook.xml"] = (f'<workbook xmlns="{ref._FOLHA[1:-1]}" xmlns:r="{ref._RELACAO[1:-1]}">'
+                                  f'<sheets>{"".join(folhas)}</sheets></workbook>')
+    membros["xl/_rels/workbook.xml.rels"] = f'<Relationships xmlns="{ref._PACOTE[1:-1]}">{"".join(relacoes)}</Relationships>'
+    if comuns:
+        membros["xl/sharedStrings.xml"] = f'<sst xmlns="{ref._FOLHA[1:-1]}">{"".join(f"<si><t>{escape(texto)}</t></si>" for texto in textos)}</sst>'
+    membros.update(trocar or {})
+    with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as pacote:
+        for nome, conteudo in membros.items():
+            pacote.writestr(nome, conteudo)
+    return caminho
+
+
+def titulo_do_preco(familia: str, aliquota: str) -> str:
+    """Com os espaços desiguais da fonte: "PF 0%", "PMVG 0 %", "PF 12 %  ALC"."""
+    if aliquota == ref.SEM_IMPOSTOS:
+        return f"{familia} Sem Impostos"
+    if (familia, aliquota) == ("PF", "0%"):
+        return "PF 0%"
+    return f"{familia} {aliquota.replace('%', ' %').replace(' ALC', '  ALC')}"
+
+
+PRECOS = [titulo_do_preco(familia, aliquota) for familia in ("PF", "PMVG") for aliquota in ref.ALIQUOTAS]
+COLUNAS = [*ref.COLUNAS_DA_CMED[:10], *PRECOS, *ref.COLUNAS_DA_CMED[10:], "COMERCIALIZAÇÃO 2025", "DESTINAÇÃO COMERCIAL\xa0"]
+
+
+def remedio(numero=1, pf=100.0, **campos) -> dict:
+    """A coluna PMVG vem menor que o PF em toda linha, como na fonte, mesmo sem CAP. O preço cresce um pouco a cada alíquota."""
+    linha = {"SUBSTÂNCIA": "PRINCIPIO EXEMPLO", "CÓDIGO GGREM": f"{numero:015d}", "REGISTRO": f"{numero:013d}", "EAN 1": "7891234567895",
+             "EAN 2": "    -     ", "EAN 3": "    -     ", "PRODUTO": "EXEMPLAX", "APRESENTAÇÃO": "500 MG COM CT BL AL PLAS X 20",
+             "TIPO DE PRODUTO (STATUS DO PRODUTO)": "Genérico", "REGIME DE PREÇO": "Regulado", "RESTRIÇÃO HOSPITALAR": "Não", "CAP": "Não",
+             "CONFAZ 87": "Não", "ICMS 0%": "Não", "ANÁLISE RECURSAL": None, "COMERCIALIZAÇÃO 2025": "Sim"}
+    for posicao, aliquota in enumerate(ref.ALIQUOTAS):
+        for familia, fator in (("PF", 1.0), ("PMVG", 0.8)):
+            linha[titulo_do_preco(familia, aliquota)] = f"{(pf + posicao) * fator:.2f}".replace(".", ",")
+    return {**linha, **campos}
+
+
+def lista_da_cmed(caminho, remedios, colunas=COLUNAS, publicada="Publicada em 24/12/2026 17h30min.", aba=ref.ABA_DA_LISTA, **opcoes):
+    cabecalho = [["Secretaria Executiva - CMED"], ["LISTA DE PREÇOS"], [publicada], ["Notas"]]
+    lista = [colunas, *([linha.get(coluna) for coluna in colunas] for linha in remedios)]
+    return xlsx(caminho, {ref.ABA_DO_CABECALHO: cabecalho, aba: lista}, **opcoes)
+
+
+# ---------- ANP: leitura ----------
+
+def test_le_a_coleta_e_descarta_o_que_identifica_o_posto(tmp_path):
+    coleta, = ref.ler_anp([arquivo(tmp_path, [linha_da_anp()])])
+    assert coleta == ref.Coleta("GASOLINA", "PA", "BELEM", date(2026, 11, 10), 6.49, "litro", 0)
+    assert not any(palavra in repr(coleta) for palavra in ("SEGREDO", "11222333", "11.222", "66000"))
+
+
+@pytest.mark.parametrize("texto,valor", [
+    ("6,49", 6.49), ("6,5", 6.5), ("6", 6.0), ("119,99", 119.99), ("1.234,56", 1234.56), (" 7,00 ", 7.0), ("2,899", 2.899)])
+def test_virgula_decimal(tmp_path, texto, valor):
+    assert next(ref.ler_anp([arquivo(tmp_path, [linha_da_anp(preco=texto)])])).preco == valor
+
+
+@pytest.mark.parametrize("texto", ["", "-", "0", "0,00", "-6,49", "6.49", "6,4,9", "R$ 6,49", "nan", "inf", "1e3", "6 ,49", "٦,٤٩", "12.34,5"])
+def test_preco_invalido_e_recusado(tmp_path, texto):
+    with pytest.raises(ref.ReferenciaInvalida, match="linha 2: o preço não é um número maior que zero"):
+        list(ref.ler_anp([arquivo(tmp_path, [linha_da_anp(preco=texto)])]))
+
+
+@pytest.mark.parametrize("campos,motivo", [
+    ({"produto": "QUEROSENE"}, "produto ou UF"), ({"produto": "gasolina"}, "produto ou UF"), ({"uf": "XX"}, "produto ou UF"),
+    ({"uf": ""}, "produto ou UF"),
+    ({"unidade": "R$ / galão"}, "unidade"), ({"unidade": ""}, "unidade"), ({"unidade": "R$ / m³"}, "unidade"), ({"produto": "GLP"}, "unidade"),
+    ({"dia": "2026-11-10"}, "data"), ({"dia": "31/02/2026"}, "data"), ({"dia": ""}, "data"), ({"posto": ""}, "CNPJ"), ({"posto": "123"}, "CNPJ")])
+def test_linha_fora_do_contrato_para_sem_mostrar_o_posto(tmp_path, campos, motivo):
+    with pytest.raises(ref.ReferenciaInvalida, match=f"linha 3.*{motivo}") as erro:
+        list(ref.ler_anp([arquivo(tmp_path, [linha_da_anp(), linha_da_anp(**{"dia": "11/11/2026", **campos})])]))
+    assert "SEGREDO" not in str(erro.value) and erro.value.__cause__ is None and erro.value.__suppress_context__
+
+
+def test_unidade_escrita_de_dois_jeitos_e_a_mesma(tmp_path):
+    linhas = [linha_da_anp("GNV", unidade=unidade, dia=dia) for unidade, dia in (("R$ / m³", "10/11/2026"), ("R$ / m3", "11/11/2026"))]
+    assert {coleta.unidade for coleta in ref.ler_anp([arquivo(tmp_path, linhas)])} == {"m³"}
+
+
+@pytest.mark.parametrize("cabecalho", [ref.CABECALHO_DA_ANP[:-1], ref.CABECALHO_DA_ANP[::-1], (*ref.CABECALHO_DA_ANP, "Nova"), ("a", "b")])
+def test_cabecalho_diferente_e_recusado(tmp_path, cabecalho):
+    with pytest.raises(ref.ReferenciaInvalida, match="cabeçalho"):
+        list(ref.ler_anp([arquivo(tmp_path, [linha_da_anp()], cabecalho=cabecalho)]))
+
+
+def test_coluna_a_mais_numa_linha_e_recusada(tmp_path):
+    caminho = arquivo(tmp_path, [linha_da_anp()])
+    caminho.write_bytes(caminho.read_bytes().replace(b"BRANCA", b"BRANCA;sobra"))
+    with pytest.raises(ref.ReferenciaInvalida, match="linha 2: número de colunas"):
+        list(ref.ler_anp([caminho]))
+
+
+@pytest.mark.parametrize("conteudo", [b"", csv_da_anp([linha_da_anp(Municipio="BELÉM")], codificacao="cp1252"), b"\x00\x01\x02", b'"aberta'])
+def test_arquivo_que_nao_e_o_csv_da_anp(tmp_path, conteudo):
+    (tmp_path / "x.csv").write_bytes(conteudo)
+    with pytest.raises(ref.ReferenciaInvalida):
+        list(ref.ler_anp([tmp_path / "x.csv"]))
+    with pytest.raises(ref.ReferenciaInvalida, match="não pôde ser lido"):
+        list(ref.ler_anp([tmp_path / "nada.csv"]))
+
+
+def test_semestre_vem_num_zip_de_um_csv_so(tmp_path):
+    dados = csv_da_anp([linha_da_anp()])
+    for nome, membros in (("um.zip", {"Preços.csv": dados}), ("dois.zip", {"a.csv": dados, "b.csv": dados}), ("outro.zip", {"a.txt": dados})):
+        with zipfile.ZipFile(tmp_path / nome, "w") as pacote:
+            for membro, conteudo in membros.items():
+                pacote.writestr(membro, conteudo)
+    assert len(list(ref.ler_anp([tmp_path / "um.zip"]))) == 1
+    for nome in ("dois.zip", "outro.zip"):
+        with pytest.raises(ref.ReferenciaInvalida, match="um CSV só"):
+            list(ref.ler_anp([tmp_path / nome]))
+
+
+def test_a_mesma_coleta_nao_conta_duas_vezes(tmp_path):
+    """O arquivo do semestre e o do mês trazem as mesmas coletas."""
+    semestre = arquivo(tmp_path, [linha_da_anp(), linha_da_anp("ETANOL")], "semestre.csv")
+    mes = arquivo(tmp_path, [linha_da_anp(dia="20/11/2026")], "mes.csv")
+    outro_produto = arquivo(tmp_path, [linha_da_anp("DIESEL")], "diesel.csv")
+    assert len(list(ref.ler_anp([semestre, outro_produto]))) == 3
+    with pytest.raises(ref.ReferenciaInvalida, match="outro arquivo já trouxe"):
+        list(ref.ler_anp([semestre, mes]))
+    with pytest.raises(ref.ReferenciaInvalida, match="já apareceu"):
+        list(ref.ler_anp([arquivo(tmp_path, [linha_da_anp(), linha_da_anp(preco="6,59")], "repetido.csv")]))
+
+
+# ---------- ANP: agregação ----------
+
+def test_agregacao_por_mes_uf_e_produto(tmp_path):
+    linhas = [linha_da_anp(preco=preco, posto=posto(n)) for n, preco in enumerate(("6,00", "6,20", "6,40", "6,60", "9,00"))]
+    linhas += [linha_da_anp(dia="17/11/2026", preco="6,10", posto=posto(0)), linha_da_anp(uf="SP"), linha_da_anp("ETANOL", preco="4,00")]
+    linhas += [linha_da_anp(dia="01/12/2026", preco="7,00")]
+    resumos = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path, linhas)]))
+    assert list(resumos) == [("2026-11", "PA", "ETANOL"), ("2026-11", "PA", "GASOLINA"), ("2026-11", "SP", "GASOLINA"), ("2026-12", "PA", "GASOLINA")]
+    # 6,00 6,10 6,20 6,40 6,60 9,00: seis coletas em cinco postos.
+    assert resumos[("2026-11", "PA", "GASOLINA")] == ref.ResumoDaAnp("2026-11", "PA", "GASOLINA", "litro", 6.3, 6.125, 6.55, 6.0, 9.0, 6, 5)
+
+
+def test_mesmo_posto_com_e_sem_pontuacao(tmp_path):
+    """O CNPJ vem de um jeito num semestre e de outro no seguinte."""
+    linhas = [linha_da_anp(posto=POSTO), linha_da_anp(posto="11222333000181", dia="11/11/2026")]
+    resumo, = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path, linhas)])).values()
+    assert (resumo.coletas, resumo.postos) == (2, 1)
+
+
+# ---------- planilha ----------
+
+@pytest.mark.parametrize("comuns", [True, False])
+def test_planilha_com_textos_comuns_e_embutidos(tmp_path, comuns):
+    caminho = xlsx(tmp_path / "x.xlsx", {"Primeira": [["a", None, "c & d"], [1.5, "x"]], "Segunda": [["z"]]}, comuns)
+    with ref.abrir_planilha(caminho) as planilha:
+        assert list(planilha.linhas("Primeira")) == [(1, {"A": "a", "C": "c & d"}), (2, {"A": "1.5", "B": "x"})]
+        assert list(planilha.linhas("Segunda")) == [(1, {"A": "z"})]
+        with pytest.raises(ref.ReferenciaInvalida, match="aba esperada"):
+            next(planilha.linhas("Terceira"))
+
+
+def test_texto_formatado_em_pedacos_sem_a_leitura_fonetica(tmp_path):
+    comuns = f'<sst xmlns="{ref._FOLHA[1:-1]}"><si><r><t>Prin</t></r><r><t>cípio</t></r><rPh><t>fonetica</t></rPh></si></sst>'
+    with ref.abrir_planilha(xlsx(tmp_path / "x.xlsx", {"A": [["qualquer"]]}, trocar={"xl/sharedStrings.xml": comuns})) as planilha:
+        assert next(planilha.linhas("A")) == (1, {"A": "Princípio"})
+
+
+@pytest.mark.parametrize("trocar", [
+    {"xl/worksheets/sheet1.xml": '<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><worksheet/>'},
+    {"xl/workbook.xml": '<?xml version="1.0" encoding="UTF-16"?><workbook/>'.encode("utf-16")},
+    {"xl/worksheets/sheet1.xml": "<worksheet><sheetData>"}, {"xl/_rels/workbook.xml.rels": "<Relationships/>"},
+    {"xl/sharedStrings.xml": f'<sst xmlns="{ref._FOLHA[1:-1]}"/>'}])
+def test_planilha_com_xml_perigoso_ou_quebrado_e_recusada(tmp_path, trocar):
+    with pytest.raises(ref.ReferenciaInvalida), ref.abrir_planilha(xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]}, trocar=trocar)) as planilha:
+        list(planilha.linhas("A"))
+
+
+@pytest.mark.parametrize("antes", [0, (1 << 20) - 25, 1 << 20])
+def test_declaracao_de_tipo_e_achada_em_qualquer_ponto(tmp_path, antes):
+    """A leitura é em blocos de 1 MB, e a declaração pode ficar metade em cada um."""
+    comuns = f'<?xml version="1.0"?>{" " * antes}<!DOCTYPE sst><sst xmlns="{ref._FOLHA[1:-1]}"><si><t>texto</t></si></sst>'
+    with pytest.raises(ref.ReferenciaInvalida, match="declaração de tipo"):
+        with ref.abrir_planilha(xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]}, trocar={"xl/sharedStrings.xml": comuns})):
+            pass
+
+
+def test_planilha_que_se_abre_em_tamanho_demais_e_recusada(tmp_path, monkeypatch):
+    monkeypatch.setattr(ref, "LIMITE_ABERTO", 100)
+    with pytest.raises(ref.ReferenciaInvalida, match="tamanho razoável"), ref.abrir_planilha(xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]})):
+        pass
+
+
+@pytest.mark.parametrize("conteudo,motivo", [(bytes((0xD0, 0xCF, 0x11, 0xE0)) + b"x" * 50, "xls antigo"), (b"texto", "não é uma planilha"),
+                                             (b"", "não é uma planilha")])
+def test_xls_antigo_e_outros_formatos(tmp_path, conteudo, motivo):
+    (tmp_path / "x.xls").write_bytes(conteudo)
+    with pytest.raises(ref.ReferenciaInvalida, match=motivo):
+        ref.ler_cmed(tmp_path / "x.xls")
+    with pytest.raises(ref.ReferenciaInvalida, match="não pôde ser lida"):
+        ref.ler_cmed(tmp_path / "nada.xlsx")
+
+
+# ---------- CMED: leitura ----------
+
+def test_le_a_apresentacao(tmp_path):
+    dados = remedio(7, **{"SUBSTÂNCIA": "PRINCIPIO UM;PRINCIPIO DOIS", "EAN 2": "7891234567901", "CAP": "Sim", "ICMS 0%": "Sim",
+                          "ANÁLISE RECURSAL": "(AR)", "PF 0%": "101,00*", "PMVG 0 %": "1.080,80*", "PF Sem Impostos": "2.000,00"})
+    for aliquota in ref.ALIQUOTAS[1:]:
+        dados[titulo_do_preco("PF", aliquota)] = "1.500,00*"
+    lista = ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", [dados]))
+    item, = lista.apresentacoes
+    assert lista.publicada_em == date(2026, 12, 24)
+    assert (item.substancias, item.eans, item.regime, item.cap, item.icms_zero, item.confaz_87, item.analise_recursal) == (
+        ("PRINCIPIO UM", "PRINCIPIO DOIS"), ("7891234567895", "7891234567901"), "Regulado", True, True, False, "(AR)")
+    assert item.pf[:2] == (2000.0, 1500.0) and item.pmvg[1] == 1080.8 and len(item.pf) == len(item.pmvg) == 26
+    assert lista.por_ggrem("7".zfill(15)) is item and lista.por_ean("7891234567901") == (item,) and lista.por_ggrem("9") is None
+
+
+@pytest.mark.parametrize("colunas", [
+    [c for c in COLUNAS if c != "CAP"], [c for c in COLUNAS if c != "PF 18 %"], [c for c in COLUNAS if c != "PMVG 23 %  ALC"], [*COLUNAS, "PF 24 %"],
+    [*COLUNAS, "PMVG 25 %"], [*COLUNAS, "CAP"], [*COLUNAS, "PF 0 %"], [c.replace("PMVG", "PMC") for c in COLUNAS], []])
+def test_coluna_que_falta_sobra_ou_se_repete_para_a_leitura(tmp_path, colunas):
+    """Alíquota nova na tabela precisa ser vista por alguém, e não ignorada."""
+    with pytest.raises(ref.ReferenciaInvalida, match="coluna"):
+        ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", [remedio()], colunas))
+
+
+def test_lista_ao_consumidor_e_recusada(tmp_path):
+    with pytest.raises(ref.ReferenciaInvalida, match="aba esperada"):
+        ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", [remedio()], aba="Lista PMC"))
+
+
+@pytest.mark.parametrize("campos", [
+    {"PF 18 %": "0,00"}, {"PF 18 %": None}, {"PMVG 18 %": "-3,00"}, {"PMVG 18 %": "80.5"}, {"PMVG 18 %": "500,00"}, {"CAP": "Talvez"}, {"CAP": None},
+    {"REGIME DE PREÇO": "Outro"}, {"CÓDIGO GGREM": "123"}, {"CÓDIGO GGREM": None}, {"APRESENTAÇÃO": None}, {"SUBSTÂNCIA": "    -     "},
+    {"EAN 1": "abc"}])
+def test_linha_da_cmed_fora_do_contrato(tmp_path, campos):
+    with pytest.raises(ref.ReferenciaInvalida, match="linha 3"):
+        ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", [remedio(1), remedio(2, **campos)]))
+
+
+@pytest.mark.parametrize("remedios,publicada", [([], "Publicada em 24/12/2026"), ([remedio(1), remedio(1)], "Publicada em 24/12/2026"),
+                                                 ([remedio()], "Sem data"), ([remedio()], "Publicada em 31/02/2026")])
+def test_lista_vazia_repetida_ou_sem_data(tmp_path, remedios, publicada):
+    with pytest.raises(ref.ReferenciaInvalida):
+        ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", remedios, publicada=publicada))
+
+
+def test_ean_repetido_devolve_todas_as_apresentacoes(tmp_path):
+    lista = ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", [remedio(1), remedio(2)]))
+    assert len(lista.por_ean("7891234567895")) == 2
+
+
+# ---------- CMED: limite e unidade ----------
+
+@pytest.fixture(scope="module")
+def cmed(tmp_path_factory) -> ref.ListaDaCmed:
+    remedios = [remedio(1), remedio(2, CAP="Sim"), remedio(3, **{"REGIME DE PREÇO": "Liberado", "CAP": "Sim"}),
+                remedio(4, **{"APRESENTAÇÃO": "20 MG/ML SOL OR CT FR PLAS X 100 ML", "CONFAZ 87": "Sim", "ANÁLISE RECURSAL": "(AR)"})]
+    return ref.ler_cmed(lista_da_cmed(tmp_path_factory.mktemp("cmed") / "x.xlsx", remedios))
+
+
+def test_sem_cap_o_limite_e_o_preco_fabrica(cmed):
+    """A coluna PMVG vem preenchida mesmo sem CAP, 20% abaixo. Lida direto, ela rebaixaria o limite de três em cada quatro remédios."""
+    sem_cap, com_cap, liberado, _ = cmed.apresentacoes
+    posicao = ref.ALIQUOTAS.index("18%")
+    assert sem_cap.pmvg[posicao] < sem_cap.pf[posicao]
+    assert ref.limite_para_o_governo(sem_cap, "18%") == (sem_cap.pf[posicao], "PF")
+    assert ref.limite_para_o_governo(com_cap, "18%") == (com_cap.pmvg[posicao], "PMVG")
+    assert ref.limite_para_o_governo(liberado, "18%") is None
+
+
+def test_cada_aliquota_tem_o_seu_limite(cmed):
+    limites = [ref.limite_para_o_governo(cmed.apresentacoes[0], aliquota)[0] for aliquota in ref.ALIQUOTAS]
+    assert limites == [100.0 + posicao for posicao in range(26)]
+    for estranha in ("18", "18 %", "24%", "", None):
+        with pytest.raises(ValueError, match="Alíquota"):
+            ref.limite_para_o_governo(cmed.apresentacoes[0], estranha)
+
+
+@pytest.mark.parametrize("apresentacao,esperado", [
+    ("500 MG COM CT BL AL PLAS X 20", ("comprimido", 20)), ("50 MG + 12,5 MG COM REV CT BL AL PLAS TRANS X 30", ("comprimido", 30)),
+    ("250 MG CAP DURA CT BL AL PLAS OPC X 12", ("cápsula", 12)), ("10 MG DRG CT BL X 20", ("drágea", 20)),
+    ("500 MG COM CX BL AL PLAS X 500 (EMB HOSP)", ("comprimido", 500)), ("500 MG  COM CT BL X 20", ("comprimido", 20)),
+    ("100 MG COM CT 50 STR X 10", None), ("20 MG COM REV CT BL AL PLAS PVDC 40 TRANS X 30", None),
+    ("90 MG COM REV CT BL AL X 7 + 180 MG COM REV CT BL AL X 21", None), ("20 MG/G CREM VAG X 40 G + 150 MG CAP DURA CT BL X 1", None),
+    ("20 MG/ML SOL OR CT FR PLAS X 100 ML", None), ("500 MG PO SOL INJ CT FA X 1", None), ("500 MG COM CT BL AL PLAS X 0", None),
+    ("500 MG COM", None), ("", None)])
+def test_quantidade_na_embalagem_so_quando_nao_ha_duvida(apresentacao, esperado):
+    assert ref.unidades_na_embalagem(apresentacao) == esperado
+
+
+# ---------- referências ----------
+
+RESUMO = ref.ResumoDaAnp("2026-11", "PA", "GASOLINA", "litro", 6.5, 6.25, 6.75, 6.0, 7.0, 40, 12)
+RESUMOS = {("2026-11", "PA", "GASOLINA"): RESUMO, ("2026-11", "AP", "GASOLINA"): RESUMO._replace(uf="AP", postos=ref.MINIMO_DE_POSTOS - 1),
+           ("2026-02", "PA", "GASOLINA"): RESUMO._replace(mes="2026-02", postos=ref.MINIMO_DE_POSTOS)}
+
+
+def test_referencia_da_anp():
+    referencia = ref.referencia_da_anp(RESUMOS, "2026-11", "PA", "GASOLINA")
+    assert (referencia.valor, referencia.faixa, referencia.unidade, referencia.uf) == (6.5, (6.25, 6.75), "litro", "PA")
+    assert (referencia.de, referencia.ate) == (date(2026, 11, 1), date(2026, 11, 30)) and "varejo" in referencia.ressalva
+    assert ref.referencia_da_anp(RESUMOS, "2026-02", "PA", "GASOLINA").ate == date(2026, 2, 28)
+    assert ref.referencia_da_anp(RESUMOS, "2026-11", "AP", "GASOLINA") is None  # postos de menos
+    assert ref.referencia_da_anp(RESUMOS, "2026-10", "PA", "GASOLINA") is None
+
+
+def test_referencia_da_cmed(cmed):
+    ate = date(2026, 12, 31)
+    embalagem = ref.referencia_da_cmed(cmed, cmed.apresentacoes[1], "17%", "embalagem", ate)
+    unidade = ref.referencia_da_cmed(cmed, cmed.apresentacoes[1], "17%", "comprimido", ate)
+    assert embalagem.valor == pytest.approx(unidade.valor * 20) and embalagem.faixa == (None, embalagem.valor)
+    assert (embalagem.de, embalagem.ate, embalagem.aliquota) == (date(2026, 12, 24), ate, "17%")
+    assert "PMVG" in embalagem.ressalva and "17%" in embalagem.ressalva and "limite regulatório" in embalagem.ressalva
+    assert "PF da CMED" in ref.referencia_da_cmed(cmed, cmed.apresentacoes[0], "17%", "embalagem", ate).ressalva
+    assert ref.referencia_da_cmed(cmed, cmed.apresentacoes[2], "17%", "embalagem", ate) is None  # preço liberado
+    assert ref.referencia_da_cmed(cmed, cmed.apresentacoes[3], "17%", "comprimido", ate) is None  # solução em frasco
+    assert ref.referencia_da_cmed(cmed, cmed.apresentacoes[1], "17%", "cápsula", ate) is None
+    with pytest.raises(ValueError, match="vigência"):
+        ref.referencia_da_cmed(cmed, cmed.apresentacoes[1], "17%", "embalagem", date(2026, 12, 23))
+
+
+def test_isencao_e_analise_recursal_vao_na_ressalva(cmed):
+    ressalva = ref.referencia_da_cmed(cmed, cmed.apresentacoes[3], "0%", "embalagem", date(2026, 12, 31)).ressalva
+    assert "isenta de ICMS" in ressalva and "Análise Recursal" in ressalva
+    assert "isenta" not in ref.referencia_da_cmed(cmed, cmed.apresentacoes[0], "0%", "embalagem", date(2026, 12, 31)).ressalva
+
+
+# ---------- comparação ----------
+
+COMPRA = ref.Compra(7.8, "litro", date(2026, 11, 15), uf="PA")
+
+
+def test_comparacao_com_a_anp():
+    referencia = ref.referencia_da_anp(RESUMOS, "2026-11", "PA", "GASOLINA")
+    assert ref.comparar_com_referencia(COMPRA, referencia) == ref.Comparacao(1.2, None, 6.5, (6.25, 6.75), "litro", ref.RESSALVA_DA_ANP)
+
+
+def test_comparacao_com_a_cmed(cmed):
+    referencia = ref.referencia_da_cmed(cmed, cmed.apresentacoes[0], "sem impostos", "comprimido", date(2026, 12, 31))
+    compra = ref.Compra(2.5, "comprimido", date(2026, 12, 26), aliquota="sem impostos")
+    resultado = ref.comparar_com_referencia(compra, referencia)
+    assert (resultado.razao, resultado.valor_de_referencia, resultado.faixa) == (0.5, 5.0, (None, 5.0)) and "sem impostos" in resultado.ressalva
+
+
+@pytest.mark.parametrize("troca,motivo", [
+    ({"unidade": "galão"}, ref.OUTRA_UNIDADE), ({"unidade": "m³"}, ref.OUTRA_UNIDADE), ({"unidade": None}, ref.UNIDADE_DESCONHECIDA),
+    ({"dia": date(2026, 10, 31)}, ref.OUTRA_DATA), ({"dia": date(2026, 12, 1)}, ref.OUTRA_DATA), ({"dia": None}, ref.OUTRA_DATA),
+    ({"uf": "SP"}, ref.OUTRA_UF), ({"uf": None}, ref.OUTRA_UF),
+    *(({"preco": preco}, ref.PRECO_INVALIDO) for preco in (0, -1.0, None, math.nan, math.inf, "7,8", True))])
+def test_o_que_nao_e_a_mesma_medida_nao_tem_razao(troca, motivo):
+    referencia = ref.referencia_da_anp(RESUMOS, "2026-11", "PA", "GASOLINA")
+    resultado = ref.comparar_com_referencia(COMPRA._replace(**troca), referencia)
+    assert (resultado.razao, resultado.motivo) == (None, motivo) and resultado.ressalva == ref.RESSALVA_DA_ANP
+
+
+@pytest.mark.parametrize("unidade,aliquota,motivo", [("comprimido", "18%", ref.OUTRA_UNIDADE), ("embalagem", "17%", ref.OUTRA_ALIQUOTA),
+                                                      ("embalagem", None, ref.OUTRA_ALIQUOTA), ("embalagem", "18% ALC", ref.OUTRA_ALIQUOTA)])
+def test_caixa_nao_se_compara_com_comprimido_nem_uma_aliquota_com_outra(cmed, unidade, aliquota, motivo):
+    referencia = ref.referencia_da_cmed(cmed, cmed.apresentacoes[0], "18%", "embalagem", date(2026, 12, 31))
+    assert ref.comparar_com_referencia(ref.Compra(1.0, unidade, date(2026, 12, 24), aliquota=aliquota), referencia).motivo == motivo
+
+
+def test_sem_referencia_e_sem_nota():
+    assert ref.comparar_com_referencia(COMPRA, None) == ref.Comparacao(None, ref.SEM_REFERENCIA)
+    # A comparação traz números e contexto. Nenhum campo classifica o preço, a compra ou o órgão.
+    assert ref.Comparacao._fields == ("razao", "motivo", "valor_de_referencia", "faixa", "unidade", "ressalva")
+
+
+@pytest.mark.parametrize("texto,esperado", [
+    ("L", "litro"), ("Litro  ", "litro"), ("Botijão 13,00 KG", "botijão de 13 kg"), ("BOTIJÃO 13 KG", "botijão de 13 kg"),
+    ("Botijão 45,00 KG", None),
+    ("Botijão 13,50 KG", None), ("COMPR", "comprimido"), ("CÁPSULA", "cápsula"), ("Metro Cúbico", "m³"), ("UNIDADE", None), ("CAIXA", None),
+    ("FRASCO 100,00 ML", None), ("GALÃO", None), ("SEM UNIDADE", None), ("", None), (None, None)])
+def test_unidade_da_compra(texto, esperado):
+    """O mesmo código de GLP é comprado em botijão de 13 e de 45 kg, e a ANP só pesquisa o de 13."""
+    assert ref.unidade_fisica(texto) == esperado
+
+
+def test_codigo_ambiguo_nao_tem_produto_da_anp():
+    assert set(ref.PRODUTO_DO_CODIGO.values()) <= set(ref.UNIDADE_DO_PRODUTO)
+    assert not {461507, 461508, 461509, 461549, 461552, 461555} & set(ref.PRODUTO_DO_CODIGO)
+
+
+# ---------- lugar dos arquivos e download ----------
+
+CATALOGO = {"intervalo": 0.0, "bloqueios": 3, "fontes": {"www.gov.br": {"nome": "Teste", "teto": 40}}}
+
+
+def coletor(pasta, respostas: dict, chamadas=None) -> Coletor:
+    """Responde pelo endereço. Cada resposta é (status, cabeçalhos, blocos) ou só os bytes."""
+    def fluxo(url, cabecalhos, tempo):
+        if chamadas is not None:
+            chamadas.append(url)
+        resposta = respostas[url]
+        status, cabecalhos, blocos = resposta if isinstance(resposta, tuple) else (200, {"Content-Length": str(len(resposta))}, [resposta])
+        return status, cabecalhos, iter(blocos), lambda: None
+
+    def simples(url, *resto, **pedido):
+        return 200, {}, respostas[url]
+    return Coletor(CATALOGO, pasta / "cache", simples, lambda segundos: None, lambda: 0.0, fluxo)
+
+
+URL = "https://www.gov.br/exemplo/arquivo.csv"
+
+
+@pytest.mark.parametrize("onde", ["x.csv", "docs/x.csv", "investigacao/resultados/x.csv", "dados/../docs/x.csv"])
+def test_arquivo_da_fonte_nao_vai_para_pasta_versionada(tmp_path, onde):
+    destino = PASTA_DADOS.parent / onde
+    with pytest.raises(ValueError, match="dados/"):
+        ref.baixar(coletor(tmp_path, {}), URL, destino)  # nem chega a pedir: o endereço falso não existe
+    assert not destino.exists() and em_pasta_versionada(destino)
+
+
+def test_outro_repositorio_tambem_e_recusado(tmp_path):
+    (tmp_path / ".git").mkdir()
+    with pytest.raises(ValueError, match="dados/"):
+        ref.conferir_destino(tmp_path / "a" / "x.csv")
+    assert not em_pasta_versionada(PASTA_DADOS / "referencias" / "x.csv")
+
+
+def test_download_grava_inteiro_e_diz_a_procedencia(tmp_path):
+    destino = tmp_path / "nova" / "x.csv"
+    dados = ref.baixar(coletor(tmp_path, {URL: b"conteudo"}), URL, destino)
+    assert destino.read_bytes() == b"conteudo" and (dados["url"], dados["bytes"], len(dados["sha256"])) == (URL, 8, 64)
+    with pytest.raises(ValueError, match="Já existe"):
+        ref.baixar(coletor(tmp_path, {URL: b"outro"}), URL, destino)
+    assert destino.read_bytes() == b"conteudo" and [item.name for item in destino.parent.iterdir()] == ["x.csv"]
+
+
+def cair():
+    yield b"metade"
+    raise ConnectionError("caiu")
+
+
+@pytest.mark.parametrize("resposta", [(404, {}, [b"nada"]), (200, {"Content-Length": "9"}, [b"menos"]), (200, {}, []), (200, {}, "cair")])
+def test_download_incompleto_nao_deixa_arquivo(tmp_path, resposta):
+    if resposta[2] == "cair":
+        resposta = (200, {}, cair())
+    with pytest.raises(Exception, match="404|incompleto|ConnectionError"):
+        ref.baixar(coletor(tmp_path, {URL: resposta}), URL, tmp_path / "x" / "x.csv")
+    assert not list((tmp_path / "x").iterdir()) if (tmp_path / "x").exists() else True
+
+
+# ---------- medição 20 ----------
+
+SHPC = "/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc"
+CMED = "/anvisa/pt-br/assuntos/medicamentos/cmed/precos/arquivos"
+
+
+def pagina(*ligacoes) -> str:
+    return "".join(f'<li><a class="x" href="{endereco}" target="_blank"><span>{texto}</span></a></li>' for texto, endereco in ligacoes)
+
+
+PAGINA_DA_ANP = pagina(
+    ("Metadados", f"{SHPC}/metadados-1.pdf"), ("1º semestre de 2026", f"{SHPC}/dsas/ca/ca-2026-01.zip"),
+    ("2° semestre de 2025", f"{SHPC}/dsas/ca/ca-2025-02.zip"),
+    ("1º semestre de 2025", f"{SHPC}/dsas/ca/ca-2025-01.zip"), ("1º semestre de 2026", f"{SHPC}/dsas/glp/glp-2026-01.csv"),
+    ("Dezembro de 2026", f"{SHPC}/dsan/2026/12-glp.csv"),  # só um dos três grupos já saiu
+    ("Novembro de 2026", f"{SHPC}/dsan/2026/11-gasolina-etanol.csv"), ("Novembro de 2026", f"{SHPC}/dsan/2026/11-diesel-gnv.csv"),
+    ("Novembro de 2026", f"{SHPC}/dsan/2026/11-glp.csv"), ("Fevereiro de 2026", f"{SHPC}/dsan/2026/02-cados-abertos-preco-gasolina-etanol.csv"),
+    ("Abril de 2026", f"{SHPC}/dsan/2026/04-dados-abertos-precos-glp"), ("GLP P13", f"{SHPC}/qus/ultimas-4-semanas-glp.csv"))
+PAGINA_DA_CMED = pagina(("PMC - xls", f"{CMED}/lista_pmc_20261224_112947124.xlsx/@@download/file"),
+                        ("PMVG - xls", f"{CMED}/lista_pmvg_20261224_112947124.xlsx/@@download/file"), ("PDF", f"{CMED}/lista_conformidade_2021.pdf"))
+
+
+def test_enderecos_saem_da_pagina_e_nao_de_um_padrao():
+    mensais = m20.mensais_da_anp(PAGINA_DA_ANP)
+    assert mensais[("2026-02", "gasolina-etanol")].endswith("02-cados-abertos-preco-gasolina-etanol.csv")
+    assert ("2026-04", "glp") in mensais and len(mensais) == 6 and all(endereco.startswith("https://www.gov.br/") for endereco in mensais.values())
+    assert list(m20.semestrais_da_anp(PAGINA_DA_ANP, "ca")) == ["2026-1", "2025-2", "2025-1"]
+    assert list(m20.semestrais_da_anp(PAGINA_DA_ANP, "glp")) == ["2026-1"]
+    assert {tipo: m20.nome_do_arquivo(endereco) for tipo, endereco in m20.listas_da_cmed(PAGINA_DA_CMED).items()} == {
+        "pmc": "lista_pmc_20261224_112947124.xlsx", "pmvg": "lista_pmvg_20261224_112947124.xlsx"}
+
+
+def test_baixar_escolhe_o_ultimo_mes_completo_e_nao_repete_pedido(tmp_path, capsys):
+    estados = next(endereco for nome, endereco, _ in m20.SONDAS if nome.startswith("ANP"))
+    respostas = {endereco: texto.encode() for endereco, texto in zip(m20.PAGINAS.values(), (PAGINA_DA_ANP, PAGINA_DA_CMED, "vazia"))}
+    respostas[estados] = pagina(("Estados", "/anp/shlp/mensal/mensal-estados-desde-jan2013.xlsx")).encode()
+    for texto in (PAGINA_DA_ANP, PAGINA_DA_CMED, respostas[estados].decode()):
+        respostas |= {endereco: f"arquivo {endereco}".encode() for endereco, _ in m20.ligacoes(texto)}
+    chamadas, pasta = [], tmp_path / "referencias"
+    m20.baixar(pasta, coletor(tmp_path, respostas, chamadas))
+    manifesto = m20.ler_manifesto(pasta)
+    assert sorted(manifesto) == ["anp/2026-11-diesel-gnv.csv", "anp/2026-11-gasolina-etanol.csv", "anp/2026-11-glp.csv",
+                                 "anp/ca-2025-02.zip", "anp/ca-2026-01.zip",
+                                 "anp/mensal-estados-desde-jan2013.xlsx", "anp/metadados.pdf", "cmed/lista_pmc_20261224.xlsx",
+                                 "cmed/lista_pmvg_20261224.xlsx",
+                                 "paginas/anp.html", "paginas/cmed.html", "paginas/cmed_anos_anteriores.html"]
+    assert len(chamadas) == 12 and all(m20.integro(pasta, nome, manifesto) for nome in manifesto)
+    m20.baixar(pasta, coletor(tmp_path, respostas, chamadas))
+    assert len(chamadas) == 12
+    (pasta / "anp/2026-11-glp.csv").write_bytes(b"mexido")
+    with pytest.raises(ref.ReferenciaInvalida, match="não bate com o manifesto"):
+        m20.baixar(pasta, coletor(tmp_path, respostas, chamadas))
+    assert m20.main(["medir", "--pasta", str(pasta)]) == 1 and "não batem com o manifesto" in capsys.readouterr().err
+
+
+def test_planilha_oficial_confere_contagem_minimo_e_maximo(tmp_path):
+    precos = (6.0, 6.2, 7.0)
+    linhas = [linha_da_anp(preco=str(preco).replace(".", ","), posto=posto(n % 2), dia=f"{10 + n}/11/2026") for n, preco in enumerate(precos)]
+    resumos = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path, linhas)]))
+    cabecalho = ["MÊS", "PRODUTO", "REGIÃO", "ESTADO", "NÚMERO DE POSTOS PESQUISADOS", "UNIDADE DE MEDIDA", "PREÇO MÉDIO REVENDA",
+                 "PREÇO MÍNIMO REVENDA", "PREÇO MÁXIMO REVENDA"]
+    oficial = xlsx(tmp_path / "estados.xlsx", {"ESTADOS": [
+        ["AGÊNCIA"], ["Obs"], cabecalho, [46327, "GASOLINA COMUM", "NORTE", "PARA", 3, "R$/l", 6.6, 6, 7],
+        [46327, "GLP", "SUL", "RIO GRANDE DO SUL", 9, "R$/13kg", 118.0, 100, 130]]})
+    linhas_oficiais = m20.ler_estados(oficial)
+    assert [(linha["mes"], linha["uf"], linha["produto"]) for linha in linhas_oficiais] == [("2026-11", "PA", "GASOLINA"), ("2026-11", "RS", "GLP")]
+    conta = m20.conferir_com_a_planilha(resumos, {("2026-11", "PA", "GASOLINA"): list(precos)}, linhas_oficiais, "2026-11")
+    assert (conta["grupos_na_planilha"], conta["grupos_em_comum"], conta["minimo_e_maximo_iguais"]) == (2, 1, 1)
+    assert (conta["numero_de_postos_igual_ao_de_coletas"], conta["numero_de_postos_igual_ao_de_postos_distintos"]) == (1, 0)
+    assert conta["media_oficial_igual_a_simples_ate_um_centavo"] == 0 and conta["diferenca_relativa_da_media_oficial_para_a_simples"]["mediana"] > 0
+
+
+def compra_de_combustivel(**campos) -> dict:
+    return {"codigoClasse": 9130, "codigoItemCatalogo": 461506, "criterioJulgamento": "V", "percentualMaiorDesconto": 0.0, "precoUnitario": 6.5,
+            "siglaUnidadeFornecimento": "L", "capacidadeUnidadeFornecimento": 0, "siglaUnidadeMedida": None, "dataCompra": "2026-11-15",
+            "estado": "PA", **campos}
+
+
+def test_compras_do_cache_contra_a_anp():
+    registros = [compra_de_combustivel(), compra_de_combustivel(precoUnitario=650.0), compra_de_combustivel(dataCompra="2025-01-10"),
+                 compra_de_combustivel(estado="AP"), compra_de_combustivel(siglaUnidadeFornecimento="GL"),
+                 compra_de_combustivel(codigoItemCatalogo=461508),
+                 compra_de_combustivel(criterioJulgamento="D"), compra_de_combustivel(codigoClasse=7510)]
+    conta = m20.comparar_combustiveis(registros, RESUMOS)
+    assert (conta["registros"], conta["codigo_sem_produto_equivalente_na_anp"], conta["criterio_que_nao_e_preco_unitario"]) == (7, 1, 1)
+    assert conta["resultado"] == {"comparado": 2, "mês que não foi baixado da ANP": 1, ref.SEM_REFERENCIA: 1, ref.UNIDADE_DESCONHECIDA: 1}
+    assert conta["razao_abaixo_da_metade_ou_acima_do_dobro"] == 1 and conta["comparados_dentro_de_20_por_cento"] == 0.5
+
+
+def test_nome_da_substancia_nao_depende_da_ordem():
+    assert m20.palavras("CLORIDRATO DE MEPIVACAÍNA") == m20.palavras("Mepivacaína Cloridrato") != m20.palavras("MEPIVACAÍNA")
+
+
+@pytest.mark.parametrize("texto,esperado", [("500 MG COM CT BL X 20", "500MG"), ("0.5 MG/ML SOL", "0,5MG/ML"), ("50 MG + 12,5 MG COM", None),
+                                            ("2% + 1:100.000", None),
+                                             ("SOL INJ 5 MG", None), ("500 MGX", None)])
+def test_concentracao(texto, esperado):
+    assert m20.concentracao(texto) == esperado
+
+
+def test_concentracao_do_catalogo_so_quando_ha_uma():
+    assert m20.concentracao_do_catalogo("PROPILEXEMPLO, DOSAGEM: 100 MG") == "100MG"
+    assert m20.concentracao_do_catalogo("EXEMPLO, CONCENTRAÇÃO: 20 MG/ML, FORMA FARMACÊUTICA: PÓ") == "20MG/ML"
+    assert m20.concentracao_do_catalogo("EXEMPLO, DOSAGEM: 100 MG, CONCENTRAÇÃO: 5 MG/ML") is None
+    assert m20.concentracao_do_catalogo("EXEMPLO, DOSAGEM: 50 MG + 12,5 MG") is None and m20.concentracao_do_catalogo("EXEMPLO, USO: ORAL") is None
+
+
+def test_casamento_com_a_cmed_nao_identifica_a_apresentacao(tmp_path):
+    remedios = [remedio(1), remedio(2, 300.0), remedio(3, **{"APRESENTAÇÃO": "250 MG COM CT BL X 20"}),
+                remedio(4, **{"SUBSTÂNCIA": "PRINCIPIO EXEMPLO;OUTRO"})]
+    lista = ref.ler_cmed(lista_da_cmed(tmp_path / "x.xlsx", remedios))
+    codigos = {1: (6505, "EXEMPLO PRINCIPIO", "EXEMPLO PRINCIPIO, DOSAGEM: 500 MG"),
+               2: (6505, "PRINCIPIO EXEMPLO", "PRINCIPIO EXEMPLO, DOSAGEM: 250 MG"),
+               3: (6505, "PRINCIPIO EXEMPLO", "PRINCIPIO EXEMPLO, DOSAGEM: 1 G"), 4: (6505, "PRINCIPIO EXEMPLO", "PRINCIPIO EXEMPLO"),
+               5: (6505, "DESCONHECIDO", "DESCONHECIDO, DOSAGEM: 1 G"), 6: (7510, "CANETA", "CANETA")}
+    pdms = [{"codigoClasse": 6505, "statusPdm": ativo, "nomePdm": nome}
+            for nome, ativo in (("PRINCIPIO EXEMPLO", True), ("OUTRO", True), ("PRINCIPIO EXEMPLO", False))]
+    registros = [{"codigoClasse": 6505, "dataCompra": "2026-11-10T00:00:00", "niFornecedor": "x"}]
+    conta = m20.casar_medicamentos(codigos, pdms, registros, lista)
+    assert (conta["pdms_ativos_da_classe"], conta["pdms_com_nome_igual_ao_de_uma_substancia"]) == (2, 1)
+    assert conta["codigos_no_cache"] == {"codigos": 5, "com_apresentacao_na_mesma_concentracao": 2, "com_uma_apresentacao_so": 1,
+                                         "sem_apresentacao_na_mesma_concentracao": 1, "sem_uma_concentracao_simples_na_descricao": 1,
+                                         "sem_substancia_de_mesmo_nome": 1}
+    assert conta["apresentacoes_por_codigo_casado"]["maximo"] == 2  # a associação com outro princípio ativo não entra
+    # O mesmo código cabe em dois remédios, e o limite de um é quase o triplo do outro.
+    assert conta["maior_limite_sobre_o_menor_no_mesmo_codigo"]["maximo"] == pytest.approx(308 / 108, abs=0.01)
+    assert conta["registros_posteriores_a_publicacao_da_lista"] == 0 and conta["campos_do_registro_com_ean_registro_ou_ggrem"] == []
+
+
+def test_resumo_da_lista_da_cmed(cmed):
+    conta = m20.medir_cmed(cmed)
+    assert (conta["apresentacoes"], conta["com_cap"], conta["sem_limite_por_ser_liberado"],
+            conta["sem_cap_com_coluna_pmvg_menor_que_o_pf"]) == (4, 2, 1, 2)
+    assert conta["marcadas_como_isentas"] == {"confaz_87": 1, "icms_zero": 0, "uma_das_duas": 1}
+    assert conta["ean"] == {"sem_ean": 0, "eans_em_mais_de_uma_apresentacao": 1, "primeiro_ean_com_digito_verificador_errado": 0}
+    json.dumps(conta)
+
+
+def test_digito_do_ean():
+    assert m20.ean_valido("7891234567895") and not m20.ean_valido("7891234567894")
+
+
+def test_edicoes_por_ano_destino_e_formato():
+    texto = pagina(("a", f"{CMED}/xls_conformidade_gov_20230704_135416984.xls/@@download/file"),
+                   ("b", f"{CMED}/lista_pmvg_20260923_222937320.xlsx/@@download/file"),
+                   ("c", f"{CMED}/pdf_conformidade_site_20260424_10462568.pdf/@@display-file/file"), ("d", "/anvisa/pagina"))
+    assert m20.descrever_edicoes(texto) == {"2023": {"governo, xls": 1}, "2026": {"consumidor, pdf": 1, "governo, xlsx": 1}}

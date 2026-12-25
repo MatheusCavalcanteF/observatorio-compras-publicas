@@ -20,7 +20,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
   publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
   (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
-  fora do site (`classificar.py`), páginas estáticas (`site.py`), geração
+  fora do site (`classificar.py`), preços de referência da ANP e da CMED, também fora do site
+  (`referencias.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -44,7 +45,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
-  órgãos, da correção pelo IPCA, da classificação de itens sem código e das regras de segurança dos
+  órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência e das regras de segurança dos
   fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
@@ -256,6 +257,28 @@ repositório. Em `classe_conferida` vai o código da classe, `nenhuma` quando ne
 saber.
 
 O que é inferido fica em campos próprios e nunca preenche nem troca o código ou a classe que o órgão informou.
+
+### Preços de referência
+
+`observatorio/referencias.py` lê duas fontes oficiais e compara um preço de compra com elas. **Nenhuma página do site usa isso
+ainda.**
+
+```
+.venv/Scripts/python -m investigacao.m20_referencias baixar
+.venv/Scripts/python -m investigacao.m20_referencias medir
+```
+
+- **ANP, combustíveis.** Preço de bomba por posto, resumido em mediana e quartis por mês, UF e produto. É varejo, não preço de
+  licitação. Serve a quatro códigos do catálogo: gasolina comum, diesel S10, diesel S500 e GLP em botijão de 13 kg.
+- **CMED, medicamentos.** Limite legal de venda ao governo, por apresentação e alíquota de ICMS. A coluna PMVG da lista só vale
+  para quem está sujeito ao CAP; nos outros, o limite é o Preço Fábrica, e o módulo aplica essa regra.
+
+A comparação só sai com a mesma unidade física, uma data dentro da vigência e a mesma UF ou alíquota. Fora disso, ela diz o
+motivo. O resultado é uma razão com uma ressalva, sem classificar o preço nem a compra.
+
+Para combustível, as 207 compras do cache que deu para comparar têm razão mediana de 0,996 com a bomba. Para
+medicamento ainda não há comparação: o Compras.gov.br não informa qual apresentação foi comprada
+([medição 20](investigacao/README.md)). Os arquivos das fontes ficam em `dados/`, fora do Git.
 
 ### Atender um pedido de retirada
 

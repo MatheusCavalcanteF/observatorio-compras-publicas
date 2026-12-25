@@ -441,6 +441,71 @@ preenchido. Antes de usar a inferência em compra municipal, essa conferência p
 passos decidiu. Se a fonte trouxe código, PDM, grupo ou classe, nada é inferido. Nenhuma página do site usa a
 inferência ainda.
 
+## Preços de referência
+
+`observatorio/referencias.py` lê os arquivos da ANP e da CMED e compara um preço de compra com eles. A medição 20
+baixou os arquivos em 25/12/2026 e cruzou o conteúdo com as compras que já estavam no cache [m20]. Nenhuma página do
+site usa isso ainda.
+
+As duas referências respondem a perguntas diferentes, e nenhuma diz quanto a compra deveria ter custado: a da ANP é o
+preço na bomba, e a da CMED é um limite legal de venda.
+
+### Combustíveis (ANP)
+
+- **O que é publicado.** Um CSV por mês e grupo de produtos desde janeiro de 2023, e um por semestre desde 2004,
+  com um preço por posto, produto e dia. Gasolina comum e aditivada, etanol, diesel e diesel S10 em R$ por litro, GNV em R$
+  por m³ e GLP em R$ por botijão de 13 kg. A pesquisa é semanal. O preço de compra do posto deixou de ser publicado em
+  agosto de 2020: a referência é só de varejo.
+- **O que os arquivos lidos têm.** 897.618 coletas de 13 meses, em 420 municípios de todas as UFs. Os nomes dos
+  arquivos mensais seguem seis desenhos diferentes, então o endereço sai da página. O CNPJ do posto vem com pontuação
+  num semestre e sem no outro, e "m³" também aparece como "m3".
+- **"Número de postos pesquisados" é número de coletas.** Na planilha mensal por estado, essa coluna bate com o número
+  de coletas nos 177 grupos de novembro de 2026, e em nenhum com o de postos distintos. Cada posto aparece 3,15
+  vezes por mês, em média. Por isso o módulo conta as duas coisas e só usa como referência o grupo com cinco postos ou
+  mais; 65 dos 1.997 têm menos.
+- **A média oficial não é a média simples.** Mínimo e máximo são iguais aos daqui nos 177 grupos, mas a média só bate, até um
+  centavo, em 32. A diferença vai de 5,9% a menos a 2,2% a mais. O módulo usa mediana e quartis das coletas,
+  sem peso, e a metodologia precisa dizer isso.
+
+Quatro códigos do catálogo descrevem o produto que a ANP pesquisa: gasolina comum (461506), diesel S10 (461548), diesel
+S500 (477915) e GLP doméstico (461652). Ficam de fora o diesel sem teor de enxofre na descrição, o de 50 mg/kg, a
+gasolina aditivada de octanagem 91 e 95, a de aviação e o diesel marítimo. O código do GLP serve ao botijão de 13 kg
+e ao de 45: só a unidade separa os dois.
+
+Dos 1.000 registros de gasolina e diesel no cache, 344 têm um desses códigos e preço unitário confirmado; os
+outros são de maior desconto, de critério não confirmado ou de outro produto. Com os meses baixados deu para comparar 207. A
+mediana da razão entre a compra e a mediana da ANP, no mesmo mês e UF, é 0,996, e 92,8% ficam a até 20% de
+distância. Três ficam fora do intervalo entre metade e dobro, com razões de 0,01 a 4.679: nelas, o preço registrado não
+parece ser o de um litro. Os registros são a primeira página da API, não uma amostra, então isso mostra que a conta funciona, não quanto
+o governo paga em relação à bomba.
+
+### Medicamentos (CMED)
+
+- **O que é publicado.** Duas listas em XLSX, ao governo (PMVG) e ao consumidor (PMC), de cerca de 13 MB cada, atualizadas todo mês
+  segundo a página. A de 24/12/2026 tem 27.165 apresentações e 26 alíquotas de ICMS. O nome do arquivo leva data e hora.
+- **A coluna PMVG não vale para todos.** Ela vem preenchida em todas as linhas, 20% abaixo do Preço Fábrica. O cabeçalho da
+  própria lista diz que ela só se aplica aos medicamentos sujeitos ao CAP; nos outros, o limite de venda ao governo é
+  o Preço Fábrica. São 20.340 apresentações, 75% da lista, em que ler a coluna direto daria um limite errado.
+- **Preço liberado não tem limite.** São 2.609 apresentações.
+- **A alíquota muda o limite em até 30%** e é a do estado de destino. A lista não diz qual é a de cada um, e marca 3.798
+  apresentações como isentas por convênio. Quem compara precisa informar a alíquota.
+- **O preço é da embalagem.** Em 17.772 apresentações, 65%, dá para ler sem dúvida quantos comprimidos, cápsulas ou
+  drágeas ela tem. Nas outras, só a embalagem inteira se compara.
+- **Edições antigas.** A página oferece as de 2021 em diante. As de 2021 a 2024, e parte das de 2025, são `.xls` binário
+  ou PDF, que a biblioteca padrão não lê.
+
+**Não há comparação segura com as compras hoje**, por três motivos medidos:
+
+1. O Compras.gov.br não informa EAN, registro nem código GGREM. Sobra o texto. Dos 1.591 materiais ativos da classe de
+   medicamentos, 835 têm o nome de uma substância da lista.
+2. O texto não chega à apresentação. Dos 591 códigos no cache, 297 têm alguma apresentação com a mesma substância e
+   concentração, e só 42 têm uma única. O código típico cabe em dez, e o maior limite por unidade é 2,8 vezes o menor
+   (mediana de 151 códigos).
+3. A lista vale da publicação em diante. Nenhum dos 536 registros de medicamento do cache é posterior a 24/12/2026.
+
+Um caminho possível é casar à mão os medicamentos mais comprados, código por código, e usar para cada compra a edição da
+lista que valia no dia. Em XLSX, a página tem as de parte de 2025 em diante.
+
 ## Outras fontes
 
 Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
@@ -449,8 +514,8 @@ frequência conforme a página de cada fonte.
 | Fonte | Para quê | Acesso em 13/11/2026 | Observação |
 |---|---|---|---|
 | IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18]. O [ensaio 51683685079](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51683685079) baixou a série de dentro do GitHub Actions |
-| [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons |
-| [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado |
+| [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons. Arquivos por posto baixados em 25/12/2026 [m20] |
+| [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado. Lista de 24/12/2026 baixada em 25/12/2026 [m20] |
 | [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela) |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
@@ -851,7 +916,8 @@ decisões de 25/11/2026.
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
   publica o acerto por classe. Código inferido nunca se mistura com código informado. O núcleo e a
   medição estão prontos, fora do site [m19]; falta conferir à mão o acerto em texto livre.
-- **Fase 4: preços de referência e serviços.** ANP e CMED respondem e têm planilhas. SINAPI
+- **Fase 4: preços de referência e serviços.** A leitura da ANP e da CMED está pronta, fora do site [m20]. A ANP
+  dá para comparar em quatro códigos de combustível; a CMED ainda não. SINAPI
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,

@@ -54,6 +54,7 @@ gravaram, então rode na ordem dos números.
 | `m17_verificacao_de_unidade` | Quantos preços a marca `unidade_a_conferir` alcança na carga local (peça de embalagem e lote com quantidade 1), sensibilidade aos limites e comparação com as causas lidas na medição 13, só do cache | Contagem |
 | `m18_ipca` | Série do número-índice do IPCA no IBGE: meses, continuidade, base, conferência com a variação mensal e a anual publicadas, defasagem da publicação e tempo de resposta | Contagem |
 | `m19_classificacao` | Classe de material inferida pela descrição (`observatorio/classificar.py`) contra a informada: divisão por compra em treino, validação e teste, comparação entre a consulta ao catálogo, a semelhança e as duas juntas, curva de precisão e cobertura, acerto por classe, trocas, conferências em itens sem código, tempo e memória. Relê do cache as medições 3, 5, 6, 8 e 13, sem rede, e grava o modelo em `dados/derivado/`. Leva cerca de seis minutos. Dois passos à parte: `planilha`, que grava o CSV para a conferência à mão, só em `dados/` ou fora de um repositório, e `avaliar`, que lê o CSV preenchido | Avaliação em amostra |
+| `m20_referencias` | Preços de referência da ANP (combustíveis) e da CMED (medicamentos): formatos, colunas, cobertura, conferência da agregação com a planilha oficial, a regra do CAP e o que dá para comparar com as compras do cache. Dois passos: `baixar` (rede, só `www.gov.br`), que guarda os arquivos em `dados/referencias/` com manifesto e não repete pedido, e `medir`, sem rede | Contagem |
 
 ## Desenho das amostras
 
