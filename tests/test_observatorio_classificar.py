@@ -340,7 +340,7 @@ def test_compras_da_mesma_licitacao_ficam_juntas():
         m19.juntar_compras([{"compra": "c1", "controle": "x"}, {"compra": "c1", "controle": "y"}])
 
 
-@pytest.mark.parametrize("controle", [None, ""])
+@pytest.mark.parametrize("controle", [None, "", "  "])
 def test_compras_sem_numero_de_controle_nao_viram_uma_so(controle):
     with pytest.raises(m19.Vazamento, match="sem número de controle"):
         m19.juntar_compras([{"compra": "c1", "controle": controle}, {"compra": "c2", "controle": controle}])
@@ -389,6 +389,9 @@ def test_intervalo_so_existe_quando_ha_acerto_e_erro():
         assert "ic95_da_precisao" not in m19._com_intervalo([(previsao(1, []), todas)] * 5)
     # Uma compra só, com acerto e erro: reamostrar uma compra devolve sempre ela mesma.
     assert "ic95_da_precisao" not in m19._com_intervalo([(previsao(1, []), 1), (previsao(1, []), 2)])
+    # Compras de tamanhos diferentes com a mesma taxa: qualquer sorteio dá 0,5.
+    mesma_taxa = [(previsao(1, [], compra), classe) for compra, vezes in (("c1", 1), ("c2", 2)) for classe in (1, 2) for _ in range(vezes)]
+    assert m19._com_intervalo(mesma_taxa) == {"compras": 2, "itens": 6, "inferidos": 6, "acertos": 3, "precisao": 0.5, "cobertura": 1.0}
 
 
 def test_classe_so_conta_como_precisa_quando_acerta_dos_dois_lados():
@@ -410,6 +413,13 @@ def test_novidade_separa_o_que_o_treino_ja_viu():
     # O número não conta: para o modelo, os dois primeiros textos são o mesmo.
     assert [(saida[nome]["visto_no_treino"]["acertos"], saida[nome]["novo"]["acertos"]) for nome in ("texto", "pdm", "unidade_compradora")] == [
         (1, 0), (1, 0), (0, 1)]
+
+
+@pytest.mark.parametrize("texto,visto", [("Caneta azul marcabeta", 1), ("Azul caneta", 0), ("Caneta", 0), ("Marcabeta", 0)])
+def test_palavra_que_o_modelo_nao_conhece_nao_faz_um_texto_novo(texto, visto):
+    teste = [{"longa": texto, "pdm": 8, "unidade": "u2", "compra": "c2"}]
+    saida = m19.por_novidade(teste, [previsao(1, [(1, 0.9)])], [], {("caneta", "azul")}, (0.5, 0.05))
+    assert saida["texto"]["visto_no_treino"]["itens"] == visto
 
 
 def test_curva_perde_cobertura_quando_o_limite_sobe():

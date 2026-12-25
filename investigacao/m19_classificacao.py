@@ -94,7 +94,7 @@ def juntar_compras(itens: list[dict]) -> list[dict]:
     """Compras com o mesmo número de controle do PNCP são a mesma licitação e ficam com uma chave só, a menor."""
     chave, controles = {}, defaultdict(set)
     for item in itens:
-        if not item["controle"]:
+        if not (item["controle"] or "").strip():
             raise Vazamento("Compra sem número de controle: não dá para saber se ela é a mesma licitação de outra")
         chave[item["controle"]] = min(chave.get(item["controle"], item["compra"]), item["compra"])
         controles[item["compra"]].add(item["controle"])
@@ -149,8 +149,8 @@ def desempenho(previsoes: list[Previsao], confianca: float, margem: float) -> di
 def _com_intervalo(decisoes: list[tuple[Previsao, int | None]]) -> dict:
     """O desempenho com o número de compras e o intervalo de 95% da precisão, que reamostra compras inteiras.
 
-    Quando tudo acerta, tudo erra ou só há uma compra com inferência, reamostrar repete o mesmo número: o intervalo sairia sem largura, e
-    fica de fora.
+    Quando todas as compras têm a mesma taxa de acerto, ou só há uma, reamostrar repete o mesmo número. O intervalo sem largura pareceria
+    certeza, e fica de fora.
     """
     por_compra = defaultdict(lambda: [0, 0])
     for previsao, classe in decisoes:
@@ -158,8 +158,10 @@ def _com_intervalo(decisoes: list[tuple[Previsao, int | None]]) -> dict:
             por_compra[previsao.compra][0] += classe == previsao.informada
             por_compra[previsao.compra][1] += 1
     conta = {"compras": len({previsao.compra for previsao, _ in decisoes}), **_contar(decisoes)}
-    if 0 < conta["acertos"] < conta["inferidos"] and len(por_compra) > 1:
-        conta["ic95_da_precisao"] = [round(limite, 4) for limite in intervalo_por_conglomerado([tuple(par) for par in por_compra.values()])]
+    if por_compra:
+        baixo, alto = intervalo_por_conglomerado([tuple(par) for par in por_compra.values()])
+        if baixo < alto:
+            conta["ic95_da_precisao"] = [round(baixo, 4), round(alto, 4)]
     return conta
 
 
@@ -382,12 +384,15 @@ def por_novidade(teste: list[dict], previsoes: list[Previsao], treino: list[dict
                  limites: tuple[float, float]) -> dict:
     """O teste separado pelo que o treino já tinha visto. É onde um acerto fácil demais aparece.
 
-    `textos` são todos os que entraram no modelo, com os nomes do catálogo. O texto do item é sempre o longo, também para a forma "sem o
-    nome": a pergunta é se a descrição inteira já estava lá. O que sobra sem o nome não coincidiu com nenhum texto do modelo.
+    `textos` são os do modelo, com os nomes do catálogo. Um item só é novo se diferir deles numa palavra que o modelo conhece: a que ele
+    descartou por vir de uma compra só não faz diferença. O texto do item é sempre o longo, também para a forma "sem o nome", porque a
+    pergunta é se a descrição inteira já estava lá. O que sobra sem o nome não coincidiu com nenhum texto do modelo.
     """
     vistos = {"texto": textos, "pdm": {item["pdm"] for item in treino},
               "unidade_compradora": {item["unidade"] for item in treino}}
-    chave = {"texto": lambda item: c.normalizar(item["longa"]), "pdm": lambda item: item["pdm"], "unidade_compradora": lambda item: item["unidade"]}
+    conhecidas = {palavra for palavras in textos for palavra in palavras}
+    chave = {"texto": lambda item: tuple(palavra for palavra in c.normalizar(item["longa"]) if palavra in conhecidas),
+             "pdm": lambda item: item["pdm"], "unidade_compradora": lambda item: item["unidade"]}
     decisoes = _decisoes(previsoes, *limites)
     return {nome: {rotulo: _com_intervalo([decisao for item, decisao in zip(teste, decisoes) if (chave[nome](item) in conjunto) is visto])
                    for rotulo, visto in (("visto_no_treino", True), ("novo", False))} for nome, conjunto in vistos.items()}
@@ -455,7 +460,7 @@ def main() -> None:
     # Daqui para baixo nada mais é escolhido.
     previsoes = prever_formas(modelo, teste)
     principal = previsoes[FORMA_PRINCIPAL]
-    textos = {c.normalizar(texto) for texto in [exemplo.texto for exemplo in exemplos] + [nome for nome, _ in nomes_usados]}
+    textos = {palavras for palavras, _ in modelo.documentos}
     classes = por_classe(principal, *limites, nomes_das_classes)
     usadas = {item["controle"] for item in treino + validacao}
     achados = itens_achados_na_pesquisa(m, sem_codigo)
