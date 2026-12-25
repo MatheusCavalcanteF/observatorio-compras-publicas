@@ -2,7 +2,7 @@
 
 Garante, para todos os scripts de medição:
 
-- só domínios do catálogo (`fontes.json`), sempre por HTTPS;
+- só domínios do catálogo (`fontes.json`), sempre por HTTPS, e só a pasta da fonte quando o servidor é compartilhado;
 - teto de requisições por fonte, contado em toda tentativa de rede;
 - intervalo mínimo entre chamadas;
 - parada na terceira resposta 429 ou 403 seguida da mesma fonte;
@@ -161,6 +161,8 @@ def carregar_catalogo(caminho: Path = CATALOGO) -> dict:
             "nome": fonte["nome"],
             "teto": int(fonte.get("teto", bruto["teto_padrao"])),
         }
+        if "caminho" in fonte:
+            fontes[fonte["dominio"].lower()]["caminho"] = fonte["caminho"]
     return {
         "intervalo": float(bruto["intervalo_segundos"]),
         "bloqueios": int(bruto["bloqueios_seguidos_para_parar"]),
@@ -200,6 +202,10 @@ class Coletor:
             raise DominioForaDoCatalogo(f"Só HTTPS é aceito: {url}")
         if partes.username or partes.password or dominio not in self.catalogo["fontes"]:
             raise DominioForaDoCatalogo(f"Domínio fora do catálogo de fontes: {dominio or url}")
+        # Num servidor de arquivos que muita gente usa, o domínio não diz de quem é o arquivo: vale só a pasta da fonte.
+        pasta, caminho = self.catalogo["fontes"][dominio].get("caminho", "/"), urllib.parse.unquote(partes.path)
+        if pasta != "/" and (not partes.path.startswith(pasta) or ".." in caminho or "%" in caminho or "\\" in caminho):
+            raise DominioForaDoCatalogo(f"Endereço fora da pasta da fonte no catálogo: {dominio}")
         return dominio
 
     # O teto de cada fonte fica em um arquivo próprio. Assim, dois scripts podem rodar ao mesmo

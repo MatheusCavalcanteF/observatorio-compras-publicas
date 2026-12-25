@@ -152,6 +152,38 @@ def test_redirecionamento_para_fora_do_catalogo_e_recusado(tmp_path):
     assert len(falso.chamadas) == 1
 
 
+DO_SERVIDOR_COMPARTILHADO = "https://arquivos.exemplo.com/fonte/dados/"
+
+
+def com_caminho(tmp_path, respostas=()):
+    coletor, falso = novo(tmp_path, respostas)
+    fontes = {**CATALOGO["fontes"], "arquivos.exemplo.com": {"nome": "Servidor compartilhado", "teto": 5, "caminho": "/fonte/dados/"}}
+    coletor.catalogo = {**CATALOGO, "fontes": fontes}
+    return coletor, falso
+
+
+@pytest.mark.parametrize("url", [
+    "https://arquivos.exemplo.com/", "https://arquivos.exemplo.com/outro/dados/a.zip", "https://arquivos.exemplo.com/fonte/dados",
+    "https://arquivos.exemplo.com/fonte/dados-de-outro/a.zip", DO_SERVIDOR_COMPARTILHADO + "../../outro/a.zip",
+    DO_SERVIDOR_COMPARTILHADO + "%2e%2e/%2e%2e/outro/a.zip", DO_SERVIDOR_COMPARTILHADO + "%252e%252e/outro/a.zip",
+    DO_SERVIDOR_COMPARTILHADO + "..%5coutro/a.zip"])
+def test_em_servidor_compartilhado_so_vale_a_pasta_da_fonte(tmp_path, url):
+    coletor, falso = com_caminho(tmp_path)
+    with pytest.raises(coleta.DominioForaDoCatalogo, match="fora da pasta"):
+        coletor.obter(url)
+    with pytest.raises(coleta.DominioForaDoCatalogo), coletor.fluxo(url):
+        pass
+    assert falso.chamadas == []
+
+
+def test_pasta_da_fonte_e_aceita_e_redirecionamento_para_fora_dela_nao(tmp_path):
+    coletor, falso = com_caminho(tmp_path, [(200, b"ok"), (302, {"Location": "/outro/b.zip"})])
+    assert coletor.obter(DO_SERVIDOR_COMPARTILHADO + "a.zip").corpo == b"ok"
+    with pytest.raises(coleta.DominioForaDoCatalogo, match="fora da pasta"):
+        coletor.obter(DO_SERVIDOR_COMPARTILHADO + "b.zip")
+    assert len(falso.chamadas) == 2
+
+
 def test_redirecionamento_dentro_do_catalogo_e_seguido_e_contado(tmp_path):
     coletor, falso = novo(tmp_path, [(301, {"Location": "/novo"}), (200, b"ok")])
     assert coletor.obter(URL).corpo == b"ok"
@@ -178,11 +210,16 @@ def test_catalogo_versionado_tem_os_tetos_combinados():
     da_medicao_23 = {"tcers.tc.br": 5, "sites.tcu.gov.br": 10, "certidoes.apps.tcu.gov.br": 5, "dados-abertos.apps.tcu.gov.br": 5,
                      "api.queridodiario.org.br": 10, "docs.queridodiario.ok.org.br": 5}
     assert {dominio: catalogo["fontes"][dominio]["teto"] for dominio in da_medicao_23} == da_medicao_23
+    da_medicao_24 = {"dadosabertos.saude.gov.br": 5, "s3.sa-east-1.amazonaws.com": 15}
+    assert {dominio: catalogo["fontes"][dominio]["teto"] for dominio in da_medicao_24} == da_medicao_24
+    # O servidor é de muitos donos: só a pasta do BPS, e nenhuma outra fonte precisa disso.
+    assert {dominio: fonte["caminho"] for dominio, fonte in catalogo["fontes"].items() if "caminho" in fonte} == {
+        "s3.sa-east-1.amazonaws.com": "/ckan.saude.gov.br/BPS/"}
     # Só sondagem, sem coleta.
     assert catalogo["fontes"]["veiculos.fipe.org.br"]["teto"] == 5
     demais = {d: f["teto"] for d, f in catalogo["fontes"].items()
               if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br", "arquivos.receitafederal.gov.br",
-                           "dadosabertos-download.cgu.gov.br", "veiculos.fipe.org.br", *da_medicao_23)}
+                           "dadosabertos-download.cgu.gov.br", "veiculos.fipe.org.br", *da_medicao_23, *da_medicao_24)}
     assert demais and set(demais.values()) == {30}
 
 
