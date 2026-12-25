@@ -9,6 +9,8 @@ não basta para isso, e a versão leva mais dois anexos:
 - `acervo-classes.json`: por classe, a coleta, o mês do cadastro e os totais que a fonte informou; por código e
   unidade, quantos fornecedores distintos há em cada classe sem nome; e se a versão foi feita com pedidos de retirada.
 
+O histórico de novidades vai no arquivo que o site já publica, `novidades.json` (`novidades.py`). Uma versão antiga pode não o ter.
+
 Tudo isso já é público no site. Quem ficou sem nome não tem identificador em lugar nenhum, nem um número no
 lugar dele: um número igual em duas linhas diria que elas são da mesma pessoa. Por isso a contagem de distintos
 vai pronta, por grupo, e não é refeita a partir das linhas. Também por isso não há total de distintos sem nome
@@ -39,7 +41,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from investigacao import privacidade as p
-from observatorio import exportar, precos
+from observatorio import exportar, novidades, precos
 from observatorio.fornecedores import CadastroDoMes, basicos_com_nome, mascarar_mantidas, reclassificar
 from observatorio.retiradas import Retiradas
 
@@ -184,7 +186,7 @@ def ler(pasta: Path, parquets: list[str], classes: dict, conciliacao: dict, sha2
     precos.marcar(linhas)
     origens, distintos = _ler_classes(classes)
     return exportar.Anterior(sha256, linhas, origens, distintos, {linha["pdm"]: linha for linha in conciliacao["por_pdm"]},
-                             classes["retiradas"])
+                             classes["retiradas"], antes=novidades.resumir(linhas))
 
 
 # ---------- junção ----------

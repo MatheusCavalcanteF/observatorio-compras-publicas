@@ -11,6 +11,7 @@ Dentro da pasta do site, em `dados/`:
   comparação com órgãos parecidos (`orgaos.py`);
 - `fornecedores.json` e `fornecedor/<cnpj>.json`: o índice das pessoas jurídicas que aparecem com nome, com a contagem de quem não
   aparece, e o que a página de cada uma mostra (`perfil_fornecedor.py`);
+- `novidades.json`: o que mudou em cada publicação, com o histórico da versão anterior (`novidades.py`);
 - `ipca.json`: a série usada para corrigir os preços, só na geração com `--ipca` (`ipca.py`);
 - `anp.json`: os resumos dos preços de bomba, só na geração com `--anp` (`referencias.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
@@ -45,6 +46,7 @@ from datetime import date
 from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -52,7 +54,7 @@ import pyarrow.parquet as pq
 from investigacao import estatistica
 from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, link_da_compra, por_mes
 from investigacao.texto import gerar_csv
-from observatorio import orgaos, perfil_fornecedor, precos, qualidade
+from observatorio import novidades, orgaos, perfil_fornecedor, precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
 from observatorio.ipca import Serie
 from observatorio.referencias import SerieDaAnp, comparar_grupo
@@ -131,6 +133,8 @@ class Anterior:
     `conciliacao` é a linha de cada PDM na conciliação que a versão publicou. Depois de juntada com uma coleta,
     só ficam as classes mantidas; `substituidas` são as outras e `perderam_o_nome`, a contagem de `mascarar_mantidas`.
     `com_retiradas` diz se a versão foi feita com pedidos de retirada, sem dizer quais.
+    `antes` são as contagens da versão inteira, com as classes que a coleta depois substitui, e `novidades`, o histórico que ela traz.
+    Uma versão antiga não tem histórico.
     """
     sha256: str
     linhas: list[dict]
@@ -140,6 +144,8 @@ class Anterior:
     com_retiradas: bool = False
     substituidas: frozenset[int] = frozenset()
     perderam_o_nome: dict[str, int] = field(default_factory=dict)
+    antes: dict = field(default_factory=lambda: novidades.resumir(()))
+    novidades: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -494,6 +500,7 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     dos_orgaos = gravar_orgaos(tratados, coleta_de, pasta, de_onde)
     registros_de.update(dos_orgaos)
     registros_de.update(gravar_fornecedores(tratados, {caminho.stem for caminho in dos_orgaos}, pasta, de_onde))
+    gravar_json(pasta / "dados" / "novidades.json", novidades.montar(tratados))
     if tratados.ipca:
         gravar_json(pasta / "dados" / "ipca.json", tratados.ipca.publicavel())
     if tratados.anp:
@@ -661,6 +668,23 @@ def _valores_do_json(valor):
         yield str(valor)
 
 
+def _textos_do_html(texto: str) -> list[str]:
+    leitor = _TextoDoHtml()
+    leitor.feed(texto)
+    leitor.close()
+    return leitor.trechos
+
+
+def _textos_do_xml(texto: str):
+    """Textos e atributos de cada elemento, já sem o escape. O conteúdo em HTML de um feed é lido como página."""
+    for elemento in ElementTree.fromstring(texto).iter():
+        yield from elemento.attrib.values()
+        yield from (parte for parte in (elemento.text, elemento.tail) if parte)
+        if elemento.get("type") == "html" and elemento.text:
+            yield from _textos_do_html(elemento.text)
+    yield texto  # o que a leitura descarta, como um comentário
+
+
 def textos_do_arquivo(caminho: Path):
     """Todos os textos de um arquivo gerado, valor a valor, como quem abre o arquivo leria."""
     if caminho.suffix == ".parquet":
@@ -675,10 +699,9 @@ def textos_do_arquivo(caminho: Path):
     elif caminho.suffix == ".csv":
         yield from (celula for linha in csv.reader(io.StringIO(texto, newline=""), delimiter=";") for celula in linha)
     elif caminho.suffix == ".html":
-        leitor = _TextoDoHtml()
-        leitor.feed(texto)
-        leitor.close()
-        yield from leitor.trechos
+        yield from _textos_do_html(texto)
+    elif caminho.suffix == ".xml":
+        yield from _textos_do_xml(texto)
     else:
         yield texto
 

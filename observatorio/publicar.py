@@ -6,11 +6,13 @@ terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
 Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE,
-TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
+TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE e GITHUB_REPOSITORY, que o runner já define.
 
 Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
 público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
 canal de erro é a página de issues do repositório.
+
+URL_BASE é o endereço público do site, para os links do feed de novidades. É opcional: sem ela, eles são relativos.
 
 RELEASE_ANTERIOR é a tag de uma versão já publicada. O fluxo baixa os anexos dela para `build/release-anterior`,
 o cruzamento confere de novo quem tem nome nela, e a geração mantém as classes que esta rodada não pediu. Vazia, o
@@ -46,7 +48,7 @@ from dataclasses import asdict, dataclass
 from types import ModuleType
 
 from investigacao.coleta import carregar_catalogo
-from observatorio import cnpj, coletar, gerar, ipca, referencias, site
+from observatorio import cnpj, coletar, gerar, ipca, novidades, referencias, site
 
 COLETA = coletar.RAIZ / "dados" / "coleta_workflow"
 IPCA = coletar.RAIZ / "dados" / "ipca_workflow.json"
@@ -72,7 +74,7 @@ class ParametroInvalido(ValueError):
 class Parametros:
     """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro, e `release_anterior`, quando o
     site sai só com as classes da rodada. `com_ipca` diz se os preços são corrigidos, e `com_anp`, se os combustíveis aparecem ao
-    lado do preço de bomba."""
+    lado do preço de bomba. `url_base` é None quando os links do feed são relativos."""
     classes: tuple[int, ...]
     mes_cnpj: str | None
     teto: int
@@ -84,6 +86,7 @@ class Parametros:
     release_anterior: str | None = None
     com_ipca: bool = True
     com_anp: bool = False
+    url_base: str | None = None
 
 
 # ---------- conferência ----------
@@ -150,6 +153,13 @@ def _endereco(ambiente: Mapping[str, str], nome: str, obrigatorio: bool) -> str 
         raise ParametroInvalido(f"{nome} precisa ser um endereço https simples") from None
 
 
+def _url_base(ambiente: Mapping[str, str]) -> str | None:
+    try:
+        return novidades.url_base_valida(ambiente.get("URL_BASE") or None)
+    except novidades.UrlInvalida:
+        raise ParametroInvalido("URL_BASE precisa ser o endereço https do site, com o domínio e as pastas") from None
+
+
 def _issues_do_repositorio(ambiente: Mapping[str, str]) -> str:
     repositorio = ambiente.get("GITHUB_REPOSITORY", "")
     if not _REPOSITORIO.fullmatch(repositorio):
@@ -173,7 +183,7 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
         classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
         publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
         canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior,
-        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"))
+        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente))
 
 
 # ---------- passos ----------
@@ -198,7 +208,8 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
                                "--classe", *map(str, parametros.classes)])],
         "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *das_classes])] if mes else [],
         "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []),
-                           *(["--anp", str(ANP)] if parametros.com_anp else []), "--saida", str(SITE), *canais])],
+                           *(["--anp", str(ANP)] if parametros.com_anp else []),
+                           *(["--url-base", parametros.url_base] if parametros.url_base else []), "--saida", str(SITE), *canais])],
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 

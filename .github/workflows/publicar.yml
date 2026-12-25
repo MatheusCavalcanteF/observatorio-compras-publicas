@@ -85,6 +85,7 @@ jobs:
       RELEASE_ANTERIOR: ${{ inputs.release_anterior }}
       CANAL_URL: ${{ vars.CANAL_URL }}
       CANAL_RETIRADA_URL: ${{ vars.CANAL_RETIRADA_URL }}
+      URL_BASE: ${{ vars.URL_BASE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -136,8 +137,8 @@ jobs:
       - name: Cruzar com o cadastro do CNPJ
         run: python -m observatorio.publicar cadastro
 
-      # observatorio.gerar, com --cnpj ou --sem-cadastro, --ipca, --anp, os canais e, se houver versão anterior,
-      # --base-release.
+      # observatorio.gerar, com --cnpj ou --sem-cadastro, --ipca, --anp, os canais, --url-base, se a variável URL_BASE
+      # existir, e --base-release, se houver versão anterior.
       - name: Gerar o site
         run: python -m observatorio.publicar gerar
 

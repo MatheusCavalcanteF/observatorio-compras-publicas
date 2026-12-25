@@ -25,7 +25,7 @@ Avisos e mensagens de erro trazem código, página e contagem, nunca o conteúdo
 Anexos de versão
 ----------------
 Entre uma publicação e outra, o acervo tratado fica em anexos de versão do GitHub. `preparar_release`
-separa os Parquet já mascarados, o manifesto e a conciliação, com um índice de tamanhos e SHA-256.
+separa os Parquet já mascarados, o manifesto, a conciliação e o histórico de novidades, com um índice de tamanhos e SHA-256.
 Anexo não tem pasta, então a classe e o ano vão no nome do arquivo. Dois anexos só existem na versão: o
 que a rodada seguinte precisa para manter as classes já publicadas (`acervo.py`). `verificar_release` confere
 uma pasta baixada sem precisar dos dados brutos. Ela diz se os arquivos estão íntegros e coerentes entre si,
@@ -55,7 +55,7 @@ import shutil
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -69,7 +69,7 @@ from investigacao.comum import PDM, PRECO_MATERIAL
 from investigacao.documento import cnpj_valido
 from investigacao.m05_precos import CriterioDesconhecido
 from investigacao.m15_cruzamento_do_cnpj import MedicaoInterrompida
-from observatorio import acervo, exportar, fornecedores, precos, retiradas
+from observatorio import acervo, exportar, fornecedores, novidades, precos, retiradas
 from observatorio.acervo import AcumuloInvalido, ReleaseInvalido, _natural
 
 VERSAO = 1
@@ -86,6 +86,7 @@ RELEASE = RAIZ / "build" / "release"
 INDICE = "release-manifesto.json"
 MANIFESTO = "dados/manifesto.json"
 CONCILIACAO = "dados/conciliacao.json"
+NOVIDADES = "dados/novidades.json"  # versão antiga não tem
 SO_NA_VERSAO = {f"acervo/{nome}": nome for nome in (acervo.CLASSES, acervo.COMPLEMENTO)}  # não existem no site
 # Limites dos anexos de versão do GitHub, lidos em 26/11/2026 (docs/plano.md).
 ANEXOS_POR_VERSAO = 1000
@@ -515,13 +516,13 @@ def carregar_carga(pasta: Path) -> exportar.Carga:
 
 def _nome_do_anexo(origem) -> str:
     """Nome sem pasta de um anexo. Só os arquivos já mascarados têm um."""
-    if origem in (MANIFESTO, CONCILIACAO):
+    if origem in (MANIFESTO, CONCILIACAO, NOVIDADES):
         return origem.removeprefix("dados/")
     if isinstance(origem, str) and origem in SO_NA_VERSAO:
         return SO_NA_VERSAO[origem]
     partes = _PARQUET.fullmatch(origem) if isinstance(origem, str) else None
     if not partes:
-        raise ReleaseInvalido("Há um arquivo que não é Parquet de classe e ano, manifesto nem conciliação")
+        raise ReleaseInvalido("Há um arquivo que não é Parquet de classe e ano, manifesto, conciliação nem histórico de novidades")
     return f"{partes[1]}-{partes[2]}.parquet"
 
 
@@ -553,9 +554,29 @@ def _conferir_fechada(conciliacao: dict) -> None:
 
 
 def _do_manifesto(manifesto: dict) -> dict[str, dict]:
-    """O que o manifesto do site declara e que vai para a versão: os Parquet e a conciliação."""
+    """O que o manifesto do site declara e que vai para a versão: os Parquet, a conciliação e o histórico de novidades."""
     return {nome: arquivo for nome, arquivo in _arquivos_declarados(manifesto, "arquivo").items()
-            if nome == CONCILIACAO or str(nome).startswith("dados/parquet/")}
+            if nome in (CONCILIACAO, NOVIDADES) or str(nome).startswith("dados/parquet/")}
+
+
+def _novidades_da_versao(pasta: Path) -> tuple[dict, ...]:
+    """O histórico que está na pasta de anexos, conferido, ou nenhum, se a versão é de antes dele."""
+    caminho = pasta / _nome_do_anexo(NOVIDADES)
+    if not caminho.is_file():
+        return ()
+    try:
+        return novidades.conferir(_ler_objeto(caminho, ReleaseInvalido, "O histórico de novidades"))
+    except novidades.NovidadesInvalidas as erro:
+        _recusar(str(erro), ReleaseInvalido)
+
+
+def _conferir_novidades(pasta: Path, tratados: exportar.Tratados) -> None:
+    """O histórico do site é o da versão anterior mais esta rodada. As séries do IPCA e da ANP não vêm até aqui: delas, vale o que ele diz."""
+    do_site = _novidades_da_versao(pasta)
+    esperado = novidades.acumular(novidades.entrada(tratados, do_site[0].get("ipca"), do_site[0].get("anp")),
+                                  tratados.anterior.novidades if tratados.anterior else ())
+    if list(do_site) != esperado["entradas"]:
+        raise ReleaseInvalido("O histórico de novidades do site não é o desta rodada com a versão anterior")
 
 
 def _conferir_tratamento(pasta: Path, tratados: exportar.Tratados) -> None:
@@ -583,9 +604,9 @@ def preparar_release(pasta_site: Path, destino: Path, tratados: exportar.Tratado
     _conferir_fechada(_ler_objeto(pasta_site / CONCILIACAO, ReleaseInvalido, "A conciliação do site"))
     declarados = _do_manifesto(manifesto)
     no_site = {caminho.relative_to(pasta_site).as_posix() for caminho in (pasta_site / "dados" / "parquet").rglob("*")
-               if caminho.is_file()} | {CONCILIACAO}
+               if caminho.is_file()} | {CONCILIACAO, NOVIDADES}
     if set(declarados) != no_site:
-        raise ReleaseInvalido("Os Parquet do site não são os que o manifesto declara")
+        raise ReleaseInvalido("Os arquivos do site não são os que o manifesto declara")
     anexos = len(declarados) + len(SO_NA_VERSAO) + 2  # mais o manifesto e o índice
     if anexos > ANEXOS_POR_VERSAO:
         raise ReleaseInvalido(f"{anexos} anexos passam do limite de {ANEXOS_POR_VERSAO} por versão")
@@ -609,6 +630,7 @@ def preparar_release(pasta_site: Path, destino: Path, tratados: exportar.Tratado
         exportar.gravar_json(nova / INDICE, indice)
         exportar.varrer(nova, tratados.fornecedores.guarda)
         _conferir_tratamento(nova, tratados)
+        _conferir_novidades(nova, tratados)
         verificar_release(nova)
         if destino.exists():
             destino.rmdir()
@@ -668,7 +690,8 @@ def verificar_release(pasta_release: Path) -> dict:
 
     Confere que os arquivos são só os declarados, com o tamanho e o SHA-256 do índice e do manifesto; que
     a conciliação está fechada e os Parquet, relidos, somam o que ela diz; que o complemento do acervo descreve os
-    mesmos registros; e que nada tem forma de CPF nem fornecedor fora da regra de mascaramento.
+    mesmos registros; que o histórico de novidades, se houver, tem a forma certa e termina neles; e que nada tem forma de CPF
+    nem fornecedor fora da regra de mascaramento.
     """
     pasta = Path(pasta_release)
     indice = _ler_objeto(pasta / INDICE, ReleaseInvalido, f"O índice {INDICE}")
@@ -700,6 +723,9 @@ def verificar_release(pasta_release: Path) -> dict:
     registros = _conferir_conteudo(pasta, _parquets_de(por_origem), conciliacao)
     if any(indice.get(campo) != manifesto.get(campo) for campo in _PROCEDENCIA) or indice.get("registros") != registros:
         raise ReleaseInvalido("A procedência ou a contagem de registros do índice não é a do manifesto")
+    historico = _novidades_da_versao(pasta)
+    if historico and (historico[0]["registros"], historico[0]["materiais"]) != (registros, len(conciliacao["por_pdm"])):
+        raise ReleaseInvalido("O histórico de novidades não descreve estes registros")
     exportar.varrer(pasta, fornecedores.Guarda())
     return indice
 
@@ -708,10 +734,11 @@ def carregar_base(pasta_release: Path) -> exportar.Anterior:
     """Uma versão anterior na forma que a geração usa. Nada dela é lido antes de `verificar_release` aprovar a pasta."""
     pasta = Path(pasta_release)
     indice = verificar_release(pasta)
-    return acervo.ler(pasta, _parquets_de(_arquivos_declarados(indice, "origem")),
+    lida = acervo.ler(pasta, _parquets_de(_arquivos_declarados(indice, "origem")),
                       _ler_objeto(pasta / acervo.CLASSES, ReleaseInvalido, acervo.CLASSES),
                       _ler_objeto(pasta / _nome_do_anexo(CONCILIACAO), ReleaseInvalido, "A conciliação"),
                       exportar.sha256(pasta / INDICE))
+    return replace(lida, novidades=_novidades_da_versao(pasta))
 
 
 def feita_com_retiradas(pasta_release: Path) -> bool:

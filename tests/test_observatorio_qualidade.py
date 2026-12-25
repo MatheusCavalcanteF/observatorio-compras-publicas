@@ -333,7 +333,8 @@ def test_pagina_sem_estilo_nem_script_embutido(pagina):
     politica, = [m["content"] for m in leitor.de("meta") if m.get("http-equiv") == "Content-Security-Policy"]
     assert politica == ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'")
     assert "<style" not in pagina and not re.search(r"<script(?![^>]* src=)", pagina)
-    assert [m["src"] for m in leitor.de("script")] == ["tema.js"] and [m["href"] for m in leitor.de("link")] == ["icone.svg", "estilo.css"]
+    assert [m["src"] for m in leitor.de("script")] == ["tema.js"] and [m["href"] for m in leitor.de("link")] == [
+        "icone.svg", "estilo.css", "feed.xml"]
     assert not [nome for _, atributos in leitor.marcas for nome in atributos if nome == "style" or nome.startswith("on")]
 
 

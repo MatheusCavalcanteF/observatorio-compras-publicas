@@ -293,7 +293,8 @@ def test_classe_pedida_que_volta_vazia_sai_do_acervo(tmp_path, a_mais_b):
 def test_base_toda_substituida_da_o_site_da_coleta_sozinha(tmp_path, so_a):
     segunda = publicar(tmp_path / "2", carga(NOVOS_DE_A, A), cadastro(), so_a.anexos)
     sozinha = publicar(tmp_path / "s", carga(NOVOS_DE_A, A), cadastro())
-    paginas = lambda rodada: {a.relative_to(rodada.site): a.read_bytes() for a in rodada.site.rglob("*.html")}
+    # As novidades de dados.html contam as duas publicações, e por isso ela fica fora da comparação.
+    paginas = lambda rodada: {a.relative_to(rodada.site): a.read_bytes() for a in rodada.site.rglob("*.html") if a.name != "dados.html"}
     assert da_classe(segunda, A) == da_classe(sozinha, A) and paginas(segunda) == paginas(sozinha)
 
 

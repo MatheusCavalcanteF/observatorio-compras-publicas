@@ -8,8 +8,9 @@ aceita estilo, script e imagem do próprio site.
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
 `material/<pdm>.html`, `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
 de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem), `fornecedor/<cnpj>.html` (o
-que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
-(regras e canal de erro).
+que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar e
+novidades) e `metodologia.html`
+(regras e canal de erro). O `feed.xml`, em Atom, avisa o que mudou em cada publicação.
 """
 from __future__ import annotations
 
@@ -18,13 +19,14 @@ import math
 import re
 from collections import Counter
 from pathlib import Path
+from xml.etree import ElementTree
 
 from investigacao import privacidade as p
 from investigacao.estatistica import MINIMO_PARA_REGRA
 from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, inteiro, reais
 from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
-from observatorio import orgaos, precos
+from observatorio import novidades, orgaos, precos
 from observatorio import perfil_fornecedor as perfil
 from observatorio import ipca as inflacao
 from observatorio import referencias as varejo
@@ -32,6 +34,7 @@ from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_Q
 from observatorio.qualidade import MINIMO_DE_REGISTROS, O_QUE_MEDE
 
 NOME = "Observatório de Compras Públicas"
+TITULO_DO_FEED = f"{NOME} — Novos dados"
 ESTATICOS = Path(__file__).with_name("estaticos")
 MAIORES_NA_INICIAL = 12
 MESES_NO_GRAFICO = 3
@@ -41,6 +44,7 @@ COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz tod
 ITENS_NA_PAGINA = 200  # códigos e unidades de um fornecedor, os com mais registros; o JSON dele traz todos
 COMPRADORES_NA_PAGINA = 200  # unidades que compraram de um fornecedor, as com mais registros; o JSON dele traz todas
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
+CLASSES_NA_NOVIDADE = 6  # na tabela da página; o feed e o JSON trazem todas
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
 
 _PDM = re.compile(r"[0-9]{1,10}")
@@ -152,6 +156,7 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
 <title>{e(titulo)}</title>
 <link rel="icon" href="{raiz}icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{raiz}estilo.css">
+<link rel="alternate" type="application/atom+xml" title="{TITULO_DO_FEED}" href="{raiz}feed.xml">
 <script src="{raiz}tema.js"></script>
 {fim}</head>
 <body>
@@ -166,6 +171,7 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
 </main>
 <footer class="rodape">
 <p>{procedencia}</p>
+<p><a href="{raiz}feed.xml">Avisos de novos dados</a>: qualquer leitor de RSS ou Atom acompanha as cargas novas, sem cadastro.</p>
 <p>Achou um erro ou quer pedir a retirada de um dado? <a href="{raiz}metodologia.html#reportar">Veja como avisar</a>.</p>
 </footer>
 </body>
@@ -741,7 +747,8 @@ def pagina_inicial(indice: dict) -> str:
 <p>{COBERTURA}</p>
 <p>Esta carga ainda é parcial: {plural(indice["registros"], "registro de preço", "registros de preço")} de
 {plural(len(materiais), "material", "materiais")}{f", de compras feitas entre {data(periodo[0])} e {data(periodo[1])}" if periodo else ""}.
-Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice["coleta_fim"])}</strong>.{de_antes}</p>
+Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice["coleta_fim"])}</strong>.{de_antes}
+<a href="dados.html#novidades">O que mudou nesta carga</a>.</p>
 <h2>Materiais com mais registros nesta carga</h2>
 {_tabela_de_materiais(maiores, "O número de registros reflete o que já foi coletado, não o tamanho da compra")}
 <p><a href="materiais.html">Ver os {inteiro(len(materiais))} materiais</a></p>'''
@@ -773,7 +780,122 @@ COLUNAS_EXPLICADAS = {
     "fornecedor_documento": "CNPJ, só de pessoa jurídica confirmada", "fornecedor_nome": "Razão social, só de pessoa jurídica confirmada"}
 
 
-def pagina_dos_dados(manifesto: dict, conciliacao: dict) -> str:
+def _enumerar(partes: list[str]) -> str:
+    return " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
+
+
+def _com_sinal(diferenca: int, singular: str, varios: str) -> str:
+    return f'{"+" if diferenca > 0 else "−"}{plural(abs(diferenca), singular, varios)}'
+
+
+def _quantas_classes(entrada: dict) -> str:
+    grupos = (("classes_novas", "classe nova", "classes novas"), ("classes_atualizadas", "classe atualizada", "classes atualizadas"),
+              ("classes_que_sairam", "classe que saiu", "classes que saíram"))
+    partes = [plural(len(entrada[campo]), singular, varios) for campo, singular, varios in grupos if entrada[campo]]
+    return _enumerar(partes) or "nenhuma classe com registros"
+
+
+def titulo_da_novidade(entrada: dict) -> str:
+    return f'{data(entrada["atualizado_em"])}: {_quantas_classes(entrada)}'
+
+
+def frases_da_novidade(entrada: dict) -> list[str]:
+    """O que mudou no acervo e quais séries foram usadas, em texto."""
+    antes, periodo, mantidas = entrada["versao_anterior"], entrada["periodo"], len(entrada["classes_mantidas"])
+    registros, materiais = plural(entrada["registros"], "registro", "registros"), plural(entrada["materiais"], "material", "materiais")
+    if antes and (antes["delta_registros"] or antes["delta_materiais"]):
+        dos_registros = f'passou de {inteiro(antes["registros"])} para {registros}' if antes["delta_registros"] else f"continua com {registros}"
+        dos_materiais = (f'{"" if antes["delta_registros"] else "passou "}de {inteiro(antes["materiais"])} para {materiais}'
+                         if antes["delta_materiais"] else f"continua com {materiais}")
+        frases = [f"O acervo {dos_registros} e {dos_materiais}."]
+    else:
+        frases = [f'O acervo {"continua com" if antes else "tem"} {registros} de {materiais}.']
+    if mantidas:
+        frases.append(plural(mantidas, "outra classe não foi coletada de novo e continua no site.",
+                             "outras classes não foram coletadas de novo e continuam no site."))
+    if periodo:
+        frases.append(f"Compras de {data(periodo[0])} a {data(periodo[1])}.")
+    if "ipca" in entrada:
+        frases.append(f'Preços corrigidos pelo IPCA para {mes_e_ano(entrada["ipca"]["referencia"])}.')
+    if "anp" in entrada:
+        frases.append(f'Combustíveis ao lado dos preços de bomba da ANP de {mes_e_ano(entrada["anp"]["mes_min"])} a '
+                      f'{mes_e_ano(entrada["anp"]["mes_max"])}.')
+    return frases
+
+
+def classes_da_novidade(entrada: dict) -> list[str]:
+    """Uma linha de texto por classe coletada na rodada."""
+    def linha(rotulo: str, classe: dict) -> str:
+        quantos = f'{plural(classe["registros"], "registro", "registros")} de {plural(classe["materiais"], "material", "materiais")}'
+        diferencas = [_com_sinal(classe[campo], singular, varios) for campo, singular, varios in (
+            ("delta_registros", "registro", "registros"), ("delta_materiais", "material", "materiais")) if classe.get(campo)]
+        if rotulo == "Saiu":
+            quantos = f"a fonte não devolveu mais registros dela, e antes eram {inteiro(classe['registros'])}"
+        elif "delta_registros" in classe:
+            quantos += f' ({_enumerar(diferencas) or "sem mudança na contagem"})'
+        return f'{rotulo}: classe {classe["classe"]}{", " + classe["nome"] if classe["nome"] else ""}, {quantos}.'
+
+    return [linha(rotulo, classe) for campo, rotulo in (("classes_novas", "Nova"), ("classes_atualizadas", "Atualizada"),
+                                                        ("classes_que_sairam", "Saiu")) for classe in entrada[campo]]
+
+
+def _novidades(entradas: tuple[dict, ...]) -> str:
+    """A seção de `dados.html`. Cada linha tem o endereço que o feed usa."""
+    linhas = []
+    for entrada in entradas:
+        classes, antes = classes_da_novidade(entrada), entrada["versao_anterior"]
+        mais = len(classes) - CLASSES_NA_NOVIDADE
+        detalhe = "".join(f"<small>{e(classe)}</small>" for classe in classes[:CLASSES_NA_NOVIDADE]) + (
+            f'<small>e mais {plural(mais, "classe", "classes")}, no arquivo</small>' if mais > 0 else "")
+        diferenca = antes["delta_registros"] if antes else 0
+        linhas.append([f'<span id="novidade-{e(entrada["id"])}">{data(entrada["atualizado_em"])}</span>',
+                       e(_quantas_classes(entrada)) + detalhe,
+                       inteiro(entrada["registros"]) + (f'<small>{_com_sinal(diferenca, "registro", "registros")}</small>' if diferenca else ""),
+                       inteiro(entrada["materiais"])])
+    return f'''<h2 id="novidades">Novidades</h2>
+<p>O que mudou em cada publicação, da mais nova para a mais antiga. Para saber quando entram dados novos, assine o
+<a href="feed.xml">feed Atom</a> em qualquer leitor de RSS ou Atom, sem cadastro. A mesma lista está em
+<a href="dados/novidades.json">JSON</a>, com até {novidades.MAXIMO_DE_ENTRADAS} publicações.</p>
+{tabela(["Coleta", "O que mudou", "Registros", "Materiais"], linhas, "A data é a do fim da coleta; a contagem é a do acervo inteiro", (2, 3),
+        "compacta")}
+'''
+
+
+# Sem o endereço público do site, os identificadores usam um esquema próprio para isso (RFC 4151): um domínio de quem publica e um ano.
+TAG_DO_FEED = "tag:matheuscavalcantef.github.io,2026:observatorio-compras-publicas"
+_FORA_DO_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")  # o XML 1.0 não aceita nem escapado
+
+
+def feed_de_novidades(entradas: tuple[dict, ...], url_base: str | None = None) -> str:
+    """O histórico em Atom 1.0 (RFC 4287). O texto da fonte é escapado pela biblioteca e, no conteúdo em HTML, também antes dela."""
+    raiz = f"{url_base}/" if url_base else ""
+
+    def filho(pai: ElementTree.Element, nome: str, texto: str | None = None, **atributos: str) -> None:
+        ElementTree.SubElement(pai, nome, atributos).text = None if texto is None else _FORA_DO_XML.sub("", texto)
+
+    feed = ElementTree.Element("feed", {"xmlns": "http://www.w3.org/2005/Atom", "xml:lang": "pt-BR"})
+    filho(feed, "id", f"{raiz}feed.xml" if url_base else TAG_DO_FEED)
+    filho(feed, "title", TITULO_DO_FEED)
+    filho(feed, "subtitle", "O que mudou em cada publicação dos preços pagos pelo poder público.")
+    filho(feed, "updated", max(entrada["atualizado_em"] for entrada in entradas))
+    filho(feed, "link", rel="self", type="application/atom+xml", href=f"{raiz}feed.xml")
+    filho(feed, "link", rel="alternate", type="text/html", href=f"{raiz}dados.html#novidades")
+    filho(ElementTree.SubElement(feed, "author"), "name", NOME)
+    for entrada in entradas:
+        da_entrada, endereco = ElementTree.SubElement(feed, "entry"), f'{raiz}dados.html#novidade-{entrada["id"]}'
+        frases, classes = " ".join(frases_da_novidade(entrada)), classes_da_novidade(entrada)
+        filho(da_entrada, "id", endereco if url_base else f'{TAG_DO_FEED}/novidade/{entrada["id"]}')
+        filho(da_entrada, "title", titulo_da_novidade(entrada))
+        filho(da_entrada, "updated", entrada["atualizado_em"])
+        filho(da_entrada, "link", rel="alternate", type="text/html", href=endereco)
+        filho(da_entrada, "summary", frases, type="text")
+        lista = f'<ul>{"".join(f"<li>{e(classe)}</li>" for classe in classes)}</ul>' if classes else ""
+        filho(da_entrada, "content", f"<p>{e(frases)}</p>{lista}", type="html")
+    ElementTree.indent(feed, " ")
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n{ElementTree.tostring(feed, encoding="unicode")}\n'
+
+
+def pagina_dos_dados(manifesto: dict, conciliacao: dict, entradas: tuple[dict, ...]) -> str:
     parquet = [arquivo for arquivo in manifesto["arquivos"] if arquivo["arquivo"].endswith(".parquet")]
     linhas = [[f'{int(a["classe"])}, {e(a["nome_da_classe"])}', "sem data" if a["ano"] == "sem-data" else e(a["ano"]),
                inteiro(a["registros"]), tamanho(a["bytes"]),
@@ -802,11 +924,13 @@ fornecedores mascarados.</p>
 <p>O <a href="dados/manifesto.json">manifesto</a> traz o tamanho e o SHA-256 de cada arquivo, para conferir o que você baixou.
 A <a href="dados/conciliacao.json">conciliação</a> mostra, por material, que os {inteiro(conciliacao["registros_de_entrada"])}
 registros coletados são os {inteiro(conciliacao["registros_gravados"])} gravados, com a mesma soma de preço vezes quantidade.
-O CSV de cada material está na página dele.</p>
+O CSV de cada material está na página dele. As <a href="#novidades">novidades</a> dizem o que mudou em cada publicação, e o
+<a href="feed.xml">feed Atom</a> avisa quando entram dados novos.</p>
 {do_ipca}{da_anp}{classes}<h2>Arquivos</h2>
 {tabela(["Classe", "Ano", "Registros", "Tamanho", "Arquivo"], linhas, "Arquivos Parquet por classe e ano", (2, 3), texto=(0,))}
 <h2>Colunas</h2>
-{tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}'''
+{tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}
+{_novidades(entradas)}'''
     return pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
 
 
@@ -1489,17 +1613,18 @@ def _ler(caminho: Path):
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
-def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None) -> int:
+def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None) -> int:
     """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas."""
     canal = canal_valido(canal)
     canal_retirada = canal_valido(canal_retirada)
-    dados = pasta / "dados"
+    url_base, dados = novidades.url_base_valida(url_base), pasta / "dados"
+    entradas = novidades.conferir(_ler(dados / "novidades.json"))
     indice, manifesto, conciliacao, qualidade, dos_orgaos, dos_fornecedores = (
         _ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao", "qualidade", "orgaos", "fornecedores"))
     paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
                "orgaos.html": pagina_dos_orgaos(dos_orgaos), "fornecedores.html": pagina_dos_fornecedores(dos_fornecedores),
                "qualidade.html": pagina_da_qualidade(qualidade),
-               "dados.html": pagina_dos_dados(manifesto, conciliacao),
+               "dados.html": pagina_dos_dados(manifesto, conciliacao, entradas), "feed.xml": feed_de_novidades(entradas, url_base),
                "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada)}
     for material in indice["materiais"]:
         if not _PDM.fullmatch(material["pdm"]):

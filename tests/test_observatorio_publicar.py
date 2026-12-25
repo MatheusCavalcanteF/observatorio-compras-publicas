@@ -247,6 +247,26 @@ def test_com_a_anp_so_mudam_o_passo_dela_e_a_geracao():
         passo: sem[passo] for passo in sem if passo not in ("anp", "gerar")}  # os anexos não têm nada dela
 
 
+def test_endereco_do_site_e_opcional_e_so_vai_para_a_geracao():
+    """Sem a variável no repositório, o runner passa um texto vazio, e nada muda."""
+    sem, vazio = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "URL_BASE": ""})
+    com = _argumentos({**PUBLICACAO, "URL_BASE": "https://Exemplo.github.io/observatorio/"})
+    assert sem == vazio and "--url-base" not in str(sem)
+    (_, da_geracao), = com["gerar"]
+    inicio = da_geracao.index("--url-base")
+    assert da_geracao[inicio + 1] == "https://exemplo.github.io/observatorio"
+    assert da_geracao[:inicio] + da_geracao[inicio + 2:] == sem["gerar"][0][1]
+    assert {passo: com[passo] for passo in com if passo != "gerar"} == {passo: sem[passo] for passo in sem if passo != "gerar"}
+
+
+@pytest.mark.parametrize("endereco", ["http://exemplo.org", "javascript:alert(1)", "exemplo.org", "https://exemplo.org/?a=1",
+                                      "https://exemplo.org/$(id)", "https://exemplo.org/\n::error::x", " https://exemplo.org"])
+def test_endereco_do_site_errado_para_a_rodada_sem_mostrar_o_valor(endereco, capsys):
+    assert publicar.main(["ipca"], {**PUBLICACAO, "URL_BASE": endereco}) == coletar.SAIDA_ERRO
+    erro = capsys.readouterr().err
+    assert "URL_BASE" in erro and endereco.strip() not in erro and "::" not in erro
+
+
 def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
     base = ["--base-release", str(publicar.RELEASE_ANTERIOR)]
     sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"})
@@ -277,7 +297,7 @@ def test_validar_mostra_os_parametros_aceitos(capsys):
     assert json.loads(capsys.readouterr().out) == {
         "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
         "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True,
-        "com_anp": False}
+        "com_anp": False, "url_base": None}
 
 
 @pytest.mark.parametrize("passo", ["validar", *publicar.PASSOS])

@@ -523,14 +523,15 @@ def test_classe_mantida_e_corrigida_de_novo_com_a_serie_da_rodada(tmp_path, da_b
 
 
 def test_anexos_da_versao_nao_dependem_da_serie(tmp_path):
-    """preparar-release dispensa --ipca: fora o manifesto do site, os anexos são os mesmos com e sem ela."""
+    """preparar-release dispensa --ipca: fora o manifesto e as novidades, que dizem se ela foi usada, os anexos são os mesmos."""
     tratados = gerar.tratar(carga(REGISTROS_DE_A, A), cadastro())
     for nome, com in (("com", serie()), ("sem", None)):
         gerado(tmp_path / f"s-{nome}", carga(REGISTROS_DE_A, A), com=com)
         coletar.preparar_release(tmp_path / f"s-{nome}", tmp_path / nome, tratados)
         assert coletar.verificar_release(tmp_path / nome)["registros"] == 58
     com, sem = ({a.name: a.read_bytes() for a in (tmp_path / nome).iterdir()} for nome in ("com", "sem"))
-    assert com.keys() == sem.keys() and {nome for nome in com if com[nome] != sem[nome]} == {"manifesto.json", "release-manifesto.json"}
+    assert com.keys() == sem.keys() and {nome for nome in com if com[nome] != sem[nome]} == {
+        "manifesto.json", "release-manifesto.json", "novidades.json"}
     assert not [nome for nome in com if "ipca" in nome]
 
 

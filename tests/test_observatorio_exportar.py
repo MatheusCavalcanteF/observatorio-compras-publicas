@@ -258,7 +258,7 @@ def test_soma_acima_de_dez_bilhoes_nao_e_tomada_por_cpf(tmp_path):
     tratados = exportar.tratar(carga, ficticio.cadastro())
     conciliacao = exportar.gravar_dados(tratados, tmp_path)
     assert len(conciliacao["valor_gravado"].split(".")[0]) == 11
-    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 10
+    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 11
 
 
 def test_varredura_aceita_o_que_pode_sair(tmp_path):

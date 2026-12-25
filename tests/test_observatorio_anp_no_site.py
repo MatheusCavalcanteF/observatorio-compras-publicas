@@ -348,7 +348,8 @@ REGISTROS = [*(compra(9000 + n, precoUnitario=6.0 + n / 10) for n in range(1, 7)
              glp(9011, 13.0), glp(9012, 45.0, 480.0),
              *ficticio.registros()[:30]]
 SO_COM_A_ANP = {"dados/anp.json"}
-MUDAM = {"dados.html", "metodologia.html", "dados/manifesto.json", "dados/pdm/19737.json", "material/19737.html"}
+MUDAM = {"dados.html", "metodologia.html", "feed.xml", "dados/novidades.json", "dados/manifesto.json", "dados/pdm/19737.json",
+         "material/19737.html"}
 
 
 @pytest.fixture(scope="module")
