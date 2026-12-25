@@ -28,6 +28,11 @@ on:
         required: false
         default: false
         type: boolean
+      incluir_anp:
+        description: Mostrar os combustíveis ao lado do preço de bomba da ANP (até 30 pedidos à ANP)
+        required: false
+        default: false
+        type: boolean
       teto_requisicoes:
         description: Máximo de requisições ao Compras.gov.br nesta rodada
         required: false
@@ -72,6 +77,7 @@ jobs:
       MES_CNPJ: ${{ inputs.mes_cnpj }}
       SEM_CADASTRO: ${{ inputs.sem_cadastro }}
       SEM_IPCA: ${{ inputs.sem_ipca }}
+      INCLUIR_ANP: ${{ inputs.incluir_anp }}
       TETO_REQUISICOES: ${{ inputs.teto_requisicoes }}
       PUBLICAR_SITE: ${{ inputs.publicar_site }}
       PUBLICAR_RELEASE: ${{ inputs.publicar_release }}
@@ -116,6 +122,11 @@ jobs:
       - name: Baixar a série do IPCA
         run: python -m observatorio.publicar ipca
 
+      # observatorio.referencias baixar-anp, com os últimos semestres e os meses depois deles. Para nas mesmas condições do
+      # passo anterior. Sem incluir_anp, que é o padrão, não faz nenhum pedido.
+      - name: Baixar os preços de bomba da ANP
+        run: python -m observatorio.publicar anp
+
       # observatorio.coletar coletar, com as classes e o teto pedidos.
       - name: Coletar as classes
         run: python -m observatorio.publicar coletar
@@ -125,7 +136,8 @@ jobs:
       - name: Cruzar com o cadastro do CNPJ
         run: python -m observatorio.publicar cadastro
 
-      # observatorio.gerar, com --cnpj ou --sem-cadastro, --ipca, os canais e, se houver versão anterior, --base-release.
+      # observatorio.gerar, com --cnpj ou --sem-cadastro, --ipca, --anp, os canais e, se houver versão anterior,
+      # --base-release.
       - name: Gerar o site
         run: python -m observatorio.publicar gerar
 

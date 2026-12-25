@@ -5,8 +5,8 @@ novo antes de fazer qualquer coisa e chama os outros programas do pacote com uma
 terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz o nome da variável, nunca o
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
-Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE, TAG_RELEASE,
-RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
+Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE,
+TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL e GITHUB_REPOSITORY, que o runner já define.
 
 Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
 público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
@@ -24,8 +24,12 @@ A série do IPCA é o primeiro pedido da rodada, e um só. Se o IBGE não respon
 ali, antes de gastar pedido às outras fontes: o site não perde os valores corrigidos sem alguém decidir. Para publicar assim
 mesmo, só com os valores da época, SEM_IPCA.
 
-Passos, na ordem: validar, ipca (rede), coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta fica em
-`dados/coleta_workflow`, a série em `dados/ipca_workflow.json`, o site em `build/site` e os anexos em `build/release`.
+Os preços de bomba da ANP só entram com INCLUIR_ANP. Eles vêm logo depois do IPCA, pelo mesmo motivo: se a ANP não responde ou
+um arquivo não segue o contrato, a rodada para antes das outras fontes, e quem dispara pode repetir sem eles.
+
+Passos, na ordem: validar, ipca (rede), anp (rede), coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta
+fica em `dados/coleta_workflow`, a série do IPCA em `dados/ipca_workflow.json`, os arquivos da ANP em `dados/anp_workflow` e os
+resumos deles em `dados/anp_workflow.json`, o site em `build/site` e os anexos em `build/release`.
 
 Rodar: python -m observatorio.publicar validar
 """
@@ -42,10 +46,11 @@ from dataclasses import asdict, dataclass
 from types import ModuleType
 
 from investigacao.coleta import carregar_catalogo
-from observatorio import cnpj, coletar, gerar, ipca, site
+from observatorio import cnpj, coletar, gerar, ipca, referencias, site
 
 COLETA = coletar.RAIZ / "dados" / "coleta_workflow"
 IPCA = coletar.RAIZ / "dados" / "ipca_workflow.json"
+ANP = coletar.RAIZ / "dados" / "anp_workflow.json"  # os arquivos baixados ficam na pasta de mesmo nome
 SITE = coletar.RAIZ / "build" / "site"
 RELEASE = coletar.RELEASE
 RELEASE_ANTERIOR = coletar.RAIZ / "build" / "release-anterior"
@@ -66,7 +71,8 @@ class ParametroInvalido(ValueError):
 @dataclass(frozen=True)
 class Parametros:
     """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro, e `release_anterior`, quando o
-    site sai só com as classes da rodada. `com_ipca` diz se os preços são corrigidos."""
+    site sai só com as classes da rodada. `com_ipca` diz se os preços são corrigidos, e `com_anp`, se os combustíveis aparecem ao
+    lado do preço de bomba."""
     classes: tuple[int, ...]
     mes_cnpj: str | None
     teto: int
@@ -77,6 +83,7 @@ class Parametros:
     canal_retirada: str | None
     release_anterior: str | None = None
     com_ipca: bool = True
+    com_anp: bool = False
 
 
 # ---------- conferência ----------
@@ -166,13 +173,14 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
         classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
         publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
         canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior,
-        com_ipca=not _trava(ambiente, "SEM_IPCA"))
+        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"))
 
 
 # ---------- passos ----------
 
-PASSOS = ("ipca", "coletar", "cadastro", "gerar", "preparar-release")
-DISPENSADOS = {"ipca": "Geração sem a série do IPCA: só valores da época", "cadastro": "Geração sem cadastro: nada a buscar na Receita"}
+PASSOS = ("ipca", "anp", "coletar", "cadastro", "gerar", "preparar-release")
+DISPENSADOS = {"ipca": "Geração sem a série do IPCA: só valores da época",
+               "anp": "Geração sem os preços de bomba da ANP: nada a baixar", "cadastro": "Geração sem cadastro: nada a buscar na Receita"}
 
 
 def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[str]]]]:
@@ -185,10 +193,12 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
         canais += ["--canal-retirada", parametros.canal_retirada]
     return {
         "ipca": [(ipca, ["baixar", "--saida", str(IPCA)])] if parametros.com_ipca else [],
+        "anp": [(referencias, ["baixar-anp", "--pasta", str(ANP.with_suffix("")), "--saida", str(ANP)])] if parametros.com_anp else [],
         "coletar": [(coletar, ["coletar", "--pasta", str(COLETA), "--teto", str(parametros.teto),
                                "--classe", *map(str, parametros.classes)])],
         "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *das_classes])] if mes else [],
-        "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []), "--saida", str(SITE), *canais])],
+        "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []),
+                           *(["--anp", str(ANP)] if parametros.com_anp else []), "--saida", str(SITE), *canais])],
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 
@@ -204,7 +214,7 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if passo == "validar":
         print(json.dumps(asdict(parametros), ensure_ascii=False, indent=1))
         return 0
-    if passo in ("ipca", "coletar") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
+    if passo in ("ipca", "anp", "coletar") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
         print("A versão anterior foi feita com pedidos de retirada, e o arquivo deles não existe aqui. Rode a coleta e a geração na "
               "máquina que o tem, com --retiradas", file=sys.stderr)
         return coletar.SAIDA_ERRO

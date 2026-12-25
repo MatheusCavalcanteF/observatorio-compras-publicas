@@ -9,8 +9,9 @@ import pytest
 
 from investigacao import coleta
 from investigacao import privacidade as p
-from observatorio import cnpj, coletar, ipca, publicar
+from observatorio import cnpj, coletar, ipca, publicar, referencias
 from tests import ficticio
+from tests.test_observatorio_anp_no_site import Anp
 from tests.test_observatorio_cnpj import CPF_DE_SOCIO, MES, Receita, empresa, socio, zipado
 from tests.test_observatorio_coletar import Fonte, _textos
 from tests.test_observatorio_ipca import Ibge
@@ -19,8 +20,9 @@ ISSUES = "https://github.com/exemplo/observatorio/issues"
 FORMULARIO = "https://formulario.exemplo.org/retirada?id=1"
 
 # O que o runner entrega quando o formulário sai com os valores padrão e as variáveis do repositório não existem.
-ENSAIO = {"CLASSES": "2340", "MES_CNPJ": MES, "SEM_CADASTRO": "false", "SEM_IPCA": "false", "TETO_REQUISICOES": "200", "PUBLICAR_SITE": "false",
-          "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "", "RELEASE_ANTERIOR": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
+ENSAIO = {"CLASSES": "2340", "MES_CNPJ": MES, "SEM_CADASTRO": "false", "SEM_IPCA": "false", "INCLUIR_ANP": "false",
+          "TETO_REQUISICOES": "200", "PUBLICAR_SITE": "false", "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "",
+          "RELEASE_ANTERIOR": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
           "GITHUB_REPOSITORY": "exemplo/observatorio"}
 PUBLICACAO = {**ENSAIO, "PUBLICAR_SITE": "true", "PUBLICAR_RELEASE": "true", "TAG_RELEASE": "dados-2026-12-23",
               "CANAL_URL": ISSUES, "CANAL_RETIRADA_URL": FORMULARIO}
@@ -39,7 +41,8 @@ def sem_rede(monkeypatch):
 def test_ensaio_usa_as_issues_do_repositorio_e_dispensa_o_canal_de_retirada():
     parametros = publicar.conferir(ENSAIO)
     assert parametros == publicar.Parametros(classes=(2340,), mes_cnpj=MES, teto=200, publicar_site=False, publicar_release=False,
-                                             tag=None, canal=ISSUES, canal_retirada=None, release_anterior=None, com_ipca=True)
+                                             tag=None, canal=ISSUES, canal_retirada=None, release_anterior=None, com_ipca=True,
+                                             com_anp=False)
 
 
 def test_publicacao_com_os_dois_canais_e_tag():
@@ -110,7 +113,12 @@ def test_sem_ipca_e_uma_escolha_de_quem_dispara():
     assert publicar.conferir({**PUBLICACAO, "SEM_IPCA": "true"}).com_ipca is False
 
 
-@pytest.mark.parametrize("nome", ["SEM_CADASTRO", "SEM_IPCA", "PUBLICAR_SITE", "PUBLICAR_RELEASE"])
+def test_anp_so_entra_se_pedida():
+    assert publicar.conferir(PUBLICACAO).com_anp is False
+    assert publicar.conferir({**ENSAIO, "INCLUIR_ANP": "true"}).com_anp is True
+
+
+@pytest.mark.parametrize("nome", ["SEM_CADASTRO", "SEM_IPCA", "INCLUIR_ANP", "PUBLICAR_SITE", "PUBLICAR_RELEASE"])
 @pytest.mark.parametrize("valor", ["", "True", "1", "sim", "true\n", "false; id"])
 def test_trava_que_nao_e_true_nem_false_e_recusada(nome, valor):
     with pytest.raises(publicar.ParametroInvalido, match=nome):
@@ -203,7 +211,7 @@ def _argumentos(ambiente: dict) -> dict[str, list[tuple[str, list[str]]]]:
 def test_comandos_com_cadastro_e_os_dois_canais():
     do_mes = ["--cnpj", str(cnpj.pasta_do_mes(MES))]
     assert _argumentos({**PUBLICACAO, "CLASSES": "7510 8110"}) == {
-        "ipca": [("observatorio.ipca", ["baixar", "--saida", str(publicar.IPCA)])],
+        "ipca": [("observatorio.ipca", ["baixar", "--saida", str(publicar.IPCA)])], "anp": [],
         "coletar": [("observatorio.coletar", ["coletar", "--pasta", str(publicar.COLETA), "--teto", "200", "--classe", "7510", "8110"])],
         "cadastro": [("observatorio.cnpj", ["baixar", "--mes", MES]),
                      ("observatorio.cnpj", ["atualizar-socios", "--mes", MES, *DA_COLETA])],
@@ -229,6 +237,16 @@ def test_sem_ipca_nao_ha_pedido_ao_ibge_nem_correcao():
     assert "ipca" not in str(com["preparar-release"])  # os anexos não têm nada da série
 
 
+def test_com_a_anp_so_mudam_o_passo_dela_e_a_geracao():
+    sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "INCLUIR_ANP": "true"})
+    assert com["anp"] == [("observatorio.referencias", ["baixar-anp", "--pasta", str(publicar.ANP.with_suffix("")), "--saida", str(publicar.ANP)])]
+    (_, da_geracao), = com["gerar"]
+    inicio = da_geracao.index("--anp")
+    assert da_geracao[inicio + 1] == str(publicar.ANP) and da_geracao[:inicio] + da_geracao[inicio + 2:] == sem["gerar"][0][1]
+    assert {passo: com[passo] for passo in com if passo not in ("anp", "gerar")} == {
+        passo: sem[passo] for passo in sem if passo not in ("anp", "gerar")}  # os anexos não têm nada dela
+
+
 def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
     base = ["--base-release", str(publicar.RELEASE_ANTERIOR)]
     sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"})
@@ -247,6 +265,7 @@ def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
 
 def test_a_coleta_bruta_fica_em_dados_e_as_saidas_fora_dela():
     assert publicar.IPCA == coletar.RAIZ / "dados" / "ipca_workflow.json" == ipca._conferir_saida(publicar.IPCA)
+    assert publicar.ANP == coletar.RAIZ / "dados" / "anp_workflow.json"
     assert publicar.COLETA == coletar.RAIZ / "dados" / "coleta_workflow" == coletar._conferir_pasta(publicar.COLETA)
     assert (publicar.SITE, publicar.RELEASE) == (coletar.RAIZ / "build" / "site", coletar.RAIZ / "build" / "release")
 
@@ -257,7 +276,8 @@ def test_validar_mostra_os_parametros_aceitos(capsys):
     assert publicar.main(["validar"], PUBLICACAO) == 0
     assert json.loads(capsys.readouterr().out) == {
         "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
-        "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True}
+        "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True,
+        "com_anp": False}
 
 
 @pytest.mark.parametrize("passo", ["validar", *publicar.PASSOS])
@@ -279,20 +299,24 @@ def test_comando_que_falha_interrompe_o_passo(capsys, monkeypatch):
 
 @pytest.fixture
 def runner(tmp_path, monkeypatch):
-    """As três fontes em memória e as pastas do fluxo dentro de tmp_path."""
-    compras, receita, ibge = Fonte(), Receita(), Ibge()
-    por_dominio = {coletar.DOMINIO: compras, ipca.DOMINIO: ibge, cnpj.DOMINIO: receita.transporte}
+    """As quatro fontes em memória e as pastas do fluxo dentro de tmp_path."""
+    compras, receita, ibge, anp = Fonte(), Receita(), Ibge(), Anp()
+    por_dominio = {coletar.DOMINIO: compras, ipca.DOMINIO: ibge, cnpj.DOMINIO: receita.transporte, referencias.DOMINIO: anp.pagina}
 
     def transporte(url, *resto, **pedido):
         return por_dominio[urlsplit(url).hostname](url, *resto, **pedido)
     monkeypatch.setattr(coletar, "transporte_urllib", transporte)
-    monkeypatch.setattr(coletar, "transporte_em_fluxo_urllib", receita.em_fluxo)
+
+    def em_fluxo(url, *resto):
+        return (anp if urlsplit(url).hostname == referencias.DOMINIO else receita).em_fluxo(url, *resto)
+    monkeypatch.setattr(coletar, "transporte_em_fluxo_urllib", em_fluxo)
     monkeypatch.setattr(coletar.time, "sleep", lambda segundos: None)
     monkeypatch.setattr(cnpj, "PASTA_DESTINO", tmp_path / "cnpj")
     monkeypatch.setattr(cnpj.shutil, "disk_usage", lambda pasta: namedtuple("uso", "total used free")(10**12, 0, 10**12))
-    for nome, pasta in (("IPCA", "ipca.json"), ("COLETA", "coleta"), ("SITE", "site"), ("RELEASE", "release"), ("RELEASE_ANTERIOR", "release-anterior")):
+    for nome, pasta in (("IPCA", "ipca.json"), ("ANP", "anp.json"), ("COLETA", "coleta"), ("SITE", "site"), ("RELEASE", "release"),
+                        ("RELEASE_ANTERIOR", "release-anterior")):
         monkeypatch.setattr(publicar, nome, tmp_path / pasta)
-    return namedtuple("Runner", "pasta compras receita ibge")(tmp_path, compras, receita, ibge)
+    return namedtuple("Runner", "pasta compras receita ibge anp")(tmp_path, compras, receita, ibge, anp)
 
 
 def _rodar_o_job(ambiente: dict, pasta) -> None:
@@ -334,6 +358,30 @@ def test_ibge_que_falha_para_a_rodada_antes_das_outras_fontes(runner, capsys, fa
     _rodar_o_job({**PUBLICACAO, "CLASSES": "7510", "SEM_IPCA": "true"}, runner.pasta)
     assert len(runner.ibge.pedidos) == pedidos and "sem a série do IPCA" in capsys.readouterr().err
     assert "IPCA" not in (runner.pasta / "site" / "material" / "500.html").read_text(encoding="utf-8")
+
+
+def test_rodada_com_a_anp_de_ponta_a_ponta(runner, capsys):
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510", "INCLUIR_ANP": "true"}, runner.pasta)
+    capsys.readouterr()
+    assert runner.anp.pedidos and (runner.pasta / "site" / "dados" / "anp.json").is_file()
+    assert 'id="anp"' in (runner.pasta / "site" / "metodologia.html").read_text(encoding="utf-8")
+    assert not [a.name for a in (runner.pasta / "release").iterdir() if "anp" in a.name]
+    assert not runner.anp.segredos_em(_textos(runner.pasta / "site"))
+
+
+def test_sem_pedir_nao_ha_pedido_a_anp(runner, capsys):
+    _rodar_o_job({**PUBLICACAO, "CLASSES": "7510"}, runner.pasta)
+    assert runner.anp.pedidos == [] and "sem os preços de bomba" in capsys.readouterr().err
+    assert "ANP" not in _textos(runner.pasta / "site")
+
+
+@pytest.mark.parametrize("falha,codigo", [({"status": 500}, coletar.SAIDA_RETOMAVEL), ({"status": 403}, coletar.SAIDA_ERRO),
+                                          ({"status_do_arquivo": 404}, coletar.SAIDA_RETOMAVEL), ({"preco": "zero"}, coletar.SAIDA_ERRO)],
+                         ids=["fora-do-ar", "bloqueio", "arquivo-que-falta", "contrato"])
+def test_anp_que_falha_para_a_rodada_antes_das_outras_fontes(runner, capsys, falha, codigo):
+    vars(runner.anp).update(falha)
+    assert publicar.main(["anp"], {**PUBLICACAO, "INCLUIR_ANP": "true"}) == codigo and capsys.readouterr().err
+    assert not (runner.pasta / "anp.json").exists() and runner.compras.pedidos == [] and runner.receita.pedidos == []
 
 
 def test_ensaio_de_ponta_a_ponta_sem_cadastro(runner, capsys):
@@ -403,10 +451,11 @@ def test_versao_feita_com_retiradas_para_antes_da_rede(runner, capsys):
     runner.compras.pedidos.clear()
     capsys.readouterr()
     pedidos = len(runner.ibge.pedidos)
-    for passo in ("ipca", "coletar"):  # a série é o primeiro pedido da rodada: nem ela é baixada
-        assert publicar.main([passo], {**PUBLICACAO, "CLASSES": "7510", "RELEASE_ANTERIOR": "dados-1"}) == coletar.SAIDA_ERRO
+    for passo in ("ipca", "anp", "coletar"):  # a série é o primeiro pedido da rodada: nem ela é baixada
+        ambiente = {**PUBLICACAO, "CLASSES": "7510", "INCLUIR_ANP": "true", "RELEASE_ANTERIOR": "dados-1"}
+        assert publicar.main([passo], ambiente) == coletar.SAIDA_ERRO
         assert "--retiradas" in capsys.readouterr().err
-    assert runner.compras.pedidos == [] and len(runner.ibge.pedidos) == pedidos
+    assert runner.compras.pedidos == runner.anp.pedidos == [] and len(runner.ibge.pedidos) == pedidos
 
 
 def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):
