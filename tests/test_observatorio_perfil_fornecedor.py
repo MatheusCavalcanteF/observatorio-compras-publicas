@@ -203,7 +203,8 @@ def test_retirada_por_cnpj_tira_a_pagina_e_por_registro_tira_so_a_linha(tmp_path
     assert quem_tem_pagina(rodada) == {INDUSTRIA}
     da_industria = arquivo_de(rodada, INDUSTRIA)
     assert da_industria["registros"] == 7 and len(da_industria["compras_recentes"]) == 7
-    assert {c["classe"]: c["registros"] for c in indice_de(rodada)["sem_nome"]} == {p.SEM_CONFIRMACAO: 11}
+    # A distribuidora e o registro retirado da indústria, que conta à parte para não dizer de quem é.
+    assert indice_de(rodada)["sem_nome"] == [{"classe": p.SEM_CONFIRMACAO, "registros": 11, "fornecedores": None if com_base else 2}]
     assert segredos_em(tmp_path / "2", ("DISTRIBUIDORA", DISTRIBUIDORA)) == []
 
 
@@ -211,6 +212,12 @@ def test_quem_teve_todos_os_registros_retirados_nao_tem_pagina(tmp_path):
     registros = vendas(1, [10.0, 11.0]) + vendas(20, [12.0], **DA_INDUSTRIA)
     rodada = publicar(tmp_path, carga(registros, A), cadastro(), pedidos=Retiradas(registros=frozenset({1, 2}), pedidos=1))
     assert quem_tem_pagina(rodada) == {INDUSTRIA} and segredos_em(tmp_path, ("DISTRIBUIDORA", DISTRIBUIDORA)) == []
+
+
+def test_um_registro_retirado_conta_como_um_fornecedor_sem_nome(tmp_path):
+    rodada = publicar(tmp_path, carga(vendas(1, [10.0, 11.0]), A), cadastro(), pedidos=Retiradas(registros=frozenset({1}), pedidos=1))
+    assert quem_tem_pagina(rodada) == {DISTRIBUIDORA} and arquivo_de(rodada)["registros"] == 1
+    assert indice_de(rodada)["sem_nome"] == [{"classe": p.SEM_CONFIRMACAO, "registros": 1, "fornecedores": 1}]
 
 
 # ---------- classes mantidas de uma versão anterior ----------
@@ -268,9 +275,10 @@ def test_resumo_de_um_fornecedor():
         {"uasg": "100001", "nome": "UNIDADE 100001", "esfera": "F", "uf": "PA", "registros": 6, "pagina": True},
         {"uasg": "100002", "nome": "UNIDADE 100002", "esfera": "E", "uf": "SP", "registros": 1, "pagina": False}]
     agua, exemplo = dele["itens"]
-    assert (agua["material"], agua["periodo"], agua["do_fornecedor"]) == ("ÁGUA", None, {"precos": 1, "mediana": 7.0})
-    assert exemplo["registros"] == 7 and exemplo["do_fornecedor"] == {"precos": 4, "mediana": 13.0}
-    assert exemplo["de_todos"] == {"precos": 6, "mediana": 17.0}  # 10, 12, 14, 20, 30 e 40: os dele e os da outra
+    assert (agua["material"], agua["do_fornecedor"]) == ("ÁGUA", {"precos": 1, "mediana": 7.0, "periodo": None})
+    assert exemplo["registros"] == 7 and exemplo["do_fornecedor"] == {"precos": 4, "mediana": 13.0, "periodo": ["2024-02-03", "2026-04-15"]}
+    # 10, 12, 14, 20, 30 e 40: os dele e os da outra.
+    assert exemplo["de_todos"] == {"precos": 6, "mediana": 17.0, "periodo": ["2024-02-03", "2026-06-15"]}
     assert indice["fornecedores"][0] == {campo: dele[campo] for campo in (
         "cnpj", "cnpj_formatado", "nome", "registros", "precos", "materiais", "orgaos", "ufs", "periodo")}
 
@@ -282,7 +290,8 @@ def test_mediana_de_todos_e_a_da_pagina_do_material(tudo):
         for item in arquivo_de(tudo, documento)["itens"]:
             material = json.loads((tudo.site / "dados" / "pdm" / f'{item["pdm"]}.json').read_text(encoding="utf-8"))
             grupo, = [u for c in material["codigos"] if c["codigo"] == item["codigo"] for u in c["unidades"] if u["unidade"] == item["unidade"]]
-            assert item["de_todos"] == {"precos": grupo["resumo"]["precos"], "mediana": grupo["resumo"]["mediana"]}
+            assert {campo: item["de_todos"][campo] for campo in ("precos", "mediana")} == {
+                campo: grupo["resumo"][campo] for campo in ("precos", "mediana")}
             conferidos += 1
     assert conferidos == 4
 
@@ -290,7 +299,24 @@ def test_mediana_de_todos_e_a_da_pagina_do_material(tudo):
 def test_fornecedor_sozinho_no_grupo_e_dito(tmp_path):
     rodada = publicar(tmp_path, carga(vendas(1, [10.0, 20.0]), A), cadastro())
     pagina = pagina_de(rodada)
-    assert "2 preços, todos deste fornecedor" in pagina and pagina.count("R$ 15,00") == 2
+    assert "2 preços, 2026, todos deste fornecedor" in pagina and pagina.count("R$ 15,00") == 2
+
+
+def test_anos_da_mediana_sao_os_dos_precos_que_entram_nela(tmp_path):
+    """O registro por maior desconto é de 2023 e não entra na conta: a mediana não pode dizer que é de 2023."""
+    registros = vendas(1, [70.0], criterioJulgamento="D", dataCompra="2023-05-10") + vendas(2, [50.0], dataCompra="2026-11-10")
+    rodada = publicar(tmp_path, carga(registros, A), cadastro())
+    dele = arquivo_de(rodada)
+    assert dele["itens"][0]["do_fornecedor"]["periodo"] == ["2026-11-10", "2026-11-10"] and dele["periodo"] == ["2023-05-10", "2026-11-10"]
+    assert "R$ 50,00<small>1 preço, 2026</small>" in pagina_de(rodada) and "2023 a 2026" not in pagina_de(rodada)
+
+
+def test_esfera_desconhecida_nao_se_mistura_com_a_nao_informada(tmp_path):
+    registros = vendas(1, [10.0], esfera="O") + vendas(2, [10.0], "100002", esfera=None) + vendas(3, [10.0], "100003", esfera="M")
+    pagina = pagina_de(publicar(tmp_path, carga(registros, A), cadastro()))
+    tabela = pagina[pagina.index("Esfera do órgão que comprou</caption>"):pagina.index("<h2>Compras recentes</h2>")]
+    assert re.findall(r'<th scope="row">(.*?)</th>', tabela) == ["Municipal", "O", "não informada"]
+    assert "<small>100001</small></th><td>O</td>" in pagina and "<small>100002</small></th><td>não informada</td>" in pagina
 
 
 @pytest.mark.parametrize("campos", [{"siglaUnidadeFornecimento": None, "capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None},
@@ -342,9 +368,12 @@ def test_ipca_acrescenta_a_corrigida_sem_mexer_na_da_epoca(tmp_path):
     for lado in ("do_fornecedor", "de_todos"):
         assert {campo: com[lado][campo] for campo in sem[lado]} == sem[lado] and "mediana_corrigida" not in sem[lado]
     corrigido = round(serie.corrigir(100.0, "2024-11-10"), 6)
-    assert com["do_fornecedor"] == {"precos": 2, "mediana": 100.0, "mediana_corrigida": corrigido, "sem_correcao": 1} and corrigido != 100.0
+    assert com["do_fornecedor"] == {"precos": 2, "mediana": 100.0, "periodo": ["2024-11-10", "2026-12-10"], "mediana_corrigida": corrigido,
+                                    "sem_correcao": 1} and corrigido != 100.0
     pagina = " ".join((tmp_path / "com" / "fornecedor" / f"{DISTRIBUIDORA}.html").read_text(encoding="utf-8").split())
-    assert f"{site.preco(corrigido)} corrigida" in pagina and "R$ 100,00" in pagina
+    assert "R$ 100,00" in pagina
+    # A compra de dezembro não tem índice: a mediana corrigida é de menos preços que a da época, e a tabela diz de quantos.
+    assert f"{site.preco(corrigido)} corrigida, de 1 dos 2 preços" in pagina and "corrigida, de 2 dos 3 preços" in pagina
     assert 'metodologia.html#ipca">corrigidos pelo IPCA</a> para 11/2026' in pagina
     assert "sem correção pela inflação" in (tmp_path / "sem" / "fornecedor" / f"{DISTRIBUIDORA}.html").read_text(encoding="utf-8")
 

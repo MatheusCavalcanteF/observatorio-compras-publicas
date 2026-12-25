@@ -1080,12 +1080,18 @@ mais.{sem_codigo} A lista segue o alfabeto, nunca o preço nem a qualidade dos d
 # ---------- fornecedores ----------
 
 def _mediana_e_quantos(medidas: dict, referencia: str | None, extra: str = "") -> str:
-    """A mediana da época, quantos preços entram nela e, com a série, a corrigida em letra menor."""
-    texto = e(preco(medidas["mediana"])) + _contagem([plural(medidas["precos"], "preço", "preços"), extra])
+    """A mediana da época, quantos preços entram nela e de quando são. Com a série, a corrigida em letra menor, que diz se usa menos preços."""
+    texto = e(preco(medidas["mediana"])) + _contagem([plural(medidas["precos"], "preço", "preços"), _anos(medidas["periodo"]), extra])
     if referencia:
-        corrigida = medidas["mediana_corrigida"]
-        texto += _contagem([f"{preco(corrigida)} corrigida" if corrigida is not None else "sem correção pelo IPCA"])
+        corrigida, fora = medidas["mediana_corrigida"], medidas["sem_correcao"]
+        quantos = f', de {inteiro(medidas["precos"] - fora)} dos {inteiro(medidas["precos"])} preços' if fora else ""
+        texto += _contagem([f"{preco(corrigida)} corrigida{quantos}" if corrigida is not None else "sem correção pelo IPCA"])
     return texto
+
+
+def _esfera(codigo: str | None) -> str:
+    """Um código que o site não conhece aparece como veio, para não se misturar com o que a fonte não informou."""
+    return e(ESFERAS.get(codigo, codigo or "não informada"))
 
 
 def _linha_do_item(item: dict, referencia: str | None) -> list[str]:
@@ -1102,7 +1108,7 @@ def _linha_do_item(item: dict, referencia: str | None) -> list[str]:
     else:
         geral = "<small>não comparada: a unidade não está completa</small>"
     return [_material_na_unidade(item), inteiro(item["registros"]),
-            _mediana_e_quantos(dele, referencia, _anos(item["periodo"])) + " ".join(selos), geral]
+            _mediana_e_quantos(dele, referencia) + " ".join(selos), geral]
 
 
 def _os_com_mais_registros(lista: list[dict], quantos: int) -> list[dict]:
@@ -1123,7 +1129,7 @@ def pagina_do_fornecedor(fornecedor: dict) -> str:
                ("Estados", inteiro(fornecedor["ufs"]))]
     itens = _os_com_mais_registros(fornecedor["itens"], ITENS_NA_PAGINA)
     compradores = _os_com_mais_registros(fornecedor["compradores"], COMPRADORES_NA_PAGINA)
-    linhas_dos_compradores = [[_comprador(c["uasg"], c["nome"], "../", c["pagina"]), e(ESFERAS.get(c["esfera"], "não informada")),
+    linhas_dos_compradores = [[_comprador(c["uasg"], c["nome"], "../", c["pagina"]), _esfera(c["esfera"]),
                                e(c["uf"] or "não informada"), inteiro(c["registros"])] for c in compradores]
     sem_codigo = fornecedor["registros_sem_comprador"]
     compras = []
@@ -1160,7 +1166,7 @@ deste. {valores} <a href="../metodologia.html#paginas-de-fornecedor">O que a tab
 {f'<p class="nota">{plural(sem_codigo, "registro não informa", "registros não informam")} a unidade compradora.</p>' if sem_codigo else ""}
 <div class="par"><div>{tabela(["UF", "Registros"], [[e(uf["uf"] or "não informada"), inteiro(uf["registros"])] for uf in fornecedor["por_uf"]],
                               "Estado do órgão que comprou", (1,))}</div>
-<div>{tabela(["Esfera", "Registros"], [[e(ESFERAS.get(esfera["esfera"], "não informada")), inteiro(esfera["registros"])]
+<div>{tabela(["Esfera", "Registros"], [[_esfera(esfera["esfera"]), inteiro(esfera["registros"])]
                                        for esfera in fornecedor["por_esfera"]], "Esfera do órgão que comprou", (1,))}</div></div>
 
 <h2>Compras recentes</h2>

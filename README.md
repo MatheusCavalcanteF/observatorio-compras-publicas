@@ -227,7 +227,7 @@ a essas páginas.
   fornecedor.
 
 Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros. Elas somam 14 MB com os
-arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38 MB, com o teto em 800 MB.
+arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38,6 MB, com o teto em 800 MB.
 
 ### Correção pelo IPCA
 

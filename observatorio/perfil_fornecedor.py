@@ -70,11 +70,15 @@ def com_nome(linhas: list[dict]) -> dict[str, list[dict]]:
 # ---------- preços ----------
 
 def _medianas(linhas: list[dict], serie: Serie | None) -> dict | None:
-    """A mediana dos preços comparáveis, na época e, com a série, corrigida. None se não há nenhum."""
+    """A mediana dos preços comparáveis e as datas deles, na época e, com a série, corrigida. None se não há nenhum.
+
+    `sem_correcao` diz quantos desses preços ficam fora da mediana corrigida.
+    """
     usadas = [linha for linha in linhas if precos.comparavel(linha)]
     if not usadas:
         return None
-    medidas = {"precos": len(usadas), "mediana": round(estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5), 6)}
+    medidas = {"precos": len(usadas), "mediana": round(estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5), 6),
+               "periodo": _periodo(linha["data"] for linha in usadas)}
     if serie:
         corrigidos = sorted(valor for linha in usadas if (valor := serie.corrigir(linha["preco"], linha["data"])) is not None)
         medidas.update(mediana_corrigida=round(estatistica.quantil(corrigidos, 0.5), 6) if corrigidos else None,
@@ -88,7 +92,7 @@ def _item(linhas: list[dict], de_todos: dict | None, serie: Serie | None) -> dic
     mesma_unidade = not qualidade.sem_unidade(primeira) and not qualidade.sem_capacidade(primeira)
     return {
         "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
-        "registros": len(linhas), "periodo": _periodo(linha["data"] for linha in linhas), "do_fornecedor": dele,
+        "registros": len(linhas), "do_fornecedor": dele,
         "de_todos": de_todos if dele and mesma_unidade else None, "unidade_informada": mesma_unidade,
         "valores_atipicos": sum(1 for linha in linhas if linha["valor_atipico"]),
         "unidades_a_conferir": sum(1 for linha in linhas if linha["unidade_a_conferir"])}
