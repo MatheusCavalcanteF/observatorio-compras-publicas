@@ -444,8 +444,8 @@ inferência ainda.
 ## Preços de referência
 
 `observatorio/referencias.py` lê os arquivos da ANP e da CMED e compara um preço de compra com eles. A medição 20
-baixou os arquivos em 25/12/2026 e cruzou o conteúdo com as compras que já estavam no cache [m20]. Nenhuma página do
-site usa isso ainda.
+baixou os arquivos em 25/12/2026 e cruzou o conteúdo com as compras que já estavam no cache [m20]. A referência da ANP
+entra nas páginas de combustível quando a geração recebe `--anp`. A da CMED não está em nenhuma página.
 
 As duas referências respondem a perguntas diferentes, e nenhuma diz quanto a compra deveria ter custado: a da ANP é o
 preço na bomba, e a da CMED é um limite legal de venda.
@@ -465,7 +465,9 @@ preço na bomba, e a da CMED é um limite legal de venda.
   mais; 65 dos 1.997 têm menos.
 - **A média oficial não é a média simples.** Mínimo e máximo são iguais aos daqui nos 177 grupos, mas a média só bate, até um
   centavo, em 32. A diferença vai de 5,9% a menos a 2,2% a mais. O módulo usa mediana e quartis das coletas,
-  sem peso, e a metodologia precisa dizer isso.
+  sem peso, e a metodologia do site diz isso.
+- **Um arquivo termina com linhas vazias.** O do 1º semestre de 2025 tem, depois das coletas, 9.114 linhas só de separadores. A
+  leitura pula a linha em que todos os campos estão vazios e recusa a que tem só alguns.
 
 Quatro códigos do catálogo descrevem o produto que a ANP pesquisa: gasolina comum (461506), diesel S10 (461548), diesel
 S500 (477915) e GLP doméstico (461652). Ficam de fora o diesel sem teor de enxofre na descrição, o de 50 mg/kg, a
@@ -478,6 +480,21 @@ mediana da razão entre a compra e a mediana da ANP, no mesmo mês e UF, é 0,99
 distância. Três ficam fora do intervalo entre metade e dobro, com razões de 0,01 a 4.679: nelas, o preço registrado não
 parece ser o de um litro. Os registros são a primeira página da API, não uma amostra, então isso mostra que a conta funciona, não quanto
 o governo paga em relação à bomba.
+
+No site, com `--anp`:
+
+- **De onde vem.** `python -m observatorio.referencias baixar-anp` lê a página da ANP e traz quatro semestres de cada grupo de
+  produtos e os meses que vieram depois. No pior caso são 27 pedidos, e o teto da fonte é 30. O resultado é um JSON com um
+  resumo por mês, UF e produto, só dos grupos com cinco postos ou mais. Em 25/12/2026 deu 5.040 resumos de 29 meses, em 807 kB,
+  e a geração com o cache comparou 320 dos 344 preços. Os outros 24 ficaram sem referência.
+- **Onde aparece.** Num bloco de cada grupo de código e unidade, na página do material. A página é por PDM: os dois códigos de
+  diesel dividem a mesma, cada um com o seu bloco. Unidade que não é litro, ou 13 kg no GLP, não é comparada, e o
+  bloco diz isso. A razão mediana e os quartis só saem com cinco comparações ou mais.
+- **O que não muda.** A comparação usa o preço da época dos dois lados, nunca o corrigido pelo IPCA. O CSV, o Parquet, a conciliação
+  e as páginas dos órgãos são os mesmos com ou sem ela, e as compras de maior desconto ou de critério não confirmado continuam
+  de fora.
+- **No fluxo de publicação.** `incluir_anp` vem desligada. Ligada, a ANP é consultada depois do IPCA e antes do Compras.gov.br: se
+  ela não responde ou um arquivo não segue o contrato, a rodada para ali.
 
 ### Medicamentos (CMED)
 
@@ -916,8 +933,8 @@ decisões de 25/11/2026.
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
   publica o acerto por classe. Código inferido nunca se mistura com código informado. O núcleo e a
   medição estão prontos, fora do site [m19]; falta conferir à mão o acerto em texto livre.
-- **Fase 4: preços de referência e serviços.** A leitura da ANP e da CMED está pronta, fora do site [m20]. A ANP
-  dá para comparar em quatro códigos de combustível; a CMED ainda não. SINAPI
+- **Fase 4: preços de referência e serviços.** A leitura da ANP e da CMED está pronta [m20]. A ANP
+  aparece no site em quatro códigos de combustível, se a geração a recebe; a CMED ainda não dá para comparar. SINAPI
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
