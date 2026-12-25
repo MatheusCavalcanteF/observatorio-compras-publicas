@@ -29,9 +29,6 @@ O resultado traz contagens, esquemas e nomes de produto e de substância. Nome, 
 from __future__ import annotations
 
 import argparse
-import hashlib
-import html
-import json
 import re
 import statistics
 import sys
@@ -51,16 +48,12 @@ from investigacao.texto import sem_acentos
 from observatorio import referencias as ref
 
 PASTA = PASTA_DADOS / "referencias"
-MANIFESTO = "manifesto.json"
-GOV = "https://www.gov.br"
-CMED = GOV + "/anvisa/pt-br/assuntos/medicamentos/cmed/precos"
+CMED = ref.GOV + "/anvisa/pt-br/assuntos/medicamentos/cmed/precos"
 PAGINAS = {
-    "paginas/anp.html": GOV + "/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis",
+    "paginas/anp.html": ref.PAGINA_DA_ANP,
     "paginas/cmed.html": CMED,
     "paginas/cmed_anos_anteriores.html": CMED + "/anos-anteriores",
 }
-MESES = "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split()
-GRUPOS = ("gasolina-etanol", "diesel-gnv", "glp")
 SEMESTRES = 2
 CLASSE_DE_MEDICAMENTO = 6505
 CLASSES_DE_COMBUSTIVEL = (9130, 9140)
@@ -68,87 +61,44 @@ CLASSES_DE_COMBUSTIVEL = (9130, 9140)
 
 # ---------- páginas ----------
 
-def ligacoes(pagina: str) -> list[tuple[str, str]]:
-    """Pares (endereço completo, texto) das ligações da página, sem repetir endereço."""
-    vistas = {}
-    for endereco, texto in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', pagina, re.S):
-        endereco = html.unescape(endereco)
-        completo = GOV + endereco if endereco.startswith("/") else endereco
-        vistas.setdefault(completo, " ".join(html.unescape(re.sub(r"<[^>]+>", " ", texto)).split()))
-    return list(vistas.items())
-
-
-def nome_do_arquivo(endereco: str) -> str:
-    return endereco.split("/@@")[0].rsplit("/", 1)[-1]
-
-
-def mensais_da_anp(pagina: str) -> dict[tuple[str, str], str]:
-    """Endereço por (mês, grupo de produtos). O mês sai do texto da ligação, porque o nome do arquivo não segue regra."""
-    saida = {}
-    for endereco, texto in ligacoes(pagina):
-        achado = re.fullmatch(r"(\w+) de ([0-9]{4})", texto)
-        grupo = next((grupo for grupo in GRUPOS if grupo in endereco), None)
-        if "/shpc/dsan/" in endereco and achado and achado[1] in MESES and grupo:
-            saida[(f"{achado[2]}-{MESES.index(achado[1]) + 1:02d}", grupo)] = endereco
-    return saida
-
-
-def semestrais_da_anp(pagina: str, grupo: str) -> dict[str, str]:
-    """Endereço por semestre, como "2026-1", do mais novo para o mais antigo. `grupo` é "ca" (automotivos) ou "glp"."""
-    achados = ((re.fullmatch(r"([12])[º°] semestre de ([0-9]{4})", texto), endereco) for endereco, texto in ligacoes(pagina))
-    lista = {f"{achado[2]}-{achado[1]}": endereco for achado, endereco in achados if achado and f"/shpc/dsas/{grupo}/" in endereco}
-    return dict(sorted(lista.items(), reverse=True))
-
-
 def listas_da_cmed(pagina: str) -> dict[str, str]:
     """As listas em vigor: "pmvg" (governo) e "pmc" (consumidor)."""
-    achados = ((re.fullmatch(r"lista_(pmvg|pmc)_.*\.xlsx", nome_do_arquivo(endereco)), endereco) for endereco, _ in ligacoes(pagina))
+    achados = ((re.fullmatch(r"lista_(pmvg|pmc)_.*\.xlsx", ref.nome_do_arquivo(endereco)), endereco) for endereco, _ in ref.ligacoes(pagina))
     return {achado[1]: endereco for achado, endereco in achados if achado}
+
+
+def arquivos_da_anp(pagina: str) -> dict[str, str]:
+    """Nome local e endereço do último mês com os três grupos de produtos e dos últimos semestres de automotivos."""
+    mensais = ref.mensais_da_anp(pagina)
+    mes = max(mes for mes, _ in mensais if all((mes, grupo) in mensais for grupo in ref.GRUPOS))
+    return {**{f"anp/{mes}-{grupo}.csv": mensais[(mes, grupo)] for grupo in ref.GRUPOS},
+            **{f"anp/{ref.nome_do_arquivo(endereco)}": endereco for endereco in list(ref.semestrais_da_anp(pagina, "ca").values())[:SEMESTRES]}}
+
+
+def arquivos_da_cmed(pagina: str) -> dict[str, str]:
+    return {f'cmed/lista_{tipo}_{re.search(r"[0-9]{8}", ref.nome_do_arquivo(endereco))[0]}.xlsx': endereco
+            for tipo, endereco in listas_da_cmed(pagina).items()}
 
 
 def planilha_dos_estados(coletor: Coletor) -> str:
     """Endereço da média mensal por estado, tirado da página que a medição 10 guardou no cache."""
     pagina = coletor.obter(next(endereco for nome, endereco, _ in SONDAS if nome.startswith("ANP"))).texto()
-    return next(endereco for endereco, _ in ligacoes(pagina) if nome_do_arquivo(endereco) == "mensal-estados-desde-jan2013.xlsx")
+    return next(endereco for endereco, _ in ref.ligacoes(pagina) if ref.nome_do_arquivo(endereco) == "mensal-estados-desde-jan2013.xlsx")
 
 
 # ---------- download ----------
 
-def ler_manifesto(pasta: Path) -> dict[str, dict]:
-    caminho = pasta / MANIFESTO
-    return json.loads(caminho.read_text(encoding="utf-8")) if caminho.is_file() else {}
-
-
-def integro(pasta: Path, nome: str, manifesto: dict[str, dict]) -> bool:
-    caminho = pasta / nome
-    return nome in manifesto and caminho.is_file() and hashlib.sha256(caminho.read_bytes()).hexdigest() == manifesto[nome]["sha256"]
+METADADOS, ESTADOS = "anp/metadados.pdf", "anp/mensal-estados-desde-jan2013.xlsx"
 
 
 def baixar(pasta: Path, coletor: Coletor | None = None) -> None:
-    coletor, manifesto = coletor or Coletor(), ler_manifesto(pasta)
-
-    def trazer(nome: str, endereco: str) -> None:
-        if integro(pasta, nome, manifesto):
-            return
-        if (pasta / nome).exists():
-            raise ref.ReferenciaInvalida(f"{nome} não bate com o manifesto: mova o arquivo ou use outra pasta")
-        inicio = time.perf_counter()
-        manifesto[nome] = {**ref.baixar(coletor, endereco, pasta / nome), "segundos": round(time.perf_counter() - inicio, 2)}
-        (pasta / MANIFESTO).write_text(json.dumps(manifesto, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-
+    coletor, manifesto = coletor or Coletor(), ref.ler_manifesto(pasta)
     for nome, endereco in PAGINAS.items():
-        trazer(nome, endereco)
+        ref.trazer(pasta, nome, endereco, coletor, manifesto)
     anp, cmed = ((pasta / nome).read_text(encoding="utf-8") for nome in ("paginas/anp.html", "paginas/cmed.html"))
-    mensais = mensais_da_anp(anp)
-    mes = max(mes for mes, _ in mensais if all((mes, grupo) in mensais for grupo in GRUPOS))
-    for grupo in GRUPOS:
-        trazer(f"anp/{mes}-{grupo}.csv", mensais[(mes, grupo)])
-    trazer("anp/metadados.pdf", next(endereco for endereco, _ in ligacoes(anp) if "/shpc/metadados" in endereco))
-    trazer("anp/mensal-estados-desde-jan2013.xlsx", planilha_dos_estados(coletor))
-    for endereco in list(semestrais_da_anp(anp, "ca").values())[:SEMESTRES]:
-        trazer(f"anp/{nome_do_arquivo(endereco)}", endereco)
-    for tipo, endereco in listas_da_cmed(cmed).items():
-        trazer(f'cmed/lista_{tipo}_{re.search(r"[0-9]{8}", nome_do_arquivo(endereco))[0]}.xlsx', endereco)
+    metadados = next(endereco for endereco, _ in ref.ligacoes(anp) if "/shpc/metadados" in endereco)
+    for nome, endereco in {**arquivos_da_anp(anp), METADADOS: metadados, ESTADOS: planilha_dos_estados(coletor), **arquivos_da_cmed(cmed)}.items():
+        ref.trazer(pasta, nome, endereco, coletor, manifesto)
     print(f"{len(manifesto)} arquivos em {pasta}", file=sys.stderr)
 
 
@@ -251,8 +201,8 @@ def conferir_com_a_planilha(resumos: dict, coletas_por_grupo: dict[tuple, list[f
 def descrever_edicoes(pagina: str) -> dict:
     """Quantas edições antigas a página oferece, por ano, destino e formato."""
     contagem = defaultdict(Counter)
-    for endereco, _ in ligacoes(pagina):
-        nome = nome_do_arquivo(endereco).lower()
+    for endereco, _ in ref.ligacoes(pagina):
+        nome = ref.nome_do_arquivo(endereco).lower()
         if formato := re.search(r"\.(xlsx?|pdf|ods|csv)$", nome):
             ano = re.search(r"_(20[0-9]{2})[0-9]{4}_", nome)
             destino = "governo" if re.search("gov|pmvg", nome) else "consumidor" if re.search("site|pmc", nome) else "outro"
@@ -409,20 +359,25 @@ def casar_medicamentos(codigos: dict[int, tuple[int, str, str]], pdms: list[dict
 # ---------- medição ----------
 
 def medir(pasta: Path) -> None:
-    manifesto = ler_manifesto(pasta)
-    if not manifesto or not all(integro(pasta, nome, manifesto) for nome in manifesto):
-        raise ref.ReferenciaInvalida("Os arquivos não estão na pasta ou não batem com o manifesto: rode o passo baixar")
-    brutos = sorted(nome for nome in manifesto if nome.startswith("anp/") and nome.endswith((".csv", ".zip")))
+    # Só os arquivos desta medição: a pasta pode ter outros, que a geração do site baixou depois.
+    manifesto, fora = ref.ler_manifesto(pasta), "Os arquivos não estão na pasta ou não batem com o manifesto: rode o passo baixar"
+    if not all(ref.integro(pasta, nome, manifesto) for nome in PAGINAS):
+        raise ref.ReferenciaInvalida(fora)
+    brutos = sorted(arquivos_da_anp((pasta / "paginas/anp.html").read_text(encoding="utf-8")))
+    da_cmed = arquivos_da_cmed((pasta / "paginas/cmed.html").read_text(encoding="utf-8"))
+    manifesto = {nome: manifesto.get(nome) for nome in sorted([*PAGINAS, *brutos, METADADOS, ESTADOS, *da_cmed])}
+    if not all(dados and ref.integro(pasta, nome, manifesto) for nome, dados in manifesto.items()):
+        raise ref.ReferenciaInvalida(fora)
     resumos, anp = medir_anp(pasta, brutos)
     ultimo = max(anp["por_mes"])
     do_ultimo_mes = [nome for nome in brutos if ultimo in nome]
     por_grupo = defaultdict(list)
     for coleta in ref.ler_anp(pasta / nome for nome in do_ultimo_mes):
         por_grupo[(ultimo, coleta.uf, coleta.produto)].append(coleta.preco)
-    oficiais = ler_estados(pasta / "anp/mensal-estados-desde-jan2013.xlsx")
+    oficiais = ler_estados(pasta / ESTADOS)
     meses = sorted({linha["mes"] for linha in oficiais})
     pagina_da_anp = (pasta / "paginas/anp.html").read_text(encoding="utf-8")
-    mensais = mensais_da_anp(pagina_da_anp)
+    mensais = ref.mensais_da_anp(pagina_da_anp)
 
     inicio = time.perf_counter()
     lista = ref.ler_cmed(pasta / next(nome for nome in manifesto if "lista_pmvg" in nome))
@@ -438,10 +393,12 @@ def medir(pasta: Path) -> None:
         "anp": {
             "colunas": list(ref.CABECALHO_DA_ANP),
             "na_pagina": {
-                "meses_por_grupo": {grupo: len([mes for mes, qual in mensais if qual == grupo]) for grupo in GRUPOS}, "primeiro_mes": min(mensais)[0],
-                "ultimo_mes": max(mensais)[0], "semestres_de_automotivos": len(semestrais_da_anp(pagina_da_anp, "ca")),
-                "semestres_de_glp": len(semestrais_da_anp(pagina_da_anp, "glp")), "primeiro_semestre": min(semestrais_da_anp(pagina_da_anp, "ca")),
-                "desenhos_de_nome_nos_arquivos_mensais": len({re.sub("[0-9]", "9", nome_do_arquivo(endereco)).replace(grupo, "GRUPO")
+                "meses_por_grupo": {grupo: len([mes for mes, qual in mensais if qual == grupo]) for grupo in ref.GRUPOS},
+                "primeiro_mes": min(mensais)[0],
+                "ultimo_mes": max(mensais)[0], "semestres_de_automotivos": len(ref.semestrais_da_anp(pagina_da_anp, "ca")),
+                "semestres_de_glp": len(ref.semestrais_da_anp(pagina_da_anp, "glp")),
+                "primeiro_semestre": min(ref.semestrais_da_anp(pagina_da_anp, "ca")),
+                "desenhos_de_nome_nos_arquivos_mensais": len({re.sub("[0-9]", "9", ref.nome_do_arquivo(endereco)).replace(grupo, "GRUPO")
                                                               for (_, grupo), endereco in mensais.items()})},
             "lidos": brutos, **anp, "formas_escritas": formas_do_csv(pasta, brutos),
             "planilha_oficial_por_estado": {
@@ -468,7 +425,7 @@ def main(argumentos: list[str] | None = None) -> int:
     opcoes = leitor.parse_args(argumentos)
     try:
         {"baixar": baixar, "medir": medir}[opcoes.passo](opcoes.pasta)
-    except ref.ReferenciaInvalida as erro:
+    except (ref.ReferenciaInvalida, ref.FonteNaoEntregou) as erro:
         print(erro, file=sys.stderr)
         return 1
     return 0

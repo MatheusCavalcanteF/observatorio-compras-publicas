@@ -1,7 +1,8 @@
 """Preços de referência oficiais: combustíveis, da ANP, e medicamentos, da CMED. Só biblioteca padrão.
 
-Lê os arquivos que as duas fontes publicam, já baixados, e compara um preço de compra com eles. Nenhuma página do site usa isto ainda. A
-medição 20 mostra de onde vêm os arquivos e o que dá para comparar.
+Lê os arquivos que as duas fontes publicam e compara um preço de compra com eles. A referência da ANP entra nas páginas de combustível
+quando a geração recebe `--anp`. A da CMED fica fora do site: o Compras.gov.br não informa qual apresentação foi comprada. A medição 20 mostra
+de onde vêm os arquivos e o que dá para comparar.
 
 ANP: levantamento de preços de combustíveis
 -------------------------------------------
@@ -11,6 +12,11 @@ para contar postos.
 
 `coletas` e `postos` são contas diferentes: o mesmo posto é visitado mais de uma vez no mês. Um resumo com menos de MINIMO_DE_POSTOS não
 vira referência.
+
+`baixar-anp` acha os arquivos pela página da ANP, porque o nome dos mensais não segue regra, e traz os últimos semestres e os meses que vieram
+depois deles. O que já está na pasta e bate com o manifesto não é pedido de novo. O resultado é um JSON só com os resumos, por mês, UF e produto,
+que é o que a geração lê e o site publica. `resumir-anp` refaz esse JSON com os arquivos da pasta, sem rede. A pasta e o JSON ficam em `dados/` ou
+fora de qualquer repositório.
 
 CMED: preços máximos de medicamentos
 ------------------------------------
@@ -31,27 +37,37 @@ Comparação
 ----------
 `comparar_com_referencia` devolve a razão entre o preço da compra e a referência, só com a mesma unidade física, uma data dentro da
 vigência e a mesma UF ou alíquota. Fora disso não há razão, e o motivo sai escrito. A ressalva vai sempre junto. A função não classifica o
-preço nem a compra.
+preço nem a compra. `comparar_grupo` faz isso com as compras de um código e uma unidade, sempre com o preço da época dos dois lados.
+
+Rodar: python -m observatorio.referencias baixar-anp --pasta dados/referencias --saida dados/anp.json [--semestres 4]
+       python -m observatorio.referencias resumir-anp --pasta dados/referencias --saida dados/anp.json [--so arquivo ...]
 """
 from __future__ import annotations
 
+import argparse
 import csv
 import hashlib
+import html
 import io
+import json
 import math
 import re
+import sys
+import time
 import zipfile
 from array import array
 from calendar import monthrange
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 from xml.etree import ElementTree
 
-from investigacao import estatistica
+from investigacao import coleta, estatistica
 from investigacao.coleta import Coletor
 from investigacao.comum import em_pasta_versionada
 from investigacao.texto import sem_acentos
@@ -65,6 +81,10 @@ COMPRIMIDO, CAPSULA, DRAGEA, EMBALAGEM = "comprimido", "cápsula", "drágea", "e
 
 class ReferenciaInvalida(ValueError):
     """O arquivo não segue o contrato. A mensagem diz a linha e o campo, nunca o conteúdo: o da ANP traz nome e endereço de posto."""
+
+
+class FonteNaoEntregou(coleta.ErroDeColeta):
+    """A fonte respondeu outra coisa ou o arquivo chegou pela metade. Vale tentar de novo."""
 
 
 def _recusar(motivo: str):
@@ -100,7 +120,7 @@ def baixar(coletor: Coletor, url: str, destino: Path) -> dict:
     destino = conferir_destino(destino)
     with coletor.fluxo(url) as resposta:
         if resposta.status != 200:
-            _recusar(f"A fonte respondeu {resposta.status}")
+            raise FonteNaoEntregou(f"A fonte respondeu {resposta.status}")
         destino.parent.mkdir(parents=True, exist_ok=True)
         parcial, resumo = destino.with_name(destino.name + ".parcial"), hashlib.sha256()
         try:
@@ -110,7 +130,7 @@ def baixar(coletor: Coletor, url: str, destino: Path) -> dict:
                     resumo.update(bloco)
             esperado = resposta.cabecalho("content-length")
             if not resposta.bytes_lidos or (esperado is not None and int(esperado) != resposta.bytes_lidos):
-                _recusar("O arquivo chegou vazio ou incompleto")
+                raise FonteNaoEntregou("O arquivo chegou vazio ou incompleto")
             parcial.replace(destino)
         finally:
             parcial.unlink(missing_ok=True)
@@ -118,7 +138,115 @@ def baixar(coletor: Coletor, url: str, destino: Path) -> dict:
                 "tipo": resposta.cabecalho("content-type")}
 
 
-# ---------- ANP ----------
+MANIFESTO = "manifesto.json"
+
+
+def ler_manifesto(pasta: Path) -> dict[str, dict]:
+    """O que já foi baixado para a pasta: endereço, tamanho, SHA-256 e hora de cada arquivo."""
+    caminho = Path(pasta) / MANIFESTO
+    return json.loads(caminho.read_text(encoding="utf-8")) if caminho.is_file() else {}
+
+
+def integro(pasta: Path, nome: str, manifesto: dict[str, dict]) -> bool:
+    caminho = Path(pasta) / nome
+    if nome not in manifesto or not caminho.is_file():
+        return False
+    with caminho.open("rb") as arquivo:
+        return hashlib.file_digest(arquivo, "sha256").hexdigest() == manifesto[nome]["sha256"]
+
+
+def trazer(pasta: Path, nome: str, endereco: str, coletor: Coletor, manifesto: dict[str, dict]) -> None:
+    """Baixa o arquivo que ainda não está na pasta e atualiza o manifesto. O que está e bate com ele não é pedido de novo."""
+    pasta = Path(pasta)
+    if integro(pasta, nome, manifesto):
+        return
+    if (pasta / nome).exists():
+        _recusar(f"{nome} não bate com o manifesto: mova o arquivo ou use outra pasta")
+    inicio = time.perf_counter()
+    manifesto[nome] = {**baixar(coletor, endereco, pasta / nome), "segundos": round(time.perf_counter() - inicio, 2)}
+    texto = json.dumps(manifesto, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    (pasta / MANIFESTO).write_text(texto, encoding="utf-8", newline="\n")
+
+
+# ---------- ANP: a página e os arquivos dela ----------
+
+DOMINIO = "www.gov.br"
+GOV = f"https://{DOMINIO}"
+PAGINA_DA_ANP = GOV + "/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis"
+SEMESTRES = 4  # com a página, os dois grupos e até seis meses depois do último semestre, dá 27 pedidos; o teto da fonte é 30
+MESES = "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split()
+GRUPOS = ("gasolina-etanol", "diesel-gnv", "glp")
+_DO_SEMESTRE = {"gasolina-etanol": "ca", "diesel-gnv": "ca", "glp": "glp"}  # "ca" é o arquivo semestral de combustíveis automotivos
+_ARQUIVOS_DA_ANP = GOV + "/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/"
+
+
+def ligacoes(pagina: str) -> list[tuple[str, str]]:
+    """Pares (endereço completo, texto) das ligações da página, sem repetir endereço."""
+    vistas = {}
+    for endereco, texto in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', pagina, re.S):
+        endereco = html.unescape(endereco)
+        completo = GOV + endereco if endereco.startswith("/") else endereco
+        vistas.setdefault(completo, " ".join(html.unescape(re.sub(r"<[^>]+>", " ", texto)).split()))
+    return list(vistas.items())
+
+
+def nome_do_arquivo(endereco: str) -> str:
+    return endereco.split("/@@")[0].rsplit("/", 1)[-1]
+
+
+def mensais_da_anp(pagina: str) -> dict[tuple[str, str], str]:
+    """Endereço por (mês, grupo de produtos). O mês sai do texto da ligação, porque o nome do arquivo não segue regra."""
+    saida = {}
+    for endereco, texto in ligacoes(pagina):
+        achado = re.fullmatch(r"(\w+) de ([0-9]{4})", texto)
+        grupo = next((grupo for grupo in GRUPOS if grupo in endereco), None)
+        if endereco.startswith(f"{_ARQUIVOS_DA_ANP}dsan/") and achado and achado[1] in MESES and grupo:
+            saida[(f"{achado[2]}-{MESES.index(achado[1]) + 1:02d}", grupo)] = endereco
+    return saida
+
+
+def semestrais_da_anp(pagina: str, grupo: str) -> dict[str, str]:
+    """Endereço por semestre, como "2026-1", do mais novo para o mais antigo. `grupo` é "ca" (automotivos) ou "glp"."""
+    achados = ((re.fullmatch(r"([12])[º°] semestre de ([0-9]{4})", texto), endereco) for endereco, texto in ligacoes(pagina))
+    lista = {f"{achado[2]}-{achado[1]}": endereco for achado, endereco in achados
+             if achado and endereco.startswith(f"{_ARQUIVOS_DA_ANP}dsas/{grupo}/")}
+    return dict(sorted(lista.items(), reverse=True))
+
+
+def escolher_da_anp(pagina: str, semestres: int = SEMESTRES) -> dict[str, str]:
+    """Nome local e endereço dos últimos `semestres` de cada grupo e dos meses que vieram depois deles, sem mês repetido."""
+    mensais, escolhidos = mensais_da_anp(pagina), {}
+    for grupo in GRUPOS:
+        por_semestre = semestrais_da_anp(pagina, _DO_SEMESTRE[grupo])
+        if not 0 < semestres <= len(por_semestre):
+            _recusar("A página da ANP não tem os semestres pedidos")
+        for semestre in list(por_semestre)[:semestres]:
+            nome = nome_do_arquivo(por_semestre[semestre])
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|zip)", nome):
+                _recusar("Um arquivo semestral da ANP tem nome fora do esperado")
+            escolhidos[f"anp/{nome}"] = por_semestre[semestre]
+        ultimo = max(por_semestre)
+        fim = f"{ultimo[:4]}-{6 * int(ultimo[5:]):02d}"
+        escolhidos |= {f"anp/{mes}-{grupo}.csv": endereco for (mes, de), endereco in sorted(mensais.items()) if de == grupo and mes > fim}
+    return escolhidos
+
+
+def baixar_da_anp(pasta: Path, coletor: Coletor, semestres: int = SEMESTRES) -> list[str]:
+    """Traz para a pasta os arquivos que faltam e devolve os nomes de todos os escolhidos. Para antes do primeiro se o teto não basta."""
+    resposta = coletor.obter(PAGINA_DA_ANP, usar_cache=False)
+    if resposta.status != 200:
+        raise FonteNaoEntregou(f"A página da ANP respondeu {resposta.status}" if resposta.status else "A conexão com a página da ANP falhou")
+    escolhidos, manifesto = escolher_da_anp(resposta.texto(), semestres), ler_manifesto(pasta)
+    faltam = [nome for nome in escolhidos if not integro(pasta, nome, manifesto)]
+    livres = coletor.catalogo["fontes"][DOMINIO]["teto"] - coletor.orcamento().get(DOMINIO, {}).get("requisicoes", 0)
+    if len(faltam) > livres:
+        _recusar(f"Faltam {len(faltam)} arquivos da ANP e só cabem {livres} pedidos no teto da fonte: use menos semestres")
+    for nome in faltam:
+        trazer(pasta, nome, escolhidos[nome], coletor, manifesto)
+    return list(escolhidos)
+
+
+# ---------- ANP: leitura ----------
 
 CABECALHO_DA_ANP = ("Regiao - Sigla", "Estado - Sigla", "Municipio", "Revenda", "CNPJ da Revenda", "Nome da Rua", "Numero Rua", "Complemento",
                     "Bairro", "Cep", "Produto", "Data da Coleta", "Valor de Venda", "Valor de Compra", "Unidade de Medida", "Bandeira")
@@ -195,11 +323,13 @@ def ler_anp(caminhos: Iterable[Path]) -> Iterator[Coleta]:
         deste, vistas = set(), set()
         with _csv_da_anp(caminho) as linhas:
             if tuple(next(linhas, ())) != CABECALHO_DA_ANP:
-                _recusar("O cabeçalho do arquivo da ANP não é o esperado")
+                _recusar(f"{Path(caminho).name}: o cabeçalho não é o esperado")
             for campos in linhas:
-                onde = f"linha {linhas.line_num}"
+                onde = f"{Path(caminho).name}, linha {linhas.line_num}"
                 if len(campos) != len(CABECALHO_DA_ANP):
                     _recusar(f"{onde}: número de colunas diferente do cabeçalho")
+                if not any(campos):
+                    continue  # o semestre 2025-1 termina com 9.114 linhas só de separadores
                 linha = dict(zip(CABECALHO_DA_ANP, campos))
                 produto, uf, unidade = linha["Produto"], linha["Estado - Sigla"], UNIDADES_DA_ANP.get(linha["Unidade de Medida"])
                 if produto not in UNIDADE_DO_PRODUTO or uf not in UFS:
@@ -235,6 +365,125 @@ def agregar_anp(coletas: Iterable[Coleta]) -> dict[tuple[str, str, str], ResumoD
         resumos[chave] = ResumoDaAnp(*chave, UNIDADE_DO_PRODUTO[chave[2]], mediana, q1, q3, ordenados[0], ordenados[-1], len(ordenados),
                                      len(postos[chave]))
     return resumos
+
+
+# ---------- ANP: resumos em JSON ----------
+
+VERSAO_FORMATO = 1
+FONTE_DA_ANP = "ANP, levantamento de preços de combustíveis"
+_CAMPOS_DA_SERIE = ("versao_formato", "fonte", "pagina", "minimo_de_postos", "mes_min", "mes_max", "coletado_em", "arquivos", "resumos",
+                    "sha256_conteudo")
+_CAMPOS_DO_ARQUIVO = {"arquivo", "url", "bytes", "sha256", "coletado_em"}
+_MES = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
+_HORA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_URL = re.compile(re.escape(GOV) + r"/[A-Za-z0-9._~/@%-]+")
+
+
+@dataclass(frozen=True)
+class SerieDaAnp:
+    """Resumos que podem servir de referência, com os arquivos de onde saíram. Nada aqui diz qual posto foi pesquisado."""
+    resumos: dict[tuple[str, str, str], ResumoDaAnp]
+    arquivos: tuple[dict, ...]
+
+    @cached_property
+    def meses(self) -> dict[str, frozenset[str]]:
+        """Meses que a série tem de cada produto. Num mês daqui, UF sem resumo é UF com postos de menos."""
+        meses = defaultdict(set)
+        for mes, _, produto in self.resumos:
+            meses[produto].add(mes)
+        return {produto: frozenset(quais) for produto, quais in meses.items()}
+
+    @cached_property
+    def conteudo(self) -> dict:
+        """O que vai para o arquivo e para o site, com o resumo criptográfico do resto."""
+        meses = sorted({mes for mes, _, _ in self.resumos})
+        campos = {"versao_formato": VERSAO_FORMATO, "fonte": FONTE_DA_ANP, "pagina": PAGINA_DA_ANP, "minimo_de_postos": MINIMO_DE_POSTOS,
+                  "mes_min": meses[0], "mes_max": meses[-1], "coletado_em": max(arquivo["coletado_em"] for arquivo in self.arquivos),
+                  "arquivos": list(self.arquivos), "resumos": [resumo._asdict() for _, resumo in sorted(self.resumos.items())]}
+        canonico = json.dumps(campos, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return {**campos, "sha256_conteudo": hashlib.sha256(canonico.encode("utf-8")).hexdigest()}
+
+    def procedencia(self) -> dict:
+        return {campo: self.conteudo[campo] for campo in ("mes_min", "mes_max", "coletado_em", "sha256_conteudo")}
+
+
+def _resumo_valido(resumo: ResumoDaAnp) -> bool:
+    precos = (resumo.minimo, resumo.q1, resumo.mediana, resumo.q3, resumo.maximo)
+    return (all(isinstance(texto, str) for texto in (resumo.mes, resumo.uf, resumo.produto, resumo.unidade))
+            and _MES.fullmatch(resumo.mes) is not None and resumo.uf in UFS
+            and UNIDADE_DO_PRODUTO.get(resumo.produto) == resumo.unidade is not None
+            and all(type(preco) is float and 0 < preco < math.inf for preco in precos) and list(precos) == sorted(precos)
+            and type(resumo.postos) is type(resumo.coletas) is int and MINIMO_DE_POSTOS <= resumo.postos <= resumo.coletas)
+
+
+def _arquivo_valido(arquivo) -> bool:
+    return (isinstance(arquivo, dict) and set(arquivo) == _CAMPOS_DO_ARQUIVO
+            and all(isinstance(arquivo[campo], str) for campo in _CAMPOS_DO_ARQUIVO - {"bytes"})
+            and re.fullmatch(r"[A-Za-z0-9._-]+", arquivo["arquivo"]) is not None and _URL.fullmatch(arquivo["url"]) is not None
+            and _SHA256.fullmatch(arquivo["sha256"]) is not None and _HORA.fullmatch(arquivo["coletado_em"]) is not None
+            and type(arquivo["bytes"]) is int and arquivo["bytes"] > 0)
+
+
+def montar_anp(resumos: Iterable[ResumoDaAnp], arquivos: Iterable[dict]) -> SerieDaAnp:
+    """A série com os resumos que têm postos suficientes. Os outros ficam de fora, e as páginas dizem que faltou posto."""
+    serie = SerieDaAnp({(r.mes, r.uf, r.produto): r for r in resumos if r.postos >= MINIMO_DE_POSTOS}, tuple(arquivos))
+    if not serie.resumos or not serie.arquivos:
+        _recusar("Os arquivos da ANP não deram nenhum resumo com postos suficientes")
+    return serie
+
+
+def resumir_da_anp(pasta: Path, nomes: Iterable[str]) -> SerieDaAnp:
+    """A série feita com arquivos já baixados, conferidos com o manifesto da pasta. Não usa a rede."""
+    pasta, nomes, manifesto = Path(pasta), sorted(nomes), ler_manifesto(pasta)
+    if not nomes or not all(integro(pasta, nome, manifesto) for nome in nomes):
+        _recusar("Falta um arquivo da ANP na pasta, ou ele não bate com o manifesto")
+    arquivos = [{"arquivo": nome.rsplit("/", 1)[-1],
+                 **{campo: manifesto[nome][campo] for campo in ("url", "bytes", "sha256", "coletado_em")}} for nome in nomes]
+    return montar_anp(agregar_anp(ler_anp(pasta / nome for nome in nomes)).values(), arquivos)
+
+
+def salvar_anp(serie: SerieDaAnp, caminho: Path) -> None:
+    """Grava a série num JSON, em `dados/` ou fora de qualquer repositório. A gravação é inteira ou nenhuma."""
+    caminho = Path(caminho).resolve()
+    if caminho.suffix != ".json" or em_pasta_versionada(caminho):
+        raise ValueError("A série da ANP vai para um arquivo .json em dados/ ou fora de qualquer repositório")
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    provisorio = caminho.with_suffix(".tmp")
+    texto = json.dumps(serie.conteudo, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    provisorio.write_text(texto + "\n", encoding="utf-8", newline="\n")
+    provisorio.replace(caminho)
+
+
+def _sem_chave_repetida(pares: list[tuple[str, object]]) -> dict:
+    if len({chave for chave, _ in pares}) != len(pares):
+        raise ValueError
+    return dict(pares)
+
+
+def carregar_anp(caminho: Path) -> SerieDaAnp:
+    """A série de um arquivo de `salvar_anp`, conferida inteira de novo. O conteúdo tem de dar o mesmo resumo criptográfico."""
+    try:
+        conteudo = json.loads(Path(caminho).read_text(encoding="utf-8"), object_pairs_hook=_sem_chave_repetida)
+    except OSError:
+        _recusar("O arquivo da ANP não pôde ser lido; gere com 'python -m observatorio.referencias baixar-anp'")
+    except (ValueError, RecursionError):
+        _recusar("O arquivo da ANP não é um JSON válido")
+    if not isinstance(conteudo, dict) or set(conteudo) != set(_CAMPOS_DA_SERIE) or type(conteudo["versao_formato"]) is not int \
+            or conteudo["versao_formato"] != VERSAO_FORMATO:
+        _recusar("O arquivo da ANP não é deste formato")
+    arquivos, linhas = conteudo["arquivos"], conteudo["resumos"]
+    if not isinstance(arquivos, list) or not arquivos or not all(map(_arquivo_valido, arquivos)):
+        _recusar("O arquivo da ANP não diz direito de onde veio")
+    if not isinstance(linhas, list) or not linhas or not all(isinstance(linha, dict) and set(linha) == set(ResumoDaAnp._fields) for linha in linhas):
+        _recusar("O arquivo da ANP tem um resumo com outros campos")
+    resumos = [ResumoDaAnp(**linha) for linha in linhas]
+    if not all(map(_resumo_valido, resumos)):
+        _recusar("O arquivo da ANP tem um resumo fora do contrato")
+    serie = montar_anp(resumos, arquivos)
+    if serie.conteudo != conteudo:
+        _recusar("O conteúdo do arquivo da ANP não bate com o resumo criptográfico dele")
+    return serie
 
 
 # ---------- planilha XLSX, sem dependência ----------
@@ -507,6 +756,61 @@ class Comparacao(NamedTuple):
     ressalva: str | None = None
 
 
+FORA_DO_PERIODO, POUCOS_POSTOS, SEM_DATA_OU_UF = "fora_do_periodo", "poucos_postos", "sem_data_ou_uf"
+MINIMO_DE_COMPARACOES = 5  # com menos, a página diz quantas são e não dá mediana da razão
+_BOTIJAO_DE_13 = re.compile(r"(?:[A-Z][A-Z .-]*)?13(?:[.,]0+)? KG")
+
+
+def unidade_compativel(produto: str, unidade: str) -> bool:
+    """Se a unidade de fornecimento mede o que a ANP pesquisa: litro, ou exatamente 13 kg no GLP.
+
+    O nome do recipiente não importa. A capacidade sim: o mesmo código é comprado em 45 kg, e sem capacidade não dá para saber.
+    """
+    if UNIDADE_DO_PRODUTO[produto] == BOTIJAO:
+        return _BOTIJAO_DE_13.fullmatch(" ".join(sem_acentos(unidade).upper().split())) is not None
+    return unidade_fisica(unidade) == UNIDADE_DO_PRODUTO[produto]
+
+
+def comparar_grupo(codigo: int, unidade: str, linhas: list[dict], serie: SerieDaAnp) -> dict | None:
+    """As compras de um código numa unidade contra a bomba do mesmo mês e da mesma UF. None quando o código não tem produto na ANP.
+
+    `linhas` são só as de preço unitário confirmado. O preço usado é o da compra, sem correção, porque o da ANP também é o da época.
+    """
+    produto = PRODUTO_DO_CODIGO.get(codigo)
+    if produto is None or not linhas:
+        return None
+    base = {"produto": produto, "unidade": UNIDADE_DO_PRODUTO[produto], "precos": len(linhas),
+            "unidade_compativel": unidade_compativel(produto, unidade)}
+    if not base["unidade_compativel"]:
+        return base
+    razoes, fora, usadas = [], Counter(), Counter()
+    for linha in linhas:
+        if not linha["data"] or not linha["uf"]:
+            fora[SEM_DATA_OU_UF] += 1
+            continue
+        mes, uf = linha["data"][:7], linha["uf"]
+        if mes not in serie.meses.get(produto, ()):
+            fora[FORA_DO_PERIODO] += 1
+            continue
+        compra = Compra(linha["preco"], UNIDADE_DO_PRODUTO[produto], date.fromisoformat(linha["data"]), uf)
+        razao = comparar_com_referencia(compra, referencia_da_anp(serie.resumos, mes, uf, produto)).razao
+        if razao is None:
+            fora[POUCOS_POSTOS] += 1
+            continue
+        razoes.append(razao)
+        usadas[(mes, uf)] += 1
+    razoes.sort()
+    quartis = {nome: round(estatistica.quantil(razoes, fracao), 4) for nome, fracao in (("q1", 0.25), ("mediana", 0.5), ("q3", 0.75))} \
+        if len(razoes) >= MINIMO_DE_COMPARACOES else None
+    referencias = []
+    for mes, uf in sorted(usadas, reverse=True):
+        resumo = serie.resumos[(mes, uf, produto)]
+        referencias.append({"mes": mes, "uf": uf, "precos": usadas[(mes, uf)],
+                            **{campo: getattr(resumo, campo) for campo in ("mediana", "q1", "q3", "postos", "coletas")}})
+    return {**base, "comparados": len(razoes), "razao": quartis, "referencias": referencias,
+            "sem_referencia": {motivo: fora[motivo] for motivo in (FORA_DO_PERIODO, POUCOS_POSTOS, SEM_DATA_OU_UF)}}
+
+
 def unidade_fisica(texto: str | None) -> str | None:
     """"Botijão 13,00 KG", "L" e "COMPR" nas unidades daqui. None para o que não é uma medida só, como "UNIDADE", "FRASCO" e "CAIXA"."""
     escrita = " ".join(sem_acentos(str(texto or "")).upper().split())
@@ -556,3 +860,44 @@ def comparar_com_referencia(compra: Compra, referencia: Referencia | None) -> Co
     motivo = next((texto for recusa, texto in recusas if recusa), None)
     razao = None if motivo else round(compra.preco / referencia.valor, 4)
     return Comparacao(razao, motivo, referencia.valor, referencia.faixa, referencia.unidade, referencia.ressalva)
+
+
+# ---------- linha de comando ----------
+
+def main(argumentos: list[str] | None = None) -> int:
+    from observatorio import coletar  # aqui dentro porque coletar.py importa exportar.py, que importa este módulo
+    leitor = argparse.ArgumentParser(prog="python -m observatorio.referencias", description=__doc__.splitlines()[0])
+    comandos = leitor.add_subparsers(dest="comando", required=True)
+    b = comandos.add_parser("baixar-anp", help="baixa da ANP o que falta na pasta e grava os resumos (usa a rede)")
+    b.add_argument("--semestres", type=int, default=SEMESTRES, help=f"quantos semestres, além dos meses depois do último (padrão: {SEMESTRES})")
+    b.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
+    r = comandos.add_parser("resumir-anp", help="grava os resumos com os arquivos que já estão na pasta (sem rede)")
+    r.add_argument("--so", nargs="+", metavar="ARQUIVO", help="nomes no manifesto; sem isto, todos os CSV e zip da ANP")
+    for comando in (b, r):
+        comando.add_argument("--pasta", type=Path, required=True, help="pasta dos arquivos, em dados/ ou fora do repositório")
+        comando.add_argument("--saida", type=Path, required=True, help="arquivo .json, em dados/ ou fora do repositório")
+    opcoes = leitor.parse_args(argumentos)
+    try:
+        if em_pasta_versionada(opcoes.pasta) or em_pasta_versionada(opcoes.saida) or opcoes.saida.suffix != ".json":
+            raise ValueError("A pasta e o arquivo .json da ANP precisam ficar em dados/ ou fora de qualquer repositório")
+        if opcoes.comando == "baixar-anp":
+            coletor = coletar.cliente_da_execucao(opcoes.pasta, DOMINIO, depois_de_bloqueio=opcoes.depois_de_bloqueio)
+            nomes = baixar_da_anp(opcoes.pasta, coletor, opcoes.semestres)
+        else:
+            nomes = opcoes.so or [nome for nome in ler_manifesto(opcoes.pasta) if nome.startswith("anp/") and nome.endswith((".csv", ".zip"))]
+        serie = resumir_da_anp(opcoes.pasta, nomes)
+        salvar_anp(serie, opcoes.saida)
+    except (FonteNaoEntregou, coleta.TetoAtingido, coleta.FalhaDeRede) as erro:
+        print(f"{erro}. Rode o mesmo comando para continuar.", file=sys.stderr)
+        return coletar.SAIDA_RETOMAVEL
+    except (ValueError, coleta.ErroDeColeta) as erro:
+        print(f"{'Fonte bloqueada: ' if isinstance(erro, coleta.FonteBloqueada) else ''}{erro}", file=sys.stderr)
+        return coletar.SAIDA_ERRO
+    print(json.dumps({**serie.procedencia(), "arquivos": len(serie.arquivos), "resumos": len(serie.resumos)}, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    raise SystemExit(main())

@@ -167,6 +167,14 @@ def test_coluna_a_mais_numa_linha_e_recusada(tmp_path):
         list(ref.ler_anp([caminho]))
 
 
+def test_linha_so_de_separadores_e_pulada_e_a_quase_vazia_nao(tmp_path):
+    """Um semestre publicado termina com milhares delas. Linha com um campo só preenchido é outra coisa, e para a leitura."""
+    caminho = arquivo(tmp_path, [linha_da_anp(), {}, {}, linha_da_anp(dia="17/11/2026")])
+    assert len(list(ref.ler_anp([caminho]))) == 2
+    with pytest.raises(ref.ReferenciaInvalida, match="mes.csv, linha 3: produto ou UF"):
+        list(ref.ler_anp([arquivo(tmp_path, [linha_da_anp(), {"Municipio": "BELEM"}])]))
+
+
 @pytest.mark.parametrize("conteudo", [b"", csv_da_anp([linha_da_anp(Municipio="BELÉM")], codificacao="cp1252"), b"\x00\x01\x02", b'"aberta'])
 def test_arquivo_que_nao_e_o_csv_da_anp(tmp_path, conteudo):
     (tmp_path / "x.csv").write_bytes(conteudo)
@@ -538,12 +546,12 @@ PAGINA_DA_CMED = pagina(("PMC - xls", f"{CMED}/lista_pmc_20261224_112947124.xlsx
 
 
 def test_enderecos_saem_da_pagina_e_nao_de_um_padrao():
-    mensais = m20.mensais_da_anp(PAGINA_DA_ANP)
+    mensais = ref.mensais_da_anp(PAGINA_DA_ANP)
     assert mensais[("2026-02", "gasolina-etanol")].endswith("02-cados-abertos-preco-gasolina-etanol.csv")
     assert ("2026-04", "glp") in mensais and len(mensais) == 6 and all(endereco.startswith("https://www.gov.br/") for endereco in mensais.values())
-    assert list(m20.semestrais_da_anp(PAGINA_DA_ANP, "ca")) == ["2026-1", "2025-2", "2025-1"]
-    assert list(m20.semestrais_da_anp(PAGINA_DA_ANP, "glp")) == ["2026-1"]
-    assert {tipo: m20.nome_do_arquivo(endereco) for tipo, endereco in m20.listas_da_cmed(PAGINA_DA_CMED).items()} == {
+    assert list(ref.semestrais_da_anp(PAGINA_DA_ANP, "ca")) == ["2026-1", "2025-2", "2025-1"]
+    assert list(ref.semestrais_da_anp(PAGINA_DA_ANP, "glp")) == ["2026-1"]
+    assert {tipo: ref.nome_do_arquivo(endereco) for tipo, endereco in m20.listas_da_cmed(PAGINA_DA_CMED).items()} == {
         "pmc": "lista_pmc_20261224_112947124.xlsx", "pmvg": "lista_pmvg_20261224_112947124.xlsx"}
 
 
@@ -552,16 +560,16 @@ def test_baixar_escolhe_o_ultimo_mes_completo_e_nao_repete_pedido(tmp_path, caps
     respostas = {endereco: texto.encode() for endereco, texto in zip(m20.PAGINAS.values(), (PAGINA_DA_ANP, PAGINA_DA_CMED, "vazia"))}
     respostas[estados] = pagina(("Estados", "/anp/shlp/mensal/mensal-estados-desde-jan2013.xlsx")).encode()
     for texto in (PAGINA_DA_ANP, PAGINA_DA_CMED, respostas[estados].decode()):
-        respostas |= {endereco: f"arquivo {endereco}".encode() for endereco, _ in m20.ligacoes(texto)}
+        respostas |= {endereco: f"arquivo {endereco}".encode() for endereco, _ in ref.ligacoes(texto)}
     chamadas, pasta = [], tmp_path / "referencias"
     m20.baixar(pasta, coletor(tmp_path, respostas, chamadas))
-    manifesto = m20.ler_manifesto(pasta)
+    manifesto = ref.ler_manifesto(pasta)
     assert sorted(manifesto) == ["anp/2026-11-diesel-gnv.csv", "anp/2026-11-gasolina-etanol.csv", "anp/2026-11-glp.csv",
                                  "anp/ca-2025-02.zip", "anp/ca-2026-01.zip",
                                  "anp/mensal-estados-desde-jan2013.xlsx", "anp/metadados.pdf", "cmed/lista_pmc_20261224.xlsx",
                                  "cmed/lista_pmvg_20261224.xlsx",
                                  "paginas/anp.html", "paginas/cmed.html", "paginas/cmed_anos_anteriores.html"]
-    assert len(chamadas) == 12 and all(m20.integro(pasta, nome, manifesto) for nome in manifesto)
+    assert len(chamadas) == 12 and all(ref.integro(pasta, nome, manifesto) for nome in manifesto)
     m20.baixar(pasta, coletor(tmp_path, respostas, chamadas))
     assert len(chamadas) == 12
     (pasta / "anp/2026-11-glp.csv").write_bytes(b"mexido")
