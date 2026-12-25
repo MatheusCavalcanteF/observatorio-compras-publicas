@@ -1,0 +1,694 @@
+{
+ "script": "Medição 21: sanções do CEIS e do CNEP, o cruzamento com os fornecedores visíveis e o que o mascaramento faz com a concentração.",
+ "semente": 20261113,
+ "respostas_usadas": 112,
+ "coleta_inicio": "2026-11-13T04:06:22Z",
+ "coleta_fim": "2026-11-13T04:14:12Z",
+ "tipo": "contagem dos arquivos inteiros de um dia e cruzamento com o cache; as compras do cache não são amostra aleatória",
+ "coleta_dos_arquivos": [
+  "2026-12-25T06:23:41Z",
+  "2026-12-25T06:23:43Z"
+ ],
+ "licenca": {
+  "declarada_na_pagina_de_download": false,
+  "paginas_de_apoio": {
+   "dicionário de dados do CEIS": {
+    "url": "https://portaldatransparencia.gov.br/pagina-interna/603412-dicionario-de-dados-sancoes-ceis",
+    "status": 405
+   },
+   "dicionário de dados do CNEP": {
+    "url": "https://portaldatransparencia.gov.br/pagina-interna/603414-dicionario-de-dados-sancoes-cnep",
+    "status": 405
+   },
+   "termos de uso": {
+    "url": "https://portaldatransparencia.gov.br/termos-de-uso",
+    "status": 405
+   }
+  }
+ },
+ "arquivos": {
+  "CEIS": {
+   "url": "https://portaldatransparencia.gov.br/download-de-dados/ceis/20261224",
+   "tipo": "application/x-zip-compressed",
+   "sha256": "74d7fb8e61c246e459d79ffded3a4a7cbcd59190cdfc61fe8142d01ce51867f0",
+   "coletado_em": "2026-12-25T06:23:41Z",
+   "redireciona_para": "https://dadosabertos-download.cgu.gov.br/PortalDaTransparencia/saida/ceis/20261224_CEIS.zip",
+   "csv": "20261224_CEIS.csv",
+   "bytes_do_zip": 3313612,
+   "bytes_do_csv": 33130558,
+   "e_utf8": false,
+   "com_bom": false,
+   "bytes_de_0x80_a_0x9f": 0,
+   "fim_de_linha": "CRLF",
+   "separador": ";",
+   "data_de_referencia": "2026-12-24",
+   "colunas": [
+    "CADASTRO",
+    "CÓDIGO DA SANÇÃO",
+    "TIPO DE PESSOA",
+    "CPF OU CNPJ DO SANCIONADO",
+    "NOME DO SANCIONADO",
+    "NOME INFORMADO PELO ÓRGÃO SANCIONADOR",
+    "RAZÃO SOCIAL - CADASTRO RECEITA",
+    "NOME FANTASIA - CADASTRO RECEITA",
+    "NÚMERO DO PROCESSO",
+    "CATEGORIA DA SANÇÃO",
+    "DATA INÍCIO SANÇÃO",
+    "DATA FINAL SANÇÃO",
+    "DATA PUBLICAÇÃO",
+    "PUBLICAÇÃO",
+    "DETALHAMENTO DO MEIO DE PUBLICAÇÃO",
+    "DATA DO TRÂNSITO EM JULGADO",
+    "ABRAGÊNCIA DA SANÇÃO",
+    "ÓRGÃO SANCIONADOR",
+    "UF ÓRGÃO SANCIONADOR",
+    "ESFERA ÓRGÃO SANCIONADOR",
+    "FUNDAMENTAÇÃO LEGAL",
+    "DATA ORIGEM INFORMAÇÃO",
+    "ORIGEM INFORMAÇÕES",
+    "OBSERVAÇÕES"
+   ],
+   "linhas": 23546,
+   "documento_por_forma": {
+    "CNPJ válido, tipo de pessoa J": 14592,
+    "11 dígitos, sem máscara, tipo de pessoa F": 8940,
+    "11 dígitos, sem máscara, tipo de pessoa vazio": 5,
+    "7 posições, tipo de pessoa vazio": 3,
+    "14 dígitos com verificador errado, tipo de pessoa vazio": 2,
+    "8 posições, tipo de pessoa vazio": 2,
+    "9 posições, tipo de pessoa vazio": 2
+   },
+   "parcela_de_cnpj_valido": 0.6197,
+   "linhas_com_a_coluna_vazia": {
+    "DETALHAMENTO DO MEIO DE PUBLICAÇÃO": 22326,
+    "DATA PUBLICAÇÃO": 15648,
+    "OBSERVAÇÕES": 13162,
+    "NOME FANTASIA - CADASTRO RECEITA": 13080,
+    "DATA DO TRÂNSITO EM JULGADO": 11514,
+    "RAZÃO SOCIAL - CADASTRO RECEITA": 8940,
+    "DATA FINAL SANÇÃO": 2062,
+    "UF ÓRGÃO SANCIONADOR": 837,
+    "ESFERA ÓRGÃO SANCIONADOR": 131,
+    "TIPO DE PESSOA": 14,
+    "ORIGEM INFORMAÇÕES": 2
+   },
+   "so_cnpj_valido": {
+    "linhas": 14592,
+    "cnpjs_distintos": 9660,
+    "cnpjs_basicos_distintos": 9619,
+    "sancoes_por_cnpj": {
+     "n": 9660,
+     "minimo": 1,
+     "q1": 1.0,
+     "mediana": 1.0,
+     "q3": 1.0,
+     "maximo": 68
+    },
+    "cnpjs_com_mais_de_uma": 2263,
+    "linhas_repetidas_com_outro_codigo": 22,
+    "por_tipo_de_sancao": {
+     "Impedimento/proibição de contratar com prazo determinado": 9302,
+     "Suspensão": 2514,
+     "Declaração de Inidoneidade sem prazo determinado": 1304,
+     "Declaração de Inidoneidade com prazo determinado": 1299,
+     "Impedimento/proibição de contratar sem prazo determinado": 123,
+     "Suspensão/Interdição das atividades sem prazo determinado": 30,
+     "Suspensão/Interdição das atividades com prazo determinado": 9,
+     "Multa": 7,
+     "Advertência": 4
+    },
+    "por_abrangencia": {
+     "Em todos os Poderes da Esfera do órgão sancionador": 6824,
+     "No órgão sancionador": 3099,
+     "Sem Informação": 2524,
+     "Todas as Esferas em todos os Poderes": 1234,
+     "Na Esfera e no Poder do órgão sancionador": 902,
+     "Em outro órgão": 9
+    },
+    "por_esfera_do_orgao": {
+     "MUNICIPAL": 5188,
+     "FEDERAL": 5131,
+     "ESTADUAL": 4142,
+     "vazio": 131
+    },
+    "sem_uf_do_orgao": 713,
+    "inicio": {
+     "primeiro": "2003-01-28",
+     "ultimo": "2026-12-24",
+     "por_ano": {
+      "2003": 21,
+      "2004": 27,
+      "2005": 16,
+      "2006": 24,
+      "2007": 23,
+      "2008": 38,
+      "2009": 32,
+      "2010": 31,
+      "2011": 50,
+      "2012": 48,
+      "2013": 60,
+      "2014": 81,
+      "2015": 92,
+      "2016": 104,
+      "2017": 125,
+      "2018": 343,
+      "2019": 295,
+      "2020": 177,
+      "2021": 222,
+      "2022": 486,
+      "2023": 686,
+      "2024": 873,
+      "2025": 3795,
+      "2026": 6943
+     }
+    },
+    "data_final": {
+     "ausente": 1799,
+     "parcela_ausente": 0.1233,
+     "ausente_por_tipo": {
+      "Declaração de Inidoneidade sem prazo determinado": 990,
+      "Declaração de Inidoneidade com prazo determinado": 586,
+      "Impedimento/proibição de contratar sem prazo determinado": 123,
+      "Impedimento/proibição de contratar com prazo determinado": 56,
+      "Suspensão/Interdição das atividades sem prazo determinado": 30,
+      "Multa": 7,
+      "Suspensão": 4,
+      "Advertência": 3
+     },
+     "informada_por_tipo": {
+      "Impedimento/proibição de contratar com prazo determinado": 9246,
+      "Suspensão": 2510,
+      "Declaração de Inidoneidade com prazo determinado": 713,
+      "Declaração de Inidoneidade sem prazo determinado": 314,
+      "Suspensão/Interdição das atividades com prazo determinado": 9,
+      "Advertência": 1
+     },
+     "por_ano": {
+      "2011": 2,
+      "2012": 5,
+      "2013": 3,
+      "2014": 12,
+      "2015": 6,
+      "2016": 10,
+      "2017": 13,
+      "2018": 19,
+      "2019": 25,
+      "2020": 46,
+      "2021": 43,
+      "2022": 45,
+      "2023": 55,
+      "2024": 60,
+      "2025": 57,
+      "2026": 271,
+      "2027": 6409,
+      "2028": 3314,
+      "2029": 1484,
+      "2030": 405,
+      "2031": 218,
+      "2032": 56,
+      "2033": 65,
+      "2034": 45,
+      "2035": 50,
+      "2036": 24,
+      "2037": 15,
+      "2038": 9,
+      "2039": 15,
+      "2040": 1,
+      "2044": 1,
+      "2047": 1,
+      "2079": 1,
+      "2099": 8
+     },
+     "igual_ao_inicio": 12,
+     "em_2099": 8,
+     "ja_passada_na_data_do_arquivo": 521,
+     "parcela_ja_passada": 0.0407
+    },
+    "firma_individual_na_razao_social": 514,
+    "linhas_com_11_digitos_no_formato_de_cpf_por_coluna": {
+     "RAZÃO SOCIAL - CADASTRO RECEITA": 78,
+     "NOME INFORMADO PELO ÓRGÃO SANCIONADOR": 66,
+     "NOME DO SANCIONADO": 64,
+     "NÚMERO DO PROCESSO": 47,
+     "OBSERVAÇÕES": 36,
+     "DETALHAMENTO DO MEIO DE PUBLICAÇÃO": 3
+    }
+   }
+  },
+  "CNEP": {
+   "url": "https://portaldatransparencia.gov.br/download-de-dados/cnep/20261224",
+   "tipo": "application/x-zip-compressed",
+   "sha256": "4b2df24e2276754a323d5cc6cb93285f4d38bb0006eafe0cf409a4b3e4edd9c2",
+   "coletado_em": "2026-12-25T06:23:43Z",
+   "redireciona_para": "https://dadosabertos-download.cgu.gov.br/PortalDaTransparencia/saida/cnep/20261224_CNEP.zip",
+   "csv": "20261224_CNEP.csv",
+   "bytes_do_zip": 211662,
+   "bytes_do_csv": 1884553,
+   "e_utf8": false,
+   "com_bom": false,
+   "bytes_de_0x80_a_0x9f": 0,
+   "fim_de_linha": "CRLF",
+   "separador": ";",
+   "data_de_referencia": "2026-12-24",
+   "colunas": [
+    "CADASTRO",
+    "CÓDIGO DA SANÇÃO",
+    "TIPO DE PESSOA",
+    "CPF OU CNPJ DO SANCIONADO",
+    "NOME DO SANCIONADO",
+    "NOME INFORMADO PELO ÓRGÃO SANCIONADOR",
+    "RAZÃO SOCIAL - CADASTRO RECEITA",
+    "NOME FANTASIA - CADASTRO RECEITA",
+    "NÚMERO DO PROCESSO",
+    "CATEGORIA DA SANÇÃO",
+    "VALOR DA MULTA",
+    "DATA INÍCIO SANÇÃO",
+    "DATA FINAL SANÇÃO",
+    "DATA PUBLICAÇÃO",
+    "PUBLICAÇÃO",
+    "DETALHAMENTO DO MEIO DE PUBLICAÇÃO",
+    "DATA DO TRÂNSITO EM JULGADO",
+    "ABRAGÊNCIA DA SANÇÃO",
+    "ÓRGÃO SANCIONADOR",
+    "UF ÓRGÃO SANCIONADOR",
+    "ESFERA ÓRGÃO SANCIONADOR",
+    "FUNDAMENTAÇÃO LEGAL",
+    "DATA ORIGEM INFORMAÇÃO",
+    "ORIGEM INFORMAÇÕES",
+    "OBSERVAÇÕES"
+   ],
+   "linhas": 1898,
+   "documento_por_forma": {
+    "CNPJ válido, tipo de pessoa J": 1856,
+    "11 dígitos, sem máscara, tipo de pessoa F": 30,
+    "7 posições, tipo de pessoa vazio": 6,
+    "11 dígitos, sem máscara, tipo de pessoa vazio": 4,
+    "9 posições, tipo de pessoa vazio": 2
+   },
+   "parcela_de_cnpj_valido": 0.9779,
+   "linhas_com_a_coluna_vazia": {
+    "DATA FINAL SANÇÃO": 1852,
+    "DETALHAMENTO DO MEIO DE PUBLICAÇÃO": 1610,
+    "OBSERVAÇÕES": 1475,
+    "DATA DO TRÂNSITO EM JULGADO": 1304,
+    "UF ÓRGÃO SANCIONADOR": 766,
+    "NOME FANTASIA - CADASTRO RECEITA": 659,
+    "DATA PUBLICAÇÃO": 76,
+    "RAZÃO SOCIAL - CADASTRO RECEITA": 30,
+    "TIPO DE PESSOA": 12
+   },
+   "so_cnpj_valido": {
+    "linhas": 1856,
+    "cnpjs_distintos": 1049,
+    "cnpjs_basicos_distintos": 1043,
+    "sancoes_por_cnpj": {
+     "n": 1049,
+     "minimo": 1,
+     "q1": 1.0,
+     "mediana": 2.0,
+     "q3": 2.0,
+     "maximo": 10
+    },
+    "cnpjs_com_mais_de_uma": 691,
+    "linhas_repetidas_com_outro_codigo": 0,
+    "por_tipo_de_sancao": {
+     "Multa": 1036,
+     "Publicação extraordinária da decisão condenatória": 760,
+     "Proibição de receber incentivos, subsídios, subvenções, doações ou empréstimos": 22,
+     "Declaração de Inidoneidade com prazo determinado": 13,
+     "Dissolução compulsória da PJ": 9,
+     "Suspensão/Interdição das atividades com prazo determinado": 8,
+     "Perdimento de bens": 6,
+     "Suspensão/Interdição das atividades sem prazo determinado": 2
+    },
+    "por_abrangencia": {
+     "Todas as Esferas em todos os Poderes": 650,
+     "Sem Informação": 443,
+     "No órgão sancionador": 412,
+     "Na Esfera e no Poder do órgão sancionador": 190,
+     "Em todos os Poderes da Esfera do órgão sancionador": 161
+    },
+    "por_esfera_do_orgao": {
+     "FEDERAL": 1188,
+     "ESTADUAL": 452,
+     "MUNICIPAL": 216
+    },
+    "sem_uf_do_orgao": 761,
+    "inicio": {
+     "primeiro": "2016-01-27",
+     "ultimo": "2026-12-18",
+     "por_ano": {
+      "2016": 12,
+      "2017": 7,
+      "2018": 40,
+      "2019": 64,
+      "2020": 63,
+      "2021": 176,
+      "2022": 187,
+      "2023": 211,
+      "2024": 332,
+      "2025": 375,
+      "2026": 389
+     }
+    },
+    "data_final": {
+     "ausente": 1815,
+     "parcela_ausente": 0.9779,
+     "ausente_por_tipo": {
+      "Multa": 1034,
+      "Publicação extraordinária da decisão condenatória": 759,
+      "Dissolução compulsória da PJ": 9,
+      "Perdimento de bens": 6,
+      "Suspensão/Interdição das atividades com prazo determinado": 5,
+      "Suspensão/Interdição das atividades sem prazo determinado": 2
+     },
+     "informada_por_tipo": {
+      "Proibição de receber incentivos, subsídios, subvenções, doações ou empréstimos": 22,
+      "Declaração de Inidoneidade com prazo determinado": 13,
+      "Suspensão/Interdição das atividades com prazo determinado": 3,
+      "Multa": 2,
+      "Publicação extraordinária da decisão condenatória": 1
+     },
+     "por_ano": {
+      "2020": 3,
+      "2027": 10,
+      "2028": 15,
+      "2029": 7,
+      "2030": 6
+     },
+     "igual_ao_inicio": 0,
+     "em_2099": 0,
+     "ja_passada_na_data_do_arquivo": 3,
+     "parcela_ja_passada": 0.0732
+    },
+    "firma_individual_na_razao_social": 5,
+    "linhas_com_11_digitos_no_formato_de_cpf_por_coluna": {
+     "NÚMERO DO PROCESSO": 17,
+     "NOME DO SANCIONADO": 3,
+     "NOME INFORMADO PELO ÓRGÃO SANCIONADOR": 3,
+     "RAZÃO SOCIAL - CADASTRO RECEITA": 3,
+     "OBSERVAÇÕES": 1
+    }
+   }
+  }
+ },
+ "leitura_do_modulo": {
+  "segundos": 1.9,
+  "sancoes_guardadas": 15929,
+  "bytes_do_json": 13254085,
+  "contagem": {
+   "CEIS": {
+    "linhas": 23546,
+    "pessoa_fisica": 8945,
+    "sem_cnpj_valido": 9,
+    "firma_individual_no_nome": 514,
+    "texto_omitido_por_ter_documento": 0
+   },
+   "CNEP": {
+    "linhas": 1898,
+    "pessoa_fisica": 34,
+    "sem_cnpj_valido": 8,
+    "firma_individual_no_nome": 5,
+    "texto_omitido_por_ter_documento": 0
+   }
+  }
+ },
+ "cruzamento": {
+  "cadastro_do_cnpj": "2026-11",
+  "o_que_e": "só fornecedores que o site exibe com nome foram procurados nos cadastros; os outros são contados e mais nada",
+  "registros": 15005,
+  "registros_com_nome": 4012,
+  "registros_sem_nome_nao_procurados": 10993,
+  "parcela_sem_nome": 0.7326,
+  "compras_por_ano_com_nome": {
+   "2021": 21,
+   "2022": 315,
+   "2023": 309,
+   "2024": 513,
+   "2025": 933,
+   "2026": 1919,
+   "sem data": 2
+  },
+  "fornecedores_com_nome": 1383,
+  "fornecedores_com_registro_nos_cadastros": 68,
+  "parcela_dos_fornecedores": 0.0492,
+  "registros_de_fornecedor_com_sancao": 264,
+  "por_situacao": {
+   "vigente_na_compra": {
+    "pares_de_registro_e_sancao": 30,
+    "registros": 24,
+    "fornecedores": 11
+   },
+   "anterior_a_compra": {
+    "pares_de_registro_e_sancao": 1,
+    "registros": 1,
+    "fornecedores": 1
+   },
+   "posterior_a_compra": {
+    "pares_de_registro_e_sancao": 362,
+    "registros": 234,
+    "fornecedores": 60
+   },
+   "sem_data_fim": {
+    "pares_de_registro_e_sancao": 19,
+    "registros": 10,
+    "fornecedores": 2
+   },
+   "sem_data_da_compra": {
+    "pares_de_registro_e_sancao": 0,
+    "registros": 0,
+    "fornecedores": 0
+   }
+  },
+  "pares_por_cadastro_e_situacao": {
+   "CEIS, posterior_a_compra": 358,
+   "CEIS, vigente_na_compra": 30,
+   "CNEP, sem_data_fim": 18,
+   "CNEP, posterior_a_compra": 4,
+   "CEIS, anterior_a_compra": 1,
+   "CEIS, sem_data_fim": 1
+  },
+  "vigentes_e_sem_data_fim": [
+   {
+    "situacao": "vigente_na_compra",
+    "cadastro": "CEIS",
+    "tipo_sancao": "Suspensão",
+    "abrangencia": "No órgão sancionador",
+    "pares": 16
+   },
+   {
+    "situacao": "vigente_na_compra",
+    "cadastro": "CEIS",
+    "tipo_sancao": "Impedimento/proibição de contratar com prazo determinado",
+    "abrangencia": "Em todos os Poderes da Esfera do órgão sancionador",
+    "pares": 12
+   },
+   {
+    "situacao": "sem_data_fim",
+    "cadastro": "CNEP",
+    "tipo_sancao": "Multa",
+    "abrangencia": "Sem Informação",
+    "pares": 9
+   },
+   {
+    "situacao": "sem_data_fim",
+    "cadastro": "CNEP",
+    "tipo_sancao": "Publicação extraordinária da decisão condenatória",
+    "abrangencia": "Sem Informação",
+    "pares": 9
+   },
+   {
+    "situacao": "sem_data_fim",
+    "cadastro": "CEIS",
+    "tipo_sancao": "Impedimento/proibição de contratar sem prazo determinado",
+    "abrangencia": "Em todos os Poderes da Esfera do órgão sancionador",
+    "pares": 1
+   },
+   {
+    "situacao": "vigente_na_compra",
+    "cadastro": "CEIS",
+    "tipo_sancao": "Impedimento/proibição de contratar com prazo determinado",
+    "abrangencia": "Sem Informação",
+    "pares": 1
+   },
+   {
+    "situacao": "vigente_na_compra",
+    "cadastro": "CEIS",
+    "tipo_sancao": "Suspensão",
+    "abrangencia": "Na Esfera e no Poder do órgão sancionador",
+    "pares": 1
+   }
+  ],
+  "vigentes_por_ano_da_compra": {
+   "2025": 12,
+   "2026": 18
+  },
+  "vigentes_limitadas_a_uma_esfera_que_nao_e_a_de_quem_comprou": 19,
+  "vigentes_orgao_que_comprou_contra_o_que_sancionou": {
+   "Em todos os Poderes da Esfera do órgão sancionador": {
+    "mesma esfera, mesma UF": 4,
+    "outra esfera, outra UF": 4,
+    "mesma esfera, outra UF": 3,
+    "outra esfera, mesma UF": 1
+   },
+   "Na Esfera e no Poder do órgão sancionador": {
+    "outra esfera, outra UF": 1
+   },
+   "No órgão sancionador": {
+    "outra esfera, outra UF": 13,
+    "mesma esfera, outra UF": 3
+   },
+   "Sem Informação": {
+    "outra esfera, outra UF": 1
+   }
+  },
+  "sancao_so_de_outra_filial": {
+   "fornecedores": 7,
+   "fornecedores_sem_sancao_no_proprio_cnpj": 7,
+   "registros": 34,
+   "pares_por_situacao": {
+    "vigente_na_compra": 21,
+    "posterior_a_compra": 13
+   }
+  }
+ },
+ "concentracao": {
+  "o_que_e": "grupos de código e unidade com 20 preços unitários ou mais; as fatias vão de 0 a 1",
+  "registros_nos_grupos": 10366,
+  "por_numero_de_registros": {
+   "grupos": 80,
+   "grupos_sem_nenhum_visivel": 1,
+   "parcela_sem_nome": {
+    "n": 80,
+    "minimo": 0.0,
+    "q1": 0.7047,
+    "mediana": 0.8068,
+    "q3": 0.863,
+    "maximo": 1.0
+   },
+   "maior_de_verdade": {
+    "n": 80,
+    "minimo": 0.0222,
+    "q1": 0.0657,
+    "mediana": 0.0916,
+    "q3": 0.1527,
+    "maximo": 1.0
+   },
+   "maior_visivel_sobre_todos": {
+    "n": 80,
+    "minimo": 0.0,
+    "q1": 0.0286,
+    "mediana": 0.0435,
+    "q3": 0.0769,
+    "maximo": 1.0
+   },
+   "maior_visivel_sobre_os_visiveis": {
+    "n": 79,
+    "minimo": 0.0635,
+    "q1": 0.1623,
+    "mediana": 0.25,
+    "q3": 0.3913,
+    "maximo": 1.0
+   },
+   "grupos_em_que_o_maior_nao_tem_nome": 51,
+   "erro_da_fatia_sobre_os_visiveis": {
+    "n": 79,
+    "minimo": -0.1944,
+    "q1": 0.062,
+    "mediana": 0.1294,
+    "q3": 0.2393,
+    "maximo": 0.913
+   },
+   "grupos_em_que_ela_erra_mais_de_10_pontos": 45,
+   "faixa_so_com_o_total_sem_nome": {
+    "largura": {
+     "n": 80,
+     "minimo": 0.0,
+     "q1": 0.6269,
+     "mediana": 0.7365,
+     "q3": 0.8293,
+     "maximo": 1.0
+    },
+    "grupos_com_ate_10_pontos": 3,
+    "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 2
+   },
+   "faixa_com_os_distintos_que_o_site_publica": {
+    "largura": {
+     "n": 80,
+     "minimo": 0.0,
+     "q1": 0.0571,
+     "mediana": 0.1652,
+     "q3": 0.2476,
+     "maximo": 0.7706
+    },
+    "grupos_com_ate_10_pontos": 30,
+    "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 8
+   }
+  },
+  "por_valor": {
+   "grupos": 80,
+   "grupos_sem_nenhum_visivel": 1,
+   "parcela_sem_nome": {
+    "n": 80,
+    "minimo": 0.0,
+    "q1": 0.5548,
+    "mediana": 0.7561,
+    "q3": 0.8977,
+    "maximo": 1.0
+   },
+   "maior_de_verdade": {
+    "n": 80,
+    "minimo": 0.0473,
+    "q1": 0.1908,
+    "mediana": 0.2653,
+    "q3": 0.4805,
+    "maximo": 1.0
+   },
+   "maior_visivel_sobre_todos": {
+    "n": 80,
+    "minimo": 0.0,
+    "q1": 0.0361,
+    "mediana": 0.0981,
+    "q3": 0.2311,
+    "maximo": 1.0
+   },
+   "maior_visivel_sobre_os_visiveis": {
+    "n": 79,
+    "minimo": 0.0573,
+    "q1": 0.3457,
+    "mediana": 0.5229,
+    "q3": 0.7204,
+    "maximo": 1.0
+   },
+   "grupos_em_que_o_maior_nao_tem_nome": 53,
+   "erro_da_fatia_sobre_os_visiveis": {
+    "n": 79,
+    "minimo": -0.622,
+    "q1": 0.08,
+    "mediana": 0.2286,
+    "q3": 0.3158,
+    "maximo": 0.812
+   },
+   "grupos_em_que_ela_erra_mais_de_10_pontos": 62,
+   "faixa_so_com_o_total_sem_nome": {
+    "largura": {
+     "n": 80,
+     "minimo": 0.0,
+     "q1": 0.3653,
+     "mediana": 0.6567,
+     "q3": 0.8569,
+     "maximo": 1.0
+    },
+    "grupos_com_ate_10_pontos": 12,
+    "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 11
+   }
+  }
+ },
+ "ressalvas": [
+  "O registro diz que a sanção existe e quais são as datas dela. Não diz se ela alcança o órgão que comprou, se foi suspensa pela Justiça nem se o contrato é anterior. O arquivo traz só as sanções publicadas no dia: as que terminaram antes podem não estar nele.",
+  "Os registros são os que as medições 5 e 6 leram: dois códigos inteiros e a primeira página dos outros. As proporções valem para eles.",
+  "O casamento é pelo CNPJ completo. A sanção de outra filial da mesma empresa é contada à parte.",
+  "Quantos fornecedores sem nome têm sanção não foi medido, de propósito.",
+  "Na concentração, fornecedor é o CNPJ completo, e cada registro sem identificador único conta como um fornecedor."
+ ]
+}
