@@ -81,7 +81,7 @@ from investigacao import m08_pncp as m08
 from investigacao import m13_causas_de_valor_atipico as m13
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao.amostra import SEMENTE, gerador, intervalo_por_conglomerado
-from investigacao.comum import PASTA_DADOS, Medicao, baixar_pdms, gravar, proporcao
+from investigacao.comum import PASTA_DADOS, Medicao, baixar_pdms, em_pasta_versionada, gravar, proporcao
 from investigacao.texto import gerar_csv
 from observatorio import classificar as c
 
@@ -516,9 +516,8 @@ class PlanilhaInvalida(ValueError):
 
 def conferir_destino(caminho: Path) -> Path:
     """Só em `dados/`, que não vai para o Git, ou fora do projeto e de qualquer repositório. Arquivo que existe pode ter conferência dentro."""
-    caminho, dados = Path(caminho).resolve(), PASTA_DADOS.resolve()
-    versionada = caminho.is_relative_to(dados.parent) or any((pasta / ".git").exists() for pasta in caminho.parents)
-    if versionada and not caminho.is_relative_to(dados):
+    caminho = Path(caminho).resolve()
+    if em_pasta_versionada(caminho):
         raise PlanilhaInvalida("A planilha traz descrições da fonte e não pode ficar numa pasta versionada: use dados/ ou um lugar fora do "
                                "repositório")
     if caminho.exists():

@@ -23,6 +23,17 @@ PNCP_CONSULTA = "https://pncp.gov.br/api/consulta/v1"
 PNCP_API = "https://pncp.gov.br/api/pncp/v1"
 
 
+def em_pasta_versionada(caminho: Path) -> bool:
+    """Se o caminho cai no projeto fora de `dados/`, que não vai para o Git, ou em qualquer outro repositório.
+
+    O projeto conta mesmo sem a pasta `.git`: uma cópia baixada em zip pode virar repositório depois.
+    """
+    caminho, dados = Path(caminho).resolve(), PASTA_DADOS.resolve()
+    if caminho.is_relative_to(dados):
+        return False
+    return caminho.is_relative_to(dados.parent) or any((pasta / ".git").exists() for pasta in caminho.parents)
+
+
 class Medicao:
     """Acompanha as respostas usadas por um script, para registrar de quando são os dados."""
 
