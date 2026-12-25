@@ -523,6 +523,65 @@ No site, com `--anp`:
 Um caminho possível é casar à mão os medicamentos mais comprados, código por código, e usar para cada compra a edição da
 lista que valia no dia. Em XLSX, a página tem as de parte de 2025 em diante.
 
+## Sanções a fornecedores
+
+`observatorio/sancoes.py` lê o CEIS e o CNEP e cruza as sanções com as compras. A medição 21 baixou os arquivos de 24/12/2026 e
+usou os registros e o cadastro que já estavam em disco [m21]. Nenhuma página do site usa isso ainda.
+
+### O que os arquivos têm
+
+- **Acesso.** Um zip por cadastro e por dia, sem chave. A página do Portal da Transparência diz a data, e o download redireciona para o
+  servidor da CGU. O CEIS abre em 33 MB, e o CNEP, em 2 MB. São CSV com ponto e vírgula, em codificação de um byte por
+  letra, e não em UTF-8. O cabeçalho escreve "ABRAGÊNCIA".
+- **Licença não confirmada.** A página de download não declara nenhuma. As dos termos de uso e do dicionário de dados recusaram o
+  cliente (resposta 405), e não houve nova tentativa. É preciso ler os termos no navegador antes de publicar algo daqui.
+- **Pessoa física sem máscara.** Das 23.546 linhas do CEIS, 8.945 trazem CPF e nome. No CNEP são 34 de 1.898. Também há 519 linhas de
+  firma individual entre os CNPJs, com a raiz ou o CPF na razão social, e algo no formato de CPF no número do processo ou nas
+  observações. A leitura descarta as linhas de pessoa e não guarda nome, processo nem observação de ninguém. Sobram 15.929 sanções a CNPJ.
+- **É uma fotografia, não um histórico.** No CEIS, só 521 das 12.793 sanções a CNPJ com data final já tinham terminado, 4%. No
+  cruzamento, há 362 pares de compra e sanção em que a sanção veio depois da compra e um em que ela já tinha acabado. O que terminou sai do
+  arquivo. Para dizer o que valia na data de uma compra antiga seria preciso guardar os arquivos dia a dia.
+- **Data final.** Falta em 12% das sanções do CEIS e em 98% das do CNEP, que são quase todas multa ou publicação da decisão. Há 642
+  no CEIS "com prazo determinado" e sem a data, e 314 "sem prazo determinado" com ela. O tipo não substitui a data.
+- **Abrangência.** "Sem Informação" em 17% do CEIS e em 24% do CNEP. Um CNPJ tem 68 sanções, e 22 linhas do CEIS repetem outra com
+  código diferente: contar linhas não é contar empresas.
+
+### O cruzamento
+
+Só foram procurados os 1.383 fornecedores que o site exibe com nome, em 4.012 dos 15.005 registros. Os outros 73% dos registros são contados e
+mais nada: dizer que um fornecedor sem nome tem sanção ajudaria a achar quem é.
+
+| Situação na data da compra | Registros | Fornecedores |
+|---|---|---|
+| Vigente | 24 | 11 |
+| Já tinha começado, sem data final na fonte | 10 | 2 |
+| Só começou depois | 234 | 60 |
+| Já tinha terminado | 1 | 1 |
+
+Um registro pode estar em mais de uma linha. Ao todo, 68 fornecedores, 4,9%, têm alguma sanção. Vigente não quer dizer que valia para aquela compra: em 19 dos 30
+pares, a abrangência se limita à esfera ou ao órgão que sancionou, e quem comprou é de outra esfera. O módulo mostra a
+abrangência e não conclui nada.
+
+O casamento é pelo CNPJ completo. Outros 7 fornecedores, em 34 registros, só têm sanção em outra filial da mesma empresa. A sanção é aplicada à
+empresa, então essa regra precisa de decisão antes de ir para o site.
+
+### Concentração e mascaramento
+
+O mascaramento tira o nome de 73% dos registros, e a pergunta é se dá para mostrar a fatia do maior fornecedor. A medição usou os 80 grupos de
+código e unidade com 20 preços ou mais e comparou o que se vê com o que é, contado na memória com todos [m21]:
+
+- **Contar só quem tem nome engana.** A fatia do maior visível sobre os visíveis tem mediana de 25%; a do maior fornecedor de verdade, 9%.
+  Em 45 de 79 grupos o erro passa de 10 pontos. Por valor é pior: 52% contra 27%, com erro acima de 10 pontos em 62.
+- **O maior costuma ser alguém sem nome:** em 51 dos 80 grupos.
+- **A faixa possível é larga.** Só com o total de registros sem nome, a fatia do maior pode estar em qualquer ponto de uma faixa com
+  74 pontos de largura (mediana). Com a contagem de fornecedores distintos por classe, que o site já publica, ela cai para 17, e
+  em 30 dos 80 grupos fica em até 10. Só em 8 dá para garantir que o maior visível é o maior de todos.
+
+Por isso, a fatia calculada só com os visíveis não deve ir para o site. Há duas saídas: mostrar a faixa, com a explicação, ou
+publicar a fatia de verdade do maior sem dizer quem é. A segunda é mais clara, mas pede uma decisão de privacidade, porque num grupo
+pequeno o número pode apontar alguém. E só dá para calcular nas classes coletadas na rodada: as mantidas de uma versão
+anterior já chegam sem o identificador de quem não tem nome.
+
 ## Outras fontes
 
 Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
@@ -534,7 +593,7 @@ frequência conforme a página de cada fonte.
 | [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons. Arquivos por posto baixados em 25/12/2026 [m20] |
 | [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado. Lista de 24/12/2026 baixada em 25/12/2026 [m20] |
 | [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
-| CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela) |
+| CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela). Os arquivos do dia não exigem: os de 24/12/2026 foram baixados em 25/12/2026 [m21] |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
 | CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15] |
@@ -938,7 +997,8 @@ decisões de 25/11/2026.
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
-  tribunais de contas, dados para download e avisos de novos dados.
+  tribunais de contas, dados para download e avisos de novos dados. A leitura e o cruzamento das
+  sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem.
 
 ## Limitações desta investigação
 

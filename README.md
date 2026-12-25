@@ -21,7 +21,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
   (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
-  CMED, ainda fora do site (`referencias.py`), páginas estáticas (`site.py`), geração
+  CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
+  (`sancoes.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -45,7 +46,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
-  órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência e das regras de segurança dos
+  órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
+  das sanções e das regras de segurança dos
   fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
@@ -290,6 +292,29 @@ motivo. O resultado é uma razão com uma ressalva, sem classificar o preço nem
 Para combustível, as 207 compras do cache que deu para comparar têm razão mediana de 0,996 com a bomba. Para
 medicamento ainda não há comparação: o Compras.gov.br não informa qual apresentação foi comprada
 ([medição 20](investigacao/README.md), que tem os comandos dela). Os arquivos das fontes ficam em `dados/`, fora do Git.
+
+### Sanções a fornecedores
+
+`observatorio/sancoes.py` lê os dois cadastros de sanções da CGU, o CEIS e o CNEP, e diz onde a data de cada compra cai em relação
+às datas da sanção: `vigente_na_compra`, `anterior_a_compra`, `posterior_a_compra` ou `sem_data_fim`. **Nenhuma página do site usa
+isso ainda.**
+
+```
+.venv/Scripts/python -m investigacao.m21_sancoes_fornecedores baixar
+.venv/Scripts/python -m investigacao.m21_sancoes_fornecedores medir
+```
+
+- **Só entra quem já aparece com nome.** Os arquivos trazem CPF e nome de pessoa física sem máscara, e essas linhas somem na leitura.
+  O fornecedor sem nome não é procurado, mesmo que o CNPJ dele esteja num dos cadastros.
+- **O resultado não diz se a compra podia ser feita.** A abrangência pode não alcançar o órgão que comprou, a sanção pode ter sido
+  suspensa pela Justiça e o contrato pode ser anterior. Tipo, abrangência, órgão e datas saem como a fonte escreve.
+- **O arquivo é uma fotografia do dia.** Sanção que terminou sai dele. Não achar nada numa compra antiga não quer dizer que não
+  havia sanção na época.
+- **Sem data final não é o mesmo que vigente.** Quase todo o CNEP está assim, porque multa não tem duração.
+
+No cache, 68 dos 1.383 fornecedores com nome têm algum registro, e 24 dos 4.012 registros de compra deles caem dentro da vigência de uma sanção
+([medição 21](investigacao/README.md)). A mesma medição mostra que a fatia do maior fornecedor, calculada só com quem tem nome, engana: a
+mediana é 25%, e a de verdade, 9%. Os arquivos e a série ficam em `dados/`, fora do Git.
 
 ### Atender um pedido de retirada
 
