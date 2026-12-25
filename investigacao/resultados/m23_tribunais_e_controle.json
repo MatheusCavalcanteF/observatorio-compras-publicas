@@ -1,0 +1,705 @@
+{
+ "script": "Medição 23: o que os tribunais de contas de São Paulo, do Rio Grande do Sul e da União publicam, e o Querido Diário.",
+ "semente": 20261113,
+ "respostas_usadas": 14,
+ "coleta_inicio": "2026-12-25T16:07:28Z",
+ "coleta_fim": "2026-12-25T16:27:45Z",
+ "tipo": "arquivos inteiros de um período e amostras pequenas das APIs; nenhuma conta vale para fora do período lido",
+ "pedidos_de_rede": {
+  "total": 37,
+  "de_exploracao": 17,
+  "por_dominio_e_status": {
+   "api.queridodiario.org.br": {
+    "200": 4
+   },
+   "certidoes.apps.tcu.gov.br": {
+    "200": 2,
+    "405": 1
+   },
+   "dados-abertos.apps.tcu.gov.br": {
+    "200": 1
+   },
+   "dados.tce.rs.gov.br": {
+    "200": 5
+   },
+   "docs.queridodiario.ok.org.br": {
+    "200": 2
+   },
+   "portal.tcu.gov.br": {
+    "200": 3,
+    "308": 3
+   },
+   "sites.tcu.gov.br": {
+    "200": 4
+   },
+   "tcers.tc.br": {
+    "200": 2,
+    "404": 1
+   },
+   "transparencia.tce.sp.gov.br": {
+    "200": 9
+   }
+  }
+ },
+ "arquivos": {
+  "tce_sp/layout-ajustes-licitacoes.pdf": {
+   "url": "https://transparencia.tce.sp.gov.br/sites/default/files/conjunto-dados/licitacoes-contratos/layout-ajustes-licitacoes.pdf",
+   "bytes": 380313,
+   "sha256": "481c07d0fa8498abe1f24b99007084bd90f4f6977e10c343af50011fc5892bba",
+   "coletado_em": "2026-12-25T16:21:45Z",
+   "segundos": 0.12
+  },
+  "tce_sp/licitacao-2025-12.zip": {
+   "url": "https://transparencia.tce.sp.gov.br/sites/default/files/conjunto-dados/licitacoes-contratos/licitacao-2025-12.zip",
+   "bytes": 29568794,
+   "sha256": "61692be8d2909da274d6cfb911a357d290dbebec6cc94c3f02be18a4ff67160f",
+   "coletado_em": "2026-12-25T16:21:46Z",
+   "segundos": 1.51
+  },
+  "tce_sp/ajustes-2025-2o-semestre.zip": {
+   "url": "https://transparencia.tce.sp.gov.br/sites/default/files/conjunto-dados/licitacoes-contratos/ajustes-2025-2o-semestre.zip",
+   "bytes": 17783595,
+   "sha256": "eee3977bf30db3cbf9090dd137b87048c647ff856abbe6470efc304437b8d524",
+   "coletado_em": "2026-12-25T16:21:47Z",
+   "segundos": 1.4
+  },
+  "tce_rs/leiaute-licitacon-1.4.pdf": {
+   "url": "https://tcers.tc.br/repo/cex/licitacon/cpt/eValidador_LicitaCon_Manual_Leiaute_1.4.pdf",
+   "bytes": 1502513,
+   "sha256": "49d9cc12992a05ece66fc9a69dffbe89b0f5a309cf7da28f030668b3d164f6bd",
+   "coletado_em": "2026-12-25T16:27:14Z",
+   "segundos": 0.15
+  },
+  "tce_rs/licitacoes_2026.csv.zip": {
+   "url": "https://dados.tce.rs.gov.br/dados/licitacon/licitacao/ano/2026.csv.zip",
+   "bytes": 305029976,
+   "sha256": "140edaaffe6c9ba2b6091b302a7a730ed08a1633f6e3358aa1b23e7cf9540e7c",
+   "coletado_em": "2026-12-25T16:09:54Z",
+   "segundos": 1171.05
+  }
+ },
+ "tce_sp": {
+  "despesas_pela_api": {
+   "municipios": 4,
+   "linhas": 21036,
+   "linhas_por_municipio": {
+    "n": 4,
+    "minimo": 2125,
+    "q1": 3243.0,
+    "mediana": 4944.0,
+    "q3": 6960.0,
+    "maximo": 9023
+   },
+   "colunas": [
+    "dt_emissao_despesa",
+    "evento",
+    "id_fornecedor",
+    "mes",
+    "nm_fornecedor",
+    "nr_empenho",
+    "orgao",
+    "vl_despesa"
+   ],
+   "por_evento": {
+    "Valor Liquidado": 7324,
+    "Valor Pago": 6985,
+    "Empenhado": 6329,
+    "Anulação": 397,
+    "Reforço": 1
+   },
+   "identificador_do_credor": {
+    "CNPJ - PESSOA JURÍDICA, 14 posições, só algarismos": 17570,
+    "PESSOA FÍSICA, 6 posições, só algarismos": 3462,
+    "INTERNACIONAL, 5 posições, só algarismos": 4
+   },
+   "parcela_de_pessoa_fisica": 0.1646,
+   "pessoa_fisica_com_nome": 3462
+  },
+  "licitacoes": {
+   "bytes_do_zip": 29568794,
+   "bytes_do_csv": 1371235464,
+   "colunas": [
+    "Município",
+    "Entidade",
+    "Código da Licitação",
+    "Modalidade de licitação",
+    "Objeto",
+    "Descrição do objeto contratado",
+    "Produto (item)",
+    "Quantidade do objeto contratado (item)",
+    "Unidade do objeto contratado",
+    "Valor unitário orçamento estimativo lote",
+    "Quantidade orçamento estimativo lote",
+    "Unidade de medida orçamento estimativo lote",
+    "Valor unitário orçamento estimativo item",
+    "Quantidade orçamento estimativo item",
+    "Unidade de medida orçamento estimativo item",
+    "Número do edital",
+    "Data do edital",
+    "CNPJ do participante candidato",
+    "Nome do participante candidato",
+    "Resultado da Habilitação",
+    "Valor da Proposta"
+   ],
+   "linhas": 3658022,
+   "licitacoes": 5579,
+   "municipios": 528,
+   "itens_distintos": 239371,
+   "linhas_por_item": 15.3,
+   "parcela_vazia_por_coluna": {
+    "Modalidade de licitação": 0.0079,
+    "Produto (item)": 0.238,
+    "Quantidade do objeto contratado (item)": 0.238,
+    "Unidade do objeto contratado": 1.0,
+    "Valor unitário orçamento estimativo lote": 0.5371,
+    "Quantidade orçamento estimativo lote": 0.5371,
+    "Unidade de medida orçamento estimativo lote": 0.5372,
+    "Valor unitário orçamento estimativo item": 0.257,
+    "Quantidade orçamento estimativo item": 0.2571,
+    "Unidade de medida orçamento estimativo item": 0.257,
+    "Número do edital": 0.0256,
+    "Data do edital": 0.0256,
+    "CNPJ do participante candidato": 0.037,
+    "Nome do participante candidato": 0.0368,
+    "Resultado da Habilitação": 0.0368,
+    "Valor da Proposta": 0.0372
+   },
+   "participante_por_forma_do_documento": {
+    "CNPJ válido numérico": 3522603,
+    "vazio": 135419
+   },
+   "por_resultado": {
+    "Desclassificado": 1171129,
+    "Classificado": 1082955,
+    "Nao Compareceu": 836561,
+    "Classificado - Vencedor": 310473,
+    "vazio": 134701,
+    "Inabilitado": 48382,
+    "Proposta não analisada": 48177,
+    "Habilitado": 16850,
+    "Desistiu": 8794
+   },
+   "valor_da_proposta_vencedora": {
+    "linhas_de_vencedor": 310473,
+    "com_orcamento_do_item_e_quantidade_de_5_ou_mais": 187376,
+    "perto_do_unitario_orcado": 0.184,
+    "perto_do_total_orcado": 0.0498,
+    "longe_dos_dois": 0.7662
+   }
+  },
+  "ajustes": {
+   "colunas": [
+    "Município",
+    "Entidade",
+    "Código da Licitação",
+    "Código do Ajuste",
+    "Modalidade de licitação",
+    "Número do processo licitatório",
+    "Ano do processo licitatório",
+    "Objeto da licitação",
+    "Descrição do objeto da licitação",
+    "Valor da declaração de existência de recursos total do proce",
+    "Fundamento Legal - dispensa de licitação",
+    "Instrumento",
+    "Nº do contrato",
+    "Ano do contrato",
+    "Valor total do contrato",
+    "Descrição do objeto contratado",
+    "Quantidade do objeto contratado",
+    "Unidade do objeto contratado",
+    "Nota de Empenho/Documento Similar",
+    "Data da Nota de Empenho/Documento Similar",
+    "Valor da Nota de Empenho/Documento Similar",
+    "CNPJ da empresa contratada",
+    "Nome da empresa contratada",
+    "Vigência do contrato - Data início",
+    "Vigência do contrato - Data Término",
+    "Vigência do contrato - Data Assinatura",
+    "Modo de fornecimento"
+   ],
+   "linhas": 514468,
+   "contratos": 134825,
+   "contratado_por_forma_do_documento": {
+    "CNPJ válido numérico": 512090,
+    "vazio": 2369,
+    "outro": 9
+   }
+  },
+  "licenca_nas_paginas": false
+ },
+ "tce_rs": {
+  "catalogo": {
+   "conjuntos_de_licitacoes": 1361,
+   "por_ano": 11,
+   "formato": "ZIP",
+   "atualizado_em": "2026-12-25",
+   "licenca_no_catalogo": {
+    "conjuntos_lidos": 100,
+    "com_licenca": 0
+   }
+  },
+  "bytes_do_zip": 305029976,
+  "arquivo": {
+   "tabelas": {
+    "documento_lic.csv": 240227400,
+    "dotacao_lic.csv": 6918222,
+    "evento_lic.csv": 33306030,
+    "item.csv": 306874351,
+    "item_prop.csv": 263064686,
+    "licitacao.csv": 96226935,
+    "licitante.csv": 12282548,
+    "lote.csv": 22265169,
+    "lote_prop.csv": 24691948,
+    "proposta.csv": 16133362,
+    "comissao.csv": 2093299,
+    "membrocons.csv": 21437,
+    "memcomissao.csv": 13101956,
+    "pessoas.csv": 208341458
+   },
+   "colunas_do_item": [
+    "CD_ORGAO",
+    "NR_LICITACAO",
+    "ANO_LICITACAO",
+    "CD_TIPO_MODALIDADE",
+    "NR_LOTE",
+    "NR_ITEM",
+    "NR_ITEM_ORIGINAL",
+    "DS_ITEM",
+    "QT_ITENS",
+    "SG_UNIDADE_MEDIDA",
+    "VL_UNITARIO_ESTIMADO",
+    "VL_TOTAL_ESTIMADO",
+    "DT_REF_VALOR_ESTIMADO",
+    "PC_BDI_ESTIMADO",
+    "PC_ENCARGOS_SOCIAIS_ESTIMADO",
+    "CD_FONTE_REFERENCIA",
+    "DS_FONTE_REFERENCIA",
+    "TP_RESULTADO_ITEM",
+    "VL_UNITARIO_HOMOLOGADO",
+    "VL_TOTAL_HOMOLOGADO",
+    "PC_BDI_HOMOLOGADO",
+    "PC_ENCARGOS_SOCIAIS_HOMOLOGADO",
+    "TP_ORCAMENTO",
+    "CD_TIPO_FAMILIA",
+    "CD_TIPO_SUBFAMILIA",
+    "TP_DOCUMENTO",
+    "NR_DOCUMENTO",
+    "TP_DOCUMENTO",
+    "NR_DOCUMENTO",
+    "TP_BENEFICIO_MICRO_EPP",
+    "PC_TX_ESTIMADA",
+    "PC_TX_HOMOLOGADA",
+    "BL_COVID19"
+   ],
+   "licitacoes": 158249,
+   "orgaos": 1145,
+   "prefeituras": 497,
+   "licitacoes_de_prefeituras": 137873,
+   "por_objeto": {
+    "COM": 59911,
+    "OUS": 50466,
+    "CSE": 36646,
+    "OSE": 6898,
+    "LOC": 1502,
+    "SAU": 1246,
+    "INF": 618,
+    "ALB": 463,
+    "CON": 399,
+    "PER": 85,
+    "COL": 10,
+    "PRI": 5
+   },
+   "por_modalidade": {
+    "PRD": 82754,
+    "PRI": 29228,
+    "PCE": 25911,
+    "CCE": 5613,
+    "PDE": 4881,
+    "RPO": 3237,
+    "PCP": 2081,
+    "CPC": 1972,
+    "CPP": 683,
+    "CCP": 642,
+    "CHP": 521,
+    "LEE": 280,
+    "ESE": 210,
+    "LEI": 129,
+    "CNS": 46,
+    "EST": 46,
+    "RIN": 13,
+    "RDE": 1,
+    "TMP": 1
+   },
+   "itens": 1304734,
+   "itens_com_familia_do_leiaute": 10557,
+   "itens_com_descricao_de_mais_de_200_letras": 223141,
+   "itens_por_tipo_de_documento": {
+    "J": 718102,
+    "F": 7877,
+    "E": 12
+   },
+   "licitacoes_com_publicacao_no_pncp": 75168,
+   "parcela_no_pncp": 0.475,
+   "pessoas_por_forma_do_documento": {
+    "CNPJ válido numérico": 1174732,
+    "CPF (11 dígitos)": 598124,
+    "outro": 452
+   },
+   "cpf_com_dado_de_contato": {
+    "NM_PESSOA": 16,
+    "LOGRADOURO": 15,
+    "TELEFONE": 4,
+    "DS_EMAIL": 3
+   }
+  },
+  "leitura_do_modulo": {
+   "segundos": 35,
+   "contagem": {
+    "itens": 1304734,
+    "aceitos": 377320,
+    "objeto que não é só compra": 548699,
+    "modalidade sem valor homologado": 233302,
+    "sem preço homologado acima de zero": 144639,
+    "unidade em porcentagem": 3,
+    "vencedor que não é CNPJ": 583,
+    "descrição com número no formato de CPF": 188,
+    "preço vezes quantidade não dá o total": 0
+   },
+   "orgaos": 659,
+   "licitacoes": 16177,
+   "por_modalidade": {
+    "PCE": 336495,
+    "PCP": 33847,
+    "PDE": 5522,
+    "ESE": 569,
+    "EST": 391,
+    "CCE": 294,
+    "CHP": 188,
+    "CCP": 10,
+    "RIN": 4
+   },
+   "por_mes_da_homologacao": {
+    "2026-01": 5053,
+    "2026-02": 19172,
+    "2026-03": 27700,
+    "2026-04": 30732,
+    "2026-05": 34290,
+    "2026-06": 38574,
+    "2026-07": 47543,
+    "2026-08": 41854,
+    "2026-09": 38189,
+    "2026-10": 37137,
+    "2026-11": 30698,
+    "2026-12": 25112,
+    "sem data": 1266
+   },
+   "por_unidade": {
+    "UN": 248748,
+    "KG": 21894,
+    "PAC": 19561,
+    "CX": 13670,
+    "COM": 12561,
+    "FR": 8168,
+    "M": 6927,
+    "PC": 6070,
+    "RL": 4802,
+    "AMP": 3868,
+    "PAR": 3187,
+    "L": 3109,
+    "EMB": 2954,
+    "KIT": 2431,
+    "M2": 1605
+   },
+   "quantidade_1_ou_menos": 0.0453,
+   "letras_da_descricao": {
+    "n": 377320,
+    "minimo": 2,
+    "q1": 36.0,
+    "mediana": 67.0,
+    "q3": 179.0,
+    "maximo": 2000
+   }
+  },
+  "comparacao": {
+   "texto_e_unidade_iguais": {
+    "grupos": 348330,
+    "grupos_de_um_preco_so": 331061,
+    "com_20_precos_de_10_licitacoes": 81,
+    "passam_na_regra": 79,
+    "parcela_que_passa": 0.9753,
+    "precos_nos_que_passam": 2506,
+    "parcela_dos_precos": 0.0066,
+    "entre_precos": {
+     "n": 81,
+     "minimo": 1.01,
+     "q1": 1.14,
+     "mediana": 1.32,
+     "q3": 1.48,
+     "maximo": 2.8
+    },
+    "entre_licitacoes": {
+     "n": 81,
+     "minimo": 1.01,
+     "q1": 1.14,
+     "mediana": 1.32,
+     "q3": 1.48,
+     "maximo": 2.8
+    }
+   },
+   "mesmas_palavras_e_unidade": {
+    "grupos": 275851,
+    "grupos_de_um_preco_so": 235747,
+    "com_20_precos_de_10_licitacoes": 346,
+    "passam_na_regra": 259,
+    "parcela_que_passa": 0.7486,
+    "precos_nos_que_passam": 10555,
+    "parcela_dos_precos": 0.028,
+    "entre_precos": {
+     "n": 346,
+     "minimo": 1.02,
+     "q1": 1.36,
+     "mediana": 1.78,
+     "q3": 2.79,
+     "maximo": 2490.0
+    },
+    "entre_licitacoes": {
+     "n": 346,
+     "minimo": 1.02,
+     "q1": 1.33,
+     "mediana": 1.62,
+     "q3": 2.34,
+     "maximo": 540.0
+    }
+   },
+   "descricoes_mais_repetidas": [
+    {
+     "descricao": "GASOLINA COMUM",
+     "unidade": "L",
+     "precos": 129,
+     "orgaos": 118,
+     "mediana": 6.19,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "AREIA MEDIA",
+     "unidade": "M3",
+     "precos": 75,
+     "orgaos": 72,
+     "mediana": 187.5,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "CENOURA",
+     "unidade": "KG",
+     "precos": 63,
+     "orgaos": 52,
+     "mediana": 5.3,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "OLEO DIESEL S10",
+     "unidade": "L",
+     "precos": 62,
+     "orgaos": 60,
+     "mediana": 6.58,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "CEBOLA",
+     "unidade": "KG",
+     "precos": 55,
+     "orgaos": 46,
+     "mediana": 4.65,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "MAMAO FORMOSA",
+     "unidade": "KG",
+     "precos": 55,
+     "orgaos": 41,
+     "mediana": 9.49,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "TOMATE",
+     "unidade": "KG",
+     "precos": 54,
+     "orgaos": 41,
+     "mediana": 7.69,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "BETERRABA",
+     "unidade": "KG",
+     "precos": 52,
+     "orgaos": 44,
+     "mediana": 4.98,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "ALHO",
+     "unidade": "KG",
+     "precos": 49,
+     "orgaos": 40,
+     "mediana": 30.23,
+     "passa_na_regra": true
+    },
+    {
+     "descricao": "BATATA INGLESA",
+     "unidade": "KG",
+     "precos": 49,
+     "orgaos": 39,
+     "mediana": 4.0,
+     "passa_na_regra": true
+    }
+   ],
+   "combustivel_contra_a_anp": {
+    "GASOLINA COMUM": {
+     "precos": 129,
+     "comparados": 112,
+     "razao": {
+      "n": 112,
+      "minimo": 0.795,
+      "q1": 0.89,
+      "mediana": 0.977,
+      "q3": 1.005,
+      "maximo": 1.08
+     },
+     "a_ate_20_por_cento": 0.9911
+    },
+    "OLEO DIESEL S10": {
+     "precos": 62,
+     "comparados": 55,
+     "razao": {
+      "n": 55,
+      "minimo": 0.748,
+      "q1": 0.857,
+      "mediana": 0.947,
+      "q3": 1.025,
+      "maximo": 1.164
+     },
+     "a_ate_20_por_cento": 0.9455
+    }
+   }
+  },
+  "classe_inferida": {
+   "amostra": 20000,
+   "com_classe": 5106,
+   "parcela": 0.2553,
+   "por_metodo": {
+    "texto mais parecido de cada classe, TF-IDF com cosseno": 4412,
+    "nome exato do catálogo": 694
+   },
+   "classes_distintas": 267
+  }
+ },
+ "tcu": {
+  "metodo_documentado_por_lista": {
+   "responsaveis-inabilitados": "POST",
+   "responsaveis-inidoneos": "POST"
+  },
+  "lista_de_inidoneos_por_get": 405,
+  "listas_trazem_cpf": true,
+  "termos": {
+   "direitos_reservados": true,
+   "permite_republicar_citando_a_fonte": true,
+   "proibe_uso_comercial": true
+  },
+  "acordaos_por_get": {
+   "registros_pedidos": 5,
+   "registros_devolvidos": 5,
+   "campos": [
+    "anoAcordao",
+    "colegiado",
+    "dataSessao",
+    "key",
+    "numeroAcordao",
+    "numeroAta",
+    "relator",
+    "situacao",
+    "sumario",
+    "tipo",
+    "titulo",
+    "urlAcordao",
+    "urlArquivo",
+    "urlArquivoPdf"
+   ]
+  },
+  "ja_no_ceis": {
+   "arquivo_de": "2026-12-24",
+   "linhas": 136,
+   "por_tipo_de_sancao_e_de_pessoa": {
+    "Declaração de Inidoneidade com prazo determinado, tipo de pessoa J": 114,
+    "Impedimento/proibição de contratar com prazo determinado, tipo de pessoa J": 18,
+    "Declaração de Inidoneidade com prazo determinado, tipo de pessoa F": 1,
+    "Declaração de Inidoneidade com prazo determinado, tipo de pessoa vazio": 1,
+    "Declaração de Inidoneidade sem prazo determinado, tipo de pessoa J": 1,
+    "Suspensão, tipo de pessoa J": 1
+   }
+  }
+ },
+ "querido_diario": {
+  "endereco": "https://api.queridodiario.org.br",
+  "cidades": 510,
+  "parcela_dos_municipios": 0.0916,
+  "cidades_por_uf": {
+   "SP": 112,
+   "AL": 94,
+   "BA": 66,
+   "SE": 29,
+   "MA": 28,
+   "RJ": 26,
+   "TO": 26,
+   "PR": 23,
+   "RS": 21,
+   "MG": 20,
+   "CE": 13,
+   "MS": 10,
+   "PB": 10,
+   "RN": 6,
+   "PE": 5,
+   "AP": 3,
+   "ES": 3,
+   "MT": 3,
+   "PA": 3,
+   "GO": 2,
+   "SC": 2,
+   "AM": 1,
+   "DF": 1,
+   "PI": 1,
+   "RO": 1,
+   "RR": 1
+  },
+  "campos_do_diario": [
+   "date",
+   "edition",
+   "excerpts",
+   "is_extra_edition",
+   "scraped_at",
+   "state_code",
+   "territory_id",
+   "territory_name",
+   "txt_url",
+   "url"
+  ],
+  "formato_do_original": {
+   "pdf": 10
+  },
+  "diarios_com_a_palavra_licitacao_desde_01_12_2026": 3490,
+  "total_sem_data": 10000,
+  "segundos_por_consulta": {
+   "cidades": 1.82,
+   "busca sem data": 80.18,
+   "busca de dezembro": 22.08
+  },
+  "licenca_do_conteudo": "CC-BY 4.0"
+ },
+ "ressalvas": [
+  "Os dados dos dois tribunais estaduais são declarados pelos órgãos e não são conferidos pelo tribunal, segundo as páginas deles.",
+  "O preço do TCE-RS é o da proposta vencedora, não o de uma nota fiscal.",
+  "Texto igual na descrição não garante produto igual: marca, tamanho e embalagem podem estar só no edital.",
+  "O TCE-RS não declara licença no catálogo, e o TCE-SP não cita nenhuma nas páginas lidas.",
+  "Uma licitação do TCE-RS pode estar também no PNCP ou no Compras.gov.br, e o arquivo não traz a chave delas.",
+  "Os POST documentados pelo TCU não foram feitos."
+ ]
+}
