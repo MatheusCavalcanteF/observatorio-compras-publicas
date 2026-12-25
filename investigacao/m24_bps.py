@@ -91,7 +91,7 @@ ALIQUOTAS = ("0%", "23%")  # a menor e a maior da lista da CMED: o arquivo não 
 SOLIDOS = {"COMPRIMIDO": ref.COMPRIMIDO, "CAPSULA": ref.CAPSULA, "DRAGEA": ref.DRAGEA}
 
 # O que na observação indica uma pessoa atendida. Só serve para contar.
-_PACIENTE = re.compile(r"\b(?:pacientes?|autora?:|requerentes?|benefici[aá]ri[oa]s?|em favor d[aeo])\b", re.I)
+_PACIENTE = re.compile(r"\b(?:(?:pacientes?|requerentes?|benefici[aá]ri[oa]s?|em favor d[aeo])\b|autora?\s*:)", re.I)
 _INICIAIS = re.compile(r"[\s:;,(-]*(?:[A-ZÀ-Þ]\.\s?){2,}")  # logo depois da palavra: "paciente X. Y. Z."
 
 
@@ -124,7 +124,8 @@ def arquivos_do_portal(conjunto: dict) -> dict[str, str]:
             saida[f"bases/{ref.nome_do_arquivo(endereco)}"] = endereco
     if not all(endereco.startswith(ARQUIVOS_DO_PORTAL) for endereco in saida.values()):
         raise MedicaoParada("O portal aponta para um arquivo fora da pasta do BPS")
-    if METADADOS not in saida or not all(re.fullmatch(r"bases/20[0-9]{2}_csv\.zip", nome) for nome in saida if nome != METADADOS):
+    bases = saida.keys() - {METADADOS}
+    if METADADOS not in saida or not bases or not all(re.fullmatch(r"bases/20[0-9]{2}_csv\.zip", nome) for nome in bases):
         raise MedicaoParada("Os arquivos do portal não são os esperados: um CSV por ano e o dicionário")
     return dict(sorted(saida.items()))
 
@@ -174,6 +175,7 @@ class Linha(NamedTuple):
     comprador: str
     fornecedor: str
     codigo: int
+    pdm: int | None
     preco: float
     quantidade: int
     dia: date
@@ -203,13 +205,16 @@ def ler_brutos(caminhos: dict[int, Path], pessoas: Pessoas) -> tuple[list[Linha]
         conta = contas[ano] = Contas()
         for _, campos in bps.linhas(caminho):
             c = dict(zip(bps.COLUNAS, campos))
+            c |= {coluna: normalizar_documento(c[coluna]) for coluna in ("cnpj_instituicao", "cnpj_fornecedor", "cnpj_fabricante")}
             conta.linhas += 1
             conta.vazias.update(coluna for coluna, valor in c.items() if not valor.strip())
             for coluna in ("sg_uf", "ds_esfera", "modalidade", "tp_compra"):
                 conta.por[coluna][c[coluna]] += 1
             conta.distintos["municipios"].add((c["sg_uf"], c["no_municipio"]))
             conta.distintos["compradores"].add(c["cnpj_instituicao"])
-            conta.distintos["compras"].add((c["cnpj_instituicao"], c["nu_processo_compra"]))
+            # Como no leitor: sem o número do processo, cada registro conta como uma compra.
+            processo = " ".join(c["nu_processo_compra"].split()) or f'registro {c["co_seq_bps"]}'
+            conta.distintos["compras"].add((c["cnpj_instituicao"], processo))
             conta.distintos["codigos"].add(c["co_catmat"])
             compra, insercao = _dia(c["dt_compra"]), _dia(c["dt_insercao"])
             if insercao:
@@ -217,8 +222,11 @@ def ler_brutos(caminhos: dict[int, Path], pessoas: Pessoas) -> tuple[list[Linha]
                 conta.contagem["ultima_insercao"] = max(conta.contagem["ultima_insercao"], insercao.toordinal())
             contar_pessoas(c, conta.contagem)
             nomes |= {(c["cnpj_fornecedor"], c["no_fornecedor"]), (c["cnpj_fabricante"], c["no_fabricante"]), (c["cnpj_instituicao"], "")}
-            codigos.setdefault(int(c["co_catmat"]), (c["ds_item"], c["co_pdm"], c["no_pdm"]))
-            saida.append(Linha(ano, sys.intern(c["cnpj_instituicao"]), sys.intern(c["cnpj_fornecedor"]), int(c["co_catmat"]),
+            codigo, pdm = int(c["co_catmat"]), c["co_pdm"].strip()
+            # Fica o primeiro valor preenchido de cada campo: uma linha pode vir sem o PDM que outra do mesmo código traz.
+            do_codigo = c["ds_item"].strip(), pdm, c["no_pdm"].strip()
+            codigos[codigo] = tuple(antes or agora for antes, agora in zip(codigos.get(codigo, do_codigo), do_codigo))
+            saida.append(Linha(ano, sys.intern(c["cnpj_instituicao"]), sys.intern(c["cnpj_fornecedor"]), codigo, int(pdm) if pdm else None,
                                float(c["vl_preco_unitario"]), int(c["qt_medicamento"]), compra, insercao, sys.intern(c["sg_uf"]),
                                c["tp_compra"] == bps.JUDICIAL))
     for documento, nome in nomes:
@@ -324,13 +332,12 @@ def _descricao(texto: str) -> str:
 def comparar_catalogo(brutos: list[Linha], codigos: dict[int, tuple[str, str, str]], do_cache: dict[int, tuple[int, str, str]],
                       pdms: list[dict]) -> dict:
     no_catalogo = {pdm["codigoPdm"] for pdm in pdms}
-    com_pdm = {codigo for codigo, (_, pdm, _) in codigos.items() if pdm and int(pdm) in no_catalogo}
+    com_pdm = sum(linha.pdm in no_catalogo for linha in brutos)  # linha a linha: o código pode vir sem o PDM em algumas
     em_comum = set(codigos) & set(do_cache)
     return {
         "registros": len(brutos), "codigos_distintos": len(codigos),
         "registros_com_codigo_de_seis_algarismos": sum(100_000 <= linha.codigo <= 999_999 for linha in brutos),
-        "registros_com_pdm_que_existe_no_catalogo": sum(linha.codigo in com_pdm for linha in brutos),
-        "parcela_com_pdm_no_catalogo": proporcao(sum(linha.codigo in com_pdm for linha in brutos), len(brutos)),
+        "registros_com_pdm_que_existe_no_catalogo": com_pdm, "parcela_com_pdm_no_catalogo": proporcao(com_pdm, len(brutos)),
         "codigos_ja_vistos_no_cache_do_compras_gov": len(em_comum),
         "registros_com_esses_codigos": sum(linha.codigo in em_comum for linha in brutos),
         "parcela_com_esses_codigos": proporcao(sum(linha.codigo in em_comum for linha in brutos), len(brutos)),
@@ -340,40 +347,54 @@ def comparar_catalogo(brutos: list[Linha], codigos: dict[int, tuple[str, str, st
 # ---------- CMED ----------
 
 def comparar_com_a_cmed(precos: list[bps.PrecoEmSaude], codigos: dict[int, tuple[str, str, str]], lista: ref.ListaDaCmed) -> dict:
-    """A ponte pelo registro da Anvisa, ano a ano, e o preço do último ano contra o limite por comprimido, cápsula ou drágea."""
-    por_registro = {item.registro: item for item in lista.apresentacoes if item.registro}
+    """A ponte pelo registro da Anvisa, ano a ano, e o preço do último ano contra o limite por comprimido, cápsula ou drágea.
+
+    O registro que a lista repete em mais de uma apresentação não diz qual foi comprada: conta como ambíguo e não é comparado.
+    """
+    por_registro = defaultdict(list)
+    for apresentacao in lista.apresentacoes:
+        if apresentacao.registro:
+            por_registro[apresentacao.registro].append(apresentacao)
     ultimo = max(preco.data[:4] for preco in precos)
     por_ano, contas, razoes, extremas = defaultdict(Counter), Counter(), defaultdict(list), Counter()
+    contas["com_registro_em_mais_de_uma_apresentacao"] = contas["sem_limite_positivo_em_toda_aliquota"] = 0
     for preco in precos:
         conta = por_ano[preco.data[:4]]
         conta["registros"] += 1
         if preco.registro_anvisa is None:
             continue
         conta["com_registro_da_anvisa"] += 1
-        item = por_registro.get(preco.registro_anvisa)
-        if item is None:
+        candidatas = por_registro.get(preco.registro_anvisa)
+        if not candidatas:
             continue
         conta["na_lista_da_cmed"] += 1
         if preco.data[:4] != ultimo:
             continue
         contas["com_apresentacao_na_lista"] += 1
+        if len(candidatas) > 1:
+            contas["com_registro_em_mais_de_uma_apresentacao"] += 1
+            continue
+        item, = candidatas
+        limites = {aliquota: ref.limite_para_o_governo(item, aliquota) for aliquota in ALIQUOTAS}
         contas["com_a_mesma_substancia_no_catalogo"] += bool(palavras(codigos[preco.codigo][2]) & palavras(" ".join(item.substancias)))
         conteudo, unidade = ref.unidades_na_embalagem(item.apresentacao), SOLIDOS.get(preco.unidade)
         if conteudo is None:
             contas["sem_quantidade_clara_na_embalagem"] += 1
         elif conteudo[0] != unidade or preco.capacidade is not None:
             contas["em_outra_unidade"] += 1
-        elif ref.limite_para_o_governo(item, ALIQUOTAS[0]) is None:
+        elif item.regime == ref.LIBERADO:
             contas["sem_limite_por_ser_liberado"] += 1
+        elif any(limite is None or limite[0] <= 0 for limite in limites.values()):
+            contas["sem_limite_positivo_em_toda_aliquota"] += 1
         else:
             contas["comparados"] += 1
-            for aliquota in ALIQUOTAS:
-                razao = preco.preco / (ref.limite_para_o_governo(item, aliquota)[0] / conteudo[1])
+            for aliquota, (limite, _) in limites.items():
+                razao = preco.preco / (limite / conteudo[1])
                 razoes[aliquota].append(razao)
                 extremas[aliquota] += razao >= 10
     return {
         "lista_publicada_em": lista.publicada_em.isoformat(), "por_ano": {ano: dict(conta) for ano, conta in sorted(por_ano.items())},
-        "ano_comparado": ultimo, **contas,
+        "registros_da_anvisa_repetidos_na_lista": sum(len(candidatas) > 1 for candidatas in por_registro.values()), "ano_comparado": ultimo, **contas,
         "preco_sobre_o_limite": {f"ICMS {aliquota}": {"razao": quartis(valores, 3), "parcela_acima_de_1": proporcao(sum(razao > 1 for razao in valores), len(valores)),
                                                      "de_10_vezes_ou_mais": extremas[aliquota]} for aliquota, valores in razoes.items()}}
 
@@ -422,6 +443,11 @@ def medir_repeticao(brutos: list[Linha], registros: list[dict], orgaos: dict[str
         "registros": dict(contas)}
 
 
+def _por_extenso(embalagem: tuple) -> str:
+    """("AMPOLA", 1.0, "ML") vira "AMPOLA 1 ML"."""
+    return " ".join(f"{parte:g}" if isinstance(parte, float) else parte for parte in embalagem if parte)
+
+
 def _embalagem(registro: dict) -> tuple:
     """A unidade do Compras.gov.br na forma do BPS. A fonte põe zero quando não há capacidade."""
     capacidade = float(registro["capacidadeUnidadeFornecimento"] or 0) or None
@@ -444,8 +470,7 @@ def comparar_medianas(precos: list[bps.PrecoEmSaude], registros: list[dict], des
     grupos = []
     for codigo, embalagem in sorted(bastam, key=lambda chave: (-min(len(do_compras[chave]), len(do_bps[chave])), chave[0])):
         dos_dois = [quartis(lado[codigo, embalagem]) for lado in (do_compras, do_bps)]
-        grupos.append({"codigo": codigo, "descricao": descricoes[codigo], "unidade": " ".join(f"{parte:g}" if isinstance(parte, float) else parte
-                                                                                                  for parte in embalagem if parte),
+        grupos.append({"codigo": codigo, "descricao": descricoes[codigo], "unidade": _por_extenso(embalagem),
                        "compras_gov": dos_dois[0], "bps": dos_dois[1], "mediana_do_bps_sobre_a_outra": round(dos_dois[1]["mediana"] / dos_dois[0]["mediana"], 3)})
     return {"desde": desde, "grupos_no_cache_com_codigo_do_bps": sum(codigo in descricoes for codigo, _ in do_compras),
             "com_a_mesma_unidade": len(em_comum), "minimo_de_precos_de_cada_lado": MINIMO_DE_CADA_LADO, "grupos": grupos}
@@ -473,7 +498,7 @@ def medir_variacao(precos: list[bps.PrecoEmSaude], ultimo: int) -> dict:
         f"ultimos_{RECENTES}_anos": descrever_grupos(agrupar(recentes)),
         f"ultimos_{RECENTES}_anos_por_comprador": descrever_grupos(agrupar(recentes, "comprador")),
         "materiais_com_mais_precos": [
-            {"codigo": chave[0], "descricao": descricoes[chave[0]], "unidade": chave[1], "precos": len(pares), "ufs": len(ufs[chave]),
+            {"codigo": chave[0], "descricao": descricoes[chave[0]], "unidade": _por_extenso(chave[1:]), "precos": len(pares), "ufs": len(ufs[chave]),
              "mediana": round((variacao := servicos.medir_variacao(pares)).mediana, 4), "entre_precos": round(variacao.entre_precos, 2),
              "passa_na_regra": servicos.motivo_do_grupo(variacao) is None} for chave, pares in comuns]}
 

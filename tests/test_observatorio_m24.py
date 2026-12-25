@@ -56,7 +56,7 @@ def test_enderecos_saem_da_pagina_do_portal():
 
 @pytest.mark.parametrize("recursos", [
     [("PDF", PDF), ("CSV", "https://s3.sa-east-1.amazonaws.com/outro/BPS/csv/2026_csv.zip")], [("PDF", "https://exemplo.com/a.pdf"), ("CSV", CSV_DE_2026)],
-    [("CSV", CSV_DE_2026)], [("PDF", PDF), ("CSV", m24.ARQUIVOS_DO_PORTAL + "csv/tudo.zip")]])
+    [("CSV", CSV_DE_2026)], [("PDF", PDF)], [("PDF", PDF), ("CSV", m24.ARQUIVOS_DO_PORTAL + "csv/tudo.zip")]])
 def test_recurso_inesperado_para_a_medicao(recursos):
     with pytest.raises(MedicaoParada):
         m24.arquivos_do_portal(m24.ler_conjunto(pagina_do_portal(*recursos)))
@@ -104,6 +104,26 @@ def test_contagens_do_ano_sem_ninguem_no_resultado(tmp_path):
     assert len(brutos) == 6 and sum(linha.judicial for linha in brutos) == 3 and codigos[268856][1] == "8001"
     assert limpo([ano, gente, codigos])
     assert {DISTRIBUIDORA, HOSTIL, INDUSTRIA} <= pessoas.documentos and NOMES_SECRETOS["slu"] in pessoas.nomes
+
+
+@pytest.mark.parametrize("observacao, cita, iniciais", [
+    ("Compra judicial - Autor: J. S.", 1, 1), ("Autora: Maria", 1, 0), ("autor:X. Y.", 1, 1), ("Autora : X. Y.", 1, 1), ("AUTOR:", 1, 0),
+    ("para a paciente X.Y.Z., conforme laudo", 1, 1), ("Beneficiário: x", 1, 0), ("em favor de X. Y.", 1, 1), ("Uso autorizado", 0, 0),
+    ("Coautor: X. Y.", 0, 0), ("impaciente", 0, 0), ("fornecedor autor da proposta", 0, 0), ("", 0, 0)])
+def test_citacao_a_paciente(observacao, cita, iniciais):
+    contagem = Counter()
+    linha = dict.fromkeys(bps.COLUNAS, "") | {"ds_observacao": observacao, "tp_compra": bps.JUDICIAL, "cnpj_fornecedor": DISTRIBUIDORA}
+    m24.contar_pessoas(linha, contagem)
+    assert contagem["observacao_que_cita_paciente_em_compra_judicial"] == cita
+    assert contagem["observacao_com_iniciais_logo_depois_de_citar_o_paciente"] == iniciais
+
+
+def test_documento_pontuado_e_processo_vazio_nao_mudam_as_contas(tmp_path):
+    pontuado = f"{INDUSTRIA[:2]}.{INDUSTRIA[2:5]}.{INDUSTRIA[5:8]}/{INDUSTRIA[8:12]}-{INDUSTRIA[12:]}"
+    brutos, contas, _ = m24.ler_brutos({2026: zipar(tmp_path, [
+        registro(1), registro(2, cnpj_instituicao=pontuado), registro(3, nu_processo_compra=""), registro(4, nu_processo_compra=" ")])}, Pessoas())
+    ano = m24.descrever_ano(contas[2026])
+    assert {linha.comprador for linha in brutos} == {INDUSTRIA} and (ano["compradores"], ano["compras"]) == (1, 3)
 
 
 @pytest.mark.parametrize("vazamento", [CPF, DISTRIBUIDORA, INDUSTRIA, NOMES_SECRETOS["mei"], NOMES_SECRETOS["slu"].title()])
@@ -157,8 +177,16 @@ def test_catalogo(tmp_path):
             dados["com_descricao_igual_nas_duas_fontes"], dados["registros_com_codigo_de_seis_algarismos"]) == (3, 2, 2, 2, 1, 3)
 
 
-def apresentacao(registro_anvisa, embalagem="50 MG COM REV CT BL AL PLAS X 30", regime=ref.REGULADO) -> ref.Apresentacao:
-    precos = tuple(3.0 if aliquota == "0%" else 6.0 for aliquota in ref.ALIQUOTAS)
+@pytest.mark.parametrize("ordem", [(1, 2, 3), (3, 2, 1)])
+def test_pdm_vazio_numa_linha_nao_apaga_o_das_outras(tmp_path, ordem):
+    linhas = {1: registro(1, co_pdm="", no_pdm=""), 2: registro(2), 3: registro(3)}
+    brutos, _, codigos = m24.ler_brutos({2026: zipar(tmp_path, [linhas[numero] for numero in ordem])}, Pessoas())
+    assert codigos[268856][1:] == ("8001", "LOSARTANA POTÁSSICA")
+    assert m24.comparar_catalogo(brutos, codigos, {}, [{"codigoPdm": 8001}])["registros_com_pdm_que_existe_no_catalogo"] == 2
+
+
+def apresentacao(registro_anvisa, embalagem="50 MG COM REV CT BL AL PLAS X 30", regime=ref.REGULADO, maior=6.0) -> ref.Apresentacao:
+    precos = tuple(3.0 if aliquota == "0%" else maior for aliquota in ref.ALIQUOTAS)
     return ref.Apresentacao(("LOSARTANA POTÁSSICA",), "X", embalagem, "1" * 15, registro_anvisa, (), None, regime, False, False, False, False, None,
                             precos, precos)
 
@@ -178,6 +206,17 @@ def test_ponte_com_a_cmed_pelo_registro(tmp_path):
     menor, maior = (dados["preco_sobre_o_limite"][f"ICMS {aliquota}"] for aliquota in m24.ALIQUOTAS)
     assert (menor["razao"]["minimo"], menor["razao"]["maximo"], menor["parcela_acima_de_1"], menor["de_10_vezes_ou_mais"]) == (1.5, 20.0, 1.0, 1)
     assert (maior["razao"]["minimo"], maior["parcela_acima_de_1"], maior["de_10_vezes_ou_mais"]) == (0.75, 0.5, 1)
+
+
+def test_registro_repetido_na_cmed_e_ambiguo_e_limite_zero_nao_divide(tmp_path):
+    repetido, sem_limite = "1" * 13, "2" * 13
+    lista = ref.ListaDaCmed(date(2026, 12, 24), (apresentacao(repetido), apresentacao(repetido, "50 MG COM REV CT BL AL PLAS X 60"),
+                                                 apresentacao(sem_limite, maior=0.0)))
+    precos = ler(tmp_path, registro(1, registro_anvisa=repetido), registro(2, registro_anvisa=sem_limite))
+    dados = m24.comparar_com_a_cmed(precos, {268856: ("", "", "LOSARTANA POTÁSSICA")}, lista)
+    assert dados["registros_da_anvisa_repetidos_na_lista"] == 1 and dados["com_apresentacao_na_lista"] == 2
+    assert dados["com_registro_em_mais_de_uma_apresentacao"] == dados["sem_limite_positivo_em_toda_aliquota"] == 1
+    assert "comparados" not in dados and dados["preco_sobre_o_limite"] == {}
 
 
 def do_compras(uasg="000100", preco=0.06, quantidade=7500, fornecedor=DISTRIBUIDORA, **campos) -> dict:
@@ -218,7 +257,7 @@ def test_variacao_separa_capacidade_e_conta_compras(tmp_path):
     assert (recentes["grupos"], recentes["com_20_precos_de_10_licitacoes"], recentes["passam_na_regra"], recentes["precos_nos_que_passam"]) == (2, 1, 1, 24)
     assert dados["ultimos_2_anos_por_comprador"]["com_20_precos_de_10_licitacoes"] == 0
     assert [(material["unidade"], material["precos"], material["passa_na_regra"]) for material in dados["materiais_com_mais_precos"]] \
-        == [("COMPRIMIDO", 24, True), ("AMPOLA", 3, False)]
+        == [("COMPRIMIDO", 24, True), ("AMPOLA 1 ML", 3, False)]
 
 
 # ---------- rede e registro de chamadas ----------

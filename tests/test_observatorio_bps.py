@@ -94,6 +94,12 @@ def test_compra_e_comprador_sao_contados_entre_arquivos(tmp_path):
     assert [preco.comprador for preco in precos] == [1, 1, 1, 2, 1, 1, 1]
 
 
+def test_cnpj_do_comprador_com_e_sem_pontuacao_e_o_mesmo(tmp_path):
+    pontuado = f"{INDUSTRIA[:2]}.{INDUSTRIA[2:5]}.{INDUSTRIA[5:8]}/{INDUSTRIA[8:12]}-{INDUSTRIA[12:]}"
+    precos, _ = ler(zipar(tmp_path, [registro(1), registro(2, cnpj_instituicao=pontuado)]))
+    assert [(preco.compra, preco.comprador) for preco in precos] == [(1, 1), (1, 1)]
+
+
 def test_campos_que_podem_vir_vazios(tmp_path):
     (preco,), _ = ler(zipar(tmp_path, [registro(dt_insercao="", registro_anvisa="", co_pdm="", no_instituicao="", ds_observacao="")]))
     assert preco.inserido_em is None and preco.registro_anvisa is None

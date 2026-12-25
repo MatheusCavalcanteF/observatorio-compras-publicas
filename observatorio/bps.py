@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from investigacao.comum import em_pasta_versionada
-from investigacao.documento import cnpj_valido
+from investigacao.documento import cnpj_valido, normalizar_documento
 from investigacao.texto import normalizar_unidade
 from observatorio.referencias import UFS
 
@@ -227,7 +227,7 @@ def ler_precos(caminhos: Iterable[Path], contagem: Counter | None = None) -> Ite
             if motivo := _motivo_de_fora(linha, embalagem[0]):
                 contagem[motivo] += 1
                 continue
-            instituicao, processo = linha.texto("cnpj_instituicao"), linha.texto("nu_processo_compra")
+            instituicao, processo = normalizar_documento(linha.texto("cnpj_instituicao")), linha.texto("nu_processo_compra")
             if not cnpj_valido(instituicao):
                 _recusar(f"{onde}: cnpj_instituicao não é um CNPJ válido")
             preco = PrecoEmSaude(
