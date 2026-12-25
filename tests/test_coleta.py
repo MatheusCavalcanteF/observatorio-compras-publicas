@@ -173,8 +173,11 @@ def test_catalogo_versionado_tem_os_tetos_combinados():
     assert catalogo["fontes"]["pncp.gov.br"]["teto"] == 800
     # 22 arquivos por mês no cruzamento do CNPJ, mais a listagem e alguma nova tentativa.
     assert catalogo["fontes"]["arquivos.receitafederal.gov.br"]["teto"] == 60
+    # Dois arquivos por dia, um de cada cadastro de sanções.
+    assert catalogo["fontes"]["dadosabertos-download.cgu.gov.br"]["teto"] == 10
     demais = {d: f["teto"] for d, f in catalogo["fontes"].items()
-              if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br", "arquivos.receitafederal.gov.br")}
+              if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br", "arquivos.receitafederal.gov.br",
+                           "dadosabertos-download.cgu.gov.br")}
     assert demais and set(demais.values()) == {30}
 
 
