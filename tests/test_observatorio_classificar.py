@@ -32,7 +32,7 @@ def modelo() -> c.Modelo:
     ("Gasolina Gasolina, uso: automotivo", ("gasolina", "uso", "automotivo")),
     ("ＣＡＮＥＴＡ azul", ("caneta", "azul")),
     ("Cartucho HP 122XL 12 un", ("cartucho", "hp", "un")),
-    ("a 1 % x", ()), ("", ()), ("   \n\t", ()), (None, ()),
+    ("a 1 % x", ()), ("", ()), ("   \n\t", ()), (None, ()), (math.nan, ()), (True, ()), (123, ()),
 ])
 def test_normalizar(texto, palavras):
     assert c.normalizar(texto) == palavras
@@ -58,7 +58,7 @@ def test_descricao_com_caracteristicas_e_reconhecida(modelo):
     assert resultado.classe == CANETA and PARAMETROS.confianca_minima <= resultado.confianca < 1
 
 
-@pytest.mark.parametrize("texto", ["", None, "   ", " - ", "10 x 20"])
+@pytest.mark.parametrize("texto", ["", None, "   ", " - ", "10 x 20", math.nan])
 def test_descricao_vazia_e_recusada(modelo, texto):
     assert modelo.classificar(texto) == c.Resultado(None, 0.0, 0.0, c.DESCRICAO_VAZIA)
 
@@ -233,10 +233,15 @@ def test_item_sem_codigo_ganha_so_campos_proprios(modelo):
     assert anotado["confianca"] == 1.0 and anotado["motivo"] is None
 
 
+def test_o_codigo_de_cada_fonte_esta_na_lista():
+    """Acervo, módulo de contratações, pesquisa de preços e PNCP dão nomes diferentes ao mesmo código."""
+    assert {"codigo", "codItemCatalogo", "codigoItemCatalogo", "catalogoCodigoItem"} <= set(c.CAMPOS_INFORMADOS)
+
+
 @pytest.mark.parametrize("campo", c.CAMPOS_INFORMADOS)
-@pytest.mark.parametrize("valor", [9999, "9999", 0])
+@pytest.mark.parametrize("valor", [9999, "9999", 0, math.nan])
 def test_codigo_ou_classe_informado_nunca_recebe_inferencia(modelo, campo, valor):
-    """A descrição aponta outra classe. O que o órgão informou fica, sozinho."""
+    """A descrição aponta outra classe. O que o órgão informou fica, sozinho. Valor estranho no campo não libera a inferência."""
     registro = {"descricao": "Caneta esferográfica", campo: valor}
     assert c.anotar(registro, modelo) == registro
 
@@ -260,10 +265,16 @@ def test_recusa_diz_o_motivo_e_nao_se_apresenta_como_inferencia(modelo, texto, m
     assert (anotado["classe_inferida"], anotado["origem"], anotado["motivo"]) == (None, None, motivo)
 
 
-@pytest.mark.parametrize("tipo", [{"materialOuServico": "S"}, {"tipo": "serviço"}])
+@pytest.mark.parametrize("tipo", [{"materialOuServico": "S"}, {"materialOuServico": " s "}, {"materialOuServicoNome": "Serviço"},
+                                  {"tipo": "serviço"}, {"tipo": "SERVICO"}])
 def test_servico_nao_recebe_classe_de_material(modelo, tipo):
     anotado = c.anotar({"descricao": "Caneta esferográfica", **tipo}, modelo)
     assert (anotado["classe_inferida"], anotado["motivo"]) == (None, c.NAO_E_MATERIAL)
+
+
+@pytest.mark.parametrize("tipo", [{"materialOuServico": "M", "materialOuServicoNome": "Material"}, {"tipo": "material"}, {"tipo": None}])
+def test_material_ou_tipo_ausente_segue_para_a_classificacao(modelo, tipo):
+    assert c.anotar({"descricao": "Caneta esferográfica", **tipo}, modelo)["classe_inferida"] == CANETA
 
 
 def test_anotar_de_novo_troca_so_a_inferencia(modelo):
@@ -329,6 +340,12 @@ def test_compras_da_mesma_licitacao_ficam_juntas():
         m19.juntar_compras([{"compra": "c1", "controle": "x"}, {"compra": "c1", "controle": "y"}])
 
 
+@pytest.mark.parametrize("controle", [None, ""])
+def test_compras_sem_numero_de_controle_nao_viram_uma_so(controle):
+    with pytest.raises(m19.Vazamento, match="sem número de controle"):
+        m19.juntar_compras([{"compra": "c1", "controle": controle}, {"compra": "c2", "controle": controle}])
+
+
 def test_vazamento_e_acusado():
     partes = m19.dividir(itens())
     partes["treino"].append(partes["teste"][0])
@@ -370,14 +387,26 @@ def test_intervalo_so_existe_quando_ha_acerto_e_erro():
     assert conta["ic95_da_precisao"][0] < 0.75 < conta["ic95_da_precisao"][1]
     for todas in (1, 2):
         assert "ic95_da_precisao" not in m19._com_intervalo([(previsao(1, []), todas)] * 5)
+    # Uma compra só, com acerto e erro: reamostrar uma compra devolve sempre ela mesma.
+    assert "ic95_da_precisao" not in m19._com_intervalo([(previsao(1, []), 1), (previsao(1, []), 2)])
+
+
+def test_classe_so_conta_como_precisa_quando_acerta_dos_dois_lados():
+    """A classe 2 acerta o único item dela que inferiu, mas metade do que foi posto nela é de outra classe."""
+    contas = m19.classes_por_suporte(m19.por_classe(PREVISOES, 0.5, 0.05, {}), (1, 3))
+    assert contas["1_itens_ou_mais"] == {
+        "classes": 3, "sem_nenhuma_inferencia": 1, "com_95_ou_mais_nos_itens_da_classe": 1, "com_95_ou_mais_nas_atribuicoes": 1,
+        "com_95_ou_mais_nas_duas": 0, "com_cobertura_abaixo_de_metade": 1}
+    assert contas["3_itens_ou_mais"]["classes"] == 1
 
 
 def test_novidade_separa_o_que_o_treino_ja_viu():
     def item(numero, texto, pdm, unidade):
         return {"longa": texto, "pdm": pdm, "unidade": unidade, "compra": f"c{numero}"}
     treino = [item(1, "Caneta azul 10", 7, "u1")]
+    textos = {("caneta", "azul")}
     teste = [item(2, "CANETA, AZUL 20", 7, "u2"), item(3, "Lápis", 8, "u1")]
-    saida = m19.por_novidade(teste, [previsao(1, [(1, 0.9)]), previsao(1, [(2, 0.9)])], treino, (0.5, 0.05))
+    saida = m19.por_novidade(teste, [previsao(1, [(1, 0.9)]), previsao(1, [(2, 0.9)])], treino, textos, (0.5, 0.05))
     # O número não conta: para o modelo, os dois primeiros textos são o mesmo.
     assert [(saida[nome]["visto_no_treino"]["acertos"], saida[nome]["novo"]["acertos"]) for nome in ("texto", "pdm", "unidade_compradora")] == [
         (1, 0), (1, 0), (0, 1)]

@@ -2536,31 +2536,41 @@
    "1_itens_ou_mais": {
     "classes": 209,
     "sem_nenhuma_inferencia": 23,
-    "com_precisao_de_95_ou_mais": 183,
+    "com_95_ou_mais_nos_itens_da_classe": 183,
+    "com_95_ou_mais_nas_atribuicoes": 182,
+    "com_95_ou_mais_nas_duas": 180,
     "com_cobertura_abaixo_de_metade": 33
    },
    "5_itens_ou_mais": {
     "classes": 100,
     "sem_nenhuma_inferencia": 3,
-    "com_precisao_de_95_ou_mais": 96,
+    "com_95_ou_mais_nos_itens_da_classe": 96,
+    "com_95_ou_mais_nas_atribuicoes": 95,
+    "com_95_ou_mais_nas_duas": 94,
     "com_cobertura_abaixo_de_metade": 11
    },
    "10_itens_ou_mais": {
     "classes": 60,
     "sem_nenhuma_inferencia": 1,
-    "com_precisao_de_95_ou_mais": 58,
+    "com_95_ou_mais_nos_itens_da_classe": 58,
+    "com_95_ou_mais_nas_atribuicoes": 59,
+    "com_95_ou_mais_nas_duas": 58,
     "com_cobertura_abaixo_de_metade": 2
    },
    "20_itens_ou_mais": {
     "classes": 34,
     "sem_nenhuma_inferencia": 0,
-    "com_precisao_de_95_ou_mais": 33,
+    "com_95_ou_mais_nos_itens_da_classe": 33,
+    "com_95_ou_mais_nas_atribuicoes": 34,
+    "com_95_ou_mais_nas_duas": 33,
     "com_cobertura_abaixo_de_metade": 0
    },
    "50_itens_ou_mais": {
     "classes": 8,
     "sem_nenhuma_inferencia": 0,
-    "com_precisao_de_95_ou_mais": 8,
+    "com_95_ou_mais_nos_itens_da_classe": 8,
+    "com_95_ou_mais_nas_atribuicoes": 8,
+    "com_95_ou_mais_nas_duas": 8,
     "com_cobertura_abaixo_de_metade": 0
    }
   },
@@ -5328,11 +5338,7 @@
     "inferidos": 3,
     "acertos": 2,
     "precisao": 0.6667,
-    "cobertura": 0.1429,
-    "ic95_da_precisao": [
-     0.6667,
-     0.6667
-    ]
+    "cobertura": 0.1429
    }
   },
   "servico_com_classe_de_material_atribuida": {
@@ -5379,16 +5385,16 @@
   }
  },
  "maquina": {
-  "segundos_para_treinar": 0.52,
-  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 0.94,
+  "segundos_para_treinar": 0.53,
+  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 0.91,
   "bytes_do_arquivo": 1113998,
-  "mb_do_modelo_na_memoria": 22.0,
-  "mb_no_pico_da_leitura": 30.9,
+  "mb_do_modelo_na_memoria": 20.9,
+  "mb_no_pico_da_leitura": 29.8,
   "classificacoes": 24125,
   "ms_por_item": {
-   "mediana": 1.95,
-   "p95": 4.09,
-   "maximo": 6.67
+   "mediana": 1.74,
+   "p95": 2.93,
+   "maximo": 4.8
   }
  }
 }

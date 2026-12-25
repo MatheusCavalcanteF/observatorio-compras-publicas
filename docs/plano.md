@@ -403,8 +403,10 @@ O que isso diz:
   (127 inferidos em 719 itens).
 - **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 95,5% de precisão e 37,6%
   de cobertura com confiança de 0,60; 99,1% e 17,0% com 0,75.
-- **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 96 têm 95% de precisão ou
-  mais, 3 não têm nenhuma inferência e 11 ficam com menos da metade dos itens inferidos. A tabela inteira e as trocas entre classes estão no resultado.
+- **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 96 acertam 95% ou mais dos
+  próprios itens inferidos, e em 95 pelo menos 95% do que foi posto nelas é mesmo delas. As duas coisas valem
+  para 94. Três não têm nenhuma inferência, e em 11 menos da metade dos itens foi inferida. A tabela inteira e
+  as trocas entre classes estão no resultado.
 
 **O que falta medir é o texto livre.** Fora do teste há duas conferências pequenas. Nos 76 itens que o módulo
 publica sem código e a pesquisa de preços traz com classe, a semelhança e a consulta acertaram todos, mas são 16 classes

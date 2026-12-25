@@ -48,8 +48,10 @@ EMPATE = "empate entre classes"
 DESCRICAO_VAZIA = "descrição vazia"
 NAO_E_MATERIAL = "não é material"
 
-# Nomes do acervo e das duas consultas do Compras.gov.br para o que o órgão informou.
-CAMPOS_INFORMADOS = ("codigo", "pdm", "classe", "grupo", "codItemCatalogo", "codigoItemCatalogo", "codigoPdm", "codigoClasse", "codigoGrupo")
+# Nomes do acervo, das duas consultas do Compras.gov.br e do PNCP para o que o órgão informou.
+CAMPOS_INFORMADOS = ("codigo", "pdm", "classe", "grupo", "codItemCatalogo", "codigoItemCatalogo", "codigoPdm", "codigoClasse", "codigoGrupo",
+                     "catalogoCodigoItem")
+CAMPOS_DO_TIPO = ("materialOuServico", "materialOuServicoNome", "tipo")
 CAMPOS_DA_INFERENCIA = ("classe_inferida", "confianca", "margem", "motivo", "origem", "metodo", "versao_modelo")
 INFERIDO = "inferido"
 
@@ -99,8 +101,11 @@ class Parametros:
 
 
 def normalizar(texto) -> tuple[str, ...]:
-    """Palavras na ordem do texto, sem acento, sem repetição, sem palavra vazia e sem nada que tenha algarismo."""
-    pedacos = _SEPARADOR.split(sem_acentos("" if texto is None else str(texto)).lower())
+    """Palavras na ordem do texto, sem acento, sem repetição, sem palavra vazia e sem nada que tenha algarismo.
+
+    O que não é texto não é descrição: um NaN não vira a palavra "nan".
+    """
+    pedacos = _SEPARADOR.split(sem_acentos(texto if isinstance(texto, str) else "").lower())
     return tuple(dict.fromkeys(palavra for palavra in pedacos if _PALAVRA.fullmatch(palavra) and palavra not in _PALAVRAS_VAZIAS))
 
 
@@ -208,8 +213,12 @@ def _vazio(valor) -> bool:
 
 
 def informado(registro: dict) -> bool:
-    """Se a fonte trouxe código, PDM, grupo ou classe. Zero conta como informado: na dúvida, não se infere nada."""
+    """Se a fonte trouxe código, PDM, grupo ou classe. Zero ou NaN conta como informado: na dúvida, não se infere nada."""
     return any(not _vazio(registro.get(campo)) for campo in CAMPOS_INFORMADOS)
+
+
+def _servico(registro: dict) -> bool:
+    return any(sem_acentos(str(registro.get(campo))).strip().upper() in ("S", "SERVICO") for campo in CAMPOS_DO_TIPO)
 
 
 def anotar(registro: dict, modelo: Modelo, campo: str = "descricao") -> dict:
@@ -220,7 +229,7 @@ def anotar(registro: dict, modelo: Modelo, campo: str = "descricao") -> dict:
     anotado = _sem_inferencia(registro)
     if informado(anotado):
         return anotado
-    if anotado.get("materialOuServico") == "S" or anotado.get("tipo") == "serviço":
+    if _servico(anotado):
         resultado = Resultado(None, 0.0, 0.0, NAO_E_MATERIAL)
     else:
         resultado = modelo.classificar(anotado[campo])

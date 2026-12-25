@@ -94,6 +94,8 @@ def juntar_compras(itens: list[dict]) -> list[dict]:
     """Compras com o mesmo número de controle do PNCP são a mesma licitação e ficam com uma chave só, a menor."""
     chave, controles = {}, defaultdict(set)
     for item in itens:
+        if not item["controle"]:
+            raise Vazamento("Compra sem número de controle: não dá para saber se ela é a mesma licitação de outra")
         chave[item["controle"]] = min(chave.get(item["controle"], item["compra"]), item["compra"])
         controles[item["compra"]].add(item["controle"])
     if any(len(varios) > 1 for varios in controles.values()):
@@ -147,7 +149,8 @@ def desempenho(previsoes: list[Previsao], confianca: float, margem: float) -> di
 def _com_intervalo(decisoes: list[tuple[Previsao, int | None]]) -> dict:
     """O desempenho com o número de compras e o intervalo de 95% da precisão, que reamostra compras inteiras.
 
-    Quando tudo acerta ou tudo erra, reamostrar só repete o mesmo número: o intervalo sairia sem largura, e fica de fora.
+    Quando tudo acerta, tudo erra ou só há uma compra com inferência, reamostrar repete o mesmo número: o intervalo sairia sem largura, e
+    fica de fora.
     """
     por_compra = defaultdict(lambda: [0, 0])
     for previsao, classe in decisoes:
@@ -155,7 +158,7 @@ def _com_intervalo(decisoes: list[tuple[Previsao, int | None]]) -> dict:
             por_compra[previsao.compra][0] += classe == previsao.informada
             por_compra[previsao.compra][1] += 1
     conta = {"compras": len({previsao.compra for previsao, _ in decisoes}), **_contar(decisoes)}
-    if 0 < conta["acertos"] < conta["inferidos"]:
+    if 0 < conta["acertos"] < conta["inferidos"] and len(por_compra) > 1:
         conta["ic95_da_precisao"] = [round(limite, 4) for limite in intervalo_por_conglomerado([tuple(par) for par in por_compra.values()])]
     return conta
 
@@ -185,6 +188,24 @@ def por_classe(previsoes: list[Previsao], confianca: float, margem: float, nomes
                        "acertos": conta["acertos"], "cobertura": conta["cobertura"], "precisao_nos_itens_da_classe": conta["precisao"],
                        "atribuidos_a_classe": len(atribuidos), "precisao_da_atribuicao": proporcao(sum(atribuidos), len(atribuidos))})
     return linhas
+
+
+def classes_por_suporte(linhas: list[dict], minimos=(1, *SUPORTES)) -> dict:
+    """Quantas classes vão bem, entre as que têm pelo menos N itens no teste.
+
+    Uma classe pode acertar os itens dela e ainda receber itens das outras. Por isso a conta sai pelos dois lados e pelos dois juntos.
+    """
+    saida = {}
+    for minimo in minimos:
+        grupo = [linha for linha in linhas if linha["itens"] >= minimo]
+        nos_itens, nas_atribuicoes = ({linha["classe"] for linha in grupo if (linha[campo] or 0) >= PRECISAO_MINIMA}
+                                      for campo in ("precisao_nos_itens_da_classe", "precisao_da_atribuicao"))
+        saida[f"{minimo}_itens_ou_mais"] = {
+            "classes": len(grupo), "sem_nenhuma_inferencia": sum(1 for linha in grupo if not linha["inferidos"]),
+            "com_95_ou_mais_nos_itens_da_classe": len(nos_itens), "com_95_ou_mais_nas_atribuicoes": len(nas_atribuicoes),
+            "com_95_ou_mais_nas_duas": len(nos_itens & nas_atribuicoes),
+            "com_cobertura_abaixo_de_metade": sum(1 for linha in grupo if linha["cobertura"] < 0.5)}
+    return saida
 
 
 def confusoes(previsoes: list[Previsao], confianca: float, margem: float, nomes: dict[int, str], quantas: int = 15) -> list[dict]:
@@ -357,9 +378,14 @@ def alcance(itens: list[dict], modelo: c.Modelo, nomes) -> dict:
             "consulta_ao_nome_do_catalogo": proporcao(sum(1 for item in itens if pela_consulta(item["curta"], nomes) is not None), len(itens))}
 
 
-def por_novidade(teste: list[dict], previsoes: list[Previsao], treino: list[dict], limites: tuple[float, float]) -> dict:
-    """O teste separado pelo que o treino já tinha visto. É onde um acerto fácil demais aparece."""
-    vistos = {"texto": {c.normalizar(item["longa"]) for item in treino}, "pdm": {item["pdm"] for item in treino},
+def por_novidade(teste: list[dict], previsoes: list[Previsao], treino: list[dict], textos: set[tuple[str, ...]],
+                 limites: tuple[float, float]) -> dict:
+    """O teste separado pelo que o treino já tinha visto. É onde um acerto fácil demais aparece.
+
+    `textos` são todos os que entraram no modelo, com os nomes do catálogo. O texto do item é sempre o longo, também para a forma "sem o
+    nome": a pergunta é se a descrição inteira já estava lá. O que sobra sem o nome não coincidiu com nenhum texto do modelo.
+    """
+    vistos = {"texto": textos, "pdm": {item["pdm"] for item in treino},
               "unidade_compradora": {item["unidade"] for item in treino}}
     chave = {"texto": lambda item: c.normalizar(item["longa"]), "pdm": lambda item: item["pdm"], "unidade_compradora": lambda item: item["unidade"]}
     decisoes = _decisoes(previsoes, *limites)
@@ -429,6 +455,7 @@ def main() -> None:
     # Daqui para baixo nada mais é escolhido.
     previsoes = prever_formas(modelo, teste)
     principal = previsoes[FORMA_PRINCIPAL]
+    textos = {c.normalizar(texto) for texto in [exemplo.texto for exemplo in exemplos] + [nome for nome, _ in nomes_usados]}
     classes = por_classe(principal, *limites, nomes_das_classes)
     usadas = {item["controle"] for item in treino + validacao}
     achados = itens_achados_na_pesquisa(m, sem_codigo)
@@ -471,14 +498,9 @@ def main() -> None:
                                   "sem_limite_nenhum": desempenho(lista, 0.0, 0.0),
                                   "consulta_ao_nome_do_catalogo": pela_referencia(teste, lambda item: item["formas"][forma], do_catalogo)}
                           for forma, lista in previsoes.items()},
-            "por_novidade": {forma: por_novidade(teste, previsoes[forma], treino, limites) for forma in FORMAS[1:]},
+            "por_novidade": {forma: por_novidade(teste, previsoes[forma], treino, textos, limites) for forma in FORMAS[1:]},
             "curva": {forma: curva(lista) for forma, lista in previsoes.items()},
-            "classes_por_suporte": {
-                f"{minimo}_itens_ou_mais": {
-                    "classes": len(grupo := [linha for linha in classes if linha["itens"] >= minimo]),
-                    "sem_nenhuma_inferencia": sum(1 for linha in grupo if not linha["inferidos"]),
-                    "com_precisao_de_95_ou_mais": sum(1 for linha in grupo if (linha["precisao_nos_itens_da_classe"] or 0) >= 0.95),
-                    "com_cobertura_abaixo_de_metade": sum(1 for linha in grupo if linha["cobertura"] < 0.5)} for minimo in (1, *SUPORTES)},
+            "classes_por_suporte": classes_por_suporte(classes),
             "por_classe": {"forma_do_texto": FORMA_PRINCIPAL, "classes": classes},
             "confusoes": {forma: confusoes(previsoes[forma], *limites, nomes_das_classes) for forma in FORMAS}},
         "fora_do_teste": {
