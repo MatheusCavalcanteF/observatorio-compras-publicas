@@ -13,8 +13,10 @@ em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da am
   `fontes.json`: 1.500 para o Compras.gov.br, 800 para o PNCP, 60 para os arquivos do CNPJ da
   Receita (22 arquivos por mês), 10 para o servidor de arquivos da CGU (dois por dia), 5 para a
   consulta de veículos da FIPE (só sondagem), 5 ou 10 para os endereços do TCU, do Querido Diário e do
-  manual do TCE-RS que entraram com a medição 23 e 30 para cada outra fonte.
-- A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS.
+  manual do TCE-RS que entraram com a medição 23, 5 para o portal de dados abertos do SUS, 15 para o
+  servidor de arquivos dele e 30 para cada outra fonte.
+- A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS. O servidor de arquivos do
+  SUS é compartilhado com outros donos: nele só vale a pasta do BPS, no campo `caminho`.
 - Na mesma fonte, um script por vez. Em fontes diferentes, podem rodar juntos.
 - Os resultados em `resultados/` não trazem nome nem documento de fornecedor.
 - Os arquivos do CNPJ baixados vão para `dados/cnpj/`, fora do Git. O de sócios não é gravado:
@@ -60,6 +62,7 @@ gravaram, então rode na ordem dos números.
 | `m21_sancoes_fornecedores` | Sanções do CEIS e do CNEP (`observatorio/sancoes.py`): formato dos arquivos do dia, linhas de pessoa física e de CNPJ, datas, tipos e abrangências; cruzamento com os fornecedores que têm nome nos registros das medições 5 e 6, com a data da compra contra as datas da sanção; e quanto o mascaramento muda a fatia do maior fornecedor em cada código. Quantos fornecedores sem nome têm sanção não é medido, de propósito. Dois passos: `baixar` (rede, só o Portal da Transparência e o servidor da CGU), que guarda os arquivos em `dados/sancoes/` com manifesto e não repete pedido, e `medir`, sem rede, com o cadastro da medição 16 em disco | Contagem |
 | `m22_servicos_e_referencias` | Preço de serviço no Compras.gov.br (`observatorio/servicos.py`): catálogo e unidades inteiros, primeira página de preços de 25 códigos escolhidos por regra fixa, critérios, unidades, quantidade 1, fornecedores por classe e quanto cada grupo varia, contra os grupos de materiais do cache. Cinco dos códigos só foram lidos depois de a regra estar escrita. Também tenta de novo o SINAPI, pelo IBGE e pela Caixa, e a FIPE. Dois passos: `baixar` (rede: 39 pedidos ao Compras.gov.br, mais IBGE, Caixa e FIPE), que não repete pedido, e `medir`, sem rede. A série sem fornecedor fica em `dados/servicos/` | Contagem e sondagem |
 | `m23_tribunais_e_controle` | O que o TCE-SP, o TCE-RS, o TCU e o Querido Diário publicam. TCE-SP: despesas de um mês em quatro municípios e os arquivos de licitações e contratos, com a pergunta de se há preço unitário pago. TCE-RS: o LicitaCon de 2026 inteiro (`observatorio/licitacon.py`), quanto dá para comparar pelo texto da descrição, gasolina e diesel contra a ANP e classe inferida. TCU: método das listas de sanção e o que o CEIS da medição 21 já traz. Querido Diário: cobertura, licença e tempo. Dois passos: `baixar` (rede: 20 pedidos, 20 minutos, por causa do arquivo do TCE-RS), que guarda os arquivos em `dados/tribunais/` com manifesto e não repete pedido, e `medir`, sem rede, que usa também o CEIS da 21, o modelo da 19 e o resumo da ANP em `dados/` | Contagem e sondagem |
+| `m24_bps` | Banco de Preços em Saúde (`observatorio/bps.py`): os CSV anuais de 2020 a 2026 inteiros e as planilhas da página do gov.br. Formato, colunas, licença e atraso; cobertura por ano, esfera e UF; código CATMAT contra o cache; registro da Anvisa contra a lista da CMED da medição 20; compradores e compras que também estão no Compras.gov.br; medianas do mesmo código e unidade nas duas fontes; variação pela regra da medição 22; e onde há dado de pessoa física, só em contagens. Dois passos: `baixar` (rede: 23 pedidos, contando os da exploração), que guarda os arquivos em `dados/bps/` com manifesto e não repete pedido, e `medir`, sem rede, cerca de dois minutos | Contagem |
 
 ## Desenho das amostras
 

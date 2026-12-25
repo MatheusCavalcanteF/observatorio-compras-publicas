@@ -1,0 +1,1320 @@
+{
+ "script": "Medição 24: Banco de Preços em Saúde (BPS), do Ministério da Saúde, e o que dá para comparar com o Compras.gov.br e a CMED.",
+ "semente": 20261113,
+ "respostas_usadas": 391,
+ "coleta_inicio": "2026-11-13T03:47:01Z",
+ "coleta_fim": "2026-12-25T21:10:31Z",
+ "tipo": "contagem de arquivos inteiros; os registros do Compras.gov.br são os do cache e não são amostra aleatória",
+ "pedidos_de_rede": {
+  "total": 23,
+  "de_exploracao": 4,
+  "por_dominio_e_status": {
+   "dadosabertos.saude.gov.br": {
+    "200": 1
+   },
+   "s3.sa-east-1.amazonaws.com": {
+    "200": 8
+   },
+   "www.gov.br": {
+    "200": 11,
+    "302": 2,
+    "404": 1
+   }
+  }
+ },
+ "arquivos": {
+  "bases/2020_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2020_csv.zip",
+   "bytes": 6523623,
+   "tipo": "binary/octet-stream",
+   "sha256": "2fe941468defd2a3612398504a83d6d82a47f60b026911797eedcea1ec17c436",
+   "coletado_em": "2026-12-25T21:11:06Z",
+   "segundos": 1.26
+  },
+  "bases/2021_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2021_csv.zip",
+   "bytes": 6607766,
+   "tipo": "binary/octet-stream",
+   "sha256": "aee3e59da4d4c09b036bfeffe7e56b734bb3d2f396067f619242f79c722abea6",
+   "coletado_em": "2026-12-25T21:11:05Z",
+   "segundos": 1.29
+  },
+  "bases/2022.xlsx": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas/registro-de-compras-compilado-ano-base-2022/@@download/file",
+   "bytes": 8331626,
+   "tipo": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   "sha256": "0ccadae6fa772c2216f188254f877a9960ba353427a97301d98c006856583d8e",
+   "coletado_em": "2026-12-25T21:09:12Z",
+   "segundos": 2.56
+  },
+  "bases/2022_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2022_csv.zip",
+   "bytes": 6900832,
+   "tipo": "binary/octet-stream",
+   "sha256": "544d2fedd1091b59cf256325af6884af41e6729793facffdf517e5fe6b4d5f19",
+   "coletado_em": "2026-12-25T21:11:03Z",
+   "segundos": 1.35
+  },
+  "bases/2023-2024.xlsx": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas/registro-de-compras-compilados-ano-base-2023-2024/@@download/file",
+   "bytes": 6459987,
+   "tipo": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   "sha256": "a81b38241ce598ac5088d3ff39d11c363edb075eeec9ed20275c114515f29e8d",
+   "coletado_em": "2026-12-25T21:09:09Z",
+   "segundos": 1.29
+  },
+  "bases/2023_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2023_csv.zip",
+   "bytes": 2929520,
+   "tipo": "binary/octet-stream",
+   "sha256": "aa964cbb9fd6c8e75f03a0f29ef0f584bcdcfea4f56ef07d8758e2bdd7ccc018",
+   "coletado_em": "2026-12-25T21:11:02Z",
+   "segundos": 1.22
+  },
+  "bases/2024_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2024_csv.zip",
+   "bytes": 3278707,
+   "tipo": "binary/octet-stream",
+   "sha256": "4d561629f45d8c5b214b0f114fb208616eb9a01c550699b1cde160e1c3f111fd",
+   "coletado_em": "2026-12-25T21:11:01Z",
+   "segundos": 1.25
+  },
+  "bases/2025_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2025_csv.zip",
+   "bytes": 3957108,
+   "tipo": "binary/octet-stream",
+   "sha256": "aa33b04114eb965bee1979afd42d9e21ee03842f66a3ac1c99c71b6bb5dc6b6a",
+   "coletado_em": "2026-12-25T21:10:59Z",
+   "segundos": 1.33
+  },
+  "bases/2026_csv.zip": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/csv/2026_csv.zip",
+   "bytes": 2171839,
+   "tipo": "binary/octet-stream",
+   "sha256": "6ba8d3a6f1dbb33230c058c58186898c876e2e2acff762654cde86b70adde02d",
+   "coletado_em": "2026-12-25T21:10:58Z",
+   "segundos": 1.25
+  },
+  "documentos/dicionario_do_painel.pdf": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/publicacoes/dicionario-de-dados-painel-de-precos/@@download/file",
+   "bytes": 1255460,
+   "tipo": "application/pdf",
+   "sha256": "1e0b4c33bba5afddd11d41a37b37c25f2389ba5937b2f90d6becf75026791a92",
+   "coletado_em": "2026-12-25T21:10:15Z",
+   "segundos": 0.44
+  },
+  "documentos/informe_2023_2024.pdf": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/informe-dados-de-2023-a-2024",
+   "bytes": 310517,
+   "tipo": "application/pdf",
+   "sha256": "295cffaab70a99377b345c1290428bbbdd57ba8318558132b9f44452a9c6d0a5",
+   "coletado_em": "2026-12-25T21:09:43Z",
+   "segundos": 0.22
+  },
+  "documentos/metadados.pdf": {
+   "url": "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/BPS/Metadados_BPS_07_04_2026.pdf",
+   "bytes": 442345,
+   "tipo": "application/pdf",
+   "sha256": "80628073bd88de2a73763b8761a96b9fadaf6003cd186cd19d66b54697468a2c",
+   "coletado_em": "2026-12-25T21:10:57Z",
+   "segundos": 0.2
+  },
+  "paginas/arquivo_2023_2024.html": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas/registro-de-compras-compilados-ano-base-2023-2024/view",
+   "bytes": 128448,
+   "tipo": "text/html;charset=utf-8",
+   "sha256": "1beb4fbd360dcb1cf6ba877f8277140dbff7d0e538b1e77002143bed19b373f9",
+   "coletado_em": "2026-12-25T21:09:04Z",
+   "segundos": 0.17
+  },
+  "paginas/bases.html": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas",
+   "bytes": 153266,
+   "tipo": "text/html;charset=utf-8",
+   "sha256": "fa1cc8f7eb295745b6b7843bcda6953192e0e33ccbdb174db1da143e0aa32351",
+   "coletado_em": "2026-12-25T21:08:44Z",
+   "segundos": 0.27
+  },
+  "paginas/bases_2.html": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas?b_start:int=15",
+   "bytes": 148676,
+   "tipo": "text/html;charset=utf-8",
+   "sha256": "a94e85e6b136b011274a338d19b0b40ab95ac94264765a424eee2ab16af370ff",
+   "coletado_em": "2026-12-25T21:08:56Z",
+   "segundos": 1.36
+  },
+  "paginas/bps.html": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos",
+   "bytes": 186490,
+   "tipo": "text/html;charset=utf-8",
+   "sha256": "fbcdaa7604988e8f5bfd390de94933545c309a0ff622acd499c0ac0ddea78857",
+   "coletado_em": "2026-12-25T21:08:46Z",
+   "segundos": 1.25
+  },
+  "paginas/dados_abertos.html": {
+   "url": "https://www.gov.br/saude/pt-br/acesso-a-informacao/dados-abertos",
+   "bytes": 164711,
+   "tipo": "text/html;charset=utf-8",
+   "sha256": "832cb8cd767070f1bb6810d8524571022a8285feeefd39365119adc929cc8371",
+   "coletado_em": "2026-12-25T21:10:00Z",
+   "segundos": 0.19
+  }
+ },
+ "origem": {
+  "pagina_das_bases": {
+   "bases": 27,
+   "primeiro_ano": "1997",
+   "mais_novas": [
+    {
+     "ano_base": "2023-2024",
+     "publicada_em": "2025-02-24"
+    },
+    {
+     "ano_base": "2022",
+     "publicada_em": "2023-03-20"
+    }
+   ],
+   "diz_que_o_formato_e_csv": true,
+   "arquivo_mais_novo_e_xlsx": true,
+   "aponta_para_o_portal": false,
+   "licenca_no_rodape": "CC BY-ND 3.0"
+  },
+  "bps_aceita_compra_privada": true,
+  "portal": {
+   "achado_pela_pagina_de_dados_abertos": true,
+   "recursos_por_formato": {
+    "CSV": 7,
+    "JSON": 7,
+    "XML": 7,
+    "API": 1,
+    "PDF": 1
+   },
+   "atualizado_em": "2026-12-25",
+   "frequencia_declarada": "Semestral",
+   "licenca_no_campo_do_conjunto": "vazio",
+   "licenca_no_rodape": "CC BY-ND 3.0"
+  }
+ },
+ "csv": {
+  "formato": "CSV dentro de um zip",
+  "separador": ";",
+  "codificacao": "UTF-8",
+  "decimal": "ponto",
+  "data": "DD/MM/AAAA",
+  "colunas": [
+   "ano_compra",
+   "cnpj_instituicao",
+   "sg_uf",
+   "ds_esfera",
+   "dt_compra",
+   "dt_insercao",
+   "validade_compra",
+   "co_catmat",
+   "ds_item",
+   "co_pdm",
+   "co_classe",
+   "no_classe",
+   "fg_generico",
+   "tp_compra",
+   "sg_unidade_medida",
+   "cnpj_fornecedor",
+   "no_fornecedor",
+   "cnpj_fabricante",
+   "no_fabricante",
+   "qt_medicamento",
+   "ds_observacao",
+   "no_instituicao",
+   "no_municipio",
+   "un_medida_capacidade",
+   "no_pdm",
+   "nu_processo_compra",
+   "nu_ata",
+   "un_fornecimento",
+   "registro_anvisa",
+   "modalidade",
+   "vl_capacidade",
+   "vl_preco_unitario",
+   "vl_preco_total",
+   "co_seq_bps"
+  ],
+  "por_ano": {
+   "2020": {
+    "bytes_do_zip": 6523623,
+    "bytes_do_csv": 49924572
+   },
+   "2021": {
+    "bytes_do_zip": 6607766,
+    "bytes_do_csv": 50176084
+   },
+   "2022": {
+    "bytes_do_zip": 6900832,
+    "bytes_do_csv": 52298165
+   },
+   "2023": {
+    "bytes_do_zip": 2929520,
+    "bytes_do_csv": 23292453
+   },
+   "2024": {
+    "bytes_do_zip": 3278707,
+    "bytes_do_csv": 26365997
+   },
+   "2025": {
+    "bytes_do_zip": 3957108,
+    "bytes_do_csv": 32041881
+   },
+   "2026": {
+    "bytes_do_zip": 2171839,
+    "bytes_do_csv": 17196042
+   }
+  }
+ },
+ "leitura_do_modulo": {
+  "segundos": 32,
+  "contagem": {
+   "registros": 437913,
+   "aceitos": 430077,
+   "comprador que não é público": 45,
+   "compra por ordem judicial": 7716,
+   "fornecedor sem CNPJ válido": 0,
+   "descrição com número no formato de CPF": 0,
+   "sem unidade de fornecimento": 75,
+   "preço que não é maior que zero": 0,
+   "quantidade que não é maior que zero": 0,
+   "preço vezes quantidade não dá o total": 0
+  }
+ },
+ "por_ano": {
+  "2020": {
+   "registros": 90610,
+   "municipios": 459,
+   "compradores": 486,
+   "compras": 5403,
+   "codigos": 7625,
+   "parcela_dos_municipios": 0.0824,
+   "por_esfera": {
+    "MUNICIPAL": 87217,
+    "ESTADUAL": 3348,
+    "PRIVADA": 45
+   },
+   "por_uf": {
+    "PR": 25222,
+    "SP": 19034,
+    "RO": 7988,
+    "PE": 5080,
+    "PB": 4685,
+    "MS": 3559,
+    "PI": 3246,
+    "MG": 3207,
+    "SC": 3069,
+    "ES": 2972,
+    "RS": 2860,
+    "SE": 2762,
+    "AL": 2605,
+    "PA": 1248,
+    "TO": 884,
+    "RJ": 803,
+    "RN": 636,
+    "AC": 434,
+    "GO": 194,
+    "BA": 52,
+    "RR": 49,
+    "CE": 21
+   },
+   "por_modalidade": {
+    "Pregão": 85323,
+    "Dispensa de Licitação": 3848,
+    "Tomada de Preços": 499,
+    "Registro de Preços": 454,
+    "Concorrência": 302,
+    "Inexigibilidade de Licitação": 131,
+    "Leilão": 24,
+    "Convite": 19,
+    "Concurso": 10
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 90610,
+    "minimo": 0,
+    "q1": 50.0,
+    "mediana": 127.0,
+    "q3": 251.0,
+    "maximo": 2513
+   },
+   "ultima_insercao": "2026-12-24"
+  },
+  "2021": {
+   "registros": 90390,
+   "municipios": 449,
+   "compradores": 481,
+   "compras": 5455,
+   "codigos": 7826,
+   "parcela_dos_municipios": 0.0806,
+   "por_esfera": {
+    "MUNICIPAL": 86358,
+    "ESTADUAL": 3914,
+    "FEDERAL": 118
+   },
+   "por_uf": {
+    "PR": 21282,
+    "SP": 17022,
+    "RO": 8117,
+    "PI": 5491,
+    "PE": 5147,
+    "PB": 4711,
+    "PA": 4249,
+    "SC": 4123,
+    "RS": 3467,
+    "MG": 3297,
+    "ES": 2583,
+    "SE": 2550,
+    "MS": 2392,
+    "AL": 2081,
+    "RJ": 1649,
+    "CE": 1090,
+    "BA": 519,
+    "MT": 255,
+    "GO": 138,
+    "AC": 97,
+    "RR": 94,
+    "TO": 36
+   },
+   "por_modalidade": {
+    "Pregão": 83043,
+    "Dispensa de Licitação": 4204,
+    "Registro de Preços": 2317,
+    "Tomada de Preços": 628,
+    "Inexigibilidade de Licitação": 134,
+    "Convite": 51,
+    "Concurso": 10,
+    "Concorrência": 3
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 90390,
+    "minimo": 0,
+    "q1": 57.0,
+    "mediana": 135.0,
+    "q3": 324.0,
+    "maximo": 2170
+   },
+   "ultima_insercao": "2026-12-21"
+  },
+  "2022": {
+   "registros": 93853,
+   "municipios": 392,
+   "compradores": 422,
+   "compras": 6195,
+   "codigos": 8666,
+   "parcela_dos_municipios": 0.0704,
+   "por_esfera": {
+    "MUNICIPAL": 87021,
+    "ESTADUAL": 6828,
+    "FEDERAL": 4
+   },
+   "por_uf": {
+    "PR": 19745,
+    "SP": 16445,
+    "RO": 9283,
+    "PE": 6068,
+    "PB": 5670,
+    "PA": 5161,
+    "SE": 3543,
+    "RJ": 3382,
+    "RS": 3228,
+    "MS": 3150,
+    "PI": 3145,
+    "AL": 3111,
+    "MG": 2962,
+    "SC": 2485,
+    "ES": 2346,
+    "CE": 2326,
+    "TO": 836,
+    "BA": 577,
+    "GO": 162,
+    "AC": 117,
+    "RR": 105,
+    "MT": 6
+   },
+   "por_modalidade": {
+    "Pregão": 86870,
+    "Dispensa de Licitação": 2925,
+    "Registro de Preços": 2769,
+    "Tomada de Preços": 672,
+    "Concorrência": 357,
+    "Concurso": 164,
+    "Inexigibilidade de Licitação": 95,
+    "Convite": 1
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 93731,
+    "minimo": 0,
+    "q1": 48.0,
+    "mediana": 126.0,
+    "q3": 280.0,
+    "maximo": 1626
+   },
+   "ultima_insercao": "2026-12-17"
+  },
+  "2023": {
+   "registros": 39734,
+   "municipios": 267,
+   "compradores": 285,
+   "compras": 2013,
+   "codigos": 6106,
+   "parcela_dos_municipios": 0.0479,
+   "por_esfera": {
+    "MUNICIPAL": 36705,
+    "ESTADUAL": 3029
+   },
+   "por_uf": {
+    "RO": 6650,
+    "PR": 6330,
+    "SP": 4114,
+    "PB": 3381,
+    "PE": 2663,
+    "RS": 2435,
+    "AL": 2359,
+    "SE": 2085,
+    "PA": 1719,
+    "SC": 1604,
+    "RJ": 1179,
+    "ES": 1083,
+    "CE": 935,
+    "PI": 851,
+    "TO": 810,
+    "MG": 777,
+    "MS": 431,
+    "BA": 236,
+    "GO": 92
+   },
+   "por_modalidade": {
+    "Pregão": 34132,
+    "Registro de Preços": 4385,
+    "Dispensa de Licitação": 929,
+    "Tomada de Preços": 183,
+    "Concorrência": 80,
+    "Inexigibilidade de Licitação": 25
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 38905,
+    "minimo": -597,
+    "q1": 69.0,
+    "mediana": 259.0,
+    "q3": 625.0,
+    "maximo": 1445
+   },
+   "ultima_insercao": "2026-12-18"
+  },
+  "2024": {
+   "registros": 44193,
+   "municipios": 240,
+   "compradores": 250,
+   "compras": 2002,
+   "codigos": 6184,
+   "parcela_dos_municipios": 0.0431,
+   "por_esfera": {
+    "MUNICIPAL": 41071,
+    "ESTADUAL": 3122
+   },
+   "por_uf": {
+    "RO": 8906,
+    "SP": 7531,
+    "PR": 6337,
+    "RS": 5472,
+    "SE": 2936,
+    "PE": 2907,
+    "PB": 2324,
+    "PA": 1769,
+    "MG": 1461,
+    "AL": 1378,
+    "PI": 787,
+    "RJ": 657,
+    "ES": 557,
+    "MT": 319,
+    "MS": 288,
+    "CE": 171,
+    "TO": 167,
+    "SC": 132,
+    "BA": 74,
+    "RN": 20
+   },
+   "por_modalidade": {
+    "Pregão": 35359,
+    "Registro de Preços": 7318,
+    "Dispensa de Licitação": 1451,
+    "Inexigibilidade de Licitação": 31,
+    "Leilão": 19,
+    "Concurso": 12,
+    "Concorrência": 3
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 42554,
+    "minimo": -1248,
+    "q1": 168.0,
+    "mediana": 294.0,
+    "q3": 464.0,
+    "maximo": 1077
+   },
+   "ultima_insercao": "2026-12-20"
+  },
+  "2025": {
+   "registros": 52011,
+   "municipios": 226,
+   "compradores": 236,
+   "compras": 2855,
+   "codigos": 6501,
+   "parcela_dos_municipios": 0.0406,
+   "por_esfera": {
+    "MUNICIPAL": 45989,
+    "ESTADUAL": 6022
+   },
+   "por_uf": {
+    "RO": 9932,
+    "PR": 7754,
+    "RS": 5462,
+    "SP": 5095,
+    "PB": 4559,
+    "SE": 4524,
+    "PE": 2786,
+    "AL": 2230,
+    "MG": 1836,
+    "PI": 1384,
+    "MS": 1077,
+    "ES": 991,
+    "CE": 972,
+    "BA": 872,
+    "RJ": 670,
+    "PA": 472,
+    "TO": 368,
+    "GO": 359,
+    "MT": 337,
+    "AC": 134,
+    "SC": 132,
+    "MA": 36,
+    "RN": 29
+   },
+   "por_modalidade": {
+    "Pregão": 40940,
+    "Registro de Preços": 9125,
+    "Dispensa de Licitação": 1850,
+    "Leilão": 69,
+    "Inexigibilidade de Licitação": 27
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 52011,
+    "minimo": 0,
+    "q1": 81.0,
+    "mediana": 171.0,
+    "q3": 301.0,
+    "maximo": 672
+   },
+   "ultima_insercao": "2026-12-23"
+  },
+  "2026": {
+   "registros": 27122,
+   "municipios": 153,
+   "compradores": 159,
+   "compras": 1258,
+   "codigos": 5534,
+   "parcela_dos_municipios": 0.0275,
+   "por_esfera": {
+    "MUNICIPAL": 23609,
+    "ESTADUAL": 3513
+   },
+   "por_uf": {
+    "RO": 6503,
+    "RS": 4469,
+    "PR": 4049,
+    "SE": 2488,
+    "SC": 1529,
+    "PE": 1471,
+    "PB": 1340,
+    "SP": 1290,
+    "PA": 1070,
+    "MG": 793,
+    "AL": 712,
+    "BA": 490,
+    "ES": 365,
+    "PI": 217,
+    "RJ": 167,
+    "TO": 77,
+    "GO": 29,
+    "MT": 24,
+    "MS": 22,
+    "RN": 17
+   },
+   "por_modalidade": {
+    "Pregão": 19499,
+    "Registro de Preços": 7166,
+    "Dispensa de Licitação": 435,
+    "Leilão": 11,
+    "Inexigibilidade de Licitação": 10,
+    "Diálogo Competitivo": 1
+   },
+   "dias_da_compra_ao_registro": {
+    "n": 27122,
+    "minimo": 0,
+    "q1": 32.0,
+    "mediana": 70.0,
+    "q3": 138.0,
+    "maximo": 356
+   },
+   "ultima_insercao": "2026-12-23"
+  }
+ },
+ "parcela_vazia_por_coluna_no_ultimo_ano": {
+  "co_pdm": 0.0008,
+  "co_classe": 0.0008,
+  "no_classe": 0.0008,
+  "fg_generico": 0.4741,
+  "sg_unidade_medida": 0.6449,
+  "ds_observacao": 0.5594,
+  "no_instituicao": 0.0178,
+  "un_medida_capacidade": 0.0007,
+  "no_pdm": 0.0008,
+  "nu_ata": 0.0164,
+  "un_fornecimento": 0.0007,
+  "registro_anvisa": 0.4741,
+  "vl_capacidade": 0.6449
+ },
+ "planilhas_do_gov_br": {
+  "2022": {
+   "linhas_na_planilha": 69028,
+   "repetidas_na_planilha": 387,
+   "parcela_repetida": 0.0056,
+   "linhas_no_csv": 93853,
+   "repetidas_no_csv": 197,
+   "distintas_nas_duas": 63673,
+   "parcela_das_distintas_da_planilha_no_csv": 0.9276,
+   "distintas_so_no_csv": 29983
+  },
+  "2023": {
+   "linhas_na_planilha": 37522,
+   "repetidas_na_planilha": 9890,
+   "parcela_repetida": 0.2636,
+   "linhas_no_csv": 39734,
+   "repetidas_no_csv": 229,
+   "distintas_nas_duas": 26914,
+   "parcela_das_distintas_da_planilha_no_csv": 0.974,
+   "distintas_so_no_csv": 12591
+  },
+  "2024": {
+   "linhas_na_planilha": 24635,
+   "repetidas_na_planilha": 12693,
+   "parcela_repetida": 0.5152,
+   "linhas_no_csv": 44193,
+   "repetidas_no_csv": 322,
+   "distintas_nas_duas": 10635,
+   "parcela_das_distintas_da_planilha_no_csv": 0.8906,
+   "distintas_so_no_csv": 33236
+  }
+ },
+ "privacidade": {
+  "compras_judiciais": 7716,
+  "judiciais_com_observacao": 3001,
+  "observacao_que_cita_paciente_em_compra_judicial": 720,
+  "observacao_que_cita_paciente_nas_outras": 435,
+  "observacao_com_iniciais_logo_depois_de_citar_o_paciente": 39,
+  "observacao_com_numero_no_formato_de_cpf": 0,
+  "descricao_com_numero_no_formato_de_cpf": 0,
+  "razao_social_do_fornecedor_com_11_digitos": 4,
+  "razao_social_do_fabricante_com_11_digitos": 373,
+  "fornecedor_com_documento_que_nao_e_cnpj_valido": 0,
+  "fabricante_com_documento_que_nao_e_cnpj_valido": 43882,
+  "registros_por_classe_do_fornecedor_so_pelo_documento_e_pelo_nome": {
+   "pessoa jurídica": 428321,
+   "sem confirmação de pessoa jurídica": 9566,
+   "empresário individual": 26
+  }
+ },
+ "catalogo": {
+  "registros": 437913,
+  "codigos_distintos": 15012,
+  "registros_com_codigo_de_seis_algarismos": 437913,
+  "registros_com_pdm_que_existe_no_catalogo": 437453,
+  "parcela_com_pdm_no_catalogo": 0.9989,
+  "codigos_ja_vistos_no_cache_do_compras_gov": 1554,
+  "registros_com_esses_codigos": 198008,
+  "parcela_com_esses_codigos": 0.4522,
+  "com_descricao_igual_nas_duas_fontes": 1372
+ },
+ "cmed": {
+  "lista_publicada_em": "2026-12-24",
+  "por_ano": {
+   "2020": {
+    "registros": 90559,
+    "com_registro_da_anvisa": 37941,
+    "na_lista_da_cmed": 28366
+   },
+   "2021": {
+    "registros": 90313,
+    "com_registro_da_anvisa": 40355,
+    "na_lista_da_cmed": 32113
+   },
+   "2022": {
+    "registros": 93758,
+    "com_registro_da_anvisa": 40897,
+    "na_lista_da_cmed": 34207
+   },
+   "2023": {
+    "registros": 38987,
+    "com_registro_da_anvisa": 18031,
+    "na_lista_da_cmed": 15999
+   },
+   "2024": {
+    "registros": 41277,
+    "com_registro_da_anvisa": 17986,
+    "na_lista_da_cmed": 17004
+   },
+   "2025": {
+    "registros": 48964,
+    "com_registro_da_anvisa": 26049,
+    "na_lista_da_cmed": 25344
+   },
+   "2026": {
+    "registros": 26219,
+    "com_registro_da_anvisa": 13564,
+    "na_lista_da_cmed": 13464
+   }
+  },
+  "ano_comparado": "2026",
+  "com_apresentacao_na_lista": 13464,
+  "com_a_mesma_substancia_no_catalogo": 13009,
+  "comparados": 6527,
+  "sem_quantidade_clara_na_embalagem": 6479,
+  "sem_limite_por_ser_liberado": 351,
+  "em_outra_unidade": 107,
+  "preco_sobre_o_limite": {
+   "ICMS 0%": {
+    "razao": {
+     "n": 6527,
+     "minimo": 0.0,
+     "q1": 0.103,
+     "mediana": 0.259,
+     "q3": 0.68,
+     "maximo": 58106.198
+    },
+    "parcela_acima_de_1": 0.1339,
+    "de_10_vezes_ou_mais": 110
+   },
+   "ICMS 23%": {
+    "razao": {
+     "n": 6527,
+     "minimo": 0.0,
+     "q1": 0.079,
+     "mediana": 0.199,
+     "q3": 0.524,
+     "maximo": 44742.058
+    },
+    "parcela_acima_de_1": 0.051,
+    "de_10_vezes_ou_mais": 103
+   }
+  }
+ },
+ "compras_gov": {
+  "repeticao": {
+   "compradores_por_ano": {
+    "2020": {
+     "no_bps": 486,
+     "tambem_no_cadastro_do_compras_gov": 240,
+     "parcela_dos_registros_deles": 0.5161
+    },
+    "2021": {
+     "no_bps": 481,
+     "tambem_no_cadastro_do_compras_gov": 240,
+     "parcela_dos_registros_deles": 0.4839
+    },
+    "2022": {
+     "no_bps": 422,
+     "tambem_no_cadastro_do_compras_gov": 200,
+     "parcela_dos_registros_deles": 0.4882
+    },
+    "2023": {
+     "no_bps": 285,
+     "tambem_no_cadastro_do_compras_gov": 136,
+     "parcela_dos_registros_deles": 0.4518
+    },
+    "2024": {
+     "no_bps": 250,
+     "tambem_no_cadastro_do_compras_gov": 121,
+     "parcela_dos_registros_deles": 0.4635
+    },
+    "2025": {
+     "no_bps": 236,
+     "tambem_no_cadastro_do_compras_gov": 117,
+     "parcela_dos_registros_deles": 0.4605
+    },
+    "2026": {
+     "no_bps": 159,
+     "tambem_no_cadastro_do_compras_gov": 72,
+     "parcela_dos_registros_deles": 0.4275
+    }
+   },
+   "registros": {
+    "registros_do_cache_com_codigo_que_esta_no_bps": 1151,
+    "de_comprador_que_tambem_usa_o_bps": 137,
+    "desses_com_o_mesmo_codigo_comprado_no_bps": 25,
+    "com_mesmo_codigo_fornecedor_e_preco_no_bps": 10,
+    "e_a_mesma_quantidade": 6,
+    "e_o_mesmo_comprador": 3
+   }
+  },
+  "medianas": {
+   "desde": 2024,
+   "grupos_no_cache_com_codigo_do_bps": 17,
+   "com_a_mesma_unidade": 8,
+   "minimo_de_precos_de_cada_lado": 5,
+   "grupos": [
+    {
+     "codigo": 269888,
+     "descricao": "MEPIVACAÍNA CLORIDRATO, APRESENTAÇÃO: ASSOCIADA COM EPINEFRINA, DOSAGEM: 2% + 1: 100.000",
+     "unidade": "TUBETE 1.8 ML",
+     "compras_gov": {
+      "n": 474,
+      "minimo": 1.95,
+      "q1": 3.08,
+      "mediana": 119.0,
+      "q3": 152.875,
+      "maximo": 550.9
+     },
+     "bps": {
+      "n": 48,
+      "minimo": 2.19,
+      "q1": 2.73,
+      "mediana": 125.945,
+      "q3": 155.9575,
+      "maximo": 363.63
+     },
+     "mediana_do_bps_sobre_a_outra": 1.058
+    },
+    {
+     "codigo": 366903,
+     "descricao": "LÂMINA BISTURI, MATERIAL: AÇO INOXIDÁVEL, TAMANHO: Nº 15, TIPO: DESCARTÁVEL, ESTERILIDADE: ESTÉRIL, CARACTERÍSTICAS ADICIONAIS: EMBALADA INDIVIDUALMENTE",
+     "unidade": "CAIXA 100 UN",
+     "compras_gov": {
+      "n": 307,
+      "minimo": 0.25,
+      "q1": 23.5,
+      "mediana": 26.84,
+      "q3": 31.49,
+      "maximo": 420.01
+     },
+     "bps": {
+      "n": 26,
+      "minimo": 0.15,
+      "q1": 22.0675,
+      "mediana": 27.465,
+      "q3": 29.2725,
+      "maximo": 45.0
+     },
+     "mediana_do_bps_sobre_a_outra": 1.023
+    },
+    {
+     "codigo": 366903,
+     "descricao": "LÂMINA BISTURI, MATERIAL: AÇO INOXIDÁVEL, TAMANHO: Nº 15, TIPO: DESCARTÁVEL, ESTERILIDADE: ESTÉRIL, CARACTERÍSTICAS ADICIONAIS: EMBALADA INDIVIDUALMENTE",
+     "unidade": "UNIDADE",
+     "compras_gov": {
+      "n": 158,
+      "minimo": 0.18,
+      "q1": 0.2389,
+      "mediana": 0.29,
+      "q3": 2.1975,
+      "maximo": 123.0
+     },
+     "bps": {
+      "n": 9,
+      "minimo": 0.16,
+      "q1": 0.26,
+      "mediana": 0.27,
+      "q3": 0.3,
+      "maximo": 53.61
+     },
+     "mediana_do_bps_sobre_a_outra": 0.931
+    },
+    {
+     "codigo": 273589,
+     "descricao": "PROPILTIOURACIL, DOSAGEM: 100 MG",
+     "unidade": "COMPRIMIDO",
+     "compras_gov": {
+      "n": 8,
+      "minimo": 0.629,
+      "q1": 0.6531,
+      "mediana": 0.668,
+      "q3": 0.7525,
+      "maximo": 0.857
+     },
+     "bps": {
+      "n": 24,
+      "minimo": 0.32,
+      "q1": 0.6058,
+      "mediana": 0.64,
+      "q3": 0.7528,
+      "maximo": 1.05
+     },
+     "mediana_do_bps_sobre_a_outra": 0.958
+    },
+    {
+     "codigo": 368612,
+     "descricao": "NITAZOXANIDA, CONCENTRAÇÃO: 500 MG",
+     "unidade": "COMPRIMIDO",
+     "compras_gov": {
+      "n": 7,
+      "minimo": 1.799,
+      "q1": 1.8345,
+      "mediana": 2.21,
+      "q3": 2.25,
+      "maximo": 2.313
+     },
+     "bps": {
+      "n": 30,
+      "minimo": 0.33,
+      "q1": 2.0387,
+      "mediana": 2.5228,
+      "q3": 3.0,
+      "maximo": 5.25
+     },
+     "mediana_do_bps_sobre_a_outra": 1.142
+    }
+   ]
+  }
+ },
+ "variacao": {
+  "por_ano": {
+   "2020": {
+    "grupos": 8609,
+    "grupos_de_um_preco_so": 3148,
+    "com_20_precos_de_10_licitacoes": 873,
+    "passam_na_regra": 805,
+    "parcela_que_passa": 0.9221,
+    "precos_nos_que_passam": 59201,
+    "parcela_dos_precos": 0.6537,
+    "entre_precos": {
+     "n": 873,
+     "minimo": 1.03,
+     "q1": 1.29,
+     "mediana": 1.45,
+     "q3": 1.75,
+     "maximo": 105.04
+    },
+    "entre_licitacoes": {
+     "n": 873,
+     "minimo": 1.03,
+     "q1": 1.29,
+     "mediana": 1.45,
+     "q3": 1.75,
+     "maximo": 102.84
+    }
+   },
+   "2021": {
+    "grupos": 8837,
+    "grupos_de_um_preco_so": 3358,
+    "com_20_precos_de_10_licitacoes": 885,
+    "passam_na_regra": 838,
+    "parcela_que_passa": 0.9469,
+    "precos_nos_que_passam": 59953,
+    "parcela_dos_precos": 0.6638,
+    "entre_precos": {
+     "n": 885,
+     "minimo": 1.05,
+     "q1": 1.3,
+     "mediana": 1.43,
+     "q3": 1.68,
+     "maximo": 70.62
+    },
+    "entre_licitacoes": {
+     "n": 885,
+     "minimo": 1.06,
+     "q1": 1.3,
+     "mediana": 1.43,
+     "q3": 1.68,
+     "maximo": 69.0
+    }
+   },
+   "2022": {
+    "grupos": 9723,
+    "grupos_de_um_preco_so": 3732,
+    "com_20_precos_de_10_licitacoes": 910,
+    "passam_na_regra": 847,
+    "parcela_que_passa": 0.9308,
+    "precos_nos_que_passam": 59998,
+    "parcela_dos_precos": 0.6399,
+    "entre_precos": {
+     "n": 910,
+     "minimo": 1.03,
+     "q1": 1.3,
+     "mediana": 1.45,
+     "q3": 1.71,
+     "maximo": 706.08
+    },
+    "entre_licitacoes": {
+     "n": 910,
+     "minimo": 1.02,
+     "q1": 1.3,
+     "mediana": 1.45,
+     "q3": 1.7,
+     "maximo": 118.43
+    }
+   },
+   "2023": {
+    "grupos": 6815,
+    "grupos_de_um_preco_so": 3048,
+    "com_20_precos_de_10_licitacoes": 404,
+    "passam_na_regra": 390,
+    "parcela_que_passa": 0.9653,
+    "precos_nos_que_passam": 19425,
+    "parcela_dos_precos": 0.4982,
+    "entre_precos": {
+     "n": 404,
+     "minimo": 1.04,
+     "q1": 1.33,
+     "mediana": 1.45,
+     "q3": 1.63,
+     "maximo": 66.35
+    },
+    "entre_licitacoes": {
+     "n": 404,
+     "minimo": 1.06,
+     "q1": 1.32,
+     "mediana": 1.45,
+     "q3": 1.64,
+     "maximo": 86.8
+    }
+   },
+   "2024": {
+    "grupos": 6620,
+    "grupos_de_um_preco_so": 2990,
+    "com_20_precos_de_10_licitacoes": 447,
+    "passam_na_regra": 427,
+    "parcela_que_passa": 0.9553,
+    "precos_nos_que_passam": 22467,
+    "parcela_dos_precos": 0.5443,
+    "entre_precos": {
+     "n": 447,
+     "minimo": 1.05,
+     "q1": 1.24,
+     "mediana": 1.34,
+     "q3": 1.53,
+     "maximo": 52.25
+    },
+    "entre_licitacoes": {
+     "n": 447,
+     "minimo": 1.03,
+     "q1": 1.24,
+     "mediana": 1.34,
+     "q3": 1.51,
+     "maximo": 29.6
+    }
+   },
+   "2025": {
+    "grupos": 6961,
+    "grupos_de_um_preco_so": 2922,
+    "com_20_precos_de_10_licitacoes": 515,
+    "passam_na_regra": 488,
+    "parcela_que_passa": 0.9476,
+    "precos_nos_que_passam": 28164,
+    "parcela_dos_precos": 0.5752,
+    "entre_precos": {
+     "n": 515,
+     "minimo": 1.06,
+     "q1": 1.25,
+     "mediana": 1.34,
+     "q3": 1.53,
+     "maximo": 62.09
+    },
+    "entre_licitacoes": {
+     "n": 515,
+     "minimo": 1.06,
+     "q1": 1.24,
+     "mediana": 1.33,
+     "q3": 1.5,
+     "maximo": 55.67
+    }
+   },
+   "2026": {
+    "grupos": 5846,
+    "grupos_de_um_preco_so": 2829,
+    "com_20_precos_de_10_licitacoes": 303,
+    "passam_na_regra": 298,
+    "parcela_que_passa": 0.9835,
+    "precos_nos_que_passam": 11126,
+    "parcela_dos_precos": 0.4243,
+    "entre_precos": {
+     "n": 303,
+     "minimo": 1.07,
+     "q1": 1.21,
+     "mediana": 1.28,
+     "q3": 1.38,
+     "maximo": 6.06
+    },
+    "entre_licitacoes": {
+     "n": 303,
+     "minimo": 1.08,
+     "q1": 1.21,
+     "mediana": 1.28,
+     "q3": 1.38,
+     "maximo": 4.5
+    }
+   }
+  },
+  "ultimos_2_anos": {
+   "grupos": 8563,
+   "grupos_de_um_preco_so": 3318,
+   "com_20_precos_de_10_licitacoes": 728,
+   "passam_na_regra": 675,
+   "parcela_que_passa": 0.9272,
+   "precos_nos_que_passam": 46296,
+   "parcela_dos_precos": 0.6158,
+   "entre_precos": {
+    "n": 728,
+    "minimo": 1.02,
+    "q1": 1.25,
+    "mediana": 1.36,
+    "q3": 1.57,
+    "maximo": 174.45
+   },
+   "entre_licitacoes": {
+    "n": 728,
+    "minimo": 1.02,
+    "q1": 1.25,
+    "mediana": 1.35,
+    "q3": 1.57,
+    "maximo": 151.46
+   }
+  },
+  "ultimos_2_anos_por_comprador": {
+   "grupos": 8563,
+   "grupos_de_um_preco_so": 3318,
+   "com_20_precos_de_10_licitacoes": 728,
+   "passam_na_regra": 674,
+   "parcela_que_passa": 0.9258,
+   "precos_nos_que_passam": 46260,
+   "parcela_dos_precos": 0.6153,
+   "entre_precos": {
+    "n": 728,
+    "minimo": 1.02,
+    "q1": 1.25,
+    "mediana": 1.36,
+    "q3": 1.57,
+    "maximo": 174.45
+   },
+   "entre_licitacoes": {
+    "n": 728,
+    "minimo": 1.02,
+    "q1": 1.24,
+    "mediana": 1.34,
+    "q3": 1.53,
+    "maximo": 134.33
+   }
+  },
+  "materiais_com_mais_precos": [
+   {
+    "codigo": 267512,
+    "descricao": "AMITRIPTILINA CLORIDRATO, DOSAGEM: 25 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 205,
+    "ufs": 19,
+    "mediana": 0.04,
+    "entre_precos": 1.44,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267140,
+    "descricao": "AZITROMICINA, DOSAGEM: 500 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 198,
+    "ufs": 21,
+    "mediana": 0.75,
+    "entre_precos": 1.26,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267282,
+    "descricao": "ESCOPOLAMINA BUTILBROMETO, DOSAGEM: 20 MG/ML, INDICAÇÃO: SOLUÇÃO INJETÁVEL",
+    "unidade": "AMPOLA",
+    "precos": 198,
+    "ufs": 20,
+    "mediana": 1.0008,
+    "entre_precos": 1.32,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 268856,
+    "descricao": "LOSARTANA POTÁSSICA, DOSAGEM: 50 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 198,
+    "ufs": 18,
+    "mediana": 0.04,
+    "entre_precos": 1.39,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267632,
+    "descricao": "CIPROFLOXACINO CLORIDRATO, DOSAGEM: 500 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 195,
+    "ufs": 22,
+    "mediana": 0.19,
+    "entre_precos": 1.5,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267618,
+    "descricao": "CARBAMAZEPINA, DOSAGEM: 200 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 192,
+    "ufs": 19,
+    "mediana": 0.16,
+    "entre_precos": 1.22,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267203,
+    "descricao": "DIPIRONA SÓDICA, DOSAGEM: 500 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 190,
+    "ufs": 19,
+    "mediana": 0.12,
+    "entre_precos": 1.21,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 272434,
+    "descricao": "ANLODIPINO BESILATO, DOSAGEM: 5 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 187,
+    "ufs": 20,
+    "mediana": 0.03,
+    "entre_precos": 1.58,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 270119,
+    "descricao": "CLONAZEPAM, DOSAGEM: 2 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 185,
+    "ufs": 18,
+    "mediana": 0.05,
+    "entre_precos": 1.19,
+    "passa_na_regra": true
+   },
+   {
+    "codigo": 267691,
+    "descricao": "METFORMINA CLORIDRATO, DOSAGEM: 850 MG",
+    "unidade": "COMPRIMIDO",
+    "precos": 183,
+    "ufs": 19,
+    "mediana": 0.115,
+    "entre_precos": 1.4,
+    "passa_na_regra": true
+   }
+  ]
+ },
+ "ressalvas": [
+  "Quem digita o registro é o comprador, e o arquivo não diz se alguém conferiu.",
+  "Poucos municípios registram, e os compradores mudam de um ano para outro: nenhuma conta vale para o país.",
+  "O ano corrente e o anterior ainda recebem registros: as contagens deles vão crescer.",
+  "Código e unidade iguais não garantem o mesmo preço: há preço de caixa lançado numa unidade menor nas duas fontes.",
+  "O arquivo não traz link para o registro original, nem a chave do Compras.gov.br ou do PNCP.",
+  "As contagens de citação a paciente procuram palavras, e não nomes: podem contar a mais e a menos.",
+  "A lista da CMED é posterior a quase todas as compras comparadas, e a alíquota de ICMS do comprador não é conhecida.",
+  "A classe do fornecedor sai só do documento e da razão social: o cadastro do CNPJ não foi consultado."
+ ]
+}
