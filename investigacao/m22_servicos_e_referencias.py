@@ -46,6 +46,7 @@ import math
 import re
 import sys
 from collections import Counter, defaultdict
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
@@ -67,6 +68,7 @@ UNIDADES = COMPRAS + "/modulo-servico/7_consultarUndMedidaServico"
 PRECO_SERVICO = COMPRAS + "/modulo-pesquisa-preco/3_consultarServico"
 PAGINA = 500
 MAIS_COMUNS, SORTEADOS, DE_CONFIRMACAO = 5, 6, 5
+MINIMO_PARA_A_RAZAO = 3  # registros de cada lado, com quantidade 1 e com mais
 GENERICAS = ("UNIDADE", "UND SERVICO TECNICO", "OUTRAS UNIDADES")
 
 IBGE = "https://servicodados.ibge.gov.br/api/v3/agregados"
@@ -86,6 +88,7 @@ CLASSES_DE_CONSTRUCAO = range(5600, 5700)  # grupo 56 do catálogo: materiais de
 CAIXA = "https://www.caixa.gov.br"
 PAGINA_DA_FIPE = "https://veiculos.fipe.org.br/"
 SCRIPT_DA_FIPE = PAGINA_DA_FIPE + "content/js/modulos/veiculos_function.js?v=20160805"
+PRAZO = timedelta(days=1)
 SONDAS = {
     "página do SINAPI": f"{CAIXA}/poder-publico/modernizacao-gestao/sinapi/Paginas/default.aspx",
     "arquivo mensal do SINAPI": f"{CAIXA}/Downloads/sinapi-relatorios-mensais/SINAPI-2026-10-formato-xlsx.zip",
@@ -118,7 +121,7 @@ def escolher(itens: list[dict]) -> dict[str, list[int]]:
     comuns = sorted(por_codigo, key=lambda codigo: (-por_codigo[codigo], codigo))[:MAIS_COMUNS]
     por_unidade = defaultdict(Counter)
     for item in com_codigo:
-        if item["unidade"] not in GENERICAS:
+        if item["unidade"] and item["unidade"] not in GENERICAS:
             por_unidade[item["unidade"]][item["codigo"]] += 1
     de_unidade = sorted({_mais_frequente(contagem) for contagem in por_unidade.values()} - set(comuns))
     com_preco = {item["codigo"] for item in com_codigo if item["tem_resultado"] and (item["preco"] or 0) > 0}
@@ -286,7 +289,7 @@ def _variacao(variacao: s.Variacao) -> dict:
 
 
 def _mediana(valores: list[float]) -> float | None:
-    return round(quantil(sorted(valores), 0.5), 2) if valores else None
+    return quantil(sorted(valores), 0.5) if valores else None
 
 
 def descrever_grupos(lidos: list[s.PrecoDeServico]) -> list[dict]:
@@ -311,7 +314,10 @@ def descrever_grupos(lidos: list[s.PrecoDeServico]) -> list[dict]:
             "todos": {**_variacao(s.medir_variacao((preco.compra, preco.preco) for preco in do_grupo)),
                       "maximo_sobre_minimo_em_potencia_de_10": round(math.log10(faixa["razao_max_min"]), 1)},
             "com_quantidade_maior_que_1": _variacao(sem_uma) if sem_uma else None,
-            "com_quantidade_1": {"precos": len(com_uma), "mediana": _mediana(com_uma)},
+            "com_quantidade_1": {"precos": len(com_uma), "mediana": round(_mediana(com_uma), 2) if com_uma else None},
+            # Com as medianas inteiras: arredondada a centavos, a de um minuto de telefone pode virar zero.
+            "mediana_com_quantidade_1_sobre_a_dos_outros": round(_mediana(com_uma) / sem_uma.mediana, 1)
+            if min(len(com_uma), len(restantes)) >= MINIMO_PARA_A_RAZAO else None,
             "motivo": motivo if mede else s.UNIDADE_QUE_NAO_MEDE if unidade else s.SEM_UNIDADE, "motivo_sem_olhar_a_unidade": motivo})
     return saida
 
@@ -323,7 +329,7 @@ def descrever_codigo(corpo: dict, codigo: int, parte: str, nome: str) -> dict:
     return {
         "codigo": codigo, "nome_no_catalogo": " ".join(nome.split()), "parte": parte, "registros_na_fonte": corpo["totalRegistros"],
         "registros_lidos": len(lidos), "compras": len({preco.compra for preco in lidos}),
-        "datas": [min(preco.data for preco in lidos), max(preco.data for preco in lidos)],
+        "datas": [min(preco.data for preco in lidos), max(preco.data for preco in lidos)] if lidos else None,
         "por_criterio": _em_ordem(Counter(preco.criterio for preco in lidos)),
         "por_unidade": _em_ordem(Counter(preco.unidade or "sem unidade" for preco in lidos)),
         "quantidade_1_entre_os_de_preco_unitario": proporcao(sum(preco.quantidade <= 1 for preco in unitarios), len(unitarios)),
@@ -335,10 +341,7 @@ def resumir_grupos(codigos: list[dict]) -> dict:
     grupos = [grupo for codigo in codigos for grupo in codigo["grupos"]]
     que_medem = [grupo for grupo in grupos if grupo["a_unidade_mede"]]
     outros = [grupo for grupo in grupos if not grupo["a_unidade_mede"]]
-    # Quanto a mediana dos registros com quantidade 1 é maior que a dos outros, onde há pelo menos três de cada.
-    vezes = [round(grupo["com_quantidade_1"]["mediana"] / grupo["com_quantidade_maior_que_1"]["mediana"], 1) for grupo in que_medem
-             if grupo["com_quantidade_1"]["precos"] >= 3 and grupo["com_quantidade_maior_que_1"]
-             and grupo["com_quantidade_maior_que_1"]["precos"] >= 3]
+    vezes = [grupo["mediana_com_quantidade_1_sobre_a_dos_outros"] for grupo in que_medem]
     return {
         "codigos": len(codigos), "grupos_com_20_precos_ou_mais": len(grupos), "grupos_em_unidade_que_mede": len(que_medem),
         "por_motivo": _em_ordem(Counter(grupo["motivo"] or "comparável" for grupo in grupos)),
@@ -346,7 +349,7 @@ def resumir_grupos(codigos: list[dict]) -> dict:
         "entre_precos_onde_a_unidade_mede": quartis([grupo["todos"]["entre_precos"] for grupo in que_medem], 2),
         "entre_precos_onde_nao_mede": quartis([grupo["todos"]["entre_precos"] for grupo in outros], 2),
         "onde_nao_mede_passariam_sem_olhar_a_unidade": sum(1 for grupo in outros if grupo["motivo_sem_olhar_a_unidade"] is None),
-        "mediana_com_quantidade_1_sobre_a_dos_outros": sorted(vezes)}
+        "mediana_com_quantidade_1_sobre_a_dos_outros": sorted(razao for razao in vezes if razao is not None)}
 
 
 def medir_materiais(linhas: list[dict]) -> dict:
@@ -536,6 +539,7 @@ def descrever_fipe(pagina: str, script: str) -> dict:
     def tem(desenho: str, onde: str) -> bool:
         return re.search(desenho, " ".join(re.sub(r"<[^>]+>", " ", onde).split()), re.I) is not None
 
+    sem_api = r"N[ÃA]O disponibilizamos servi[çc]o de API"
     chamada = script.partition("function crossDomainAjax")[2]
     sem_comentario = "\n".join(linha for linha in chamada.splitlines() if not linha.strip().startswith("//"))
     metodos = {metodo.upper() for metodo in re.findall(r"type\s*:\s*['\"](\w+)['\"]", sem_comentario)}
@@ -543,29 +547,39 @@ def descrever_fipe(pagina: str, script: str) -> dict:
         "a_pagina_oferece_a_tabela_completa_por_contrato": tem(r"interessados em contratar a Tabela Fipe completa", visivel),
         "todos_os_direitos_reservados": tem(r"todos os direitos reservados", visivel),
         "menciona_licenca_aberta": tem(r"creative commons|dados abertos|licen[çc]a", visivel),
-        "aviso_de_que_nao_ha_api_nem_download": "no HTML, em comentário" if tem(r"N[ÃA]O disponibilizamos servi[çc]o de API", comentado)
-                                                else "visível" if tem(r"N[ÃA]O disponibilizamos servi[çc]o de API", visivel) else "não achado",
+        "aviso_de_que_nao_ha_api_nem_download": "visível" if tem(sem_api, visivel) else "no HTML, em comentário" if tem(sem_api, comentado)
+                                                else "não achado",
         "carrega_recaptcha": "google.com/recaptcha" in visivel, "metodo_da_consulta": sorted(metodos)}
 
 
 # ---------- medição ----------
 
+def _instante(texto: str) -> datetime:
+    return datetime.fromisoformat(texto)
+
+
 def pedidos_desta_medicao(coletor: Coletor) -> dict:
-    """Pedidos de rede por domínio, da primeira página do catálogo de serviços à última sonda, com as novas tentativas e o que foi exploração."""
+    """Pedidos de rede por domínio, da primeira página do catálogo de serviços à última sonda, com as novas tentativas e o que foi exploração.
+
+    O registro é um só para a investigação inteira. A janela não passa de PRAZO, para um pedido aos mesmos endereços noutro dia não entrar.
+    """
     registro = coletor.pasta / "_registro.jsonl"
     linhas = [json.loads(linha) for linha in registro.read_text(encoding="utf-8").splitlines()]
     primeiro = montar_url(CATALOGO, {"pagina": 1, "tamanhoPagina": PAGINA})
     ultimos = set(SONDAS.values()) | set(SERIES.values())
-    inicio = next(posicao for posicao, linha in enumerate(linhas) if linha["url"] == primeiro)
-    fim = max(posicao for posicao, linha in enumerate(linhas) if linha["url"] in ultimos)
-    da_medicao = linhas[inicio:fim + 1]
+    inicio = next((posicao for posicao, linha in enumerate(linhas) if linha["url"] == primeiro), len(linhas))
+    da_janela = [linha for linha in linhas[inicio:] if _instante(linha["quando"]) - _instante(linhas[inicio]["quando"]) <= PRAZO]
+    fim = max((posicao for posicao, linha in enumerate(da_janela) if linha["url"] in ultimos), default=None)
+    if fim is None:
+        raise MedicaoParada("O registro de chamadas não tem os pedidos desta medição: rode o passo baixar")
+    da_medicao = da_janela[:fim + 1]
     por_dominio = defaultdict(Counter)
     for linha in da_medicao:
         por_dominio[linha["dominio"]][str(linha["status"])] += 1
     return {"de": da_medicao[0]["quando"], "ate": da_medicao[-1]["quando"],
             "por_dominio_e_status": {dominio: dict(sorted(status.items())) for dominio, status in sorted(por_dominio.items())},
             "total_da_investigacao_por_dominio": {dominio: coletor.orcamento()[dominio]["requisicoes"] for dominio in sorted(por_dominio)},
-            "recusas_da_documentacao_do_ibge": sum(1 for linha in linhas if linha["url"] == DOCUMENTACAO_DO_IBGE and linha["status"] == 403)}
+            "recusas_da_documentacao_do_ibge": sum(1 for linha in da_medicao if linha["url"] == DOCUMENTACAO_DO_IBGE and linha["status"] == 403)}
 
 
 def conferir_antes_de_gravar(conteudo: str, registros: list[dict]) -> None:

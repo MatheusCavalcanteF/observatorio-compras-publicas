@@ -290,7 +290,7 @@
     2396.7,
     3383.3,
     12190.3,
-    43544.3,
+    43517.7,
     318750.0
    ]
   },
@@ -380,6 +380,7 @@
        "precos": 43,
        "mediana": 6800.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 37.8,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -405,6 +406,7 @@
        "precos": 3,
        "mediana": 2699000.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 15511.5,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      }
@@ -459,6 +461,7 @@
        "precos": 60,
        "mediana": 5136.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 18.1,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -515,6 +518,7 @@
        "precos": 18,
        "mediana": 20250.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 725.8,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -572,6 +576,7 @@
        "precos": 72,
        "mediana": 2305.96
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 4.2,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -597,6 +602,7 @@
        "precos": 0,
        "mediana": null
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -622,6 +628,7 @@
        "precos": 1,
        "mediana": 417.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
      }
@@ -677,6 +684,7 @@
        "precos": 71,
        "mediana": 168072.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 35.0,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -702,6 +710,7 @@
        "precos": 8,
        "mediana": 7086755.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 805.3,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -788,6 +797,7 @@
        "precos": 125,
        "mediana": 39990.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 138.5,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -813,6 +823,7 @@
        "precos": 3,
        "mediana": 115000.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 3383.3,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -869,6 +880,7 @@
        "precos": 16,
        "mediana": 356192.5
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 43517.7,
       "motivo": "varia demais entre as compras",
       "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
      },
@@ -894,6 +906,7 @@
        "precos": 24,
        "mediana": 74250.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 508.6,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -919,6 +932,7 @@
        "precos": 3,
        "mediana": 7198000.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 852843.6,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      }
@@ -972,6 +986,7 @@
        "precos": 178,
        "mediana": 82081.4
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 4.2,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -997,6 +1012,7 @@
        "precos": 12,
        "mediana": 93688.85
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 268.8,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -1053,6 +1069,7 @@
        "precos": 79,
        "mediana": 284496.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 27.2,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1078,6 +1095,7 @@
        "precos": 36,
        "mediana": 116242.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 2396.7,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1103,6 +1121,7 @@
        "precos": 18,
        "mediana": 299069.5
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 47.9,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucos preços"
      }
@@ -1160,6 +1179,7 @@
        "precos": 107,
        "mediana": 24100.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 31.7,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1185,6 +1205,7 @@
        "precos": 10,
        "mediana": 30353.8
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 12190.3,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -1246,6 +1267,7 @@
        "precos": 29,
        "mediana": 79900.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 17.5,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1271,6 +1293,7 @@
        "precos": 14,
        "mediana": 176399.5
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 73.5,
       "motivo": null,
       "motivo_sem_olhar_a_unidade": null
      },
@@ -1296,6 +1319,7 @@
        "precos": 37,
        "mediana": 68796.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 0.5,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucos preços"
      },
@@ -1321,6 +1345,7 @@
        "precos": 0,
        "mediana": null
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": null,
       "motivo_sem_olhar_a_unidade": null
      },
@@ -1346,6 +1371,7 @@
        "precos": 0,
        "mediana": null
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": null,
       "motivo_sem_olhar_a_unidade": null
      }
@@ -1400,6 +1426,7 @@
        "precos": 38,
        "mediana": 12750.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 318750.0,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1425,6 +1452,7 @@
        "precos": 8,
        "mediana": 43487.05
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 543588.1,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -1479,6 +1507,7 @@
        "precos": 38,
        "mediana": 9604.1
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 40.3,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1504,6 +1533,7 @@
        "precos": 14,
        "mediana": 664.93
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 0.7,
       "motivo": "varia demais entre as compras",
       "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
      }
@@ -1558,6 +1588,7 @@
        "precos": 91,
        "mediana": 10365.8
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 20.3,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1583,6 +1614,7 @@
        "precos": 47,
        "mediana": 7100.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 5.7,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucos preços"
      }
@@ -1637,6 +1669,7 @@
        "precos": 41,
        "mediana": 40899.6
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 170.4,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
      },
@@ -1662,6 +1695,7 @@
        "precos": 3,
        "mediana": 33883.3
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 70.1,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      }
@@ -1747,6 +1781,7 @@
        "precos": 15,
        "mediana": 19865.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 9029.5,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -1800,6 +1835,7 @@
        "precos": 28,
        "mediana": 3688.38
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 970.6,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "poucos preços"
      }
@@ -1854,6 +1890,7 @@
        "precos": 86,
        "mediana": 1044.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 2.0,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1879,6 +1916,7 @@
        "precos": 10,
        "mediana": 731.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 2.3,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -1938,6 +1976,7 @@
        "precos": 26,
        "mediana": 268797.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 543.6,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -1963,6 +2002,7 @@
        "precos": 2,
        "mediana": 425697400.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      },
@@ -1988,6 +2028,7 @@
        "precos": 1,
        "mediana": 21216.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -2013,6 +2054,7 @@
        "precos": 0,
        "mediana": null
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -2038,6 +2080,7 @@
        "precos": 8,
        "mediana": 1234356.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 3125.0,
       "motivo": "poucos preços",
       "motivo_sem_olhar_a_unidade": "poucos preços"
      }
@@ -2125,6 +2168,7 @@
        "precos": 81,
        "mediana": 6760.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 16.9,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -2150,6 +2194,7 @@
        "precos": 28,
        "mediana": 6900.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 14.1,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -2205,6 +2250,7 @@
        "precos": 2,
        "mediana": 73358.5
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      },
@@ -2230,6 +2276,7 @@
        "precos": 4,
        "mediana": 229862.96
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 39768.7,
       "motivo": "varia demais entre os preços",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -2255,6 +2302,7 @@
        "precos": 21,
        "mediana": 433000.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 27.8,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }
@@ -2312,6 +2360,7 @@
        "precos": 43,
        "mediana": 99895.9
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 20.1,
       "motivo": "unidade que não mede o serviço",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      },
@@ -2337,6 +2386,7 @@
        "precos": 2,
        "mediana": 137870.0
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": null,
       "motivo": "poucas compras",
       "motivo_sem_olhar_a_unidade": "poucas compras"
      },
@@ -2362,6 +2412,7 @@
        "precos": 7,
        "mediana": 75344.2
       },
+      "mediana_com_quantidade_1_sobre_a_dos_outros": 1.8,
       "motivo": "sem unidade",
       "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
      }

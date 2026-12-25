@@ -79,6 +79,12 @@ def test_escolha_tem_as_tres_partes_sem_repetir_e_e_sempre_a_mesma():
     assert m22.escolher(list(reversed(itens_de_exemplo()))) == partes
 
 
+@pytest.mark.parametrize("vazia", ["", None])
+def test_item_sem_unidade_nao_leva_codigo_para_a_parte_por_unidade(vazia):
+    itens = itens_de_exemplo()
+    assert m22.escolher([*itens, *[item(60, vazia, valor=None)] * 5]) == m22.escolher(itens)
+
+
 def test_confirmacao_so_sorteia_o_que_ainda_nao_foi_lido():
     itens = [item(codigo) for codigo in range(1, 20)]
     catalogo = [servico(codigo, ativo=codigo != 3) for codigo in range(1, 30)]
@@ -139,6 +145,23 @@ def test_descricao_dos_grupos_separa_a_quantidade_1():
 def test_grupo_so_com_quantidade_1():
     (grupo,) = m22.descrever_grupos([s.normalizar(linha) for linha in lote(20, quantidade=1.0)])
     assert grupo["com_quantidade_maior_que_1"] is None and grupo["motivo"] == s.POUCOS_PRECOS
+    assert grupo["mediana_com_quantidade_1_sobre_a_dos_outros"] is None
+
+
+@pytest.mark.parametrize("com_uma, razao", [(3, 5000.0), (2, None)])
+def test_razao_entre_medianas_usa_o_valor_inteiro(com_uma, razao):
+    # R$ 0,004 por minuto: em centavos daria zero, e a conta pararia.
+    baratos = [registro(n, precoUnitario=0.004, nomeUnidadeMedida="MINUTOS") for n in range(20)]
+    contratos = [registro(100 + n, precoUnitario=20.0, quantidade=1.0, nomeUnidadeMedida="MINUTOS") for n in range(com_uma)]
+    (grupo,) = m22.descrever_grupos([s.normalizar(linha) for linha in baratos + contratos])
+    assert grupo["mediana_com_quantidade_1_sobre_a_dos_outros"] == razao
+    resumo = m22.resumir_grupos([{"codigo": 1, "grupos": [grupo]}])
+    assert resumo["mediana_com_quantidade_1_sobre_a_dos_outros"] == ([razao] if razao else [])
+
+
+def test_codigo_sem_nenhum_registro():
+    dados = m22.descrever_codigo(pagina([]), 100, "sorteados", "SERVICO")
+    assert (dados["registros_lidos"], dados["datas"], dados["entram_na_comparacao"], dados["grupos"]) == (0, None, 0, [])
 
 
 def linhas_de_material(variacoes) -> list[dict]:
@@ -324,6 +347,8 @@ def test_o_que_a_fipe_diz_na_pagina():
                      "aviso_de_que_nao_ha_api_nem_download": "no HTML, em comentário", "carrega_recaptcha": True, "metodo_da_consulta": ["POST"]}
     visivel = m22.descrever_fipe(PAGINA.replace("<!--", "").replace("-->", ""), "")
     assert visivel["aviso_de_que_nao_ha_api_nem_download"] == "visível" and visivel["metodo_da_consulta"] == []
+    dos_dois_jeitos = m22.descrever_fipe(PAGINA + "<p>NÃO disponibilizamos serviço de API.</p>", "")
+    assert dos_dois_jeitos["aviso_de_que_nao_ha_api_nem_download"] == "visível"
     vazia = m22.descrever_fipe("<p>Conteúdo sob licença aberta</p>", "")
     assert vazia["menciona_licenca_aberta"] and vazia["aviso_de_que_nao_ha_api_nem_download"] == "não achado"
     assert not vazia["a_pagina_oferece_a_tabela_completa_por_contrato"] and not vazia["carrega_recaptcha"]
@@ -338,16 +363,22 @@ def test_medir_sem_as_sondas_para_antes_de_ler_o_cache(tmp_path, monkeypatch, ca
 
 
 def test_pedidos_contam_da_primeira_pagina_a_ultima_sonda(tmp_path):
-    def linha(url, dominio, status=200):
-        return json.dumps({"url": url, "dominio": dominio, "status": status, "quando": f"2026-12-25T12:00:{status % 60:02d}Z"})
+    def linha(url, dominio, status=200, quando="2026-12-25T12:00:00Z"):
+        return json.dumps({"url": url, "dominio": dominio, "status": status, "quando": quando})
     primeira = f"{m22.CATALOGO}?pagina=1&tamanhoPagina=500"
+    sonda = m22.SONDAS["robots.txt da Caixa"]
     linhas = [linha(m22.CATALOGO, "a"), linha(primeira, "a"), linha("x", "a"), linha(m22.DOCUMENTACAO_DO_IBGE, "b", 403),
-              linha(m22.SONDAS["robots.txt da Caixa"], "c", 302), linha("y", "a")]
+              linha(sonda, "c", 302), linha("y", "a"), linha("z", "a", quando="2027-03-01T09:00:00Z"),
+              linha(sonda, "c", quando="2027-03-01T09:00:01Z")]
     (tmp_path / "_registro.jsonl").write_text("\n".join(linhas), encoding="utf-8")
     coletor = SimpleNamespace(pasta=tmp_path, orcamento=lambda: {dominio: {"requisicoes": 9} for dominio in "abc"})
     dados = m22.pedidos_desta_medicao(coletor)
     assert dados["por_dominio_e_status"] == {"a": {"200": 2}, "b": {"403": 1}, "c": {"302": 1}} and dados["recusas_da_documentacao_do_ibge"] == 1
     assert dados["total_da_investigacao_por_dominio"] == {"a": 9, "b": 9, "c": 9}
+    for sem_os_pedidos in (linhas[2:], [linhas[4], linhas[1]], linhas[1:3]):
+        (tmp_path / "_registro.jsonl").write_text("\n".join(sem_os_pedidos), encoding="utf-8")
+        with pytest.raises(m22.MedicaoParada, match="rode o passo baixar"):
+            m22.pedidos_desta_medicao(coletor)
 
 
 # ---------- o resultado versionado ----------
