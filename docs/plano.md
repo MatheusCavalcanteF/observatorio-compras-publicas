@@ -523,6 +523,26 @@ No site, com `--anp`:
 Um caminho possível é casar à mão os medicamentos mais comprados, código por código, e usar para cada compra a edição da
 lista que valia no dia. Em XLSX, a página tem as de parte de 2025 em diante.
 
+## Páginas de fornecedor
+
+`observatorio/perfil_fornecedor.py` monta a página de cada pessoa jurídica que aparece com nome, só com as linhas que o mascaramento
+já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos 15.005 registros. Mais da metade deles tem um registro só.
+
+- **Quem entra.** A regra é a do mascaramento, sem nenhuma nova. Uma linha de pessoa jurídica sem CNPJ válido ou sem razão social para a
+  geração, porque seria um erro de tratamento. O CNPJ completo é a chave, então cada filial tem a sua página.
+- **Quem não está na lista.** O índice traz os registros e os fornecedores distintos de cada classe sem nome. A pessoa jurídica com nome é
+  27% dos registros, e o CNPJ de uma pessoa, 62%. Nas classes mantidas de uma versão anterior, quem está sem nome não tem
+  identificador, e o número de fornecedores sai como desconhecido.
+- **O que a página compara.** A mediana do fornecedor e a de todos, no mesmo código e na mesma unidade. A de todos é a da página do
+  material, com os preços do próprio fornecedor, para o mesmo número não aparecer diferente em dois lugares. Se ele é o único do
+  grupo, a tabela diz. Sem unidade ou sem a capacidade da embalagem, a de todos não aparece, como na comparação entre órgãos.
+- **O que a página não faz.** Não há razão entre as medianas, posição, nota nem soma de preço vezes quantidade: um engano de unidade num
+  registro só mudaria o total. As listas seguem o alfabeto. Sanções e concentração ficam fora até as decisões pendentes da seção
+  seguinte.
+- **Tamanho.** As páginas e os arquivos somam 14 MB, cerca de 10 kB por fornecedor. O índice tem 370 kB, porque a lista inteira está na
+  página, para funcionar sem script. Com dezenas de milhares de fornecedores ela vai precisar ser dividida.
+- **O que não mudou.** O Parquet, o CSV, a conciliação e os anexos de versão são os mesmos com ou sem as páginas.
+
 ## Sanções a fornecedores
 
 `observatorio/sancoes.py` lê o CEIS e o CNEP e cruza as sanções com as compras. A medição 21 baixou os arquivos de 24/12/2026 e
@@ -997,7 +1017,7 @@ decisões de 25/11/2026.
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
-  tribunais de contas, dados para download e avisos de novos dados. A leitura e o cruzamento das
+  tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor estão no site. A leitura e o cruzamento das
   sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem.
 
 ## Limitações desta investigação

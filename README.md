@@ -19,7 +19,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   (`fornecedores.py`), exportação em Parquet, JSON e CSV com conciliação, manifesto, varredura
   de dado pessoal e trava de tamanho (`exportar.py`), indicador de qualidade dos dados
   publicados (`qualidade.py`), páginas dos órgãos e comparação com órgãos parecidos
-  (`orgaos.py`), correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
+  (`orgaos.py`), páginas dos fornecedores que aparecem com nome (`perfil_fornecedor.py`),
+  correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
   CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
   (`sancoes.py`), páginas estáticas (`site.py`), geração
@@ -45,7 +46,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
-  classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas dos
+  classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, das páginas dos
   órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
   das sanções e das regras de segurança dos
   fluxos do GitHub Actions.
@@ -207,6 +208,26 @@ algarismos, porque vira nome de arquivo.
   é informado, porque a classe mantida de uma versão anterior não permite saber.
 - As listas seguem o alfabeto. Não há nota nem ordem por preço, e a comparação serve de contexto, não de
   avaliação de quem comprou.
+
+### Fornecedores com nome
+
+Cada geração grava também `fornecedores.html` e `dados/fornecedores.json`, com as pessoas jurídicas que aparecem com nome, e, para
+cada uma, a página `fornecedor/<cnpj>.html` e o arquivo `dados/fornecedor/<cnpj>.json`: o que foi comprado dela, por quem, em que
+estados e as compras recentes, com o link para o registro original. As tabelas de fornecedores dos materiais e dos órgãos levam
+a essas páginas.
+
+- **Só tem página a pessoa jurídica confirmada** no cadastro do CNPJ. Pessoa física, empresário individual, MEI e empresa de uma pessoa
+  só não têm página, entrada no índice nem arquivo. Quem pediu a retirada também não, e sem o cadastro a lista sai vazia.
+- **A lista não é a de todos os fornecedores**, e a página diz isso com números: quantos registros e quantos fornecedores há em cada
+  classe sem nome. Se parte dos registros vem de uma versão anterior, o número de fornecedores sai como desconhecido.
+- **Dois preços lado a lado:** a mediana do fornecedor e a de todos, no mesmo código e na mesma unidade. A de todos é a da página do
+  material e inclui os preços dele. As duas são da época, e com `--ipca` a corrigida vai em letra menor. Sem a unidade completa, a
+  de todos não aparece.
+- **Sem ordem de tamanho ou de preço.** As listas seguem o alfabeto. O site não calcula razão, posição, nota nem soma de valores por
+  fornecedor.
+
+Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros. Elas somam 14 MB com os
+arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38 MB, com o teto em 800 MB.
 
 ### Correção pelo IPCA
 
