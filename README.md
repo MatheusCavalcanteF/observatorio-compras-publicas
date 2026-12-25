@@ -8,7 +8,8 @@ e municípios. Para cada item, ela vai responder a duas perguntas: esse preço f
 do que outros órgãos pagaram, e quem forneceu.
 
 Ela não vai cobrir as compras feitas em outros sistemas, que são a maior parte das
-municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/plano.md`.
+municipais: essas ficam para fases seguintes, descritas em `docs/plano.md`. Também não vai cobrir
+serviços, porque quase nenhum preço de serviço se compara com outro do mesmo código.
 
 ## O que existe hoje
 
@@ -23,7 +24,8 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
   CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
-  (`sancoes.py`), avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
+  (`sancoes.py`), contrato e regra de comparação dos preços de serviço, fora do site
+  (`servicos.py`), avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -48,7 +50,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, dos avisos de novos dados, das páginas dos
   órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
-  das sanções e das regras de segurança dos
+  das sanções, dos preços de serviço e das regras de segurança dos
   fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
@@ -337,6 +339,29 @@ motivo. O resultado é uma razão com uma ressalva, sem classificar o preço nem
 Para combustível, as 207 compras do cache que deu para comparar têm razão mediana de 0,996 com a bomba. Para
 medicamento ainda não há comparação: o Compras.gov.br não informa qual apresentação foi comprada
 ([medição 20](investigacao/README.md), que tem os comandos dela). Os arquivos das fontes ficam em `dados/`, fora do Git.
+
+Duas fontes foram avaliadas e ficaram de fora ([medição 22](investigacao/README.md)):
+
+- **SINAPI.** O IBGE publica o custo do metro quadrado de obra por UF, que não se compara com o preço de um saco de cimento. Os preços de
+  insumo estão no site da Caixa, que não responde a um programa.
+- **FIPE.** A consulta não aceita um pedido de leitura comum, não há licença aberta, e a tabela completa é por contrato.
+
+### Serviços
+
+`observatorio/servicos.py` confere o registro de preço de serviço do Compras.gov.br e diz quais grupos de preços se comparam. **Nenhuma página do
+site usa isso, e a medição mostra por quê.**
+
+```
+.venv/Scripts/python -m investigacao.m22_servicos_e_referencias baixar
+.venv/Scripts/python -m investigacao.m22_servicos_e_referencias medir
+```
+
+- Dos 3.114 serviços do catálogo, 86% só aceitam a unidade "UNIDADE", que pode ser uma visita ou o contrato do ano.
+- Com quantidade 1, o preço costuma ser o do contrato inteiro. São 40% dos itens de serviço da amostra, contra 7% dos de material.
+- Um grupo é comparável quando a unidade mede o serviço, a quantidade é maior que 1, há 20 preços de dez compras, e eles não variam mais que os de
+  três quartos dos materiais. Dos 25 códigos lidos, só um passa: aluguel de veículo com motorista, por dia, hora ou quilômetro.
+- O módulo não devolve nada do fornecedor nem o texto escrito pelo órgão. Há códigos em que quase todo fornecedor é pessoa física, e o texto às
+  vezes traz número no formato de CPF.
 
 ### Sanções a fornecedores
 

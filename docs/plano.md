@@ -523,6 +523,68 @@ No site, com `--anp`:
 Um caminho possível é casar à mão os medicamentos mais comprados, código por código, e usar para cada compra a edição da
 lista que valia no dia. Em XLSX, a página tem as de parte de 2025 em diante.
 
+### SINAPI e FIPE
+
+As duas foram tentadas de novo em 25/12/2026, só com GET e HTTPS [m22]. Nenhuma serve de referência para um preço de compra.
+
+**SINAPI pelo IBGE: responde, mas é outra coisa.** A API de agregados, a mesma do IPCA, tem nove tabelas do SINAPI, sem chave. Três
+seguem até novembro de 2026, e todas dão o custo do metro quadrado de uma obra:
+
+- O custo médio por UF vai de R$ 1.784,85 em Sergipe a R$ 2.352,61 no Acre. No Brasil são R$ 2.010,15, dos quais R$ 1.135,50 de material e
+  R$ 874,65 de mão de obra. Em reais, a série começa em setembro de 2012. Outra tabela separa o custo por tipo de projeto e padrão de
+  acabamento.
+- A tabela que tinha preço de material, com 69 materiais e serviços por UF, parou em setembro de 2013.
+- Não dá para cruzar com os códigos de material. Os 855 registros de material de construção do cache são cimento, argamassa e acabamento,
+  em saco, quilo, unidade ou metro cúbico. Nenhum é metro quadrado de obra.
+- Como índice de correção, no lugar do IPCA, mudaria pouco. De novembro de 2019 a novembro de 2026 o material subiu 87,3%, e o IPCA, 47,0%.
+  Só que a diferença vem dos dois primeiros anos: de novembro de 2021 em diante foram 25,7% e 27,3%. Das 700 compras comparáveis, só 25
+  teriam o preço corrigido mais de 5% diferente.
+- A resposta com a série inteira vem com a unidade vazia; ela só aparece no pedido de um mês. A leitura está na medição, com o formato
+  conferido, e não virou módulo.
+- A licença não foi confirmada. A página de documentação da API recusou o cliente (403, três tentativas), e não houve insistência.
+
+**SINAPI pela Caixa: continua fechado.** A página do SINAPI, um arquivo mensal e até o `robots.txt` respondem 302 para o próprio endereço,
+sem conteúdo. É lá que estão os preços de insumo por UF. O endereço do arquivo é o que a Caixa costuma usar, e não foi confirmado.
+
+**FIPE: não há rota aberta.** O endereço antigo continua mandando para HTTP. `https://veiculos.fipe.org.br/` já responde, mas:
+
+- a consulta é por POST, e o mesmo endereço devolve 404 a um GET. O coletor só faz pedidos de leitura, e o POST não foi tentado;
+- a página carrega um reCAPTCHA, diz "todos os direitos reservados" e não cita licença aberta;
+- ela oferece a tabela completa por contrato, pedido por e-mail.
+
+## Serviços
+
+O Compras.gov.br tem uma consulta de preços de serviços, com o catálogo CATSER. A medição 22 leu o catálogo inteiro e a primeira página de
+preços de 25 códigos, com 39 pedidos [m22]. **Serviço continua fora do site**: quase nenhum preço se compara com outro do mesmo código.
+
+- **A unidade quase nunca diz o que foi comprado.** Dos 3.114 serviços do catálogo, 2.691 (86%) só aceitam "UNIDADE", que serve tanto para
+  uma visita quanto para o contrato do ano. Só 304 (10%) aceitam alguma unidade que mede: área, massa, hora, quilômetro. Na amostra
+  da medição 3, 89% dos 7.142 itens de serviço estão em UNIDADE.
+- **Quantidade 1 costuma ser o contrato inteiro.** São 40% dos itens de serviço da amostra, contra 7% dos de material. Em dez grupos com
+  unidade que mede deu para comparar as medianas. Em nove, a dos registros com quantidade 1 é de 14 a 318.750 vezes a dos outros.
+- **Sobra pouco.** Dos 11.870 registros lidos, 64% têm critério de preço unitário confirmado, 31% têm critério não confirmado e 5% são de
+  maior desconto. Sem os que não têm unidade que mede e os de quantidade 1, ficam 1.548, 13%.
+- **O que sobra varia demais.** A régua são os materiais que o site já mostra: três quartos dos 77 grupos com 20 preços e dez compras têm o
+  terceiro quartil a até 3,12 vezes o primeiro, e a até 2,46 vezes quando cada compra conta uma vez só. Na mesma regra passam 52 deles, 68%.
+  Dos 16 grupos de serviço em unidade que mede, passam três.
+- **Os três são de um código só**, aluguel de veículo com motorista, por dia, por hora e por quilômetro. O nome do código junta veículo leve
+  e pesado, e os registros são de setembro a dezembro de 2026. A regra diz que os preços variam pouco, não que o serviço é o mesmo.
+- **Ignorar a unidade não ajuda.** Dos 35 grupos em UNIDADE, posto, mês ou sem unidade, nenhum passaria.
+- **Quase.** Coleta de lixo hospitalar por quilo cumpre a régua entre os preços (2,49) e perde por pouco entre as compras (2,73). A de lixo
+  comum, por quilo, fica em 3,14 e 3,26.
+
+A regra foi escrita depois de ver 20 códigos, e outros cinco, sorteados, só foram lidos depois. Nenhum deles teve grupo comparável. Um trouxe
+um critério que os materiais não têm, o 4, que no módulo de contratações se chama "Técnica e preço". Ele fica fora da comparação, e qualquer
+outro valor novo para a leitura. O contrato dos materiais não mudou: se o 4 aparecer lá, a coleta para, como antes.
+
+**Em alguns códigos, quase todo fornecedor é pessoa física.** Com os de empresário individual, são 8% dos registros lidos, contra 4% nos
+materiais. Quase metade vem de um código só: no transporte de água em carro-pipa, 443 dos 500 registros são de CPF. Em três registros, o objeto
+da compra traz um número no formato de CPF, e em um, a descrição. Por isso `observatorio/servicos.py`, que tem o contrato e a regra, não
+devolve fornecedor nem texto livre, e a série que ele grava só pode ficar em `dados/`.
+
+Se serviço voltar ao escopo, o caminho é código a código: ler a primeira página, aplicar a regra e olhar os registros antes de publicar. Para
+ler inteiros só esses 25 códigos seriam 502 páginas, com 242.788 registros.
+
 ## Páginas de fornecedor
 
 `observatorio/perfil_fornecedor.py` monta a página de cada pessoa jurídica que aparece com nome, só com as linhas que o mascaramento
@@ -635,13 +697,14 @@ frequência conforme a página de cada fonte.
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
 | CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15] |
-| SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Não acessível por programa nesta sondagem |
-| FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Não avaliada |
+| SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Igual em 25/12/2026, até no `robots.txt`: não acessível por programa [m22] |
+| SINAPI, IBGE (`servicodados.ibge.gov.br`) | Custo da construção por UF | Não testado nesta data | Respondeu em 25/12/2026. É custo por m² de obra, não preço de material; licença não confirmada [m22] |
+| FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Avaliada em 25/12/2026: a consulta é por POST, não há licença aberta, e a tabela completa é por contrato [m22] |
 | TCU, dados abertos | Fiscalizações | 404 no endereço testado | Endereço correto não localizado |
 | Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Não avaliada |
 
-Cinco das doze linhas ficaram sem avaliação completa: TCE-RS, SINAPI, FIPE, TCU e Querido
-Diário. Elas só importam a partir da fase 2 e serão retomadas quando cada uma entrar no escopo.
+Três linhas continuam sem avaliação completa: TCE-RS, TCU e Querido Diário. Elas serão retomadas quando
+cada uma entrar no escopo.
 
 ## Arquitetura
 
@@ -932,7 +995,7 @@ Não entra, e o site diz isso com todas as letras:
 
 - compras feitas fora do Compras.gov.br, que são a maior parte das municipais. Elas entram na
   fase 3, com a classificação de itens;
-- serviços;
+- serviços, porque quase nenhum preço se compara com outro do mesmo código (seção "Serviços") [m22];
 - correção pela inflação e comparação entre órgãos parecidos.
 
 A prova de conceito local das páginas dos códigos 462824 e 619112 já existe e não foi
@@ -1030,9 +1093,9 @@ decisões de 25/11/2026.
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
   publica o acerto por classe. Código inferido nunca se mistura com código informado. O núcleo e a
   medição estão prontos, fora do site [m19]; falta conferir à mão o acerto em texto livre.
-- **Fase 4: preços de referência e serviços.** A leitura da ANP e da CMED está pronta [m20]. A ANP
-  aparece no site em quatro códigos de combustível, se a geração a recebe; a CMED ainda não dá para comparar. SINAPI
-  e FIPE precisam ser reavaliadas.
+- **Fase 4: preços de referência e serviços.** Avaliação concluída em 25/12/2026. A ANP aparece no site em quatro códigos de
+  combustível, se a geração a recebe; a CMED está lida, mas ainda não dá para comparar [m20]. Serviço, SINAPI e FIPE foram medidos e
+  ficam fora do site [m22]. Fica em aberto, sem data, casar à mão os medicamentos mais comprados.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
   tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor e os avisos de novos dados estão prontos. A leitura e o cruzamento das
