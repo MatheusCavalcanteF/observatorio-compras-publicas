@@ -682,6 +682,62 @@ publicar a fatia de verdade do maior sem dizer quem é. A segunda é mais clara,
 pequeno o número pode apontar alguém. E só dá para calcular nas classes coletadas na rodada: as mantidas de uma versão
 anterior já chegam sem o identificador de quem não tem nome.
 
+## Tribunais de contas e Querido Diário
+
+A medição 23 leu, em 25/12/2026, o que os tribunais de São Paulo, do Rio Grande do Sul e da União publicam e o que o Querido Diário responde.
+Foram 37 pedidos, só com GET e HTTPS, 17 deles até achar os endereços [m23]. **Só o TCE-RS tem preço unitário de compra.**
+
+### TCE-RS: preço unitário de compras municipais
+
+O portal publica as licitações do LicitaCon num zip por ano e por órgão, sem chave, e atualiza os dois últimos anos todo dia. O de 2026 tem
+305 MB, levou 20 minutos para baixar e traz 158.249 licitações de 1.145 órgãos, 137.873 delas de prefeituras.
+
+- **O preço é unitário de verdade.** O manual do leiaute define o campo como o valor unitário do item na proposta vencedora. Preço vezes
+  quantidade dá o total em todos os itens conferidos. A gasolina comum fica em 0,977 da mediana da bomba que a ANP mede no estado no mesmo mês, e
+  99% das 112 compras comparadas ficam a até 20% dela. O preço é o da proposta, não o de uma nota fiscal, e quem declara é o órgão.
+- **O que `observatorio/licitacon.py` aproveita.** De 1.304.734 itens, 377.320 são compras com preço homologado e vencedor com CNPJ, de 659
+  órgãos. Saem 548.699 de serviços, obras e outros objetos, 233.302 de dispensa, inexigibilidade e adesão a ata, que não têm valor
+  homologado, e 144.639 sem preço. Cada um que fica tem o link do registro original.
+- **Falta o código.** O item só tem o texto que cada órgão escreveu. Juntando texto e unidade iguais, 81 grupos têm 20 preços de dez
+  licitações, e 79 passam na regra de variação da seção "Serviços", na qual passam 68% dos materiais. São cenoura, gasolina, areia. Só que eles
+  somam 2.506 preços, 0,7% do total. Com as mesmas palavras em qualquer ordem são 10.555, 2,8%, e passam 75% dos grupos.
+- **A classe inferida ajuda pouco.** O modelo da fase 3 dá uma classe a 26% de 20.000 descrições sorteadas. O acerto dele aqui não foi medido, e
+  classe não basta para comparar preço.
+- **Privacidade.** O zip traz 598.124 linhas de pessoa com CPF aberto, quase todas sem nome. O leitor não abre essa tabela, descarta o item com
+  vencedor que não é CNPJ, não devolve documento nenhum e só aceita o zip em `dados/` ou fora de um repositório.
+- **Licença não declarada.** O campo está vazio nos 100 conjuntos lidos do catálogo. O portal descreve dado aberto como dado de uso livre, em
+  termos gerais.
+- **Repetição com outras fontes.** 48% das licitações dizem ter sido publicadas no PNCP, e o arquivo não traz a chave de lá. Juntar as duas
+  fontes contaria compra em dobro.
+
+Nada disso está no site. O caminho para usar é a correspondência de itens da fase 3, começando por alimentos, combustível e material de obra, em
+que o texto já se repete.
+
+### TCE-SP: despesa e licitação sem preço unitário pago
+
+- **API de despesas.** Um mês de quatro municípios deu 21.036 linhas de empenho, liquidação e pagamento por credor. Não há item, quantidade nem
+  preço. Pessoa física são 16% das linhas, com o nome inteiro e seis algarismos do CPF.
+- **Arquivo de licitações.** Traz item, quantidade, unidade e preço unitário **orçado**, e o valor da proposta de cada participante. O valor da
+  proposta vencedora fica perto do unitário orçado em 18% das linhas, perto do total em 5% e longe dos dois em 77%: não dá para saber a que
+  ele se refere. Dezembro de 2025 são 3,7 milhões de linhas para 239 mil itens, porque cada item se repete por participante.
+- **Arquivo de contratos.** Só o valor total do contrato.
+- **Uso possível.** Contexto e auditoria, não comparação de preço. As páginas lidas não citam licença, e nenhum arquivo traz a chave do PNCP.
+
+### TCU: as listas de sanção só por POST
+
+O endereço novo dos dados abertos é `sites.tcu.gov.br/dados-abertos`. As listas de inabilitados e de licitantes inidôneos são consultadas por
+POST, segundo a documentação do próprio tribunal; um GET devolve 405. O projeto só faz pedido de leitura, e o POST não foi feito. As listas
+trazem CPF. Os termos do portal reservam os direitos, permitem republicar citando a fonte e proíbem uso comercial.
+
+O CEIS de 24/12/2026 já tem 136 sanções do TCU, 115 delas de inidoneidade a pessoa jurídica. Quanto falta nele em relação à lista do tribunal não
+foi medido. Os acórdãos saem por GET, em JSON, mas são texto, sem preço.
+
+### Querido Diário: texto de diário, não dado de compra
+
+A API mudou para `api.queridodiario.org.br` e responde sem chave, com conteúdo sob CC-BY 4.0. Cobre 510 municípios, 9% do país. Devolve trechos
+e o PDF do diário, sem campo de item, valor ou fornecedor: tirar preço dali seria interpretar texto livre. As duas buscas levaram 22 e 80
+segundos. Pode servir para achar a publicação de uma compra, não para comparar preço.
+
 ## Outras fontes
 
 Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
@@ -694,17 +750,16 @@ frequência conforme a página de cada fonte.
 | [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado. Lista de 24/12/2026 baixada em 25/12/2026 [m20] |
 | [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela). Os arquivos do dia não exigem: os de 24/12/2026 foram baixados em 25/12/2026 [m21] |
-| TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Cada tribunal tem formato próprio |
-| TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Conjuntos de licitações não localizados nesta sondagem |
+| TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Avaliado em 25/12/2026: despesa por credor e licitação com preço orçado, sem preço unitário pago; sem licença nas páginas lidas [m23] |
+| TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Avaliado em 25/12/2026: preço unitário homologado por item, sem código de catálogo; licença não declarada [m23] |
 | CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15] |
 | SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Igual em 25/12/2026, até no `robots.txt`: não acessível por programa [m22] |
 | SINAPI, IBGE (`servicodados.ibge.gov.br`) | Custo da construção por UF | Não testado nesta data | Respondeu em 25/12/2026. É custo por m² de obra, não preço de material; licença não confirmada [m22] |
 | FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Avaliada em 25/12/2026: a consulta é por POST, não há licença aberta, e a tabela completa é por contrato [m22] |
-| TCU, dados abertos | Fiscalizações | 404 no endereço testado | Endereço correto não localizado |
-| Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Não avaliada |
+| TCU, dados abertos | Fiscalizações | 404 no endereço testado | Avaliado em 25/12/2026 no endereço novo: listas de sanção só por POST, acórdãos por GET; parte das sanções já está no CEIS [m23] |
+| Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Avaliado em 25/12/2026 no endereço novo: texto de diários de 510 municípios, CC-BY 4.0, sem dado estruturado de compra [m23] |
 
-Três linhas continuam sem avaliação completa: TCE-RS, TCU e Querido Diário. Elas serão retomadas quando
-cada uma entrar no escopo.
+Todas as linhas já foram avaliadas.
 
 ## Arquitetura
 
@@ -1099,7 +1154,9 @@ decisões de 25/11/2026.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
   tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor e os avisos de novos dados estão prontos. A leitura e o cruzamento das
-  sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem.
+  sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem. Os tribunais de contas foram
+  avaliados [m23]: o do Rio Grande do Sul tem preço unitário de compra municipal, com leitor pronto e fora do site, à espera da
+  correspondência de itens; os outros não têm preço comparável.
 
 ## Limitações desta investigação
 

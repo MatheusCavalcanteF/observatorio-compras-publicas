@@ -25,7 +25,8 @@ serviços, porque quase nenhum preço de serviço se compara com outro do mesmo 
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
   CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
   (`sancoes.py`), contrato e regra de comparação dos preços de serviço, fora do site
-  (`servicos.py`), avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
+  (`servicos.py`), leitor dos preços homologados do TCE-RS, fora do site (`licitacon.py`),
+  avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -50,7 +51,8 @@ serviços, porque quase nenhum preço de serviço se compara com outro do mesmo 
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, dos avisos de novos dados, das páginas dos
   órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
-  das sanções, dos preços de serviço e das regras de segurança dos
+  das sanções, dos preços de serviço, dos
+  preços do TCE-RS e das regras de segurança dos
   fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
@@ -385,6 +387,26 @@ isso ainda.**
 No cache, 68 dos 1.383 fornecedores com nome têm algum registro, e 24 dos 4.012 registros de compra deles caem dentro da vigência de uma sanção
 ([medição 21](investigacao/README.md)). A mesma medição mostra que a fatia do maior fornecedor, calculada só com quem tem nome, engana: a
 mediana é 25%, e a de verdade, 9%. Os arquivos e a série ficam em `dados/`, fora do Git.
+
+### Preços de municípios gaúchos
+
+`observatorio/licitacon.py` lê o arquivo de licitações que o TCE-RS publica e devolve o preço unitário de cada item na proposta vencedora, com
+quantidade, unidade, data e link para o registro original. **Nenhuma página do site usa isso ainda.**
+
+```
+.venv/Scripts/python -m investigacao.m23_tribunais_e_controle baixar
+.venv/Scripts/python -m investigacao.m23_tribunais_e_controle medir
+```
+
+- O arquivo de 2026 dá 377.320 preços de compras, de 659 órgãos. É a primeira fonte do projeto com preço de compra municipal feita fora do
+  Compras.gov.br.
+- O item não tem código de catálogo, só um texto livre. Com texto e unidade iguais, os preços variam pouco, mas isso só alcança 0,7% deles. Usar o
+  resto depende da correspondência de itens.
+- O arquivo traz CPF. O leitor descarta o que tem vencedor sem CNPJ, não devolve documento de ninguém e só aceita o zip em `dados/` ou fora
+  de um repositório. A licença não é declarada pelo tribunal.
+
+A [medição 23](investigacao/README.md) também avaliou o TCE-SP, que não publica o preço unitário pago, o TCU, que só entrega as listas de sanção
+por POST, e o Querido Diário, que tem o texto dos diários e nenhum dado de compra estruturado.
 
 ### Atender um pedido de retirada
 
