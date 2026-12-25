@@ -393,7 +393,7 @@
   }
  },
  "leitura_do_modulo": {
-  "segundos": 1.9,
+  "segundos": 2.0,
   "sancoes_guardadas": 15929,
   "bytes_do_json": 13254085,
   "contagem": {
@@ -607,7 +607,7 @@
      "q1": 0.6269,
      "mediana": 0.7365,
      "q3": 0.8293,
-     "maximo": 1.0
+     "maximo": 0.9643
     },
     "grupos_com_ate_10_pontos": 3,
     "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 2
@@ -681,7 +681,8 @@
     },
     "grupos_com_ate_10_pontos": 12,
     "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 11
-   }
+   },
+   "registros_sem_quantidade_fora_da_conta": 0
   }
  },
  "ressalvas": [

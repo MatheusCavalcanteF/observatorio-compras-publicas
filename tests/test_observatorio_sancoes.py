@@ -598,6 +598,14 @@ def test_descricao_dos_arquivos_em_contagens(tmp_path):
     assert m21.descrever_bytes(caminho)["fim_de_linha"] == "CRLF" and m21.descrever_bytes(caminho)["e_utf8"] is False
 
 
+def test_cnpj_escrito_de_dois_jeitos_e_um_so(tmp_path):
+    pontuados = [f"{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}" for cnpj in (DISTRIBUIDORA, ficticio.cnpj("334445560001"))]
+    dados = m21.descrever_linhas(arquivo(tmp_path, [linha(n, documento=documento) for n, documento in enumerate([DISTRIBUIDORA, *pontuados], 1)]))
+    de_cnpj = dados["so_cnpj_valido"]
+    # As duas raízes só diferem no último algarismo, que a pontuação empurraria para fora das oito primeiras posições.
+    assert (de_cnpj["linhas"], de_cnpj["cnpjs_distintos"], de_cnpj["cnpjs_basicos_distintos"], de_cnpj["cnpjs_com_mais_de_uma"]) == (3, 2, 2, 1)
+
+
 def test_descricao_do_cruzamento(tmp_path):
     outra = ficticio.cnpj(f"{INDUSTRIA[:8]}0002")
     da_serie = serie(tmp_path, linha(1), linha(2, documento=outra), do_cnep=[multa(3)])
@@ -631,6 +639,8 @@ def test_faixa_sem_visivel_e_sem_mascarado():
     so_sem_nome = m21.faixa_do_maior(Counter(), {p.MEI: Counter({1: 4})})
     assert (so_sem_nome["sobre_os_visiveis"], so_sem_nome["minimo"], so_sem_nome["maximo"]) == (None, 0.0, 1.0)
     assert so_sem_nome["minimo_com_distintos"] == 1.0
+    assert m21.faixa_do_maior(Counter(), {p.MEI: Counter({1: 4})}, 1)["minimo"] == 0.25  # por registros, o maior tem ao menos um
+    assert m21.faixa_do_maior(Counter({1: 3, 2: 1}), {}, 1)["minimo"] == 0.75
     so_visivel = m21.faixa_do_maior(Counter({1: 3, 2: 1}), {})
     assert so_visivel["minimo"] == so_visivel["maximo"] == so_visivel["de_verdade"] == 0.75 and not so_visivel["maior_e_sem_nome"]
 
@@ -642,11 +652,24 @@ def test_a_fatia_de_verdade_nunca_sai_da_faixa():
             return Counter({primeiro + n: sorteio.randint(1, 30) for n in range(sorteio.randint(0, maximo))})
         visiveis, sem_nome = grupo(0, 4), {classe: grupo(100 * n, 5) for n, classe in enumerate(p.MASCARADOS[:3], 1)}
         if sum(visiveis.values()) + sum(sum(classe.values()) for classe in sem_nome.values()):
-            faixa = m21.faixa_do_maior(visiveis, sem_nome)
+            faixa = m21.faixa_do_maior(visiveis, sem_nome, 1)
             m21._conferir_faixa(faixa, True)
             assert faixa["minimo"] <= faixa["minimo_com_distintos"] and faixa["maximo_com_distintos"] <= faixa["maximo"]
     with pytest.raises(m21.MedicaoParada):
         m21._conferir_faixa({**faixa, "de_verdade": 1.5}, True)
+
+
+def test_registro_sem_quantidade_nao_vale_zero():
+    linhas = [{"registro": n, "preco": 10.0, "quantidade": quantidade, "fornecedor_classe": classe}
+              for n, (quantidade, classe) in enumerate([(2.0, p.PESSOA_JURIDICA), (None, p.PESSOA_JURIDICA), (None, p.MEI), (3.0, p.MEI)])]
+    de_registro = {0: 0, 1: 1, 2: 2, 3: 3}
+    visiveis, sem_nome = m21.pesos(linhas, de_registro, True)
+    assert dict(visiveis) == {0: 20.0} and dict(sem_nome[p.MEI]) == {3: 30.0}  # como dict: Counter ignora chave com zero ao comparar
+    assert m21.pesos(linhas, de_registro, False) == (Counter({0: 1, 1: 1}), {p.MEI: Counter({2: 1, 3: 1})})
+    grupo = [{**linhas[0], "registro": n, "codigo": 1, "unidade": "UN", "criterio": precos.PRECO_UNITARIO, "quantidade": None if n < 3 else 1.0}
+             for n in range(20)]
+    dados = m21.medir_concentracao(grupo, {n: n for n in range(20)})
+    assert dados["por_valor"]["registros_sem_quantidade_fora_da_conta"] == 3 and dados["por_valor"]["maior_de_verdade"]["mediana"] == round(1 / 17, 4)
 
 
 def test_concentracao_usa_so_o_numero_de_ordem_do_fornecedor():
@@ -669,7 +692,8 @@ def test_concentracao_usa_so_o_numero_de_ordem_do_fornecedor():
 def test_resultado_com_nome_ou_documento_de_sancionado_nao_e_gravado(tmp_path):
     caminhos = [arquivo(tmp_path, [linha(), pessoa_fisica()])]
     m21.conferir_sem_sancionados('{"contagem": 3, "tipo": "Suspensão"}', caminhos)
-    for vazado in (SEGREDO.lower(), ficticio.CPF, DISTRIBUIDORA, "distribuidora modelo ltda"):
+    pontuado = f"{DISTRIBUIDORA[:2]}.{DISTRIBUIDORA[2:5]}.{DISTRIBUIDORA[5:8]}/{DISTRIBUIDORA[8:12]}-{DISTRIBUIDORA[12:]}"
+    for vazado in (SEGREDO.lower(), ficticio.CPF, CPF_FORMATADO, DISTRIBUIDORA, pontuado, "distribuidora modelo ltda"):
         with pytest.raises(m21.MedicaoParada) as erro:
             m21.conferir_sem_sancionados(f'{{"x": "{vazado}"}}', caminhos)
         assert vazado not in str(erro.value)

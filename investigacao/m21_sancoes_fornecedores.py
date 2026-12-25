@@ -23,11 +23,11 @@ Concentração
 Quem lê o site só vê o fornecedor com nome. Para cada código e unidade com 20 preços ou mais, a medição compara a fatia do maior fornecedor
 visível com a do maior de verdade, contado na memória com todos, e com a faixa em que ele pode estar para quem só vê os visíveis:
 
-- no mínimo, a fatia do maior visível, se cada registro sem nome for de um fornecedor diferente;
+- no mínimo, a fatia do maior visível, se cada registro sem nome for de um fornecedor diferente, ou a de um registro só, se ninguém tem nome;
 - no máximo, a maior entre essa fatia e a de todos os registros sem nome juntos, se forem de um só.
 
 O site já publica quantos fornecedores distintos há em cada classe sem nome. Com isso a faixa fica mais estreita, e a medição traz as duas.
-Fornecedor é o CNPJ completo, então filiais contam em separado.
+Fornecedor é o CNPJ completo, então filiais contam em separado. Na conta por valor, registro sem quantidade fica de fora e é contado à parte.
 
 O resultado traz contagens, proporções, cabeçalhos e as categorias da fonte. Nome e documento ficam só na leitura, e o passo `medir` para antes
 de gravar se achar no texto o nome ou o documento de um fornecedor ou de um sancionado.
@@ -163,7 +163,7 @@ def descrever_linhas(caminho: Path) -> dict:
             if not cnpj_valido(documento):
                 continue
             de_cnpj += 1
-            por_cnpj[documento] += 1
+            por_cnpj[normalizar_documento(documento)] += 1
             sem_o_codigo[tuple(valor for coluna, valor in linha.items() if coluna != "CÓDIGO DA SANÇÃO")] += 1
             tipo, sem_fim = _da_lista(linha["CATEGORIA DA SANÇÃO"], s.TIPOS_DE_SANCAO), not linha["DATA FINAL SANÇÃO"]
             contas["tipo"][tipo] += 1
@@ -276,12 +276,13 @@ def _anos(linhas: list[dict]) -> dict:
 
 # ---------- concentração ----------
 
-def faixa_do_maior(visiveis: Counter, sem_nome: dict[str, Counter]) -> dict:
+def faixa_do_maior(visiveis: Counter, sem_nome: dict[str, Counter], menor_peso: int = 0) -> dict:
     """A fatia do maior fornecedor de um grupo: a que se vê, a de verdade e a faixa em que ela pode estar para quem só vê os visíveis.
 
     `visiveis` tem o peso por fornecedor, e `sem_nome`, o mesmo em cada classe mascarada. O peso é o número de registros ou o valor.
     `minimo` e `maximo` usam só o total sem nome; `minimo_com_distintos` e `maximo_com_distintos`, que só valem para registros, usam também
-    quantos fornecedores distintos há em cada classe, que o site publica.
+    quantos fornecedores distintos há em cada classe, que o site publica. `menor_peso` é o menos que um fornecedor sem nome pode ter: 1 na
+    conta por registros e 0 na conta por valor, em que não há mínimo.
     """
     dos_visiveis, mascarado = sum(visiveis.values()), sum(sum(classe.values()) for classe in sem_nome.values())
     total = dos_visiveis + mascarado
@@ -292,7 +293,7 @@ def faixa_do_maior(visiveis: Counter, sem_nome: dict[str, Counter]) -> dict:
         "sobre_os_visiveis": maior_visivel / dos_visiveis if dos_visiveis else None, "sobre_todos": maior_visivel / total,
         "de_verdade": max(maior_visivel, maior_sem_nome) / total, "maior_e_sem_nome": maior_sem_nome > maior_visivel,
         "parcela_sem_nome": mascarado / total,
-        "minimo": maior_visivel / total, "maximo": max(maior_visivel, mascarado) / total,
+        "minimo": max(maior_visivel, menor_peso) / total, "maximo": max(maior_visivel, mascarado) / total,
         "minimo_com_distintos": max([maior_visivel, *(-(-peso // distintos) for peso, distintos in por_classe)]) / total,
         "maximo_com_distintos": max([maior_visivel, *(peso - distintos + 1 for peso, distintos in por_classe)]) / total}
 
@@ -327,10 +328,15 @@ def resumir_faixas(faixas: list[dict], com_distintos: bool) -> dict:
 
 
 def pesos(linhas: list[dict], de_registro: dict[int, int], por_valor: bool) -> tuple[Counter, dict[str, Counter]]:
-    """Peso por fornecedor distinto, com nome e sem. O fornecedor é o número de ordem de `fornecedores.py`: nenhum documento é usado."""
+    """Peso por fornecedor distinto, com nome e sem. O fornecedor é o número de ordem de `fornecedores.py`: nenhum documento é usado.
+
+    Por valor, registro sem quantidade não entra: o valor dele é desconhecido, não zero.
+    """
     visiveis, sem_nome = Counter(), defaultdict(Counter)
     for linha in linhas:
-        peso = linha["preco"] * (linha["quantidade"] or 0) if por_valor else 1
+        if por_valor and not linha["quantidade"]:
+            continue
+        peso = linha["preco"] * linha["quantidade"] if por_valor else 1
         classe = linha["fornecedor_classe"]
         (visiveis if classe == p.PESSOA_JURIDICA else sem_nome[classe])[de_registro[linha["registro"]]] += peso
     return visiveis, dict(sem_nome)
@@ -346,23 +352,28 @@ def medir_concentracao(linhas: list[dict], de_registro: dict[int, int]) -> dict:
         for grupo in grupos:
             visiveis, sem_nome = pesos(grupo, de_registro, por_valor)
             if sum(visiveis.values()) + sum(sum(classe.values()) for classe in sem_nome.values()) > 0:
-                faixas.append(faixa_do_maior(visiveis, sem_nome))
+                faixas.append(faixa_do_maior(visiveis, sem_nome, 0 if por_valor else 1))
                 _conferir_faixa(faixas[-1], not por_valor)
         saida[nome] = resumir_faixas(faixas, not por_valor)
+    saida["por_valor"]["registros_sem_quantidade_fora_da_conta"] = sum(1 for grupo in grupos for linha in grupo if not linha["quantidade"])
     return saida
 
 
 # ---------- medição ----------
 
 def conferir_sem_sancionados(texto: str, caminhos: list[Path]) -> None:
-    """Para se o texto trouxer o nome ou o documento de algum sancionado. A mensagem não diz qual."""
+    """Para se o texto trouxer o nome ou o documento de algum sancionado, este com ou sem pontuação. A mensagem não diz qual."""
     maiusculo = texto.upper()
+    documentos_no_texto = {normalizar_documento(trecho) for trecho in re.findall(r"[0-9A-Z][0-9A-Z./-]*", maiusculo)}
     for caminho in caminhos:
         with s.abrir(caminho) as (cadastro, _, linhas):
-            colunas = (*s.COLUNAS_DE_NOME, "NOME FANTASIA - CADASTRO RECEITA", "CPF OU CNPJ DO SANCIONADO")
-            posicoes = [s.CABECALHO[cadastro].index(coluna) for coluna in colunas]
-            pedacos = {campos[posicao].strip().upper() for campos in linhas for posicao in posicoes}
-        if any(len(pedaco) >= m16.TAMANHO_MINIMO_PARA_VARRER and re.search(rf"(?<!\w){re.escape(pedaco)}(?!\w)", maiusculo)
+            posicoes = [s.CABECALHO[cadastro].index(coluna) for coluna in (*s.COLUNAS_DE_NOME, "NOME FANTASIA - CADASTRO RECEITA")]
+            do_documento, pedacos, documentos = s.CABECALHO[cadastro].index("CPF OU CNPJ DO SANCIONADO"), set(), set()
+            for campos in linhas:
+                pedacos.update(campos[posicao].strip().upper() for posicao in posicoes)
+                documentos.add(normalizar_documento(campos[do_documento]))
+        com_documento = any(len(documento) >= m16.TAMANHO_MINIMO_PARA_VARRER for documento in documentos & documentos_no_texto)
+        if com_documento or any(len(pedaco) >= m16.TAMANHO_MINIMO_PARA_VARRER and re.search(rf"(?<!\w){re.escape(pedaco)}(?!\w)", maiusculo)
                for pedaco in pedacos if pedaco in maiusculo):
             raise MedicaoParada("O resultado traria nome ou documento de um sancionado; nada foi gravado")
 
