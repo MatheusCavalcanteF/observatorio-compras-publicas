@@ -374,51 +374,71 @@ de marcação explicada e uma medida da qualidade do dado publicado.
 
 ## Classificação de itens sem código
 
-`observatorio/classificar.py` compara a descrição com textos de classe conhecida (itens com código e nomes do
-catálogo) por TF-IDF e cosseno. A classe só sai com semelhança de 0,55 ou mais e 0,10 de distância
-para a segunda classe. A medição 19 confere isso com os itens da amostra que têm código, todos de antes do
-corte de abril de 2026: 13.801 itens de 582 compras. As compras inteiras foram repartidas em treino (325),
-validação (131) e teste (126), e os limites saíram só da validação [m19].
+`observatorio/classificar.py` decide a classe pela descrição, em dois passos:
+
+1. **Consulta ao nome do catálogo.** A classe sai do nome de PDM ativo mais longo que abre o texto, se ele está em
+   uma classe só e termina num limite: o fim do texto, um separador ou o rótulo de uma característica do catálogo,
+   como em "Suco apresentação: concentrado". Os 416 nomes que estão em mais de uma classe não decidem nada,
+   mesmo quando há um nome mais curto de uma classe só.
+2. **Semelhança de texto**, onde a consulta não responde. Compara a descrição com itens de classe conhecida e
+   nomes do catálogo por TF-IDF e cosseno. Exige semelhança de 0,50 ou mais e 0,10 de distância para a segunda
+   classe.
+
+A medição 19 confere isso com os itens da amostra que têm código, todos de antes do corte de abril de 2026:
+13.801 itens de 582 compras. As compras inteiras foram repartidas em treino (325), validação (131) e teste
+(126) [m19].
 
 **O alvo é a classe de material.** São 323 classes na base. No treino, 181 têm cinco itens ou mais. O PDM
 tem 1.992 valores no treino e só 413 com cinco itens, pouco para medir. Serviço com código só traz o grupo.
 
 **A base é mais fácil que o problema.** O item com código traz o texto do próprio catálogo: em 99% deles o
 campo curto abre com o nome do PDM. Por isso o teste mede três formas do texto, e a última tira do texto
-longo todas as palavras do nome do PDM, como substituto pessimista da descrição escrita à mão:
+longo todas as palavras do nome do PDM, como substituto pessimista da descrição escrita à mão. Precisão e
+cobertura nos 2.659 itens do teste:
 
-| Texto (2.659 itens do teste) | Precisão | Intervalo de 95% | Cobertura | Só a consulta ao nome do catálogo |
+| Texto | Só a consulta | Só a semelhança | As duas | Intervalo de 95% da precisão das duas |
 |---|---|---|---|---|
-| Nome curto | 99,8% | 99,6% a 100% | 90,4% | 99,5% de precisão, 90,9% de cobertura |
-| Texto longo | 99,6% | 99,3% a 99,9% | 84,1% | 99,9% de precisão, 91,0% de cobertura |
-| Sem o nome | 94,1% | 92,2% a 95,8% | 43,0% | não funciona: 43 inferidos, nenhum certo |
+| Nome curto | 99,5% em 90,5% | 99,8% em 90,4% | 99,5% em 91,5% | 99,1% a 99,9% |
+| Texto longo | 99,8% em 90,9% | 99,6% em 84,1% | 99,8% em 95,4% | 99,45% a 100% |
+| Sem o nome | 3 respostas, todas erradas | 94,1% em 43,0% | 94,9% em 54,7% | 92,7% a 96,5% |
 
 O que isso diz:
 
-- **Onde o texto segue o catálogo, a consulta simples basta.** Procurar o nome de catálogo mais longo que abre a
-  descrição alcança mais itens que a semelhança, com precisão parecida. Ela dá uma classe a 93,8% dos 21.837
-  materiais sem código que o Compras.gov.br publicou depois do corte; a semelhança, a 80,5%.
-- **A semelhança vale onde o nome falta, e ali é menos segura.** O limite foi escolhido para 95% de precisão na
-  validação e ficou em 94,1% no teste. Quando o PDM também não estava no treino, a precisão cai para 81,9%
-  (127 inferidos em 719 itens).
-- **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 95,5% de precisão e 37,6%
-  de cobertura com confiança de 0,60; 99,1% e 17,0% com 0,75.
-- **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 96 acertam 95% ou mais dos
-  próprios itens inferidos, e em 95 pelo menos 95% do que foi posto nelas é mesmo delas. As duas coisas valem
-  para 94. Três não têm nenhuma inferência, e em 11 menos da metade dos itens foi inferida. A tabela inteira e
-  as trocas entre classes estão no resultado.
+- **Juntar as duas alcança mais itens sem perder precisão no texto de catálogo.** No texto longo, a semelhança
+  classifica metade dos 241 itens que a consulta deixou, 119 certos em 120. Depois do corte de abril, a
+  consulta dá classe a 92,9% dos 21.837 materiais sem código do Compras.gov.br, a semelhança a 80,5% e as duas
+  a 95,8%.
+- **Os limites tiveram de ser escolhidos de novo.** Com os da semelhança sozinha, a regra combinada ficava em 94,9%
+  na validação sem o nome, abaixo dos 95% pedidos. Escolhidos para as duas juntas, ela fica em 95,1% na
+  validação e em 94,9% no teste.
+- **Exigir que o nome termine evita erro onde o nome não está.** Sem essa exigência, o começo de uma
+  característica passa por nome de material: seriam 43 respostas erradas no teste sem o nome, contra 3. No texto
+  de catálogo a exigência não muda a precisão: um erro a menos no nome curto e um a mais no texto longo.
+- **Material novo sem o nome continua inseguro.** Quando o PDM também não estava no treino, a precisão sem o nome
+  cai para 79,3% (169 inferidos em 719 itens).
+- **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 98,2% de precisão e 38,5%
+  de cobertura com confiança de 0,65; 99,0% e 26,1% com 0,75.
+- **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 98 têm 95% ou mais dos dois
+  lados: nos próprios itens inferidos e no que foi posto nelas. A tabela inteira e as trocas entre classes estão
+  no resultado.
 
-**O que falta medir é o texto livre.** Fora do teste há duas conferências pequenas. Nos 76 itens que o módulo
-publica sem código e a pesquisa de preços traz com classe, a semelhança e a consulta acertaram todos, mas são 16 classes
-e texto de catálogo. Nos outros sistemas do PNCP, só 21 itens, de uma compra, têm classe conhecida: a
-semelhança inferiu 9 e acertou os 9. Nesses sistemas ela dá classe a 29,6% de 297 materiais, sem que se saiba
-quantos estão certos. Antes de usar a inferência em compra municipal, é preciso conferir à mão uma amostra
-desses itens.
+O teste foi lido pela primeira vez quando só havia a semelhança. A consulta foi desenhada depois, com o treino e a
+validação, mas a ideia veio de um número do teste. Ele já não vale como teste nunca visto.
+
+**O que falta medir é o texto livre.** Nos outros sistemas do PNCP, só 21 itens, de uma compra, têm classe
+conhecida: a regra combinada inferiu 15 e acertou 14. Nesses sistemas ela dá classe a 28,3% de 297 materiais, sem
+que se saiba quantos estão certos. Há um sinal de que o risco é maior ali: em 6.300 itens que não são material,
+9,0% receberiam uma classe, contra 3,5% com a semelhança sozinha e o limite antigo. `anotar` recusa serviço, mas o
+número mostra o que o limite de 0,50 deixa passar em texto de fora.
+
+Para medir, `python -m investigacao.m19_classificacao planilha` grava em `dados/`, fora do Git, um CSV com os 275
+materiais sem código de outros sistemas, em ordem sorteada, e `avaliar` calcula precisão e cobertura do arquivo
+preenchido. Antes de usar a inferência em compra municipal, essa conferência precisa ser feita.
 
 **Informado e inferido não se misturam.** A inferência só entra em campos próprios (`classe_inferida`,
-`confianca`, `margem`, `motivo`, `origem`, `metodo` e `versao_modelo`). Se a fonte trouxe código, PDM, grupo ou classe,
-nada é inferido. Serviço não recebe classe de material: sem essa trava, 3,5% de 6.300 itens que não são
-material receberiam uma. Nenhuma página do site usa a inferência ainda.
+`confianca`, `margem`, `motivo`, `origem`, `metodo`, `nome_no_catalogo` e `versao_modelo`), e `metodo` diz qual dos dois
+passos decidiu. Se a fonte trouxe código, PDM, grupo ou classe, nada é inferido. Nenhuma página do site usa a
+inferência ainda.
 
 ## Outras fontes
 
@@ -829,7 +849,7 @@ decisões de 25/11/2026.
   itens com código anteriores a abril de 2026 servem de base de teste. Começa com
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e
   publica o acerto por classe. Código inferido nunca se mistura com código informado. O núcleo e a
-  medição estão prontos, fora do site [m19]; falta conferir o acerto em texto livre.
+  medição estão prontos, fora do site [m19]; falta conferir à mão o acerto em texto livre.
 - **Fase 4: preços de referência e serviços.** ANP e CMED respondem e têm planilhas. SINAPI
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o

@@ -12,8 +12,8 @@ nesse texto é quase uma consulta. Por isso cada item é medido em três formas:
 
 - "nome curto": o campo curto, como veio;
 - "texto longo": nome e características, a forma em que o Compras.gov.br publica a maior parte dos itens sem código;
-- "sem o nome": o texto longo sem nenhuma palavra do nome do PDM. É um substituto pessimista da descrição escrita à mão, não uma
-  amostra dela.
+- "sem o nome": o texto longo sem nenhuma palavra do nome do PDM, com a pontuação que sobra. É um substituto pessimista da descrição
+  escrita à mão, não uma amostra dela.
 
 Texto livre com classe conhecida quase não existe no cache. Duas bases pequenas servem de conferência, fora da escolha: itens que o módulo
 de contratações publica sem código e que a pesquisa de preços traz com classe, e itens do PNCP de outros sistemas com código do catálogo.
@@ -27,27 +27,52 @@ depois da escolha.
 O mesmo texto de catálogo aparece em compras diferentes, e isso não é erro da divisão: é como a fonte escreve. O resultado
 separa os itens com texto, PDM e unidade compradora que o treino não viu.
 
+Regras comparadas
+-----------------
+- "so_consulta": o nome exato do catálogo, sem mais nada;
+- "so_semelhanca": a semelhança de texto, sem a consulta;
+- "combinada": a consulta e, onde ela não responde, a semelhança. É a de `classificar.py`.
+
 Escolha
 -------
 Fontes do modelo, peso da posição, confiança mínima e margem mínima, só com a validação: a combinação de maior cobertura média entre as que
-têm PRECISAO_MINIMA nas três formas do texto.
+têm PRECISAO_MINIMA nas três formas do texto. A conta é feita para a semelhança sozinha e, de novo, para a regra combinada, que é a que vale:
+os limites de uma não servem para a outra.
 
-Referência
-----------
-A consulta simples: a classe do nome de catálogo mais longo que abre a descrição, quando ele é de uma classe só. Serve para saber o que a
-semelhança de texto acrescenta.
+A consulta também é comparada, na validação e no teste, com a versão solta dela, que aceita o nome sem exigir que ele termine num limite.
+
+O teste foi lido pela primeira vez na versão desta medição que só tinha a semelhança. A consulta foi desenhada depois, com o treino e a
+validação, mas a ideia de usá-la veio de um número do teste. Os resultados daqui não são os de um teste nunca visto.
 
 O modelo avaliado fica em `dados/derivado/modelo_classificacao.json`, fora do Git. Os tempos e a memória são os da máquina que rodou.
 
+Conferência à mão
+-----------------
+O texto livre só se mede com alguém lendo. `planilha` grava um CSV com os materiais sem código que outros sistemas publicaram no PNCP e a
+classe sugerida; `avaliar` lê o arquivo preenchido e devolve só contagens. Ele traz a descrição como a fonte a publicou, que pode citar
+pessoas. Por isso só é gravado em `dados/` ou fora de qualquer repositório Git, e nenhuma mensagem mostra o conteúdo dele.
+
+Em `classe_conferida` vai o código da classe certa, NENHUMA quando nenhuma classe de material serve, ou SEM_COMO_SABER. Linha vazia é
+linha por conferir. As linhas saem em ordem sorteada, então quem parar no meio ainda terá conferido uma amostra. A sugestão fica à direita das
+colunas a preencher: é melhor decidir a classe antes de olhar para ela.
+
 Rodar: python -m investigacao.m19_classificacao
+       python -m investigacao.m19_classificacao planilha [--saida dados/conferencia/outros_sistemas.csv]
+       python -m investigacao.m19_classificacao avaliar dados/conferencia/outros_sistemas.csv
 """
 from __future__ import annotations
 
+import argparse
+import csv
 import hashlib
+import io
+import json
 import re
+import sys
 import time
 import tracemalloc
 from collections import Counter, defaultdict
+from pathlib import Path
 from typing import NamedTuple
 
 from investigacao import estatistica
@@ -55,11 +80,15 @@ from investigacao import m03_amostra_itens as m03
 from investigacao import m08_pncp as m08
 from investigacao import m13_causas_de_valor_atipico as m13
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
-from investigacao.amostra import SEMENTE, intervalo_por_conglomerado
+from investigacao.amostra import SEMENTE, gerador, intervalo_por_conglomerado
 from investigacao.comum import PASTA_DADOS, Medicao, baixar_pdms, gravar, proporcao
+from investigacao.texto import gerar_csv
 from observatorio import classificar as c
 
 MODELO = PASTA_DADOS / "derivado" / "modelo_classificacao.json"
+PLANILHA = PASTA_DADOS / "conferencia" / "outros_sistemas.csv"
+SO_CONSULTA, SO_SEMELHANCA, COMBINADA = "so_consulta", "so_semelhanca", "combinada"
+REGRAS = (SO_CONSULTA, SO_SEMELHANCA, COMBINADA)
 PARCELAS = {"treino": 0.6, "validacao": 0.2, "teste": 0.2}  # das compras, não dos itens
 FORMAS = ("nome curto", "texto longo", "sem o nome")
 FORMA_PRINCIPAL = "texto longo"
@@ -82,10 +111,11 @@ class Vazamento(RuntimeError):
 
 
 class Previsao(NamedTuple):
-    """`candidatas` são as duas classes mais parecidas, com a semelhança de cada uma."""
+    """`candidatas` são as duas classes mais parecidas, com a semelhança de cada uma; `consultada`, a classe do nome do catálogo, se houver."""
     informada: int
     candidatas: tuple[tuple[int, float], ...]
     compra: str
+    consultada: int | None = None
 
 
 # ---------- divisão ----------
@@ -130,8 +160,12 @@ def conferir_divisao(partes: dict[str, list[dict]]) -> None:
 
 # ---------- contas ----------
 
-def _decisoes(previsoes: list[Previsao], confianca: float, margem: float) -> list[tuple[Previsao, int | None]]:
-    return [(previsao, c.decidir(list(previsao.candidatas), confianca, margem).classe) for previsao in previsoes]
+def _decisoes(previsoes: list[Previsao], confianca: float, margem: float, regra: str = COMBINADA) -> list[tuple[Previsao, int | None]]:
+    def classe(previsao: Previsao) -> int | None:
+        if regra != SO_SEMELHANCA and previsao.consultada is not None:
+            return previsao.consultada
+        return None if regra == SO_CONSULTA else c.decidir(list(previsao.candidatas), confianca, margem).classe
+    return [(previsao, classe(previsao)) for previsao in previsoes]
 
 
 def _contar(decisoes: list[tuple[Previsao, int | None]]) -> dict:
@@ -141,9 +175,9 @@ def _contar(decisoes: list[tuple[Previsao, int | None]]) -> dict:
             "cobertura": proporcao(len(inferidos), len(decisoes))}
 
 
-def desempenho(previsoes: list[Previsao], confianca: float, margem: float) -> dict:
+def desempenho(previsoes: list[Previsao], confianca: float, margem: float, regra: str = COMBINADA) -> dict:
     """Precisão é acertos sobre inferidos; cobertura, inferidos sobre itens. Sem nenhum inferido, a precisão não existe."""
-    return _contar(_decisoes(previsoes, confianca, margem))
+    return _contar(_decisoes(previsoes, confianca, margem, regra))
 
 
 def _com_intervalo(decisoes: list[tuple[Previsao, int | None]]) -> dict:
@@ -221,12 +255,13 @@ def confusoes(previsoes: list[Previsao], confianca: float, margem: float, nomes:
              "itens": len(compras), "compras": len(set(compras))} for (certa, errada), compras in ordem]
 
 
-def melhor_limite(por_forma: dict[str, list[Previsao]], precisao_minima: float, confiancas=CONFIANCAS, margens=MARGENS) -> dict | None:
+def melhor_limite(por_forma: dict[str, list[Previsao]], precisao_minima: float, confiancas=CONFIANCAS, margens=MARGENS,
+                  regra: str = COMBINADA) -> dict | None:
     """O par de limites de maior cobertura média entre os que têm a precisão pedida em todas as formas. No empate, o mais exigente."""
     melhor = None
     for confianca in sorted(confiancas, reverse=True):
         for margem in sorted(margens, reverse=True):
-            contas = {forma: desempenho(previsoes, confianca, margem) for forma, previsoes in por_forma.items()}
+            contas = {forma: desempenho(previsoes, confianca, margem, regra) for forma, previsoes in por_forma.items()}
             if any(conta["precisao"] is None or conta["precisao"] < precisao_minima for conta in contas.values()):
                 continue
             media = round(sum(conta["cobertura"] for conta in contas.values()) / len(contas), 4)
@@ -238,10 +273,9 @@ def melhor_limite(por_forma: dict[str, list[Previsao]], precisao_minima: float, 
 # ---------- textos ----------
 
 def sem_o_nome(texto: str, nome: str) -> str:
-    """As palavras do texto que não estão no nome do PDM."""
+    """O que sobra do texto sem as palavras do nome do PDM. A pontuação fica, porque é ela que a consulta lê."""
     do_nome = set(c.normalizar(nome))
-    pedacos = (pedaco.strip(".,;:()/") for pedaco in texto.lower().split())
-    return " ".join(pedaco for pedaco in pedacos if pedaco and not do_nome & set(c.normalizar(pedaco)))
+    return " ".join(pedaco for pedaco in texto.split() if not do_nome & set(c.normalizar(pedaco)))
 
 
 def nomes_do_catalogo(catalogo: list[tuple[str, int]]) -> dict[tuple[str, ...], set[int]]:
@@ -252,8 +286,8 @@ def nomes_do_catalogo(catalogo: list[tuple[str, int]]) -> dict[tuple[str, ...], 
     return dict(classes)
 
 
-def pela_consulta(texto: str, nomes: dict[tuple[str, ...], set[int]]) -> int | None:
-    """Referência: a classe do nome de catálogo mais longo que abre o texto, se for uma só."""
+def pela_consulta_solta(texto: str, nomes: dict[tuple[str, ...], set[int]]) -> int | None:
+    """A classe do nome de catálogo mais longo que abre o texto, se for uma só, sem olhar o que vem depois dele."""
     palavras = c.normalizar(texto)
     for tamanho in range(len(palavras), 0, -1):
         if classes := nomes.get(palavras[:tamanho]):
@@ -330,9 +364,10 @@ def itens_de_outros_sistemas(m: Medicao, classe_do_codigo: dict[int, int]) -> tu
         for bruto in itens:
             if bruto["materialOuServico"] != "M":
                 continue
-            item = {"compra": contratacao["numeroControlePNCP"], "curta": bruto["descricao"] or ""}
-            todos.append(item)
             codigo = str(bruto.get("catalogoCodigoItem") or "")
+            item = {"compra": contratacao["numeroControlePNCP"], "curta": bruto["descricao"] or "", "numero": bruto["numeroItem"],
+                    "unidade": bruto["unidadeMedida"] or "", "codigo_informado": codigo}
+            todos.append(item)
             com_codigo += bool(codigo)
             if codigo.isdigit() and int(codigo) in classe_do_codigo:
                 com_classe.append({**item, "classe": classe_do_codigo[int(codigo)]})
@@ -342,7 +377,10 @@ def itens_de_outros_sistemas(m: Medicao, classe_do_codigo: dict[int, int]) -> tu
 # ---------- medição ----------
 
 def prever(modelo: c.Modelo, itens: list[dict], texto) -> list[Previsao]:
-    return [Previsao(item["classe"], tuple(modelo.candidatas(texto(item))), item["compra"]) for item in itens]
+    def consultada(texto_do_item: str) -> int | None:
+        consulta = modelo.consultar(texto_do_item)
+        return consulta.classes[0] if consulta and len(consulta.classes) == 1 else None
+    return [Previsao(item["classe"], tuple(modelo.candidatas(texto(item))), item["compra"], consultada(texto(item))) for item in itens]
 
 
 def prever_formas(modelo: c.Modelo, itens: list[dict]) -> dict[str, list[Previsao]]:
@@ -353,31 +391,60 @@ def exemplos_de(itens: list[dict]) -> list[c.Exemplo]:
     return [c.Exemplo(item[campo], item["classe"], item["compra"]) for item in itens for campo in ("curta", "longa")]
 
 
-def escolher(treino: list[dict], validacao: list[dict], catalogo: list[tuple[str, int]]) -> tuple[list[dict], dict]:
-    """Todas as combinações medidas na validação e a escolhida."""
+def escolher(treino: list[dict], validacao: list[dict], catalogo: list[tuple[str, int]]) -> tuple[list[dict], dict[str, dict]]:
+    """Todas as combinações medidas na validação e a escolhida para a semelhança sozinha e para a regra combinada."""
     fontes = {"itens do treino e catálogo": (exemplos_de(treino), catalogo), "só itens do treino": (exemplos_de(treino), []),
               "só catálogo": ([], catalogo)}
     candidatos = []
     for fonte, (exemplos, nomes) in fontes.items():
         for peso in PESOS_DA_POSICAO:
             modelo = c.treinar(exemplos, nomes, c.Parametros(CONFIANCAS[0], MARGENS[0], peso))
+            previsoes = prever_formas(modelo, validacao)
             candidatos.append({"fontes": fonte, "peso_da_posicao": peso, "documentos": len(modelo.documentos),
-                               "limites": melhor_limite(prever_formas(modelo, validacao), PRECISAO_MINIMA)})
-    escolhido = max((candidato for candidato in candidatos if candidato["limites"]), key=lambda candidato: candidato["limites"]["cobertura_media"])
-    return candidatos, escolhido
+                               **{regra: melhor_limite(previsoes, PRECISAO_MINIMA, regra=regra) for regra in (SO_SEMELHANCA, COMBINADA)}})
+    return candidatos, {regra: max((candidato for candidato in candidatos if candidato[regra]),
+                                   key=lambda candidato: candidato[regra]["cobertura_media"]) for regra in (SO_SEMELHANCA, COMBINADA)}
 
 
-def pela_referencia(itens: list[dict], texto, nomes) -> dict:
-    return _com_intervalo([(Previsao(item["classe"], (), item["compra"]), pela_consulta(texto(item), nomes)) for item in itens])
+def parametros_de(escolhido: dict, regra: str) -> c.Parametros:
+    return c.Parametros(escolhido[regra]["confianca_minima"], escolhido[regra]["margem_minima"], escolhido["peso_da_posicao"])
 
 
-def alcance(itens: list[dict], modelo: c.Modelo, nomes) -> dict:
-    """Quanto o modelo e a referência alcançam numa população sem classe conhecida. Não diz nada sobre acerto."""
-    resultados = [modelo.classificar(item["curta"]) for item in itens]
+def consulta_exata_e_solta(modelo: c.Modelo, itens: list[dict], nomes: dict[tuple[str, ...], set[int]]) -> dict:
+    """O que muda quando a consulta exige que o nome termine num limite, em cada forma do texto."""
+    saida = {}
+    for forma in FORMAS:
+        exata = _decisoes(prever(modelo, itens, lambda item: item["formas"][forma]), 0.0, 0.0, SO_CONSULTA)
+        solta = [(previsao, pela_consulta_solta(item["formas"][forma], nomes)) for item, (previsao, _) in zip(itens, exata)]
+        saida[forma] = {"exata": _contar(exata), "solta": _contar(solta),
+                        "so_a_solta_responde": _contar([par for par, (_, da_exata) in zip(solta, exata) if da_exata is None and par[1] is not None])}
+    return saida
+
+
+def comparar(modelos: dict[str, c.Modelo], itens: list[dict], texto) -> dict:
+    """As três regras nos mesmos itens. A combinada vai também separada por passo."""
+    previsoes = {regra: prever(modelos[regra], itens, texto) for regra in (SO_SEMELHANCA, COMBINADA)}
+    previsoes[SO_CONSULTA] = previsoes[COMBINADA]
+    contas = {regra: _com_intervalo(_decisoes(previsoes[regra], modelos[regra].parametros.confianca_minima, modelos[regra].parametros.margem_minima,
+                                              regra)) for regra in REGRAS}
+    sem_consulta = [previsao for previsao in previsoes[COMBINADA] if previsao.consultada is None]
+    parametros = modelos[COMBINADA].parametros
+    contas["semelhanca_onde_a_consulta_nao_responde"] = _com_intervalo(
+        _decisoes(sem_consulta, parametros.confianca_minima, parametros.margem_minima))
+    return contas
+
+
+def alcance(modelos: dict[str, c.Modelo], itens: list[dict]) -> dict:
+    """Parte dos itens que cada regra classifica numa população sem classe conhecida. Não diz nada sobre acerto."""
+    resultados = [modelos[COMBINADA].classificar(item["curta"]) for item in itens]
+    da_semelhanca = modelos[SO_SEMELHANCA]
+    limites = da_semelhanca.parametros.confianca_minima, da_semelhanca.parametros.margem_minima
+    so_semelhanca = sum(1 for item in itens if c.decidir(da_semelhanca.candidatas(item["curta"]), *limites).classe is not None)
+    por_metodo = Counter(resultado.metodo for resultado in resultados if resultado.classe is not None)
     return {"itens": len(itens), "compras": len({item["compra"] for item in itens}),
-            "com_classe_inferida": proporcao(sum(1 for r in resultados if r.classe is not None), len(itens)),
-            "recusas_por_motivo": dict(Counter(r.motivo for r in resultados if r.motivo).most_common()),
-            "consulta_ao_nome_do_catalogo": proporcao(sum(1 for item in itens if pela_consulta(item["curta"], nomes) is not None), len(itens))}
+            SO_CONSULTA: proporcao(por_metodo[c.CONSULTA], len(itens)), SO_SEMELHANCA: proporcao(so_semelhanca, len(itens)),
+            COMBINADA: proporcao(sum(por_metodo.values()), len(itens)),
+            "recusas_da_combinada": dict(Counter(resultado.motivo for resultado in resultados if resultado.motivo).most_common())}
 
 
 def por_novidade(teste: list[dict], previsoes: list[Previsao], treino: list[dict], textos: set[tuple[str, ...]],
@@ -432,11 +499,151 @@ def suporte(partes: dict[str, list[dict]], campo: str) -> dict:
     return saida
 
 
-def main() -> None:
+# ---------- conferência à mão ----------
+
+NENHUMA, SEM_COMO_SABER = "nenhuma", "?"
+COLUNAS = ("item", "descricao", "unidade", "classe_conferida", "observacao", "classe_sugerida", "nome_da_classe_sugerida", "confianca", "metodo",
+           "nome_no_catalogo", "motivo", "versao_modelo")
+_CLASSE = re.compile(r"[0-9]{1,5}")
+_VERSAO = re.compile(r"[0-9a-f]{16}")
+
+
+class PlanilhaInvalida(ValueError):
+    """O lugar ou o conteúdo da planilha não serve. A mensagem diz a linha e a coluna, nunca o que está escrito."""
+
+
+def conferir_destino(caminho: Path) -> Path:
+    """Só em `dados/`, que não vai para o Git, ou fora do projeto e de qualquer repositório. Arquivo que existe pode ter conferência dentro."""
+    caminho, dados = Path(caminho).resolve(), PASTA_DADOS.resolve()
+    versionada = caminho.is_relative_to(dados.parent) or any((pasta / ".git").exists() for pasta in caminho.parents)
+    if versionada and not caminho.is_relative_to(dados):
+        raise PlanilhaInvalida("A planilha traz descrições da fonte e não pode ficar numa pasta versionada: use dados/ ou um lugar fora do "
+                               "repositório")
+    if caminho.exists():
+        raise PlanilhaInvalida("Já existe um arquivo com esse nome, e ele pode ter linhas conferidas: escolha outro nome em --saida")
+    return caminho
+
+
+def linhas_da_planilha(itens: list[dict], modelo: c.Modelo, nomes: dict[int, str]) -> list[list[str]]:
+    """Os itens sem código, em ordem sorteada com semente fixa, com a sugestão do modelo. Item com código informado não entra."""
+    linhas = []
+    for item in sorted(itens, key=lambda item: (item["compra"], item["numero"])):
+        anotado = c.anotar({"descricao": item["curta"], "materialOuServico": "M", "catalogoCodigoItem": item["codigo_informado"]}, modelo)
+        if c.informado(anotado):
+            continue
+        classe = anotado["classe_inferida"]
+        linhas.append([f'{item["compra"]}#{item["numero"]}', " ".join(item["curta"].split()), " ".join(item["unidade"].split()), "", "",
+                       "" if classe is None else str(classe), nomes.get(classe, ""), f'{anotado["confianca"]:.4f}'.replace(".", ","),
+                       anotado["metodo"] or "", anotado["nome_no_catalogo"] or "", anotado["motivo"] or "", anotado["versao_modelo"]])
+    gerador(SEMENTE, "conferencia").shuffle(linhas)
+    return linhas
+
+
+def gravar_planilha(caminho: Path, linhas: list[list[str]]) -> Path:
+    caminho = conferir_destino(caminho)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with caminho.open("x", encoding="utf-8-sig", newline="") as saida:  # com a marca que faz a planilha abrir os acentos
+        saida.write(gerar_csv(list(COLUNAS), linhas))
+    return caminho
+
+
+def ler_planilha(caminho: Path, classes: set[int]) -> list[dict[str, str]]:
+    """As linhas da planilha preenchida. Aceita também o CSV que o Excel regrava sem UTF-8: as colunas lidas aqui não têm acento."""
+    try:
+        bruto = Path(caminho).read_bytes()
+    except OSError:
+        raise PlanilhaInvalida("A planilha não pôde ser lida") from None
+    try:
+        texto = bruto.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = bruto.decode("cp1252", errors="replace")
+    leitor = csv.DictReader(io.StringIO(texto, newline=""), delimiter=";")
+    if not set(COLUNAS) <= set(leitor.fieldnames or ()):
+        raise PlanilhaInvalida("A planilha não tem as colunas esperadas, separadas por ponto e vírgula")
+    linhas, vistos = [], set()
+    for bruta in leitor:
+        linha, onde = {coluna: (bruta[coluna] or "").strip() for coluna in COLUNAS}, f"linha {leitor.line_num}"
+        if not any(linha.values()):
+            continue
+        if not linha["item"] or linha["item"] in vistos:
+            raise PlanilhaInvalida(f"Item vazio ou repetido na {onde}")
+        vistos.add(linha["item"])
+        linha["classe_conferida"] = linha["classe_conferida"].lower()
+        for coluna, outros in (("classe_sugerida", ("",)), ("classe_conferida", ("", NENHUMA, SEM_COMO_SABER))):
+            if linha[coluna] not in outros and not (_CLASSE.fullmatch(linha[coluna]) and int(linha[coluna]) in classes):
+                raise PlanilhaInvalida(f"{coluna} da {onde} não é uma classe do catálogo")
+        if linha["classe_sugerida"] and linha["metodo"] not in (c.CONSULTA, c.SEMELHANCA) or not _VERSAO.fullmatch(linha["versao_modelo"]):
+            raise PlanilhaInvalida(f"A {onde} não tem o método ou a versão que o modelo gravou")
+        linhas.append(linha)
+    return linhas
+
+
+def avaliar_planilha(linhas: list[dict[str, str]]) -> dict:
+    """Precisão e cobertura da sugestão nas linhas conferidas. Onde nenhuma classe serve, qualquer sugestão é erro."""
+    conferidas = [linha for linha in linhas if linha["classe_conferida"] not in ("", SEM_COMO_SABER)]
+
+    def conta(escolhidas: list[dict[str, str]]) -> dict:
+        return _com_intervalo([(Previsao(0 if linha["classe_conferida"] == NENHUMA else int(linha["classe_conferida"]), (),
+                                         linha["item"].rsplit("#", 1)[0]), int(linha["classe_sugerida"]) if linha["classe_sugerida"] else None)
+                               for linha in escolhidas])
+    trocas = Counter((linha["classe_conferida"], linha["classe_sugerida"]) for linha in conferidas
+                     if linha["classe_sugerida"] and linha["classe_sugerida"] != linha["classe_conferida"])
+    return {"linhas": len(linhas), "por_conferir": sum(1 for linha in linhas if not linha["classe_conferida"]),
+            "sem_como_saber": sum(1 for linha in linhas if linha["classe_conferida"] == SEM_COMO_SABER),
+            "sem_classe_que_sirva": sum(1 for linha in conferidas if linha["classe_conferida"] == NENHUMA),
+            "versoes_do_modelo": sorted({linha["versao_modelo"] for linha in linhas}),
+            "resultado": conta(conferidas),
+            "por_metodo": {metodo: conta([linha for linha in conferidas if linha["classe_sugerida"] and linha["metodo"] == metodo])
+                           for metodo in (c.CONSULTA, c.SEMELHANCA)},
+            "trocas": [{"conferida": certa, "sugerida": errada, "itens": quantas} for (certa, errada), quantas in sorted(
+                trocas.items(), key=lambda par: (-par[1], par[0]))]}
+
+
+# ---------- entradas ----------
+
+def ler_catalogo(m: Medicao) -> tuple[list[dict], dict[int, str]]:
+    """PDMs com classe e o nome de cada classe."""
+    pdms = [pdm for pdm in baixar_pdms(m) if pdm["codigoClasse"]]
+    return pdms, {pdm["codigoClasse"]: " ".join(pdm["nomeClasse"].split()) for pdm in pdms}
+
+
+def planilha(saida: Path) -> None:
+    conferir_destino(saida)  # antes de qualquer leitura
+    m = m16.medicao_sem_rede()
+    linhas = linhas_da_planilha(itens_de_outros_sistemas(m, {})[0], c.carregar(MODELO), ler_catalogo(m)[1])
+    gravar_planilha(saida, linhas)
+    print(f"{len(linhas)} itens para conferir em {saida}")
+
+
+def avaliar(arquivo: Path) -> None:
+    _, nomes = ler_catalogo(m16.medicao_sem_rede())
+    print(json.dumps(avaliar_planilha(ler_planilha(arquivo, set(nomes))), ensure_ascii=False, indent=1))
+
+
+def main(argumentos: list[str] | None = None) -> int:
+    leitor = argparse.ArgumentParser(prog="python -m investigacao.m19_classificacao", description=__doc__.splitlines()[0])
+    passos = leitor.add_subparsers(dest="passo")
+    passos.add_parser("medir", help="a medição inteira (padrão)")
+    passos.add_parser("planilha", help="grava o CSV para a conferência à mão").add_argument("--saida", type=Path, default=PLANILHA)
+    passos.add_parser("avaliar", help="lê o CSV conferido e mostra precisão e cobertura").add_argument("arquivo", type=Path)
+    opcoes = leitor.parse_args(argumentos)
+    try:
+        if opcoes.passo == "planilha":
+            planilha(opcoes.saida)
+        elif opcoes.passo == "avaliar":
+            avaliar(opcoes.arquivo)
+        else:
+            medir()
+    except (PlanilhaInvalida, c.ModeloInvalido) as erro:
+        print(erro, file=sys.stderr)
+        return 1
+    return 0
+
+
+def medir() -> None:
     m = m16.medicao_sem_rede()
     itens, sem_codigo, fora = ler_itens(m)
-    pdms = [pdm for pdm in baixar_pdms(m) if pdm["codigoClasse"]]
-    nomes_das_classes = {pdm["codigoClasse"]: " ".join(pdm["nomeClasse"].split()) for pdm in pdms}
+    pdms, nomes_das_classes = ler_catalogo(m)
     catalogo = [(pdm["nomePdm"], pdm["codigoClasse"]) for pdm in pdms if pdm["statusPdm"]]
     do_catalogo = nomes_do_catalogo(catalogo)
     for item in itens:
@@ -450,15 +657,19 @@ def main() -> None:
         for item in lista:
             onde[item["controle"]].add(nome)
 
-    candidatos, escolhido = escolher(treino, validacao, catalogo)
-    limites = escolhido["limites"]["confianca_minima"], escolhido["limites"]["margem_minima"]
-    parametros = c.Parametros(*limites, escolhido["peso_da_posicao"])
-    exemplos = exemplos_de(treino) if escolhido["fontes"] != "só catálogo" else []
-    nomes_usados = catalogo if escolhido["fontes"] != "só itens do treino" else []
-    modelo = c.treinar(exemplos, nomes_usados, parametros)
+    candidatos, escolhidos = escolher(treino, validacao, catalogo)
+    if {escolhido["fontes"] for escolhido in escolhidos.values()} != {"itens do treino e catálogo"}:
+        raise RuntimeError("A escolha deixou de usar o treino e o catálogo: rever o que segue")
+    parametros = {regra: parametros_de(escolhido, regra) for regra, escolhido in escolhidos.items()}
+    modelos = {regra: c.treinar(exemplos_de(treino), catalogo, parametros[regra]) for regra in escolhidos}
+    modelos[SO_CONSULTA] = modelo = modelos[COMBINADA]
+    limites = modelo.parametros.confianca_minima, modelo.parametros.margem_minima
 
     # Daqui para baixo nada mais é escolhido.
     previsoes = prever_formas(modelo, teste)
+    for forma, lista in previsoes.items():
+        if [classe for _, classe in _decisoes(lista, *limites)] != [modelo.classificar(item["formas"][forma]).classe for item in teste]:
+            raise RuntimeError("A regra medida não é a que o classificador aplica")
     principal = previsoes[FORMA_PRINCIPAL]
     textos = {palavras for palavras, _ in modelo.documentos}
     classes = por_classe(principal, *limites, nomes_das_classes)
@@ -468,12 +679,9 @@ def main() -> None:
     classe_do_codigo = {item["codigo"]: item["classe"] for item in itens}
     classe_do_codigo.update({registro["codigoItemCatalogo"]: registro["codigoClasse"] for registro in m16.ler_registros(m)["registros"].values()})
     outros, outros_com_classe, outros_com_codigo = itens_de_outros_sistemas(m, classe_do_codigo)
-    curta = lambda item: item["curta"]  # noqa: E731
 
     def externa(lista: list[dict]) -> dict:
-        return {"classes": len({item["classe"] for item in lista}),
-                "semelhanca": _com_intervalo(_decisoes(prever(modelo, lista, curta), *limites)),
-                "consulta_ao_nome_do_catalogo": pela_referencia(lista, curta, do_catalogo)}
+        return {"classes": len({item["classe"] for item in lista}), **comparar(modelos, lista, lambda item: item["curta"])}
 
     materiais = [item for item in sem_codigo if item["material"]]
     gravar("m19_classificacao", __doc__.splitlines()[0], m, {
@@ -486,23 +694,27 @@ def main() -> None:
             "nome_do_pdm_abre_o_texto_curto": proporcao(sum(c.normalizar(item["curta"])[:len(c.normalizar(item["nome_do_pdm"]))]
                                                            == c.normalizar(item["nome_do_pdm"]) for item in itens), len(itens)),
             "catalogo": {"pdms": len(pdms), "pdms_ativos": len(catalogo), "classes_dos_ativos": len({classe for _, classe in catalogo}),
-                         "nomes_ativos_em_mais_de_uma_classe": sum(1 for varias in do_catalogo.values() if len(varias) > 1)}},
+                         "nomes_ativos_em_mais_de_uma_classe": {
+                             "sem_os_numeros": sum(1 for varias in do_catalogo.values() if len(varias) > 1),
+                             "com_os_numeros": sum(1 for n in Counter(nome for nome, _ in modelo.catalogo).values() if n > 1)}}},
         "alvo": {"escolhido": "classe de material", "suporte_por_classe": suporte(partes, "classe"), "suporte_por_pdm": suporte(partes, "pdm")},
         "divisao": {
             "chave": "compra, juntando as que têm o mesmo número de controle no PNCP", "parcelas": PARCELAS,
             "partes": {nome: {"itens": len(lista), "compras": len({item["compra"] for item in lista})} for nome, lista in partes.items()},
             "compras_em_mais_de_uma_parte": sum(1 for partes_da_compra in onde.values() if len(partes_da_compra) > 1),
             "classes_do_teste_sem_item_no_treino": len({item["classe"] for item in teste} - {item["classe"] for item in treino})},
-        "escolha_na_validacao": {"precisao_minima_em_cada_forma": PRECISAO_MINIMA, "combinacoes": candidatos,
-                                 "escolhida": {campo: escolhido[campo] for campo in ("fontes", "peso_da_posicao")}
-                                 | {"confianca_minima": limites[0], "margem_minima": limites[1]}},
-        "modelo": {"versao": modelo.versao, "documentos": len(modelo.documentos),
-                   "palavras": len({palavra for palavras, _ in modelo.documentos for palavra in palavras})},
+        "escolha_na_validacao": {
+            "precisao_minima_em_cada_forma": PRECISAO_MINIMA, "combinacoes": candidatos,
+            "escolhida": {regra: {"fontes": escolhidos[regra]["fontes"], **vars(parametros[regra])} for regra in escolhidos},
+            "combinada_com_os_limites_da_semelhanca_sozinha": {
+                forma: desempenho(lista, parametros[SO_SEMELHANCA].confianca_minima, parametros[SO_SEMELHANCA].margem_minima)
+                for forma, lista in prever_formas(modelos[SO_SEMELHANCA], validacao).items()},
+            "consulta": consulta_exata_e_solta(modelo, validacao, do_catalogo)},
+        "modelo": {"versao": modelo.versao, "documentos": len(modelo.documentos), "nomes_do_catalogo": len({nome for nome, _ in modelo.catalogo}),
+                   "rotulos": len(modelo.rotulos), "palavras": len({palavra for palavras, _ in modelo.documentos for palavra in palavras})},
         "teste": {
-            "por_forma": {forma: {"com_os_limites": _com_intervalo(_decisoes(lista, *limites)),
-                                  "sem_limite_nenhum": desempenho(lista, 0.0, 0.0),
-                                  "consulta_ao_nome_do_catalogo": pela_referencia(teste, lambda item: item["formas"][forma], do_catalogo)}
-                          for forma, lista in previsoes.items()},
+            "por_forma": {forma: comparar(modelos, teste, lambda item: item["formas"][forma]) for forma in FORMAS},
+            "consulta": consulta_exata_e_solta(modelo, teste, do_catalogo),
             "por_novidade": {forma: por_novidade(teste, previsoes[forma], treino, textos, limites) for forma in FORMAS[1:]},
             "curva": {forma: curva(lista) for forma, lista in previsoes.items()},
             "classes_por_suporte": classes_por_suporte(classes),
@@ -512,14 +724,14 @@ def main() -> None:
             "sem_codigo_no_modulo_e_com_classe_na_pesquisa_de_precos": {
                 "excluidos_por_ser_de_compra_do_treino_ou_da_validacao": len(achados) - len(na_pesquisa), **externa(na_pesquisa)},
             "outros_sistemas_do_pncp_com_codigo_do_catalogo": {"itens_com_codigo": outros_com_codigo, **externa(outros_com_classe)},
-            "servico_com_classe_de_material_atribuida": alcance([item for item in sem_codigo if not item["material"]], modelo, do_catalogo)},
+            "servico_com_classe_de_material_atribuida": alcance(modelos, [item for item in sem_codigo if not item["material"]])},
         "alcance_em_itens_sem_codigo": {
-            "compras_gov_antes_do_corte": alcance([item for item in materiais if not item["depois_do_corte"]], modelo, do_catalogo),
-            "compras_gov_depois_do_corte": alcance([item for item in materiais if item["depois_do_corte"]], modelo, do_catalogo),
-            "outros_sistemas_do_pncp": alcance(outros, modelo, do_catalogo)},
-        "maquina": medir_desempenho_da_maquina(treino if exemplos else [], nomes_usados, parametros, materiais),
+            "compras_gov_antes_do_corte": alcance(modelos, [item for item in materiais if not item["depois_do_corte"]]),
+            "compras_gov_depois_do_corte": alcance(modelos, [item for item in materiais if item["depois_do_corte"]]),
+            "outros_sistemas_do_pncp": alcance(modelos, outros)},
+        "maquina": medir_desempenho_da_maquina(treino, catalogo, modelo.parametros, materiais),
     })
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

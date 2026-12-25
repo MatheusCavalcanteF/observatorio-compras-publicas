@@ -232,23 +232,30 @@ calculada pela série é a que o IBGE anunciou.
 
 ### Itens sem código
 
-`observatorio/classificar.py` sugere a classe de material pela semelhança da descrição com itens que têm código e com os
-nomes do catálogo. Ele só responde com semelhança e distância mínimas para a segunda classe; nos outros casos
-deixa sem classe e diz o motivo. Roda na máquina, sem rede e só com a biblioteca padrão. **Nenhuma página do site
-usa isso ainda.**
+`observatorio/classificar.py` sugere a classe de material pela descrição. Primeiro procura um nome do catálogo que abra o
+texto e esteja em uma classe só. Onde não acha, compara a descrição com itens que têm código e com os nomes do
+catálogo, e só responde com semelhança e distância mínimas para a segunda classe. Nos outros casos deixa sem
+classe e diz o motivo. Roda na máquina, sem rede e só com a biblioteca padrão. **Nenhuma página do site usa isso
+ainda.**
 
 ```
 .venv/Scripts/python -m investigacao.m19_classificacao
+.venv/Scripts/python -m investigacao.m19_classificacao planilha
+.venv/Scripts/python -m investigacao.m19_classificacao avaliar dados/conferencia/outros_sistemas.csv
 ```
 
-No teste, com 2.659 itens de 126 compras que não entraram no treino [medição 19](investigacao/README.md):
+No teste, com 2.659 itens de 126 compras que não entraram no treino ([medição 19](investigacao/README.md)):
 
-- com o texto do catálogo, 99,6% das classes inferidas estavam certas, em 84,1% dos itens;
-- sem o nome do material no texto, que imita uma descrição escrita à mão, 94,1%, em 43,0% dos itens.
+- com o texto do catálogo, 99,8% das classes inferidas estavam certas, em 95,4% dos itens;
+- sem o nome do material no texto, que imita uma descrição escrita à mão, 94,9%, em 54,7% dos itens.
 
 O acerto em descrição livre de verdade, como a de muitos municípios, ainda não foi medido: quase não há item desses
-com código. O que é inferido fica em campos próprios e nunca preenche nem troca o código ou a classe que o órgão
-informou.
+com código. O segundo comando grava um CSV com 275 deles para conferir à mão, e o terceiro calcula o acerto do
+arquivo preenchido. O CSV traz a descrição como foi publicada, então só pode ficar em `dados/` ou fora de um
+repositório. Em `classe_conferida` vai o código da classe, `nenhuma` quando nenhuma serve ou `?` quando não dá para
+saber.
+
+O que é inferido fica em campos próprios e nunca preenche nem troca o código ou a classe que o órgão informou.
 
 ### Atender um pedido de retirada
 

@@ -1,5 +1,7 @@
 """Classificação de itens sem código: regra, separação do que é informado, arquivo do modelo e contas da medição 19."""
 import copy
+import csv
+import io
 import json
 import math
 import random
@@ -45,17 +47,89 @@ def test_nenhum_algarismo_entra_no_vocabulario():
     assert palavras == ("caneta",)
 
 
+# ---------- consulta ao nome do catálogo ----------
+
+@pytest.mark.parametrize("texto", [
+    "CANETA ESFEROGRÁFICA", "Caneta esferográfica, corpo de metal", "Caneta esferografica; azul", "Caneta esferográfica.",
+    "Caneta esferográfica - tinta azul", "Caneta esferográfica\nazul", "Caneta de esferográfica, azul",
+    "Caneta esferográfica material: plástico", "Caneta esferográfica cor tinta: azul, material: plástico",
+    "Caneta Esferográfica Caneta Esferográfica, Material:Plástico", "Caneta (esferográfica) azul"])
+def test_nome_do_catalogo_que_termina_ali_da_a_classe(modelo, texto):
+    assert modelo.classificar(texto) == c.Resultado(CANETA, 1.0, 1.0, None, c.CONSULTA, "caneta esferografica")
+
+
+@pytest.mark.parametrize("texto", [
+    "Caneta esferográfica retrátil, azul",  # outra palavra continua o nome
+    "Caneta esferográfica para quadro", "Caneta esferográfica 07mm, azul", "Caneta esferográfica 0,7 mm azul",
+    "Caneta esferográfica-tinteiro, azul", "Caneta esferográfica/lapiseira", "Caneta esferográfica + lápis", "Caneta esferográfica (kit)",
+    "Caneta esferográfica: azul",  # nome colado nos dois-pontos é rótulo de característica
+    "Caneta esferográfica retrátil: azul",  # "retrátil" não é característica do catálogo
+    "Caneta esferográfica/material: azul", "Caneta esferográfica (material: metal)",
+    "Estojo, caneta esferográfica", "Esferográfica caneta", "Caneta, material: esferográfica dura", "", "12"])
+def test_nome_que_continua_ou_nao_abre_o_texto_nao_e_consulta(modelo, texto):
+    assert modelo.consultar(texto) is None and modelo.classificar(texto).metodo != c.CONSULTA
+
+
+def test_nome_de_duas_classes_nao_decide_nem_cai_para_um_nome_mais_curto():
+    """O nome mais longo é o que o texto diz. Se ele está em duas classes, o mais curto, de uma só, seria um chute."""
+    modelo = c.treinar([], [("SUPORTE", PNEU), ("SUPORTE PAPEL", PAPEL), ("SUPORTE PAPEL", CANETA)], PARAMETROS)
+    assert modelo.consultar("Suporte, metal") == c.Consulta("suporte", (PNEU,))
+    assert modelo.consultar("Suporte papel, metal") == c.Consulta("suporte papel", (CANETA, PAPEL))
+    resultado = modelo.classificar("Suporte papel")
+    assert (resultado.classe, resultado.motivo, resultado.metodo) == (None, c.EMPATE, c.SEMELHANCA)
+
+
+def test_vale_o_nome_mais_longo_que_termina_num_limite():
+    modelo = c.treinar([], [("PORTA", PNEU), ("PORTA OBJETO", PAPEL)], PARAMETROS)
+    assert modelo.consultar("Porta objeto, vidro").classes == (PAPEL,)
+    assert modelo.consultar("Porta, madeira").classes == (PNEU,)
+    assert modelo.consultar("Porta objeto conjugado, vidro") is None
+    assert modelo.consultar("Porta, objeto, vidro").classes == (PAPEL,)  # há nome de catálogo com vírgula e parêntese no meio
+
+
+def test_numero_do_nome_conta():
+    """Sem o número, "papel A4" viraria "papel", que é outro material."""
+    modelo = c.treinar([], [("PAPEL", PNEU), ("PAPEL A4", PAPEL)], PARAMETROS)
+    assert modelo.consultar("Papel A4, 75 g/m2").classes == (PAPEL,)
+    assert modelo.consultar("Papel A3, 75 g/m2") is None
+    assert modelo.consultar("Papel 2,5 kg") is None and modelo.consultar("Papel 1.000 folhas") is None
+    broca = c.treinar([], [("BROCA 2", PNEU)], PARAMETROS)
+    assert broca.consultar("Broca 2, aço") and broca.consultar("Broca 2.") and not broca.consultar("Broca 2,5 mm")
+
+
+def test_rotulo_de_uma_compra_so_nao_abre_caminho():
+    """Só vale como característica o que aparece com dois-pontos em pelo menos duas compras do treino."""
+    textos = ["Pneu veículo automotivo, medida especial: x", "Pneu veículo automotivo, dimensões: 10"]
+    modelo = c.treinar([c.Exemplo(texto, PNEU, f"compra-{n}") for n, texto in enumerate([textos[0], textos[1], textos[1]])], CATALOGO, PARAMETROS)
+    assert modelo.rotulos == ("dimensoes",)
+    colados = [c.Exemplo("Pneu veículo automotivo dimensões: 10, cor: preta", PNEU, f"compra-{n}") for n in (1, 2)]
+    assert c.treinar(colados, CATALOGO, PARAMETROS).rotulos == ("cor",)  # antes da primeira vírgula vem o nome do material
+    assert modelo.consultar("Pneu veículo automotivo dimensões: 10") and not modelo.consultar("Pneu veículo automotivo medida especial: x")
+
+
+def test_nome_de_catalogo_sem_nenhum_termo_nao_entra(tmp_path):
+    modelo = c.treinar([], [*CATALOGO, ("---", PNEU), ("de", PNEU)], PARAMETROS)
+    c.gravar(modelo, tmp_path / "modelo.json")
+    assert c.carregar(tmp_path / "modelo.json").versao == modelo.versao == c.treinar([], CATALOGO, PARAMETROS).versao
+
+
+def test_item_igual_a_um_nome_do_catalogo_nao_se_repete(modelo):
+    com_o_nome = c.treinar([*EXEMPLOS, c.Exemplo("Caneta esferográfica", CANETA, "compra-1")], CATALOGO, PARAMETROS)
+    assert com_o_nome.itens == modelo.itens and (("caneta", "esferografica"), CANETA) in modelo.documentos
+
+
+def test_sem_catalogo_nao_ha_consulta():
+    modelo = c.treinar(EXEMPLOS, [], PARAMETROS)
+    assert modelo.consultar("Caneta esferográfica") is None
+    assert modelo.classificar("Caneta esferográfica, material: plástico, cor tinta: azul").metodo == c.SEMELHANCA
+
+
 # ---------- limiar, margem e recusas ----------
 
-def test_texto_do_catalogo_e_reconhecido(modelo):
-    resultado = modelo.classificar("PNEU VEÍCULO AUTOMOTIVO")
-    assert (resultado.classe, resultado.motivo) == (PNEU, None)
-    assert resultado.confianca == 1.0 and resultado.margem == 1.0
-
-
-def test_descricao_com_caracteristicas_e_reconhecida(modelo):
-    resultado = modelo.classificar("Caneta esferográfica material: plástico, cor tinta: azul, com 50 unidades na caixa 12")
-    assert resultado.classe == CANETA and PARAMETROS.confianca_minima <= resultado.confianca < 1
+def test_sem_consulta_vale_a_semelhanca(modelo):
+    resultado = modelo.classificar("Esferográfica caneta, material plástico, cor tinta azul")
+    assert (resultado.classe, resultado.metodo, resultado.nome_no_catalogo) == (CANETA, c.SEMELHANCA, None)
+    assert PARAMETROS.confianca_minima <= resultado.confianca < 1
 
 
 @pytest.mark.parametrize("texto", ["", None, "   ", " - ", "10 x 20", math.nan])
@@ -71,7 +145,7 @@ def test_confianca_baixa_e_recusada(modelo, texto):
 
 def test_mesmo_nome_em_duas_classes_e_empate(modelo):
     """O nome está no catálogo com as duas classes: a semelhança é total e, mesmo assim, não dá para escolher."""
-    assert modelo.classificar("SUPORTE") == c.Resultado(None, 1.0, 0.0, c.EMPATE)
+    assert modelo.classificar("SUPORTE") == c.Resultado(None, 1.0, 0.0, c.EMPATE, c.SEMELHANCA)
     assert modelo.candidatas("SUPORTE") == [(CANETA, 1.0), (PAPEL, 1.0)]  # no empate, o código menor vem primeiro
 
 
@@ -85,15 +159,15 @@ def test_os_limites_sao_inclusivos():
 
 
 def test_margem_zero_nao_libera_empate():
-    assert c.decidir([(PNEU, 0.9), (PAPEL, 0.9)], 0.5, 0.0) == c.Resultado(None, 0.9, 0.0, c.EMPATE)
+    assert c.decidir([(PNEU, 0.9), (PAPEL, 0.9)], 0.5, 0.0) == c.Resultado(None, 0.9, 0.0, c.EMPATE, c.SEMELHANCA)
 
 
 def test_sem_segunda_classe_a_margem_e_a_propria_confianca():
-    assert c.decidir([(PNEU, 0.8)], 0.5, 0.7) == c.Resultado(PNEU, 0.8, 0.8, None)
+    assert c.decidir([(PNEU, 0.8)], 0.5, 0.7) == c.Resultado(PNEU, 0.8, 0.8, None, c.SEMELHANCA)
 
 
 def test_palavra_desconhecida_diminui_a_confianca(modelo):
-    antes, depois = (modelo.classificar(texto).confianca for texto in ("leite em pó", "leite em pó marciano"))
+    antes, depois = (modelo.candidatas(texto)[0][1] for texto in ("leite em pó", "leite em pó marciano"))
     assert depois < antes == 1.0
 
 
@@ -139,14 +213,19 @@ def test_a_ordem_dos_exemplos_nao_muda_o_modelo(modelo):
 
 def test_a_versao_muda_com_o_conteudo_e_com_os_limites(modelo):
     versoes = {modelo.versao, c.treinar(EXEMPLOS, CATALOGO[:-1], PARAMETROS).versao, c.treinar(EXEMPLOS[:-1], CATALOGO, PARAMETROS).versao,
-               c.treinar(EXEMPLOS, CATALOGO, c.Parametros(0.61, 0.05, 0.1)).versao}
-    assert len(versoes) == 4
+               c.treinar(EXEMPLOS, CATALOGO, c.Parametros(0.61, 0.05, 0.1)).versao,
+               c.Modelo(modelo.itens, PARAMETROS, modelo.catalogo, modelo.rotulos[1:]).versao}
+    assert len(versoes) == 5
 
 
 @pytest.mark.parametrize("classe", [None, "2610", 0, -1, True, 2610.0])
 def test_classe_que_nao_e_codigo_nao_treina(classe):
     with pytest.raises(c.ModeloInvalido):
         c.treinar([], [("PNEU", classe)], PARAMETROS)
+
+
+def test_exemplos_podem_vir_de_um_gerador(modelo):
+    assert c.treinar(iter(EXEMPLOS), iter(CATALOGO), PARAMETROS).versao == modelo.versao
 
 
 def test_treino_sem_texto_util_e_recusado():
@@ -159,8 +238,10 @@ def test_treino_sem_texto_util_e_recusado():
 def test_ida_e_volta_pelo_arquivo(modelo, tmp_path):
     c.gravar(modelo, tmp_path / "modelo.json")
     lido = c.carregar(tmp_path / "modelo.json")
-    assert (lido.versao, lido.parametros, lido.documentos) == (modelo.versao, modelo.parametros, modelo.documentos)
-    for texto in ("pneu", "caneta azul", "suporte", "", "leite em pó integral", "papel formatado para impressão"):
+    for campo in ("versao", "parametros", "itens", "catalogo", "rotulos", "documentos"):
+        assert getattr(lido, campo) == getattr(modelo, campo) != ()
+    for texto in ("pneu", "caneta azul", "suporte", "", "leite em pó integral", "papel formatado para impressão", "Leite em pó, integral",
+                  "caneta esferográfica material: metal"):
         assert lido.classificar(texto) == modelo.classificar(texto)
     conteudo = (tmp_path / "modelo.json").read_bytes()
     assert conteudo == modelo.texto().encode("utf-8") and b"\r" not in conteudo
@@ -171,20 +252,26 @@ def _trocar(campo, valor):
     return lambda conteudo: {**conteudo, campo: valor}
 
 
-def _primeiro(documento):
-    return lambda conteudo: {**conteudo, "documentos": [documento, *conteudo["documentos"][1:]]}
+def _primeiro(documento, lista="itens"):
+    return lambda conteudo: {**conteudo, lista: [documento, *conteudo[lista][1:]]}
+
+
+def _lista(nome, mudar):
+    return lambda conteudo: {**conteudo, nome: mudar(conteudo[nome])}
 
 
 @pytest.mark.parametrize("mudar", [
-    _trocar("formato", 2), _trocar("formato", True), _trocar("metodo", "outro"), _trocar("a_mais", 1), _trocar("versao", "0" * 16),
+    _trocar("formato", 1), _trocar("formato", 2.0), _trocar("formato", True), _trocar("metodo", "outro"), _trocar("a_mais", 1),
+    _trocar("versao", "0" * 16),
     _trocar("parametros", {"confianca_minima": 0.6, "margem_minima": 0.05}), _trocar("parametros", [0.6, 0.05, 0.1]),
     _trocar("parametros", {"confianca_minima": 0.01, "margem_minima": 0.05, "peso_da_posicao": 0.1}),
-    _trocar("documentos", []), _trocar("documentos", {}), _trocar("documentos", None),
+    *(_trocar(lista, valor) for lista in ("itens", "catalogo", "rotulos") for valor in ([], {}, None, "caneta", [None])),
+    _primeiro(["caneta", "7510"], "catalogo"), _primeiro(["Caneta", 7510], "catalogo"), _primeiro(["caneta de mesa", 7510], "catalogo"),
+    _primeiro("Material", "rotulos"), _primeiro("cor tinta", "rotulos"), _primeiro(7510, "rotulos"),
+    *(_lista(lista, mudar) for lista in ("itens", "catalogo", "rotulos")
+      for mudar in (lambda linhas: linhas[::-1], lambda linhas: linhas[:-1], lambda linhas: [linhas[0], *linhas])),
     _primeiro(["caneta", "7510"]), _primeiro(["caneta", True]), _primeiro(["Caneta", 7510]), _primeiro(["caneta 123", 7510]), _primeiro(["", 7510]),
     _primeiro(["caneta  azul", 7510]), _primeiro(["caneta caneta", 7510]), _primeiro(["caneta"]), _primeiro("caneta"), _primeiro([7510, "caneta"]),
-    lambda conteudo: {**conteudo, "documentos": conteudo["documentos"][::-1]},
-    lambda conteudo: {**conteudo, "documentos": conteudo["documentos"][:-1]},
-    lambda conteudo: {**conteudo, "documentos": [conteudo["documentos"][0], *conteudo["documentos"]]},
     lambda conteudo: {campo: valor for campo, valor in conteudo.items() if campo != "versao"}, lambda conteudo: [conteudo], lambda conteudo: None])
 def test_arquivo_mexido_e_recusado(modelo, tmp_path, mudar):
     caminho = tmp_path / "modelo.json"
@@ -208,8 +295,18 @@ def test_texto_nao_normalizado_e_recusado_mesmo_com_a_versao_refeita(tmp_path, p
         c.carregar(tmp_path / "modelo.json")
 
 
+@pytest.mark.parametrize("catalogo,rotulos", [
+    ([(("caneta", "caneta"), CANETA)], []), ([(("Caneta",), CANETA)], []), ([(("caneta", "de", "mesa"), CANETA)], []), ([], ["cor tinta"]),
+    ([], ["Material"]), ([], ["m2"]), ([], ["para"])])
+def test_nome_e_rotulo_nao_normalizados_sao_recusados_mesmo_com_a_versao_refeita(tmp_path, catalogo, rotulos):
+    modelo = c.Modelo([(("caneta",), PNEU)], PARAMETROS, catalogo, rotulos)
+    (tmp_path / "modelo.json").write_text(modelo.texto(), encoding="utf-8")
+    with pytest.raises(c.ModeloInvalido, match="não foi normalizado"):
+        c.carregar(tmp_path / "modelo.json")
+
+
 def test_campo_repetido_no_arquivo_e_recusado(modelo, tmp_path):
-    (tmp_path / "modelo.json").write_text(modelo.texto().replace('{"formato": 1,', '{"formato": 1, "formato": 1,'), encoding="utf-8")
+    (tmp_path / "modelo.json").write_text(modelo.texto().replace('{"formato": 2,', '{"formato": 2, "formato": 2,'), encoding="utf-8")
     with pytest.raises(c.ModeloInvalido, match="não é um JSON válido"):
         c.carregar(tmp_path / "modelo.json")
 
@@ -229,8 +326,19 @@ def test_item_sem_codigo_ganha_so_campos_proprios(modelo):
     assert {campo: anotado[campo] for campo in antes} == antes  # código e classe continuam vazios
     assert set(anotado) - set(antes) == set(c.CAMPOS_DA_INFERENCIA)
     assert (anotado["classe_inferida"], anotado["origem"], anotado["metodo"], anotado["versao_modelo"]) == (
-        CANETA, "inferido", c.METODO, modelo.versao)
-    assert anotado["confianca"] == 1.0 and anotado["motivo"] is None
+        CANETA, "inferido", c.CONSULTA, modelo.versao)
+    assert (anotado["confianca"], anotado["motivo"], anotado["nome_no_catalogo"]) == (1.0, None, "caneta esferografica")
+
+
+def test_anotacao_diz_de_que_metodo_veio(modelo):
+    """Consulta e semelhança acertam em proporções diferentes, e quem usa o resultado precisa poder separar as duas."""
+    def metodo_e_nome(texto):
+        anotado = c.anotar({"descricao": texto}, modelo)
+        return anotado["classe_inferida"], anotado["metodo"], anotado["nome_no_catalogo"]
+    assert metodo_e_nome("Caneta esferográfica, azul") == (CANETA, c.CONSULTA, "caneta esferografica")
+    assert metodo_e_nome("Esferográfica caneta, material plástico") == (CANETA, c.SEMELHANCA, None)
+    assert metodo_e_nome("trator agrícola") == (None, c.SEMELHANCA, None)
+    assert metodo_e_nome("") == (None, None, None)
 
 
 def test_o_codigo_de_cada_fonte_esta_na_lista():
@@ -279,7 +387,7 @@ def test_material_ou_tipo_ausente_segue_para_a_classificacao(modelo, tipo):
 
 def test_anotar_de_novo_troca_so_a_inferencia(modelo):
     outro = c.treinar(EXEMPLOS, CATALOGO, c.Parametros(0.9, 0.05, 0.1))
-    registro = {"descricao": "Caneta esferográfica plástico"}
+    registro = {"descricao": "Esferográfica caneta plástico"}
     primeira = c.anotar(registro, modelo)
     segunda = c.anotar(primeira, outro)
     assert segunda == c.anotar(registro, outro) and segunda["versao_modelo"] != primeira["versao_modelo"]
@@ -361,8 +469,8 @@ def test_item_sem_compra_nao_entra_na_divisao(compra):
 
 # ---------- contas ----------
 
-def previsao(informada, candidatas, compra="c1"):
-    return m19.Previsao(informada, tuple(candidatas), compra)
+def previsao(informada, candidatas, compra="c1", consultada=None):
+    return m19.Previsao(informada, tuple(candidatas), compra, consultada)
 
 
 PREVISOES = [previsao(1, [(1, 0.9), (2, 0.1)]), previsao(1, [(1, 0.8), (2, 0.7)], "c2"), previsao(1, [(2, 0.7), (1, 0.2)], "c3"),
@@ -422,6 +530,41 @@ def test_palavra_que_o_modelo_nao_conhece_nao_faz_um_texto_novo(texto, visto):
     assert saida["texto"]["visto_no_treino"]["itens"] == visto
 
 
+def test_as_tres_regras_nos_mesmos_itens():
+    previsoes = [previsao(1, [(2, 0.9)], consultada=1), previsao(1, [(1, 0.9)]), previsao(1, [(1, 0.2)]), previsao(1, [(1, 0.9)], consultada=2)]
+    contas = {regra: m19.desempenho(previsoes, 0.5, 0.05, regra) for regra in m19.REGRAS}
+    assert [(contas[regra]["inferidos"], contas[regra]["acertos"]) for regra in (m19.SO_CONSULTA, m19.SO_SEMELHANCA, m19.COMBINADA)] == [
+        (2, 1), (3, 2), (3, 2)]
+    # Na combinada a consulta vem primeiro, certa ou errada; a semelhança só decide o que ela deixou.
+    assert [classe for _, classe in m19._decisoes(previsoes, 0.5, 0.05)] == [1, 1, None, 2]
+
+
+def test_comparacao_separa_o_que_cada_passo_decidiu(modelo):
+    itens_do_teste = [{"compra": f"c{n}", "classe": classe, "texto": texto} for n, (classe, texto) in enumerate([
+        (CANETA, "Caneta esferográfica, azul"), (CANETA, "Esferográfica caneta plástico"), (LEITE, "Caneta esferográfica, preta"),
+        (LEITE, "trator"), (PAPEL, "Suporte, metal")])]
+    contas = m19.comparar({m19.SO_CONSULTA: modelo, m19.SO_SEMELHANCA: modelo, m19.COMBINADA: modelo}, itens_do_teste, lambda item: item["texto"])
+    assert [(contas[regra]["inferidos"], contas[regra]["acertos"]) for regra in (m19.SO_CONSULTA, m19.COMBINADA)] == [(2, 1), (3, 2)]
+    resto = contas["semelhanca_onde_a_consulta_nao_responde"]
+    assert (resto["itens"], resto["inferidos"], resto["acertos"]) == (3, 1, 1)  # o nome de duas classes não conta como consulta
+
+
+def test_o_limite_e_escolhido_para_a_regra_que_vai_ser_usada():
+    """A consulta soma acertos e erros aos da semelhança, e o limite bom para uma sozinha pode não bastar para as duas."""
+    previsoes = {"texto": [previsao(1, [(1, 0.9)])] * 18 + [previsao(1, [(2, 0.6)])] + [previsao(1, [(1, 0.1)], consultada=2)]}
+    sozinha = m19.melhor_limite(previsoes, 0.94, (0.5, 0.7), (0.01,), m19.SO_SEMELHANCA)
+    combinada = m19.melhor_limite(previsoes, 0.94, (0.5, 0.7), (0.01,))
+    assert (sozinha["confianca_minima"], combinada["confianca_minima"]) == (0.5, 0.7)
+
+
+def test_consulta_exata_e_solta(modelo):
+    lista = [{"compra": "c1", "classe": classe, "formas": dict.fromkeys(m19.FORMAS, texto)} for classe, texto in (
+        (CANETA, "Caneta esferográfica, azul"), (PAPEL, "Caneta esferográfica para quadro"), (PAPEL, "Quadro"))]
+    contas = m19.consulta_exata_e_solta(modelo, lista, m19.nomes_do_catalogo(CATALOGO))["texto longo"]
+    assert {nome: (conta["inferidos"], conta["acertos"]) for nome, conta in contas.items()} == {
+        "exata": (1, 1), "solta": (2, 1), "so_a_solta_responde": (1, 0)}
+
+
 def test_curva_perde_cobertura_quando_o_limite_sobe():
     curva = m19.curva(PREVISOES, (0.5, 0.65, 0.85), (0.01, 0.2))
     assert [(linha["confianca_minima"], linha["margem_minima"]) for linha in curva] == [
@@ -462,12 +605,170 @@ def test_escolha_exige_precisao_em_todas_as_formas_do_texto():
 
 def test_texto_sem_o_nome_do_catalogo():
     texto = m19.sem_o_nome("LEITE EM PÓ, ORIGEM: DE VACA, LEITE/SORO, TEOR GORDURA: INTEGRAL", "LEITE EM PÓ")
-    assert c.normalizar(texto) == ("origem", "vaca", "teor", "gordura", "integral")
+    # Fica a pontuação: sem ela, a consulta nunca erraria aqui, e o teste pareceria melhor do que é.
+    assert texto == "EM ORIGEM: DE VACA, TEOR GORDURA: INTEGRAL"
 
 
-def test_consulta_ao_nome_do_catalogo():
+def test_consulta_solta_nao_olha_o_que_vem_depois():
     nomes = m19.nomes_do_catalogo([*CATALOGO, ("PNEU", 9999), ("123", 1)])
-    assert m19.pela_consulta("Pneu veículo automotivo, aro 13", nomes) == PNEU  # vale o nome mais longo
-    assert m19.pela_consulta("Pneu de bicicleta", nomes) == 9999
-    assert m19.pela_consulta("Suporte de mesa", nomes) is None  # duas classes
-    assert m19.pela_consulta("Aro para pneu", nomes) is None and m19.pela_consulta("", nomes) is None
+    assert m19.pela_consulta_solta("Pneu veículo automotivo, aro 13", nomes) == PNEU  # vale o nome mais longo
+    assert m19.pela_consulta_solta("Pneu de bicicleta", nomes) == 9999
+    assert m19.pela_consulta_solta("Suporte de mesa", nomes) is None  # duas classes
+    assert m19.pela_consulta_solta("Aro para pneu", nomes) is None and m19.pela_consulta_solta("", nomes) is None
+
+
+# ---------- conferência à mão ----------
+
+NOMES = {PNEU: "PNEUS", PAPEL: "PAPÉIS", CANETA: "ARTIGOS PARA ESCRITÓRIO", LEITE: "LATICÍNIOS"}
+
+
+def material(numero, texto, compra="compra-a", codigo="", unidade="UN"):
+    return {"compra": compra, "numero": numero, "curta": texto, "unidade": unidade, "codigo_informado": codigo}
+
+
+MATERIAIS = [material(1, "Caneta esferográfica, azul"), material(2, "Esferográfica caneta\n plástico; cor \"tinta\""), material(3, "Suporte"),
+             material(1, "=SOMA(A1)", "compra-b"), material(2, "Pneu veículo automotivo", "compra-b", codigo="261000"), material(3, "", "compra-b")]
+
+
+def planilha_de(modelo) -> list[dict[str, str]]:
+    linhas = m19.linhas_da_planilha(MATERIAIS, modelo, NOMES)
+    return [dict(zip(m19.COLUNAS, linha)) for linha in linhas]
+
+
+def preencher(caminho, respostas, codificacao="utf-8-sig"):
+    """Faz o que a pessoa faz na planilha: escreve a classe e grava de novo."""
+    linhas = list(csv.DictReader(io.StringIO(caminho.read_text(encoding="utf-8-sig"), newline=""), delimiter=";"))
+    for linha in linhas:
+        linha.update(respostas.get(linha["item"], {}) if isinstance(respostas.get(linha["item"]), dict)
+                     else {"classe_conferida": respostas.get(linha["item"], "")})
+    saida = io.StringIO(newline="")
+    escritor = csv.DictWriter(saida, m19.COLUNAS, delimiter=";")
+    escritor.writeheader()
+    escritor.writerows(linhas)
+    caminho.write_bytes(saida.getvalue().encode(codificacao))
+
+
+@pytest.fixture
+def gravada(modelo, tmp_path):
+    return m19.gravar_planilha(tmp_path / "nova" / "conferencia.csv", m19.linhas_da_planilha(MATERIAIS, modelo, NOMES))
+
+
+def test_planilha_traz_a_sugestao_e_deixa_a_conferencia_vazia(modelo):
+    linhas = {linha["item"]: linha for linha in planilha_de(modelo)}
+    assert set(linhas) == {"compra-a#1", "compra-a#2", "compra-a#3", "compra-b#1", "compra-b#3"}  # o que tem código fica fora
+    assert all(linha["classe_conferida"] == linha["observacao"] == "" and linha["versao_modelo"] == modelo.versao for linha in linhas.values())
+    pela_consulta, pela_semelhanca, empate = (linhas[f"compra-a#{n}"] for n in (1, 2, 3))
+    assert (pela_consulta["classe_sugerida"], pela_consulta["nome_da_classe_sugerida"], pela_consulta["confianca"], pela_consulta["metodo"],
+            pela_consulta["nome_no_catalogo"]) == (str(CANETA), "ARTIGOS PARA ESCRITÓRIO", "1,0000", c.CONSULTA, "caneta esferografica")
+    assert pela_semelhanca["metodo"] == c.SEMELHANCA and pela_semelhanca["descricao"] == 'Esferográfica caneta plástico; cor "tinta"'
+    assert (empate["classe_sugerida"], empate["nome_da_classe_sugerida"], empate["motivo"]) == ("", "", c.EMPATE)
+    assert linhas["compra-b#3"]["motivo"] == c.DESCRICAO_VAZIA
+
+
+def test_planilha_sai_sempre_na_mesma_ordem_sorteada(modelo):
+    muitos = [material(n, "Caneta esferográfica", f"compra-{n // 10:02d}") for n in range(100)]
+    ordem = [linha[0] for linha in m19.linhas_da_planilha(muitos, modelo, NOMES)]
+    assert ordem == [linha[0] for linha in m19.linhas_da_planilha(muitos[::-1], modelo, NOMES)] and sorted(ordem) != ordem
+    assert len({item.split("#")[0] for item in ordem[:20]}) > 5  # o começo não é uma compra só
+
+
+def test_arquivo_abre_na_planilha_e_nao_leva_formula(gravada):
+    bruto = gravada.read_bytes()
+    assert bruto.startswith(b"\xef\xbb\xbf") and bruto.decode("utf-8-sig").splitlines()[0] == ";".join(m19.COLUNAS)
+    descricoes = {linha["item"]: linha["descricao"] for linha in csv.DictReader(io.StringIO(bruto.decode("utf-8-sig"), newline=""), delimiter=";")}
+    assert descricoes["compra-b#1"] == "'=SOMA(A1)"
+
+
+@pytest.mark.parametrize("onde", ["planilha.csv", "docs/planilha.csv", "build/planilha.csv", "dados/../docs/planilha.csv"])
+def test_nao_grava_em_pasta_do_repositorio(modelo, onde):
+    destino = m19.PASTA_DADOS.parent / onde
+    with pytest.raises(m19.PlanilhaInvalida, match="pasta versionada"):
+        m19.gravar_planilha(destino, [])
+    assert not destino.exists()
+
+
+@pytest.mark.parametrize("como", ["pasta", "arquivo"])
+def test_nao_grava_em_outro_repositorio(tmp_path, como):
+    """Numa cópia de trabalho, `.git` é um arquivo."""
+    (tmp_path / ".git").mkdir() if como == "pasta" else (tmp_path / ".git").write_text("gitdir: x", encoding="utf-8")
+    with pytest.raises(m19.PlanilhaInvalida, match="pasta versionada"):
+        m19.conferir_destino(tmp_path / "a" / "b" / "planilha.csv")
+
+
+def test_dados_serve_de_destino():
+    destino = m19.PASTA_DADOS / "conferencia" / "um-nome-que-nao-existe.csv"
+    assert m19.conferir_destino(destino) == destino.resolve()
+
+
+def test_nao_apaga_conferencia_que_ja_existe(gravada, modelo):
+    preencher(gravada, {"compra-a#1": str(CANETA)})
+    antes = gravada.read_bytes()
+    with pytest.raises(m19.PlanilhaInvalida, match="Já existe"):
+        m19.gravar_planilha(gravada, m19.linhas_da_planilha(MATERIAIS, modelo, NOMES))
+    assert gravada.read_bytes() == antes
+
+
+@pytest.mark.parametrize("codificacao", ["utf-8-sig", "utf-8", "cp1252"])
+def test_avaliacao_da_planilha_preenchida(gravada, codificacao):
+    # A consulta acerta, a semelhança erra, o empate tem classe e ninguém a sugeriu, uma não dá para saber, uma ficou por conferir.
+    preencher(gravada, {"compra-a#1": f" {CANETA} ", "compra-a#2": str(PAPEL), "compra-a#3": str(PAPEL), "compra-b#1": "?"}, codificacao)
+    conta = m19.avaliar_planilha(m19.ler_planilha(gravada, set(NOMES)))
+    assert (conta["linhas"], conta["por_conferir"], conta["sem_como_saber"], conta["sem_classe_que_sirva"]) == (5, 1, 1, 0)
+    assert conta["resultado"] == {"compras": 1, "itens": 3, "inferidos": 2, "acertos": 1, "precisao": 0.5, "cobertura": 0.6667}
+    assert (conta["por_metodo"][c.CONSULTA]["precisao"], conta["por_metodo"][c.SEMELHANCA]["precisao"]) == (1.0, 0.0)
+    assert conta["trocas"] == [{"conferida": str(PAPEL), "sugerida": str(CANETA), "itens": 1}]
+
+
+def test_sugestao_onde_nenhuma_classe_serve_e_erro(gravada):
+    preencher(gravada, {"compra-a#1": "Nenhuma", "compra-a#3": "nenhuma"})
+    conta = m19.avaliar_planilha(m19.ler_planilha(gravada, set(NOMES)))
+    assert conta["sem_classe_que_sirva"] == 2 and (conta["resultado"]["inferidos"], conta["resultado"]["acertos"]) == (1, 0)
+
+
+def test_planilha_ainda_vazia_nao_inventa_precisao(gravada):
+    conta = m19.avaliar_planilha(m19.ler_planilha(gravada, set(NOMES)))
+    assert conta["por_conferir"] == 5 and (conta["resultado"]["itens"], conta["resultado"]["precisao"]) == (0, None)
+
+
+@pytest.mark.parametrize("resposta,mensagem", [
+    ("1234", "classe_conferida da linha"), ("caneta segredo", "classe_conferida da linha"), ("7510.0", "classe_conferida da linha"),
+    ({"classe_sugerida": "99"}, "classe_sugerida da linha"), ({"metodo": "segredo"}, "método ou a versão"),
+    ({"versao_modelo": "segredo"}, "método ou a versão"), ({"item": ""}, "vazio ou repetido"), ({"item": "compra-a#2"}, "vazio ou repetido")])
+def test_planilha_com_valor_estranho_e_recusada_sem_mostrar_o_conteudo(gravada, resposta, mensagem):
+    preencher(gravada, {"compra-a#1": resposta})
+    with pytest.raises(m19.PlanilhaInvalida, match=mensagem) as erro:
+        m19.ler_planilha(gravada, set(NOMES))
+    assert "segredo" not in str(erro.value) and "aneta" not in str(erro.value)
+
+
+@pytest.mark.parametrize("conteudo", [b"", b"item,descricao\n1,2\n", b"item;descricao\n1;2\n"])
+def test_arquivo_que_nao_e_a_planilha_e_recusado(tmp_path, conteudo):
+    (tmp_path / "x.csv").write_bytes(conteudo)
+    with pytest.raises(m19.PlanilhaInvalida, match="colunas esperadas"):
+        m19.ler_planilha(tmp_path / "x.csv", set(NOMES))
+    with pytest.raises(m19.PlanilhaInvalida, match="não pôde ser lida"):
+        m19.ler_planilha(tmp_path / "nada.csv", set(NOMES))
+
+
+def test_destino_ruim_para_antes_de_ler_qualquer_coisa(monkeypatch, capsys):
+    monkeypatch.setattr(m19.m16, "medicao_sem_rede", lambda: pytest.fail("leu a base antes de conferir o destino"))
+    assert m19.main(["planilha", "--saida", str(m19.PASTA_DADOS.parent / "docs" / "x.csv")]) == 1
+    assert "pasta versionada" in capsys.readouterr().err
+
+
+def test_linha_de_comando(modelo, tmp_path, monkeypatch, capsys):
+    """De ponta a ponta com dados fictícios: grava, recusa gravar por cima, lê e não mostra descrição nenhuma."""
+    monkeypatch.setattr(m19.m16, "medicao_sem_rede", lambda: None)
+    monkeypatch.setattr(m19, "itens_de_outros_sistemas", lambda m, classes: (MATERIAIS, [], 1))
+    monkeypatch.setattr(m19, "ler_catalogo", lambda m: ([], NOMES))
+    monkeypatch.setattr(m19, "MODELO", tmp_path / "modelo.json")
+    destino = tmp_path / "conferencia.csv"
+    assert m19.main(["planilha", "--saida", str(destino)]) == 1 and "não pôde ser lido" in capsys.readouterr().err  # falta o modelo
+    c.gravar(modelo, tmp_path / "modelo.json")
+    assert m19.main(["planilha", "--saida", str(destino)]) == 0 and destino.is_file()
+    assert m19.main(["planilha", "--saida", str(destino)]) == 1
+    preencher(destino, {"compra-a#1": str(CANETA)})
+    assert m19.main(["avaliar", str(destino)]) == 0
+    tela = capsys.readouterr()
+    assert '"acertos": 1' in tela.out and "Já existe" in tela.err
+    assert not any(palavra in tela.out + tela.err for palavra in ("esferográfica", "SOMA", "plástico"))

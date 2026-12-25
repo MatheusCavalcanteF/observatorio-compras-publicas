@@ -5,7 +5,7 @@
  "coleta_inicio": "2026-11-13T03:51:09Z",
  "coleta_fim": "2026-11-26T02:42:44Z",
  "tipo": "avaliação em amostra por conglomerado (a da medição 3); ver no cabeçalho do script o que a base não mede",
- "metodo": "texto mais parecido de cada classe, TF-IDF com cosseno",
+ "metodo": "nome exato do catálogo; sem ele, texto mais parecido de cada classe, TF-IDF com cosseno",
  "base": {
   "itens_com_classe_de_material": 13801,
   "compras": 582,
@@ -20,7 +20,10 @@
    "pdms": 20446,
    "pdms_ativos": 15043,
    "classes_dos_ativos": 560,
-   "nomes_ativos_em_mais_de_uma_classe": 423
+   "nomes_ativos_em_mais_de_uma_classe": {
+    "sem_os_numeros": 423,
+    "com_os_numeros": 416
+   }
   }
  },
  "alvo": {
@@ -103,7 +106,7 @@
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.0,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.5,
      "margem_minima": 0.1,
      "cobertura_media": 0.6962,
@@ -130,13 +133,41 @@
        "cobertura": 0.5031
       }
      }
+    },
+    "combinada": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.8101,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3191,
+       "acertos": 3188,
+       "precisao": 0.9991,
+       "cobertura": 0.9545
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 3247,
+       "acertos": 3244,
+       "precisao": 0.9991,
+       "cobertura": 0.9713
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1687,
+       "acertos": 1604,
+       "precisao": 0.9508,
+       "cobertura": 0.5046
+      }
+     }
     }
    },
    {
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.05,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.5,
      "margem_minima": 0.15,
      "cobertura_media": 0.7292,
@@ -163,13 +194,41 @@
        "cobertura": 0.4502
       }
      }
+    },
+    "combinada": {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "cobertura_media": 0.8009,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3187,
+       "acertos": 3183,
+       "precisao": 0.9987,
+       "cobertura": 0.9533
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 3241,
+       "acertos": 3238,
+       "precisao": 0.9991,
+       "cobertura": 0.9695
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1604,
+       "acertos": 1525,
+       "precisao": 0.9507,
+       "cobertura": 0.4798
+      }
+     }
     }
    },
    {
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.1,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.55,
      "margem_minima": 0.1,
      "cobertura_media": 0.7472,
@@ -196,13 +255,41 @@
        "cobertura": 0.4284
       }
      }
+    },
+    "combinada": {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.01,
+     "cobertura_media": 0.7764,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3188,
+       "acertos": 3179,
+       "precisao": 0.9972,
+       "cobertura": 0.9536
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 3237,
+       "acertos": 3234,
+       "precisao": 0.9991,
+       "cobertura": 0.9683
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1362,
+       "acertos": 1296,
+       "precisao": 0.9515,
+       "cobertura": 0.4074
+      }
+     }
     }
    },
    {
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.15,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.5,
      "margem_minima": 0.15,
      "cobertura_media": 0.7303,
@@ -229,13 +316,41 @@
        "cobertura": 0.382
       }
      }
+    },
+    "combinada": {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.76,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3191,
+       "acertos": 3191,
+       "precisao": 1.0,
+       "cobertura": 0.9545
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 3245,
+       "acertos": 3242,
+       "precisao": 0.9991,
+       "cobertura": 0.9707
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1186,
+       "acertos": 1129,
+       "precisao": 0.9519,
+       "cobertura": 0.3548
+      }
+     }
     }
    },
    {
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.2,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.65,
      "margem_minima": 0.01,
      "cobertura_media": 0.6888,
@@ -262,13 +377,41 @@
        "cobertura": 0.2474
       }
      }
+    },
+    "combinada": {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.7095,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 3183,
+       "acertos": 3183,
+       "precisao": 1.0,
+       "cobertura": 0.9521
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 3229,
+       "acertos": 3226,
+       "precisao": 0.9991,
+       "cobertura": 0.9659
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 704,
+       "acertos": 669,
+       "precisao": 0.9503,
+       "cobertura": 0.2106
+      }
+     }
     }
    },
    {
     "fontes": "itens do treino e catálogo",
     "peso_da_posicao": 0.25,
     "documentos": 19963,
-    "limites": {
+    "so_semelhanca": {
      "confianca_minima": 0.65,
      "margem_minima": 0.15,
      "cobertura_media": 0.6479,
@@ -295,13 +438,42 @@
        "cobertura": 0.1705
       }
      }
-    }
+    },
+    "combinada": null
    },
    {
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.0,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.6324,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2692,
+       "acertos": 2608,
+       "precisao": 0.9688,
+       "cobertura": 0.8053
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2043,
+       "acertos": 2002,
+       "precisao": 0.9799,
+       "cobertura": 0.6111
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1607,
+       "acertos": 1544,
+       "precisao": 0.9608,
+       "cobertura": 0.4807
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.5,
      "margem_minima": 0.1,
      "cobertura_media": 0.6324,
@@ -334,7 +506,35 @@
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.05,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "cobertura_media": 0.6796,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2689,
+       "acertos": 2621,
+       "precisao": 0.9747,
+       "cobertura": 0.8044
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2554,
+       "acertos": 2529,
+       "precisao": 0.9902,
+       "cobertura": 0.764
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1573,
+       "acertos": 1503,
+       "precisao": 0.9555,
+       "cobertura": 0.4705
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.5,
      "margem_minima": 0.1,
      "cobertura_media": 0.6796,
@@ -367,7 +567,35 @@
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.1,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6609,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2625,
+       "acertos": 2569,
+       "precisao": 0.9787,
+       "cobertura": 0.7852
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2602,
+       "acertos": 2588,
+       "precisao": 0.9946,
+       "cobertura": 0.7783
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1401,
+       "acertos": 1355,
+       "precisao": 0.9672,
+       "cobertura": 0.4191
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.5,
      "margem_minima": 0.15,
      "cobertura_media": 0.6609,
@@ -400,7 +628,35 @@
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.15,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6504,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2624,
+       "acertos": 2567,
+       "precisao": 0.9783,
+       "cobertura": 0.7849
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2599,
+       "acertos": 2586,
+       "precisao": 0.995,
+       "cobertura": 0.7774
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1300,
+       "acertos": 1242,
+       "precisao": 0.9554,
+       "cobertura": 0.3889
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.5,
      "margem_minima": 0.15,
      "cobertura_media": 0.6504,
@@ -433,7 +689,35 @@
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.2,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.15,
+     "cobertura_media": 0.6209,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2592,
+       "acertos": 2545,
+       "precisao": 0.9819,
+       "cobertura": 0.7754
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2564,
+       "acertos": 2553,
+       "precisao": 0.9957,
+       "cobertura": 0.767
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 1071,
+       "acertos": 1021,
+       "precisao": 0.9533,
+       "cobertura": 0.3204
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.55,
      "margem_minima": 0.15,
      "cobertura_media": 0.6209,
@@ -466,7 +750,35 @@
     "fontes": "só itens do treino",
     "peso_da_posicao": 0.25,
     "documentos": 6584,
-    "limites": {
+    "so_semelhanca": {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "cobertura_media": 0.5715,
+     "por_forma": {
+      "nome curto": {
+       "itens": 3343,
+       "inferidos": 2517,
+       "acertos": 2485,
+       "precisao": 0.9873,
+       "cobertura": 0.7529
+      },
+      "texto longo": {
+       "itens": 3343,
+       "inferidos": 2489,
+       "acertos": 2482,
+       "precisao": 0.9972,
+       "cobertura": 0.7445
+      },
+      "sem o nome": {
+       "itens": 3343,
+       "inferidos": 726,
+       "acertos": 693,
+       "precisao": 0.9545,
+       "cobertura": 0.2172
+      }
+     }
+    },
+    "combinada": {
      "confianca_minima": 0.6,
      "margem_minima": 0.2,
      "cobertura_media": 0.5715,
@@ -499,55 +811,177 @@
     "fontes": "só catálogo",
     "peso_da_posicao": 0.0,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    },
    {
     "fontes": "só catálogo",
     "peso_da_posicao": 0.05,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    },
    {
     "fontes": "só catálogo",
     "peso_da_posicao": 0.1,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    },
    {
     "fontes": "só catálogo",
     "peso_da_posicao": 0.15,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    },
    {
     "fontes": "só catálogo",
     "peso_da_posicao": 0.2,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    },
    {
     "fontes": "só catálogo",
     "peso_da_posicao": 0.25,
     "documentos": 14988,
-    "limites": null
+    "so_semelhanca": null,
+    "combinada": null
    }
   ],
   "escolhida": {
-   "fontes": "itens do treino e catálogo",
-   "peso_da_posicao": 0.1,
-   "confianca_minima": 0.55,
-   "margem_minima": 0.1
+   "so_semelhanca": {
+    "fontes": "itens do treino e catálogo",
+    "confianca_minima": 0.55,
+    "margem_minima": 0.1,
+    "peso_da_posicao": 0.1
+   },
+   "combinada": {
+    "fontes": "itens do treino e catálogo",
+    "confianca_minima": 0.5,
+    "margem_minima": 0.1,
+    "peso_da_posicao": 0.0
+   }
+  },
+  "combinada_com_os_limites_da_semelhanca_sozinha": {
+   "nome curto": {
+    "itens": 3343,
+    "inferidos": 3191,
+    "acertos": 3191,
+    "precisao": 1.0,
+    "cobertura": 0.9545
+   },
+   "texto longo": {
+    "itens": 3343,
+    "inferidos": 3253,
+    "acertos": 3250,
+    "precisao": 0.9991,
+    "cobertura": 0.9731
+   },
+   "sem o nome": {
+    "itens": 3343,
+    "inferidos": 1440,
+    "acertos": 1367,
+    "precisao": 0.9493,
+    "cobertura": 0.4308
+   }
+  },
+  "consulta": {
+   "nome curto": {
+    "exata": {
+     "itens": 3343,
+     "inferidos": 3131,
+     "acertos": 3131,
+     "precisao": 1.0,
+     "cobertura": 0.9366
+    },
+    "solta": {
+     "itens": 3343,
+     "inferidos": 3178,
+     "acertos": 3161,
+     "precisao": 0.9947,
+     "cobertura": 0.9506
+    },
+    "so_a_solta_responde": {
+     "itens": 50,
+     "inferidos": 50,
+     "acertos": 33,
+     "precisao": 0.66,
+     "cobertura": 1.0
+    }
+   },
+   "texto longo": {
+    "exata": {
+     "itens": 3343,
+     "inferidos": 3133,
+     "acertos": 3130,
+     "precisao": 0.999,
+     "cobertura": 0.9372
+    },
+    "solta": {
+     "itens": 3343,
+     "inferidos": 3184,
+     "acertos": 3165,
+     "precisao": 0.994,
+     "cobertura": 0.9524
+    },
+    "so_a_solta_responde": {
+     "itens": 51,
+     "inferidos": 51,
+     "acertos": 35,
+     "precisao": 0.6863,
+     "cobertura": 1.0
+    }
+   },
+   "sem o nome": {
+    "exata": {
+     "itens": 3343,
+     "inferidos": 13,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 0.0039
+    },
+    "solta": {
+     "itens": 3343,
+     "inferidos": 40,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 0.012
+    },
+    "so_a_solta_responde": {
+     "itens": 27,
+     "inferidos": 27,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 1.0
+    }
+   }
   }
  },
  "modelo": {
-  "versao": "1b03df8ca485e537",
+  "versao": "b708179576bed173",
   "documentos": 19963,
+  "nomes_do_catalogo": 14524,
+  "rotulos": 235,
   "palavras": 11129
  },
  "teste": {
   "por_forma": {
    "nome curto": {
-    "com_os_limites": {
+    "so_consulta": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2407,
+     "acertos": 2396,
+     "precisao": 0.9954,
+     "cobertura": 0.9052,
+     "ic95_da_precisao": [
+      0.991,
+      0.9992
+     ]
+    },
+    "so_semelhanca": {
      "compras": 126,
      "itens": 2659,
      "inferidos": 2405,
@@ -559,28 +993,41 @@
       1.0
      ]
     },
-    "sem_limite_nenhum": {
-     "itens": 2659,
-     "inferidos": 2430,
-     "acertos": 2424,
-     "precisao": 0.9975,
-     "cobertura": 0.9139
-    },
-    "consulta_ao_nome_do_catalogo": {
+    "combinada": {
      "compras": 126,
      "itens": 2659,
-     "inferidos": 2416,
-     "acertos": 2404,
-     "precisao": 0.995,
-     "cobertura": 0.9086,
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146,
      "ic95_da_precisao": [
-      0.9896,
+      0.9912,
       0.9992
      ]
+    },
+    "semelhanca_onde_a_consulta_nao_responde": {
+     "compras": 45,
+     "itens": 252,
+     "inferidos": 25,
+     "acertos": 25,
+     "precisao": 1.0,
+     "cobertura": 0.0992
     }
    },
    "texto longo": {
-    "com_os_limites": {
+    "so_consulta": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 2418,
+     "acertos": 2414,
+     "precisao": 0.9983,
+     "cobertura": 0.9094,
+     "ic95_da_precisao": [
+      0.9954,
+      1.0
+     ]
+    },
+    "so_semelhanca": {
      "compras": 126,
      "itens": 2659,
      "inferidos": 2235,
@@ -592,28 +1039,41 @@
       0.9988
      ]
     },
-    "sem_limite_nenhum": {
-     "itens": 2659,
-     "inferidos": 2570,
-     "acertos": 2532,
-     "precisao": 0.9852,
-     "cobertura": 0.9665
-    },
-    "consulta_ao_nome_do_catalogo": {
+    "combinada": {
      "compras": 126,
      "itens": 2659,
-     "inferidos": 2421,
-     "acertos": 2418,
-     "precisao": 0.9988,
-     "cobertura": 0.9105,
+     "inferidos": 2538,
+     "acertos": 2533,
+     "precisao": 0.998,
+     "cobertura": 0.9545,
      "ic95_da_precisao": [
-      0.9968,
+      0.9945,
+      1.0
+     ]
+    },
+    "semelhanca_onde_a_consulta_nao_responde": {
+     "compras": 42,
+     "itens": 241,
+     "inferidos": 120,
+     "acertos": 119,
+     "precisao": 0.9917,
+     "cobertura": 0.4979,
+     "ic95_da_precisao": [
+      0.967,
       1.0
      ]
     }
    },
    "sem o nome": {
-    "com_os_limites": {
+    "so_consulta": {
+     "compras": 126,
+     "itens": 2659,
+     "inferidos": 3,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 0.0011
+    },
+    "so_semelhanca": {
      "compras": 126,
      "itens": 2659,
      "inferidos": 1143,
@@ -625,20 +1085,100 @@
       0.9583
      ]
     },
-    "sem_limite_nenhum": {
-     "itens": 2659,
-     "inferidos": 2628,
-     "acertos": 1776,
-     "precisao": 0.6758,
-     "cobertura": 0.9883
-    },
-    "consulta_ao_nome_do_catalogo": {
+    "combinada": {
      "compras": 126,
+     "itens": 2659,
+     "inferidos": 1455,
+     "acertos": 1381,
+     "precisao": 0.9491,
+     "cobertura": 0.5472,
+     "ic95_da_precisao": [
+      0.9273,
+      0.9651
+     ]
+    },
+    "semelhanca_onde_a_consulta_nao_responde": {
+     "compras": 126,
+     "itens": 2656,
+     "inferidos": 1452,
+     "acertos": 1381,
+     "precisao": 0.9511,
+     "cobertura": 0.5467,
+     "ic95_da_precisao": [
+      0.9315,
+      0.967
+     ]
+    }
+   }
+  },
+  "consulta": {
+   "nome curto": {
+    "exata": {
+     "itens": 2659,
+     "inferidos": 2407,
+     "acertos": 2396,
+     "precisao": 0.9954,
+     "cobertura": 0.9052
+    },
+    "solta": {
+     "itens": 2659,
+     "inferidos": 2416,
+     "acertos": 2404,
+     "precisao": 0.995,
+     "cobertura": 0.9086
+    },
+    "so_a_solta_responde": {
+     "itens": 10,
+     "inferidos": 10,
+     "acertos": 8,
+     "precisao": 0.8,
+     "cobertura": 1.0
+    }
+   },
+   "texto longo": {
+    "exata": {
+     "itens": 2659,
+     "inferidos": 2418,
+     "acertos": 2414,
+     "precisao": 0.9983,
+     "cobertura": 0.9094
+    },
+    "solta": {
+     "itens": 2659,
+     "inferidos": 2421,
+     "acertos": 2418,
+     "precisao": 0.9988,
+     "cobertura": 0.9105
+    },
+    "so_a_solta_responde": {
+     "itens": 4,
+     "inferidos": 4,
+     "acertos": 4,
+     "precisao": 1.0,
+     "cobertura": 1.0
+    }
+   },
+   "sem o nome": {
+    "exata": {
+     "itens": 2659,
+     "inferidos": 3,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 0.0011
+    },
+    "solta": {
      "itens": 2659,
      "inferidos": 43,
      "acertos": 0,
      "precisao": 0.0,
      "cobertura": 0.0162
+    },
+    "so_a_solta_responde": {
+     "itens": 40,
+     "inferidos": 40,
+     "acertos": 0,
+     "precisao": 0.0,
+     "cobertura": 1.0
     }
    }
   },
@@ -648,21 +1188,25 @@
      "visto_no_treino": {
       "compras": 61,
       "itens": 643,
-      "inferidos": 642,
+      "inferidos": 643,
       "acertos": 642,
-      "precisao": 1.0,
-      "cobertura": 0.9984
+      "precisao": 0.9984,
+      "cobertura": 1.0,
+      "ic95_da_precisao": [
+       0.994,
+       1.0
+      ]
      },
      "novo": {
       "compras": 118,
       "itens": 2016,
-      "inferidos": 1593,
-      "acertos": 1584,
-      "precisao": 0.9944,
-      "cobertura": 0.7902,
+      "inferidos": 1895,
+      "acertos": 1891,
+      "precisao": 0.9979,
+      "cobertura": 0.94,
       "ic95_da_precisao": [
-       0.9902,
-       0.9983
+       0.995,
+       1.0
       ]
      }
     },
@@ -670,25 +1214,25 @@
      "visto_no_treino": {
       "compras": 99,
       "itens": 1940,
-      "inferidos": 1734,
-      "acertos": 1732,
-      "precisao": 0.9988,
-      "cobertura": 0.8938,
+      "inferidos": 1872,
+      "acertos": 1869,
+      "precisao": 0.9984,
+      "cobertura": 0.9649,
       "ic95_da_precisao": [
-       0.9967,
+       0.9946,
        1.0
       ]
      },
      "novo": {
       "compras": 84,
       "itens": 719,
-      "inferidos": 501,
-      "acertos": 494,
-      "precisao": 0.986,
-      "cobertura": 0.6968,
+      "inferidos": 666,
+      "acertos": 664,
+      "precisao": 0.997,
+      "cobertura": 0.9263,
       "ic95_da_precisao": [
-       0.9719,
-       0.9977
+       0.992,
+       1.0
       ]
      }
     },
@@ -696,21 +1240,25 @@
      "visto_no_treino": {
       "compras": 41,
       "itens": 676,
-      "inferidos": 576,
-      "acertos": 576,
-      "precisao": 1.0,
-      "cobertura": 0.8521
+      "inferidos": 632,
+      "acertos": 631,
+      "precisao": 0.9984,
+      "cobertura": 0.9349,
+      "ic95_da_precisao": [
+       0.9952,
+       1.0
+      ]
      },
      "novo": {
       "compras": 85,
       "itens": 1983,
-      "inferidos": 1659,
-      "acertos": 1650,
-      "precisao": 0.9946,
-      "cobertura": 0.8366,
+      "inferidos": 1906,
+      "acertos": 1902,
+      "precisao": 0.9979,
+      "cobertura": 0.9612,
       "ic95_da_precisao": [
-       0.9903,
-       0.9984
+       0.994,
+       1.0
       ]
      }
     }
@@ -720,25 +1268,25 @@
      "visto_no_treino": {
       "compras": 61,
       "itens": 643,
-      "inferidos": 579,
-      "acertos": 572,
-      "precisao": 0.9879,
-      "cobertura": 0.9005,
+      "inferidos": 618,
+      "acertos": 617,
+      "precisao": 0.9984,
+      "cobertura": 0.9611,
       "ic95_da_precisao": [
-       0.9806,
-       0.9959
+       0.9945,
+       1.0
       ]
      },
      "novo": {
       "compras": 118,
       "itens": 2016,
-      "inferidos": 564,
-      "acertos": 504,
-      "precisao": 0.8936,
-      "cobertura": 0.2798,
+      "inferidos": 837,
+      "acertos": 764,
+      "precisao": 0.9128,
+      "cobertura": 0.4152,
       "ic95_da_precisao": [
-       0.8546,
-       0.9256
+       0.878,
+       0.9407
       ]
      }
     },
@@ -746,25 +1294,25 @@
      "visto_no_treino": {
       "compras": 99,
       "itens": 1940,
-      "inferidos": 1016,
-      "acertos": 972,
-      "precisao": 0.9567,
-      "cobertura": 0.5237,
+      "inferidos": 1286,
+      "acertos": 1247,
+      "precisao": 0.9697,
+      "cobertura": 0.6629,
       "ic95_da_precisao": [
-       0.9396,
-       0.9714
+       0.9554,
+       0.9813
       ]
      },
      "novo": {
       "compras": 84,
       "itens": 719,
-      "inferidos": 127,
-      "acertos": 104,
-      "precisao": 0.8189,
-      "cobertura": 0.1766,
+      "inferidos": 169,
+      "acertos": 134,
+      "precisao": 0.7929,
+      "cobertura": 0.235,
       "ic95_da_precisao": [
-       0.6173,
-       0.9091
+       0.5842,
+       0.8958
       ]
      }
     },
@@ -772,25 +1320,25 @@
      "visto_no_treino": {
       "compras": 41,
       "itens": 676,
-      "inferidos": 312,
-      "acertos": 295,
-      "precisao": 0.9455,
-      "cobertura": 0.4615,
+      "inferidos": 393,
+      "acertos": 371,
+      "precisao": 0.944,
+      "cobertura": 0.5814,
       "ic95_da_precisao": [
-       0.9091,
-       0.9722
+       0.8922,
+       0.9755
       ]
      },
      "novo": {
       "compras": 85,
       "itens": 1983,
-      "inferidos": 831,
-      "acertos": 781,
-      "precisao": 0.9398,
-      "cobertura": 0.4191,
+      "inferidos": 1062,
+      "acertos": 1010,
+      "precisao": 0.951,
+      "cobertura": 0.5356,
       "ic95_da_precisao": [
-       0.913,
-       0.9611
+       0.9287,
+       0.9705
       ]
      }
     }
@@ -801,1768 +1349,1768 @@
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2440,
+     "acertos": 2427,
+     "precisao": 0.9947,
+     "cobertura": 0.9176
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2440,
+     "acertos": 2427,
+     "precisao": 0.9947,
+     "cobertura": 0.9176
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2440,
+     "acertos": 2427,
+     "precisao": 0.9947,
+     "cobertura": 0.9176
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2440,
+     "acertos": 2427,
+     "precisao": 0.9947,
+     "cobertura": 0.9176
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2440,
+     "acertos": 2427,
+     "precisao": 0.9947,
+     "cobertura": 0.9176
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.01,
-     "inferidos": 2429,
-     "acertos": 2423,
-     "precisao": 0.9975,
-     "cobertura": 0.9135
+     "inferidos": 2439,
+     "acertos": 2426,
+     "precisao": 0.9947,
+     "cobertura": 0.9173
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.01,
-     "inferidos": 2427,
-     "acertos": 2421,
-     "precisao": 0.9975,
-     "cobertura": 0.9127
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.01,
-     "inferidos": 2427,
-     "acertos": 2421,
-     "precisao": 0.9975,
-     "cobertura": 0.9127
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.01,
-     "inferidos": 2423,
-     "acertos": 2417,
-     "precisao": 0.9975,
-     "cobertura": 0.9112
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.01,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2436,
+     "acertos": 2425,
+     "precisao": 0.9955,
+     "cobertura": 0.9161
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.01,
-     "inferidos": 2409,
-     "acertos": 2405,
-     "precisao": 0.9983,
-     "cobertura": 0.906
+     "inferidos": 2436,
+     "acertos": 2425,
+     "precisao": 0.9955,
+     "cobertura": 0.9161
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.01,
-     "inferidos": 2396,
-     "acertos": 2392,
-     "precisao": 0.9983,
-     "cobertura": 0.9011
+     "inferidos": 2433,
+     "acertos": 2422,
+     "precisao": 0.9955,
+     "cobertura": 0.915
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.01,
-     "inferidos": 2388,
-     "acertos": 2384,
-     "precisao": 0.9983,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.75,
-     "margem_minima": 0.01,
-     "inferidos": 2382,
-     "acertos": 2378,
-     "precisao": 0.9983,
-     "cobertura": 0.8958
-    },
-    {
-     "confianca_minima": 0.8,
-     "margem_minima": 0.01,
-     "inferidos": 2373,
-     "acertos": 2369,
-     "precisao": 0.9983,
-     "cobertura": 0.8924
-    },
-    {
-     "confianca_minima": 0.85,
-     "margem_minima": 0.01,
-     "inferidos": 2369,
-     "acertos": 2365,
-     "precisao": 0.9983,
-     "cobertura": 0.8909
-    },
-    {
-     "confianca_minima": 0.9,
-     "margem_minima": 0.01,
-     "inferidos": 2361,
-     "acertos": 2357,
-     "precisao": 0.9983,
-     "cobertura": 0.8879
-    },
-    {
-     "confianca_minima": 0.95,
-     "margem_minima": 0.01,
-     "inferidos": 2357,
-     "acertos": 2353,
-     "precisao": 0.9983,
-     "cobertura": 0.8864
-    },
-    {
-     "confianca_minima": 0.1,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.15,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.2,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.25,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.3,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.35,
-     "margem_minima": 0.05,
-     "inferidos": 2425,
-     "acertos": 2421,
-     "precisao": 0.9984,
-     "cobertura": 0.912
-    },
-    {
-     "confianca_minima": 0.4,
-     "margem_minima": 0.05,
-     "inferidos": 2424,
+     "inferidos": 2431,
      "acertos": 2420,
-     "precisao": 0.9983,
-     "cobertura": 0.9116
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
-     "confianca_minima": 0.45,
-     "margem_minima": 0.05,
-     "inferidos": 2424,
+     "confianca_minima": 0.75,
+     "margem_minima": 0.01,
+     "inferidos": 2431,
      "acertos": 2420,
-     "precisao": 0.9983,
-     "cobertura": 0.9116
+     "precisao": 0.9955,
+     "cobertura": 0.9143
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.01,
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.01,
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.01,
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.05,
-     "inferidos": 2420,
-     "acertos": 2416,
-     "precisao": 0.9983,
-     "cobertura": 0.9101
+     "inferidos": 2438,
+     "acertos": 2425,
+     "precisao": 0.9947,
+     "cobertura": 0.9169
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.05,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2436,
+     "acertos": 2425,
+     "precisao": 0.9955,
+     "cobertura": 0.9161
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.05,
-     "inferidos": 2409,
-     "acertos": 2405,
-     "precisao": 0.9983,
-     "cobertura": 0.906
+     "inferidos": 2436,
+     "acertos": 2425,
+     "precisao": 0.9955,
+     "cobertura": 0.9161
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.05,
-     "inferidos": 2396,
-     "acertos": 2392,
-     "precisao": 0.9983,
-     "cobertura": 0.9011
+     "inferidos": 2433,
+     "acertos": 2422,
+     "precisao": 0.9955,
+     "cobertura": 0.915
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.05,
-     "inferidos": 2388,
-     "acertos": 2384,
-     "precisao": 0.9983,
-     "cobertura": 0.8981
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.05,
-     "inferidos": 2382,
-     "acertos": 2378,
-     "precisao": 0.9983,
-     "cobertura": 0.8958
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.05,
-     "inferidos": 2373,
-     "acertos": 2369,
-     "precisao": 0.9983,
-     "cobertura": 0.8924
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.05,
-     "inferidos": 2369,
-     "acertos": 2365,
-     "precisao": 0.9983,
-     "cobertura": 0.8909
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.05,
-     "inferidos": 2361,
-     "acertos": 2357,
-     "precisao": 0.9983,
-     "cobertura": 0.8879
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.05,
-     "inferidos": 2357,
-     "acertos": 2353,
-     "precisao": 0.9983,
-     "cobertura": 0.8864
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     },
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.1,
-     "inferidos": 2414,
-     "acertos": 2410,
-     "precisao": 0.9983,
-     "cobertura": 0.9079
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.1,
-     "inferidos": 2410,
-     "acertos": 2406,
-     "precisao": 0.9983,
-     "cobertura": 0.9064
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.1,
-     "inferidos": 2405,
-     "acertos": 2401,
-     "precisao": 0.9983,
-     "cobertura": 0.9045
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.1,
-     "inferidos": 2400,
-     "acertos": 2396,
-     "precisao": 0.9983,
-     "cobertura": 0.9026
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.1,
-     "inferidos": 2387,
-     "acertos": 2383,
-     "precisao": 0.9983,
-     "cobertura": 0.8977
+     "inferidos": 2432,
+     "acertos": 2421,
+     "precisao": 0.9955,
+     "cobertura": 0.9146
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.1,
-     "inferidos": 2379,
-     "acertos": 2375,
-     "precisao": 0.9983,
-     "cobertura": 0.8947
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.1,
-     "inferidos": 2373,
-     "acertos": 2369,
-     "precisao": 0.9983,
-     "cobertura": 0.8924
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.1,
-     "inferidos": 2364,
-     "acertos": 2360,
-     "precisao": 0.9983,
-     "cobertura": 0.8891
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.1,
-     "inferidos": 2360,
-     "acertos": 2356,
-     "precisao": 0.9983,
-     "cobertura": 0.8876
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.1,
-     "inferidos": 2352,
-     "acertos": 2348,
-     "precisao": 0.9983,
-     "cobertura": 0.8845
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.1,
-     "inferidos": 2348,
-     "acertos": 2344,
-     "precisao": 0.9983,
-     "cobertura": 0.883
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     },
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.2,
-     "inferidos": 2192,
-     "acertos": 2189,
-     "precisao": 0.9986,
-     "cobertura": 0.8244
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.2,
-     "inferidos": 2190,
-     "acertos": 2187,
-     "precisao": 0.9986,
-     "cobertura": 0.8236
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.2,
-     "inferidos": 2188,
-     "acertos": 2185,
-     "precisao": 0.9986,
-     "cobertura": 0.8229
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.2,
-     "inferidos": 2187,
-     "acertos": 2184,
-     "precisao": 0.9986,
-     "cobertura": 0.8225
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.2,
-     "inferidos": 2175,
-     "acertos": 2172,
-     "precisao": 0.9986,
-     "cobertura": 0.818
+     "inferidos": 2431,
+     "acertos": 2420,
+     "precisao": 0.9955,
+     "cobertura": 0.9143
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.2,
-     "inferidos": 2170,
-     "acertos": 2167,
-     "precisao": 0.9986,
-     "cobertura": 0.8161
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.2,
-     "inferidos": 2166,
-     "acertos": 2163,
-     "precisao": 0.9986,
-     "cobertura": 0.8146
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.2,
-     "inferidos": 2157,
-     "acertos": 2154,
-     "precisao": 0.9986,
-     "cobertura": 0.8112
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.2,
-     "inferidos": 2153,
-     "acertos": 2150,
-     "precisao": 0.9986,
-     "cobertura": 0.8097
+     "inferidos": 2430,
+     "acertos": 2419,
+     "precisao": 0.9955,
+     "cobertura": 0.9139
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.2,
-     "inferidos": 2145,
-     "acertos": 2142,
-     "precisao": 0.9986,
-     "cobertura": 0.8067
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.2,
-     "inferidos": 2141,
-     "acertos": 2138,
-     "precisao": 0.9986,
-     "cobertura": 0.8052
+     "inferidos": 2429,
+     "acertos": 2418,
+     "precisao": 0.9955,
+     "cobertura": 0.9135
     }
    ],
    "texto longo": [
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.01,
-     "inferidos": 2559,
-     "acertos": 2526,
-     "precisao": 0.9871,
-     "cobertura": 0.9624
+     "inferidos": 2612,
+     "acertos": 2568,
+     "precisao": 0.9832,
+     "cobertura": 0.9823
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.01,
-     "inferidos": 2559,
-     "acertos": 2526,
-     "precisao": 0.9871,
-     "cobertura": 0.9624
+     "inferidos": 2612,
+     "acertos": 2568,
+     "precisao": 0.9832,
+     "cobertura": 0.9823
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.01,
-     "inferidos": 2559,
-     "acertos": 2526,
-     "precisao": 0.9871,
-     "cobertura": 0.9624
+     "inferidos": 2612,
+     "acertos": 2568,
+     "precisao": 0.9832,
+     "cobertura": 0.9823
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.01,
-     "inferidos": 2559,
-     "acertos": 2526,
-     "precisao": 0.9871,
-     "cobertura": 0.9624
+     "inferidos": 2611,
+     "acertos": 2568,
+     "precisao": 0.9835,
+     "cobertura": 0.9819
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.01,
-     "inferidos": 2555,
-     "acertos": 2522,
-     "precisao": 0.9871,
-     "cobertura": 0.9609
+     "inferidos": 2610,
+     "acertos": 2568,
+     "precisao": 0.9839,
+     "cobertura": 0.9816
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.01,
-     "inferidos": 2547,
-     "acertos": 2514,
-     "precisao": 0.987,
-     "cobertura": 0.9579
+     "inferidos": 2597,
+     "acertos": 2568,
+     "precisao": 0.9888,
+     "cobertura": 0.9767
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.01,
-     "inferidos": 2541,
-     "acertos": 2509,
-     "precisao": 0.9874,
-     "cobertura": 0.9556
+     "inferidos": 2585,
+     "acertos": 2559,
+     "precisao": 0.9899,
+     "cobertura": 0.9722
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.01,
-     "inferidos": 2520,
-     "acertos": 2490,
-     "precisao": 0.9881,
-     "cobertura": 0.9477
+     "inferidos": 2569,
+     "acertos": 2548,
+     "precisao": 0.9918,
+     "cobertura": 0.9662
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.01,
-     "inferidos": 2473,
-     "acertos": 2445,
-     "precisao": 0.9887,
-     "cobertura": 0.93
+     "inferidos": 2553,
+     "acertos": 2540,
+     "precisao": 0.9949,
+     "cobertura": 0.9601
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.01,
-     "inferidos": 2321,
-     "acertos": 2298,
-     "precisao": 0.9901,
-     "cobertura": 0.8729
+     "inferidos": 2540,
+     "acertos": 2532,
+     "precisao": 0.9969,
+     "cobertura": 0.9552
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.01,
-     "inferidos": 2117,
-     "acertos": 2099,
-     "precisao": 0.9915,
-     "cobertura": 0.7962
+     "inferidos": 2525,
+     "acertos": 2519,
+     "precisao": 0.9976,
+     "cobertura": 0.9496
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.01,
-     "inferidos": 1880,
-     "acertos": 1864,
-     "precisao": 0.9915,
-     "cobertura": 0.707
+     "inferidos": 2516,
+     "acertos": 2512,
+     "precisao": 0.9984,
+     "cobertura": 0.9462
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.01,
-     "inferidos": 1631,
-     "acertos": 1625,
-     "precisao": 0.9963,
-     "cobertura": 0.6134
+     "inferidos": 2503,
+     "acertos": 2499,
+     "precisao": 0.9984,
+     "cobertura": 0.9413
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.01,
-     "inferidos": 1338,
-     "acertos": 1333,
-     "precisao": 0.9963,
-     "cobertura": 0.5032
+     "inferidos": 2493,
+     "acertos": 2489,
+     "precisao": 0.9984,
+     "cobertura": 0.9376
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.01,
-     "inferidos": 1154,
-     "acertos": 1151,
-     "precisao": 0.9974,
-     "cobertura": 0.434
+     "inferidos": 2487,
+     "acertos": 2483,
+     "precisao": 0.9984,
+     "cobertura": 0.9353
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.01,
-     "inferidos": 963,
-     "acertos": 962,
-     "precisao": 0.999,
-     "cobertura": 0.3622
+     "inferidos": 2480,
+     "acertos": 2476,
+     "precisao": 0.9984,
+     "cobertura": 0.9327
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.01,
-     "inferidos": 785,
-     "acertos": 785,
-     "precisao": 1.0,
-     "cobertura": 0.2952
+     "inferidos": 2477,
+     "acertos": 2473,
+     "precisao": 0.9984,
+     "cobertura": 0.9316
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.01,
-     "inferidos": 622,
-     "acertos": 622,
-     "precisao": 1.0,
-     "cobertura": 0.2339
+     "inferidos": 2476,
+     "acertos": 2472,
+     "precisao": 0.9984,
+     "cobertura": 0.9312
     },
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2586,
+     "acertos": 2555,
+     "precisao": 0.988,
+     "cobertura": 0.9725
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2586,
+     "acertos": 2555,
+     "precisao": 0.988,
+     "cobertura": 0.9725
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2586,
+     "acertos": 2555,
+     "precisao": 0.988,
+     "cobertura": 0.9725
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2586,
+     "acertos": 2555,
+     "precisao": 0.988,
+     "cobertura": 0.9725
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2586,
+     "acertos": 2555,
+     "precisao": 0.988,
+     "cobertura": 0.9725
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.05,
-     "inferidos": 2503,
-     "acertos": 2477,
-     "precisao": 0.9896,
-     "cobertura": 0.9413
+     "inferidos": 2575,
+     "acertos": 2555,
+     "precisao": 0.9922,
+     "cobertura": 0.9684
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.05,
-     "inferidos": 2499,
+     "inferidos": 2564,
+     "acertos": 2546,
+     "precisao": 0.993,
+     "cobertura": 0.9643
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 2560,
+     "acertos": 2542,
+     "precisao": 0.993,
+     "cobertura": 0.9628
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.05,
+     "inferidos": 2548,
+     "acertos": 2537,
+     "precisao": 0.9957,
+     "cobertura": 0.9583
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "inferidos": 2535,
+     "acertos": 2529,
+     "precisao": 0.9976,
+     "cobertura": 0.9534
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.05,
+     "inferidos": 2522,
+     "acertos": 2517,
+     "precisao": 0.998,
+     "cobertura": 0.9485
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.05,
+     "inferidos": 2515,
+     "acertos": 2511,
+     "precisao": 0.9984,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.05,
+     "inferidos": 2502,
+     "acertos": 2498,
+     "precisao": 0.9984,
+     "cobertura": 0.941
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.05,
+     "inferidos": 2492,
+     "acertos": 2488,
+     "precisao": 0.9984,
+     "cobertura": 0.9372
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.05,
+     "inferidos": 2487,
+     "acertos": 2483,
+     "precisao": 0.9984,
+     "cobertura": 0.9353
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.05,
+     "inferidos": 2480,
+     "acertos": 2476,
+     "precisao": 0.9984,
+     "cobertura": 0.9327
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.05,
+     "inferidos": 2477,
      "acertos": 2473,
-     "precisao": 0.9896,
+     "precisao": 0.9984,
+     "cobertura": 0.9316
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.05,
+     "inferidos": 2476,
+     "acertos": 2472,
+     "precisao": 0.9984,
+     "cobertura": 0.9312
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.1,
+     "inferidos": 2558,
+     "acertos": 2546,
+     "precisao": 0.9953,
+     "cobertura": 0.962
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.1,
+     "inferidos": 2550,
+     "acertos": 2538,
+     "precisao": 0.9953,
+     "cobertura": 0.959
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.1,
+     "inferidos": 2548,
+     "acertos": 2536,
+     "precisao": 0.9953,
+     "cobertura": 0.9583
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.1,
+     "inferidos": 2538,
+     "acertos": 2533,
+     "precisao": 0.998,
+     "cobertura": 0.9545
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.1,
+     "inferidos": 2530,
+     "acertos": 2525,
+     "precisao": 0.998,
+     "cobertura": 0.9515
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.1,
+     "inferidos": 2518,
+     "acertos": 2513,
+     "precisao": 0.998,
+     "cobertura": 0.947
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.1,
+     "inferidos": 2512,
+     "acertos": 2508,
+     "precisao": 0.9984,
+     "cobertura": 0.9447
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.1,
+     "inferidos": 2499,
+     "acertos": 2495,
+     "precisao": 0.9984,
      "cobertura": 0.9398
     },
     {
-     "confianca_minima": 0.45,
-     "margem_minima": 0.05,
-     "inferidos": 2481,
-     "acertos": 2456,
-     "precisao": 0.9899,
-     "cobertura": 0.9331
-    },
-    {
-     "confianca_minima": 0.5,
-     "margem_minima": 0.05,
-     "inferidos": 2441,
-     "acertos": 2418,
-     "precisao": 0.9906,
-     "cobertura": 0.918
-    },
-    {
-     "confianca_minima": 0.55,
-     "margem_minima": 0.05,
-     "inferidos": 2303,
-     "acertos": 2284,
-     "precisao": 0.9917,
-     "cobertura": 0.8661
-    },
-    {
-     "confianca_minima": 0.6,
-     "margem_minima": 0.05,
-     "inferidos": 2109,
-     "acertos": 2093,
-     "precisao": 0.9924,
-     "cobertura": 0.7932
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.05,
-     "inferidos": 1874,
-     "acertos": 1859,
-     "precisao": 0.992,
-     "cobertura": 0.7048
-    },
-    {
-     "confianca_minima": 0.7,
-     "margem_minima": 0.05,
-     "inferidos": 1629,
-     "acertos": 1624,
-     "precisao": 0.9969,
-     "cobertura": 0.6126
-    },
-    {
-     "confianca_minima": 0.75,
-     "margem_minima": 0.05,
-     "inferidos": 1337,
-     "acertos": 1333,
-     "precisao": 0.997,
-     "cobertura": 0.5028
-    },
-    {
-     "confianca_minima": 0.8,
-     "margem_minima": 0.05,
-     "inferidos": 1153,
-     "acertos": 1151,
-     "precisao": 0.9983,
-     "cobertura": 0.4336
-    },
-    {
-     "confianca_minima": 0.85,
-     "margem_minima": 0.05,
-     "inferidos": 962,
-     "acertos": 962,
-     "precisao": 1.0,
-     "cobertura": 0.3618
-    },
-    {
-     "confianca_minima": 0.9,
-     "margem_minima": 0.05,
-     "inferidos": 785,
-     "acertos": 785,
-     "precisao": 1.0,
-     "cobertura": 0.2952
-    },
-    {
-     "confianca_minima": 0.95,
-     "margem_minima": 0.05,
-     "inferidos": 622,
-     "acertos": 622,
-     "precisao": 1.0,
-     "cobertura": 0.2339
-    },
-    {
-     "confianca_minima": 0.1,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.15,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.2,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.25,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.3,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.35,
-     "margem_minima": 0.1,
-     "inferidos": 2388,
-     "acertos": 2378,
-     "precisao": 0.9958,
-     "cobertura": 0.8981
-    },
-    {
-     "confianca_minima": 0.4,
-     "margem_minima": 0.1,
-     "inferidos": 2387,
-     "acertos": 2377,
-     "precisao": 0.9958,
-     "cobertura": 0.8977
-    },
-    {
-     "confianca_minima": 0.45,
-     "margem_minima": 0.1,
-     "inferidos": 2374,
-     "acertos": 2364,
-     "precisao": 0.9958,
-     "cobertura": 0.8928
-    },
-    {
-     "confianca_minima": 0.5,
-     "margem_minima": 0.1,
-     "inferidos": 2344,
-     "acertos": 2334,
-     "precisao": 0.9957,
-     "cobertura": 0.8815
-    },
-    {
-     "confianca_minima": 0.55,
-     "margem_minima": 0.1,
-     "inferidos": 2235,
-     "acertos": 2226,
-     "precisao": 0.996,
-     "cobertura": 0.8405
-    },
-    {
-     "confianca_minima": 0.6,
-     "margem_minima": 0.1,
-     "inferidos": 2063,
-     "acertos": 2056,
-     "precisao": 0.9966,
-     "cobertura": 0.7759
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.1,
-     "inferidos": 1842,
-     "acertos": 1836,
-     "precisao": 0.9967,
-     "cobertura": 0.6927
-    },
-    {
-     "confianca_minima": 0.7,
-     "margem_minima": 0.1,
-     "inferidos": 1616,
-     "acertos": 1612,
-     "precisao": 0.9975,
-     "cobertura": 0.6077
-    },
-    {
      "confianca_minima": 0.75,
      "margem_minima": 0.1,
-     "inferidos": 1330,
-     "acertos": 1327,
-     "precisao": 0.9977,
-     "cobertura": 0.5002
-    },
-    {
-     "confianca_minima": 0.8,
-     "margem_minima": 0.1,
-     "inferidos": 1147,
-     "acertos": 1145,
-     "precisao": 0.9983,
-     "cobertura": 0.4314
-    },
-    {
-     "confianca_minima": 0.85,
-     "margem_minima": 0.1,
-     "inferidos": 961,
-     "acertos": 961,
-     "precisao": 1.0,
-     "cobertura": 0.3614
-    },
-    {
-     "confianca_minima": 0.9,
-     "margem_minima": 0.1,
-     "inferidos": 785,
-     "acertos": 785,
-     "precisao": 1.0,
-     "cobertura": 0.2952
-    },
-    {
-     "confianca_minima": 0.95,
-     "margem_minima": 0.1,
-     "inferidos": 622,
-     "acertos": 622,
-     "precisao": 1.0,
-     "cobertura": 0.2339
-    },
-    {
-     "confianca_minima": 0.1,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.15,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.2,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.25,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.3,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.35,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.4,
-     "margem_minima": 0.2,
-     "inferidos": 2017,
-     "acertos": 2015,
-     "precisao": 0.999,
-     "cobertura": 0.7586
-    },
-    {
-     "confianca_minima": 0.45,
-     "margem_minima": 0.2,
-     "inferidos": 2016,
-     "acertos": 2014,
-     "precisao": 0.999,
-     "cobertura": 0.7582
-    },
-    {
-     "confianca_minima": 0.5,
-     "margem_minima": 0.2,
-     "inferidos": 2005,
-     "acertos": 2003,
-     "precisao": 0.999,
-     "cobertura": 0.754
-    },
-    {
-     "confianca_minima": 0.55,
-     "margem_minima": 0.2,
-     "inferidos": 1955,
-     "acertos": 1953,
-     "precisao": 0.999,
-     "cobertura": 0.7352
-    },
-    {
-     "confianca_minima": 0.6,
-     "margem_minima": 0.2,
-     "inferidos": 1870,
-     "acertos": 1868,
-     "precisao": 0.9989,
-     "cobertura": 0.7033
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.2,
-     "inferidos": 1721,
-     "acertos": 1719,
-     "precisao": 0.9988,
-     "cobertura": 0.6472
-    },
-    {
-     "confianca_minima": 0.7,
-     "margem_minima": 0.2,
-     "inferidos": 1544,
-     "acertos": 1542,
-     "precisao": 0.9987,
-     "cobertura": 0.5807
-    },
-    {
-     "confianca_minima": 0.75,
-     "margem_minima": 0.2,
-     "inferidos": 1289,
-     "acertos": 1287,
+     "inferidos": 2490,
+     "acertos": 2486,
      "precisao": 0.9984,
-     "cobertura": 0.4848
+     "cobertura": 0.9364
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.1,
+     "inferidos": 2487,
+     "acertos": 2483,
+     "precisao": 0.9984,
+     "cobertura": 0.9353
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.1,
+     "inferidos": 2480,
+     "acertos": 2476,
+     "precisao": 0.9984,
+     "cobertura": 0.9327
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.1,
+     "inferidos": 2477,
+     "acertos": 2473,
+     "precisao": 0.9984,
+     "cobertura": 0.9316
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.1,
+     "inferidos": 2476,
+     "acertos": 2472,
+     "precisao": 0.9984,
+     "cobertura": 0.9312
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.2,
+     "inferidos": 2515,
+     "acertos": 2510,
+     "precisao": 0.998,
+     "cobertura": 0.9458
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.2,
+     "inferidos": 2512,
+     "acertos": 2507,
+     "precisao": 0.998,
+     "cobertura": 0.9447
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "inferidos": 2504,
+     "acertos": 2499,
+     "precisao": 0.998,
+     "cobertura": 0.9417
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.2,
+     "inferidos": 2500,
+     "acertos": 2496,
+     "precisao": 0.9984,
+     "cobertura": 0.9402
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.2,
+     "inferidos": 2492,
+     "acertos": 2488,
+     "precisao": 0.9984,
+     "cobertura": 0.9372
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.2,
+     "inferidos": 2488,
+     "acertos": 2484,
+     "precisao": 0.9984,
+     "cobertura": 0.9357
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.2,
-     "inferidos": 1120,
-     "acertos": 1118,
-     "precisao": 0.9982,
-     "cobertura": 0.4212
+     "inferidos": 2485,
+     "acertos": 2481,
+     "precisao": 0.9984,
+     "cobertura": 0.9346
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.2,
-     "inferidos": 942,
-     "acertos": 942,
-     "precisao": 1.0,
-     "cobertura": 0.3543
+     "inferidos": 2478,
+     "acertos": 2474,
+     "precisao": 0.9984,
+     "cobertura": 0.9319
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.2,
-     "inferidos": 769,
-     "acertos": 769,
-     "precisao": 1.0,
-     "cobertura": 0.2892
+     "inferidos": 2475,
+     "acertos": 2471,
+     "precisao": 0.9984,
+     "cobertura": 0.9308
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.2,
-     "inferidos": 608,
-     "acertos": 608,
-     "precisao": 1.0,
-     "cobertura": 0.2287
+     "inferidos": 2474,
+     "acertos": 2470,
+     "precisao": 0.9984,
+     "cobertura": 0.9304
     }
    ],
    "sem o nome": [
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.01,
-     "inferidos": 2445,
-     "acertos": 1738,
-     "precisao": 0.7108,
-     "cobertura": 0.9195
+     "inferidos": 2500,
+     "acertos": 1805,
+     "precisao": 0.722,
+     "cobertura": 0.9402
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.01,
+     "inferidos": 2500,
+     "acertos": 1805,
+     "precisao": 0.722,
+     "cobertura": 0.9402
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.01,
+     "inferidos": 2491,
+     "acertos": 1804,
+     "precisao": 0.7242,
+     "cobertura": 0.9368
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.01,
      "inferidos": 2443,
-     "acertos": 1738,
-     "precisao": 0.7114,
+     "acertos": 1802,
+     "precisao": 0.7376,
      "cobertura": 0.9188
     },
     {
-     "confianca_minima": 0.2,
-     "margem_minima": 0.01,
-     "inferidos": 2441,
-     "acertos": 1738,
-     "precisao": 0.712,
-     "cobertura": 0.918
-    },
-    {
-     "confianca_minima": 0.25,
-     "margem_minima": 0.01,
-     "inferidos": 2416,
-     "acertos": 1735,
-     "precisao": 0.7181,
-     "cobertura": 0.9086
-    },
-    {
      "confianca_minima": 0.3,
      "margem_minima": 0.01,
-     "inferidos": 2342,
-     "acertos": 1725,
-     "precisao": 0.7365,
-     "cobertura": 0.8808
+     "inferidos": 2377,
+     "acertos": 1776,
+     "precisao": 0.7472,
+     "cobertura": 0.8939
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.01,
-     "inferidos": 2222,
-     "acertos": 1685,
-     "precisao": 0.7583,
-     "cobertura": 0.8357
+     "inferidos": 2205,
+     "acertos": 1736,
+     "precisao": 0.7873,
+     "cobertura": 0.8293
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.01,
-     "inferidos": 2027,
-     "acertos": 1602,
-     "precisao": 0.7903,
-     "cobertura": 0.7623
+     "inferidos": 2012,
+     "acertos": 1656,
+     "precisao": 0.8231,
+     "cobertura": 0.7567
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.01,
-     "inferidos": 1774,
-     "acertos": 1476,
-     "precisao": 0.832,
-     "cobertura": 0.6672
+     "inferidos": 1807,
+     "acertos": 1564,
+     "precisao": 0.8655,
+     "cobertura": 0.6796
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.01,
-     "inferidos": 1508,
-     "acertos": 1323,
-     "precisao": 0.8773,
-     "cobertura": 0.5671
+     "inferidos": 1624,
+     "acertos": 1459,
+     "precisao": 0.8984,
+     "cobertura": 0.6108
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.01,
-     "inferidos": 1290,
-     "acertos": 1165,
-     "precisao": 0.9031,
-     "cobertura": 0.4851
+     "inferidos": 1408,
+     "acertos": 1308,
+     "precisao": 0.929,
+     "cobertura": 0.5295
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.01,
-     "inferidos": 1084,
-     "acertos": 1005,
+     "inferidos": 1237,
+     "acertos": 1173,
+     "precisao": 0.9483,
+     "cobertura": 0.4652
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.01,
+     "inferidos": 1052,
+     "acertos": 1019,
+     "precisao": 0.9686,
+     "cobertura": 0.3956
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.01,
+     "inferidos": 838,
+     "acertos": 818,
+     "precisao": 0.9761,
+     "cobertura": 0.3152
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.01,
+     "inferidos": 701,
+     "acertos": 691,
+     "precisao": 0.9857,
+     "cobertura": 0.2636
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.01,
+     "inferidos": 582,
+     "acertos": 576,
+     "precisao": 0.9897,
+     "cobertura": 0.2189
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.01,
+     "inferidos": 402,
+     "acertos": 398,
+     "precisao": 0.99,
+     "cobertura": 0.1512
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.01,
+     "inferidos": 205,
+     "acertos": 202,
+     "precisao": 0.9854,
+     "cobertura": 0.0771
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.01,
+     "inferidos": 39,
+     "acertos": 36,
+     "precisao": 0.9231,
+     "cobertura": 0.0147
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.05,
+     "inferidos": 2016,
+     "acertos": 1687,
+     "precisao": 0.8368,
+     "cobertura": 0.7582
+    },
+    {
+     "confianca_minima": 0.15,
+     "margem_minima": 0.05,
+     "inferidos": 2016,
+     "acertos": 1687,
+     "precisao": 0.8368,
+     "cobertura": 0.7582
+    },
+    {
+     "confianca_minima": 0.2,
+     "margem_minima": 0.05,
+     "inferidos": 2016,
+     "acertos": 1687,
+     "precisao": 0.8368,
+     "cobertura": 0.7582
+    },
+    {
+     "confianca_minima": 0.25,
+     "margem_minima": 0.05,
+     "inferidos": 2016,
+     "acertos": 1687,
+     "precisao": 0.8368,
+     "cobertura": 0.7582
+    },
+    {
+     "confianca_minima": 0.3,
+     "margem_minima": 0.05,
+     "inferidos": 1998,
+     "acertos": 1676,
+     "precisao": 0.8388,
+     "cobertura": 0.7514
+    },
+    {
+     "confianca_minima": 0.35,
+     "margem_minima": 0.05,
+     "inferidos": 1919,
+     "acertos": 1657,
+     "precisao": 0.8635,
+     "cobertura": 0.7217
+    },
+    {
+     "confianca_minima": 0.4,
+     "margem_minima": 0.05,
+     "inferidos": 1823,
+     "acertos": 1604,
+     "precisao": 0.8799,
+     "cobertura": 0.6856
+    },
+    {
+     "confianca_minima": 0.45,
+     "margem_minima": 0.05,
+     "inferidos": 1701,
+     "acertos": 1539,
+     "precisao": 0.9048,
+     "cobertura": 0.6397
+    },
+    {
+     "confianca_minima": 0.5,
+     "margem_minima": 0.05,
+     "inferidos": 1573,
+     "acertos": 1448,
+     "precisao": 0.9205,
+     "cobertura": 0.5916
+    },
+    {
+     "confianca_minima": 0.55,
+     "margem_minima": 0.05,
+     "inferidos": 1380,
+     "acertos": 1302,
+     "precisao": 0.9435,
+     "cobertura": 0.519
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.05,
+     "inferidos": 1222,
+     "acertos": 1172,
+     "precisao": 0.9591,
+     "cobertura": 0.4596
+    },
+    {
+     "confianca_minima": 0.65,
+     "margem_minima": 0.05,
+     "inferidos": 1042,
+     "acertos": 1018,
+     "precisao": 0.977,
+     "cobertura": 0.3919
+    },
+    {
+     "confianca_minima": 0.7,
+     "margem_minima": 0.05,
+     "inferidos": 831,
+     "acertos": 818,
+     "precisao": 0.9844,
+     "cobertura": 0.3125
+    },
+    {
+     "confianca_minima": 0.75,
+     "margem_minima": 0.05,
+     "inferidos": 699,
+     "acertos": 691,
+     "precisao": 0.9886,
+     "cobertura": 0.2629
+    },
+    {
+     "confianca_minima": 0.8,
+     "margem_minima": 0.05,
+     "inferidos": 581,
+     "acertos": 576,
+     "precisao": 0.9914,
+     "cobertura": 0.2185
+    },
+    {
+     "confianca_minima": 0.85,
+     "margem_minima": 0.05,
+     "inferidos": 402,
+     "acertos": 398,
+     "precisao": 0.99,
+     "cobertura": 0.1512
+    },
+    {
+     "confianca_minima": 0.9,
+     "margem_minima": 0.05,
+     "inferidos": 205,
+     "acertos": 202,
+     "precisao": 0.9854,
+     "cobertura": 0.0771
+    },
+    {
+     "confianca_minima": 0.95,
+     "margem_minima": 0.05,
+     "inferidos": 39,
+     "acertos": 36,
+     "precisao": 0.9231,
+     "cobertura": 0.0147
+    },
+    {
+     "confianca_minima": 0.1,
+     "margem_minima": 0.1,
+     "inferidos": 1645,
+     "acertos": 1525,
      "precisao": 0.9271,
-     "cobertura": 0.4077
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.01,
-     "inferidos": 797,
-     "acertos": 761,
-     "precisao": 0.9548,
-     "cobertura": 0.2997
-    },
-    {
-     "confianca_minima": 0.7,
-     "margem_minima": 0.01,
-     "inferidos": 620,
-     "acertos": 600,
-     "precisao": 0.9677,
-     "cobertura": 0.2332
-    },
-    {
-     "confianca_minima": 0.75,
-     "margem_minima": 0.01,
-     "inferidos": 456,
-     "acertos": 451,
-     "precisao": 0.989,
-     "cobertura": 0.1715
-    },
-    {
-     "confianca_minima": 0.8,
-     "margem_minima": 0.01,
-     "inferidos": 258,
-     "acertos": 256,
-     "precisao": 0.9922,
-     "cobertura": 0.097
-    },
-    {
-     "confianca_minima": 0.85,
-     "margem_minima": 0.01,
-     "inferidos": 103,
-     "acertos": 103,
-     "precisao": 1.0,
-     "cobertura": 0.0387
-    },
-    {
-     "confianca_minima": 0.9,
-     "margem_minima": 0.01,
-     "inferidos": 17,
-     "acertos": 17,
-     "precisao": 1.0,
-     "cobertura": 0.0064
-    },
-    {
-     "confianca_minima": 0.95,
-     "margem_minima": 0.01,
-     "inferidos": 0,
-     "acertos": 0,
-     "precisao": null,
-     "cobertura": 0.0
-    },
-    {
-     "confianca_minima": 0.1,
-     "margem_minima": 0.05,
-     "inferidos": 1947,
-     "acertos": 1560,
-     "precisao": 0.8012,
-     "cobertura": 0.7322
-    },
-    {
-     "confianca_minima": 0.15,
-     "margem_minima": 0.05,
-     "inferidos": 1947,
-     "acertos": 1560,
-     "precisao": 0.8012,
-     "cobertura": 0.7322
-    },
-    {
-     "confianca_minima": 0.2,
-     "margem_minima": 0.05,
-     "inferidos": 1947,
-     "acertos": 1560,
-     "precisao": 0.8012,
-     "cobertura": 0.7322
-    },
-    {
-     "confianca_minima": 0.25,
-     "margem_minima": 0.05,
-     "inferidos": 1946,
-     "acertos": 1559,
-     "precisao": 0.8011,
-     "cobertura": 0.7319
-    },
-    {
-     "confianca_minima": 0.3,
-     "margem_minima": 0.05,
-     "inferidos": 1920,
-     "acertos": 1556,
-     "precisao": 0.8104,
-     "cobertura": 0.7221
-    },
-    {
-     "confianca_minima": 0.35,
-     "margem_minima": 0.05,
-     "inferidos": 1883,
-     "acertos": 1538,
-     "precisao": 0.8168,
-     "cobertura": 0.7082
-    },
-    {
-     "confianca_minima": 0.4,
-     "margem_minima": 0.05,
-     "inferidos": 1758,
-     "acertos": 1484,
-     "precisao": 0.8441,
-     "cobertura": 0.6612
-    },
-    {
-     "confianca_minima": 0.45,
-     "margem_minima": 0.05,
-     "inferidos": 1607,
-     "acertos": 1394,
-     "precisao": 0.8675,
-     "cobertura": 0.6044
-    },
-    {
-     "confianca_minima": 0.5,
-     "margem_minima": 0.05,
-     "inferidos": 1403,
-     "acertos": 1266,
-     "precisao": 0.9024,
-     "cobertura": 0.5276
-    },
-    {
-     "confianca_minima": 0.55,
-     "margem_minima": 0.05,
-     "inferidos": 1227,
-     "acertos": 1129,
-     "precisao": 0.9201,
-     "cobertura": 0.4615
-    },
-    {
-     "confianca_minima": 0.6,
-     "margem_minima": 0.05,
-     "inferidos": 1048,
-     "acertos": 985,
-     "precisao": 0.9399,
-     "cobertura": 0.3941
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.05,
-     "inferidos": 786,
-     "acertos": 754,
-     "precisao": 0.9593,
-     "cobertura": 0.2956
-    },
-    {
-     "confianca_minima": 0.7,
-     "margem_minima": 0.05,
-     "inferidos": 613,
-     "acertos": 595,
-     "precisao": 0.9706,
-     "cobertura": 0.2305
-    },
-    {
-     "confianca_minima": 0.75,
-     "margem_minima": 0.05,
-     "inferidos": 454,
-     "acertos": 449,
-     "precisao": 0.989,
-     "cobertura": 0.1707
-    },
-    {
-     "confianca_minima": 0.8,
-     "margem_minima": 0.05,
-     "inferidos": 258,
-     "acertos": 256,
-     "precisao": 0.9922,
-     "cobertura": 0.097
-    },
-    {
-     "confianca_minima": 0.85,
-     "margem_minima": 0.05,
-     "inferidos": 103,
-     "acertos": 103,
-     "precisao": 1.0,
-     "cobertura": 0.0387
-    },
-    {
-     "confianca_minima": 0.9,
-     "margem_minima": 0.05,
-     "inferidos": 17,
-     "acertos": 17,
-     "precisao": 1.0,
-     "cobertura": 0.0064
-    },
-    {
-     "confianca_minima": 0.95,
-     "margem_minima": 0.05,
-     "inferidos": 0,
-     "acertos": 0,
-     "precisao": null,
-     "cobertura": 0.0
-    },
-    {
-     "confianca_minima": 0.1,
-     "margem_minima": 0.1,
-     "inferidos": 1522,
-     "acertos": 1369,
-     "precisao": 0.8995,
-     "cobertura": 0.5724
+     "cobertura": 0.6187
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.1,
-     "inferidos": 1522,
-     "acertos": 1369,
-     "precisao": 0.8995,
-     "cobertura": 0.5724
+     "inferidos": 1645,
+     "acertos": 1525,
+     "precisao": 0.9271,
+     "cobertura": 0.6187
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.1,
-     "inferidos": 1522,
-     "acertos": 1369,
-     "precisao": 0.8995,
-     "cobertura": 0.5724
+     "inferidos": 1645,
+     "acertos": 1525,
+     "precisao": 0.9271,
+     "cobertura": 0.6187
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.1,
-     "inferidos": 1522,
-     "acertos": 1369,
-     "precisao": 0.8995,
-     "cobertura": 0.5724
+     "inferidos": 1645,
+     "acertos": 1525,
+     "precisao": 0.9271,
+     "cobertura": 0.6187
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.1,
-     "inferidos": 1518,
-     "acertos": 1369,
-     "precisao": 0.9018,
-     "cobertura": 0.5709
+     "inferidos": 1643,
+     "acertos": 1523,
+     "precisao": 0.927,
+     "cobertura": 0.6179
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.1,
-     "inferidos": 1508,
-     "acertos": 1360,
-     "precisao": 0.9019,
-     "cobertura": 0.5671
+     "inferidos": 1638,
+     "acertos": 1520,
+     "precisao": 0.928,
+     "cobertura": 0.616
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.1,
-     "inferidos": 1466,
-     "acertos": 1332,
-     "precisao": 0.9086,
-     "cobertura": 0.5513
+     "inferidos": 1595,
+     "acertos": 1490,
+     "precisao": 0.9342,
+     "cobertura": 0.5998
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.1,
-     "inferidos": 1394,
-     "acertos": 1279,
-     "precisao": 0.9175,
-     "cobertura": 0.5243
+     "inferidos": 1544,
+     "acertos": 1455,
+     "precisao": 0.9424,
+     "cobertura": 0.5807
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.1,
-     "inferidos": 1270,
-     "acertos": 1181,
-     "precisao": 0.9299,
-     "cobertura": 0.4776
+     "inferidos": 1455,
+     "acertos": 1381,
+     "precisao": 0.9491,
+     "cobertura": 0.5472
     },
     {
      "confianca_minima": 0.55,
      "margem_minima": 0.1,
-     "inferidos": 1143,
-     "acertos": 1076,
-     "precisao": 0.9414,
-     "cobertura": 0.4299
+     "inferidos": 1308,
+     "acertos": 1261,
+     "precisao": 0.9641,
+     "cobertura": 0.4919
     },
     {
      "confianca_minima": 0.6,
      "margem_minima": 0.1,
-     "inferidos": 1001,
-     "acertos": 956,
-     "precisao": 0.955,
-     "cobertura": 0.3765
+     "inferidos": 1185,
+     "acertos": 1149,
+     "precisao": 0.9696,
+     "cobertura": 0.4457
     },
     {
      "confianca_minima": 0.65,
      "margem_minima": 0.1,
-     "inferidos": 761,
-     "acertos": 738,
-     "precisao": 0.9698,
-     "cobertura": 0.2862
+     "inferidos": 1024,
+     "acertos": 1006,
+     "precisao": 0.9824,
+     "cobertura": 0.3851
     },
     {
      "confianca_minima": 0.7,
      "margem_minima": 0.1,
-     "inferidos": 601,
-     "acertos": 588,
-     "precisao": 0.9784,
-     "cobertura": 0.226
+     "inferidos": 824,
+     "acertos": 813,
+     "precisao": 0.9867,
+     "cobertura": 0.3099
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.1,
-     "inferidos": 452,
-     "acertos": 448,
-     "precisao": 0.9912,
-     "cobertura": 0.17
+     "inferidos": 694,
+     "acertos": 687,
+     "precisao": 0.9899,
+     "cobertura": 0.261
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.1,
-     "inferidos": 257,
-     "acertos": 255,
-     "precisao": 0.9922,
-     "cobertura": 0.0967
+     "inferidos": 579,
+     "acertos": 574,
+     "precisao": 0.9914,
+     "cobertura": 0.2178
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.1,
-     "inferidos": 103,
-     "acertos": 103,
-     "precisao": 1.0,
-     "cobertura": 0.0387
+     "inferidos": 400,
+     "acertos": 396,
+     "precisao": 0.99,
+     "cobertura": 0.1504
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.1,
-     "inferidos": 17,
-     "acertos": 17,
-     "precisao": 1.0,
-     "cobertura": 0.0064
+     "inferidos": 205,
+     "acertos": 202,
+     "precisao": 0.9854,
+     "cobertura": 0.0771
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.1,
-     "inferidos": 0,
-     "acertos": 0,
-     "precisao": null,
-     "cobertura": 0.0
+     "inferidos": 39,
+     "acertos": 36,
+     "precisao": 0.9231,
+     "cobertura": 0.0147
     },
     {
      "confianca_minima": 0.1,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.15,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.2,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.25,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.3,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.35,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1230,
+     "acertos": 1209,
+     "precisao": 0.9829,
+     "cobertura": 0.4626
     },
     {
      "confianca_minima": 0.4,
      "margem_minima": 0.2,
-     "inferidos": 1058,
-     "acertos": 1025,
-     "precisao": 0.9688,
-     "cobertura": 0.3979
+     "inferidos": 1228,
+     "acertos": 1207,
+     "precisao": 0.9829,
+     "cobertura": 0.4618
     },
     {
      "confianca_minima": 0.45,
      "margem_minima": 0.2,
-     "inferidos": 1039,
-     "acertos": 1008,
-     "precisao": 0.9702,
-     "cobertura": 0.3907
+     "inferidos": 1222,
+     "acertos": 1201,
+     "precisao": 0.9828,
+     "cobertura": 0.4596
     },
     {
      "confianca_minima": 0.5,
      "margem_minima": 0.2,
-     "inferidos": 1003,
-     "acertos": 974,
-     "precisao": 0.9711,
-     "cobertura": 0.3772
+     "inferidos": 1206,
+     "acertos": 1185,
+     "precisao": 0.9826,
+     "cobertura": 0.4536
     },
     {
      "confianca_minima": 0.55,
+     "margem_minima": 0.2,
+     "inferidos": 1128,
+     "acertos": 1112,
+     "precisao": 0.9858,
+     "cobertura": 0.4242
+    },
+    {
+     "confianca_minima": 0.6,
+     "margem_minima": 0.2,
+     "inferidos": 1060,
+     "acertos": 1048,
+     "precisao": 0.9887,
+     "cobertura": 0.3986
+    },
+    {
+     "confianca_minima": 0.65,
      "margem_minima": 0.2,
      "inferidos": 939,
-     "acertos": 917,
-     "precisao": 0.9766,
+     "acertos": 931,
+     "precisao": 0.9915,
      "cobertura": 0.3531
     },
     {
-     "confianca_minima": 0.6,
-     "margem_minima": 0.2,
-     "inferidos": 856,
-     "acertos": 840,
-     "precisao": 0.9813,
-     "cobertura": 0.3219
-    },
-    {
-     "confianca_minima": 0.65,
-     "margem_minima": 0.2,
-     "inferidos": 681,
-     "acertos": 672,
-     "precisao": 0.9868,
-     "cobertura": 0.2561
-    },
-    {
      "confianca_minima": 0.7,
      "margem_minima": 0.2,
-     "inferidos": 554,
-     "acertos": 550,
-     "precisao": 0.9928,
-     "cobertura": 0.2083
+     "inferidos": 781,
+     "acertos": 777,
+     "precisao": 0.9949,
+     "cobertura": 0.2937
     },
     {
      "confianca_minima": 0.75,
      "margem_minima": 0.2,
-     "inferidos": 428,
-     "acertos": 428,
-     "precisao": 1.0,
-     "cobertura": 0.161
+     "inferidos": 676,
+     "acertos": 673,
+     "precisao": 0.9956,
+     "cobertura": 0.2542
     },
     {
      "confianca_minima": 0.8,
      "margem_minima": 0.2,
-     "inferidos": 252,
-     "acertos": 252,
-     "precisao": 1.0,
-     "cobertura": 0.0948
+     "inferidos": 567,
+     "acertos": 564,
+     "precisao": 0.9947,
+     "cobertura": 0.2132
     },
     {
      "confianca_minima": 0.85,
      "margem_minima": 0.2,
-     "inferidos": 101,
-     "acertos": 101,
-     "precisao": 1.0,
-     "cobertura": 0.038
+     "inferidos": 397,
+     "acertos": 394,
+     "precisao": 0.9924,
+     "cobertura": 0.1493
     },
     {
      "confianca_minima": 0.9,
      "margem_minima": 0.2,
-     "inferidos": 17,
-     "acertos": 17,
-     "precisao": 1.0,
-     "cobertura": 0.0064
+     "inferidos": 205,
+     "acertos": 202,
+     "precisao": 0.9854,
+     "cobertura": 0.0771
     },
     {
      "confianca_minima": 0.95,
      "margem_minima": 0.2,
-     "inferidos": 0,
-     "acertos": 0,
-     "precisao": null,
-     "cobertura": 0.0
+     "inferidos": 39,
+     "acertos": 36,
+     "precisao": 0.9231,
+     "cobertura": 0.0147
     }
    ]
   },
   "classes_por_suporte": {
    "1_itens_ou_mais": {
     "classes": 209,
-    "sem_nenhuma_inferencia": 23,
-    "com_95_ou_mais_nos_itens_da_classe": 183,
-    "com_95_ou_mais_nas_atribuicoes": 182,
-    "com_95_ou_mais_nas_duas": 180,
-    "com_cobertura_abaixo_de_metade": 33
+    "sem_nenhuma_inferencia": 4,
+    "com_95_ou_mais_nos_itens_da_classe": 203,
+    "com_95_ou_mais_nas_atribuicoes": 203,
+    "com_95_ou_mais_nas_duas": 202,
+    "com_cobertura_abaixo_de_metade": 5
    },
    "5_itens_ou_mais": {
     "classes": 100,
-    "sem_nenhuma_inferencia": 3,
-    "com_95_ou_mais_nos_itens_da_classe": 96,
-    "com_95_ou_mais_nas_atribuicoes": 95,
-    "com_95_ou_mais_nas_duas": 94,
-    "com_cobertura_abaixo_de_metade": 11
+    "sem_nenhuma_inferencia": 0,
+    "com_95_ou_mais_nos_itens_da_classe": 99,
+    "com_95_ou_mais_nas_atribuicoes": 99,
+    "com_95_ou_mais_nas_duas": 98,
+    "com_cobertura_abaixo_de_metade": 1
    },
    "10_itens_ou_mais": {
     "classes": 60,
-    "sem_nenhuma_inferencia": 1,
-    "com_95_ou_mais_nos_itens_da_classe": 58,
+    "sem_nenhuma_inferencia": 0,
+    "com_95_ou_mais_nos_itens_da_classe": 60,
     "com_95_ou_mais_nas_atribuicoes": 59,
-    "com_95_ou_mais_nas_duas": 58,
-    "com_cobertura_abaixo_de_metade": 2
+    "com_95_ou_mais_nas_duas": 59,
+    "com_cobertura_abaixo_de_metade": 0
    },
    "20_itens_ou_mais": {
     "classes": 34,
     "sem_nenhuma_inferencia": 0,
-    "com_95_ou_mais_nos_itens_da_classe": 33,
+    "com_95_ou_mais_nos_itens_da_classe": 34,
     "com_95_ou_mais_nas_atribuicoes": 34,
-    "com_95_ou_mais_nas_duas": 33,
+    "com_95_ou_mais_nas_duas": 34,
     "com_cobertura_abaixo_de_metade": 0
    },
    "50_itens_ou_mais": {
@@ -2582,11 +3130,11 @@
      "nome": "DROGAS E MEDICAMENTOS",
      "itens": 284,
      "compras": 16,
-     "inferidos": 222,
-     "acertos": 222,
-     "cobertura": 0.7817,
+     "inferidos": 243,
+     "acertos": 243,
+     "cobertura": 0.8556,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 222,
+     "atribuidos_a_classe": 243,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2594,11 +3142,11 @@
      "nome": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
      "itens": 206,
      "compras": 18,
-     "inferidos": 188,
-     "acertos": 188,
-     "cobertura": 0.9126,
-     "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 188,
+     "inferidos": 201,
+     "acertos": 198,
+     "cobertura": 0.9757,
+     "precisao_nos_itens_da_classe": 0.9851,
+     "atribuidos_a_classe": 198,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2606,11 +3154,11 @@
      "nome": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
      "itens": 135,
      "compras": 4,
-     "inferidos": 120,
-     "acertos": 120,
-     "cobertura": 0.8889,
+     "inferidos": 134,
+     "acertos": 134,
+     "cobertura": 0.9926,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 120,
+     "atribuidos_a_classe": 134,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2630,11 +3178,11 @@
      "nome": "FRUTAS, VERDURAS E LEGUMES",
      "itens": 94,
      "compras": 4,
-     "inferidos": 92,
-     "acertos": 92,
-     "cobertura": 0.9787,
+     "inferidos": 94,
+     "acertos": 94,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 92,
+     "atribuidos_a_classe": 94,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2642,11 +3190,11 @@
      "nome": "PRODUTOS DE PANIFICAÇÃO E CEREAIS",
      "itens": 89,
      "compras": 5,
-     "inferidos": 81,
-     "acertos": 81,
-     "cobertura": 0.9101,
+     "inferidos": 87,
+     "acertos": 87,
+     "cobertura": 0.9775,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 81,
+     "atribuidos_a_classe": 87,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2654,11 +3202,11 @@
      "nome": "ARTIGOS PARA ESCRITÓRIO",
      "itens": 76,
      "compras": 8,
-     "inferidos": 69,
-     "acertos": 68,
-     "cobertura": 0.9079,
-     "precisao_nos_itens_da_classe": 0.9855,
-     "atribuidos_a_classe": 68,
+     "inferidos": 76,
+     "acertos": 76,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 76,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2666,11 +3214,11 @@
      "nome": "UTENSÍLIOS E FERRAMENTAS MANUAIS DE COZINHA",
      "itens": 69,
      "compras": 3,
-     "inferidos": 59,
-     "acertos": 59,
-     "cobertura": 0.8551,
+     "inferidos": 69,
+     "acertos": 69,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 59,
+     "atribuidos_a_classe": 69,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2678,11 +3226,11 @@
      "nome": "LOUÇA E ARTIGOS DE MESA",
      "itens": 48,
      "compras": 5,
-     "inferidos": 45,
-     "acertos": 45,
-     "cobertura": 0.9375,
+     "inferidos": 46,
+     "acertos": 46,
+     "cobertura": 0.9583,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 45,
+     "atribuidos_a_classe": 46,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2690,11 +3238,11 @@
      "nome": "CUTELARIA E TALHERES",
      "itens": 45,
      "compras": 4,
-     "inferidos": 42,
-     "acertos": 40,
-     "cobertura": 0.9333,
-     "precisao_nos_itens_da_classe": 0.9524,
-     "atribuidos_a_classe": 40,
+     "inferidos": 43,
+     "acertos": 43,
+     "cobertura": 0.9556,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 43,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2702,11 +3250,11 @@
      "nome": "VESTUÁRIO PARA FINS ESPECIAIS",
      "itens": 45,
      "compras": 11,
-     "inferidos": 25,
-     "acertos": 25,
-     "cobertura": 0.5556,
+     "inferidos": 37,
+     "acertos": 37,
+     "cobertura": 0.8222,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 25,
+     "atribuidos_a_classe": 37,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2714,11 +3262,11 @@
      "nome": "TINTAS, VERNIZES E PRODUTOS CORRELATOS",
      "itens": 44,
      "compras": 4,
-     "inferidos": 24,
-     "acertos": 24,
-     "cobertura": 0.5455,
+     "inferidos": 25,
+     "acertos": 25,
+     "cobertura": 0.5682,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 24,
+     "atribuidos_a_classe": 25,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2730,19 +3278,19 @@
      "acertos": 41,
      "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 42,
-     "precisao_da_atribuicao": 0.9762
+     "atribuidos_a_classe": 41,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 4240,
      "nome": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
      "itens": 40,
      "compras": 7,
-     "inferidos": 26,
-     "acertos": 26,
-     "cobertura": 0.65,
+     "inferidos": 40,
+     "acertos": 40,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 26,
+     "atribuidos_a_classe": 40,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2762,11 +3310,11 @@
      "nome": "FILTROS DE AR E DE ÓLEO, ELEMENTOS FILTRANTES E PURIFICADO- RES DE MOTORES, EXCETO DE AERONAVES",
      "itens": 34,
      "compras": 2,
-     "inferidos": 29,
-     "acertos": 29,
-     "cobertura": 0.8529,
+     "inferidos": 30,
+     "acertos": 30,
+     "cobertura": 0.8824,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 29,
+     "atribuidos_a_classe": 30,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2774,11 +3322,11 @@
      "nome": "FERRAGENS E SUPRIMENTOS DE ELETRICIDADE",
      "itens": 34,
      "compras": 4,
-     "inferidos": 29,
-     "acertos": 29,
-     "cobertura": 0.8529,
+     "inferidos": 34,
+     "acertos": 34,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 29,
+     "atribuidos_a_classe": 34,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2786,11 +3334,11 @@
      "nome": "TÁBUAS E ARTIGOS CORRELATOS À BASE DE MADEIRA",
      "itens": 31,
      "compras": 2,
-     "inferidos": 23,
-     "acertos": 22,
-     "cobertura": 0.7419,
-     "precisao_nos_itens_da_classe": 0.9565,
-     "atribuidos_a_classe": 22,
+     "inferidos": 31,
+     "acertos": 31,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 31,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2798,11 +3346,11 @@
      "nome": "EQUIPAMENTOS E ARTIGOS DE LABORATÓRIO",
      "itens": 31,
      "compras": 7,
-     "inferidos": 23,
-     "acertos": 23,
-     "cobertura": 0.7419,
+     "inferidos": 29,
+     "acertos": 29,
+     "cobertura": 0.9355,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 23,
+     "atribuidos_a_classe": 29,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2811,10 +3359,10 @@
      "itens": 30,
      "compras": 4,
      "inferidos": 29,
-     "acertos": 27,
+     "acertos": 29,
      "cobertura": 0.9667,
-     "precisao_nos_itens_da_classe": 0.931,
-     "atribuidos_a_classe": 27,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 29,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2822,11 +3370,11 @@
      "nome": "OVOS E LATICÍNIOS",
      "itens": 27,
      "compras": 5,
-     "inferidos": 24,
-     "acertos": 24,
-     "cobertura": 0.8889,
+     "inferidos": 27,
+     "acertos": 27,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 24,
+     "atribuidos_a_classe": 27,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2834,11 +3382,11 @@
      "nome": "FIOS E CABOS ELÉTRICOS",
      "itens": 26,
      "compras": 6,
-     "inferidos": 24,
-     "acertos": 24,
-     "cobertura": 0.9231,
+     "inferidos": 26,
+     "acertos": 26,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 24,
+     "atribuidos_a_classe": 26,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2846,23 +3394,23 @@
      "nome": "COMPOSTOS E PREPARADOS PARA LIMPEZA E POLIMENTO",
      "itens": 26,
      "compras": 6,
-     "inferidos": 20,
-     "acertos": 20,
-     "cobertura": 0.7692,
+     "inferidos": 26,
+     "acertos": 26,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 20,
-     "precisao_da_atribuicao": 1.0
+     "atribuidos_a_classe": 27,
+     "precisao_da_atribuicao": 0.963
     },
     {
      "classe": 5610,
      "nome": "MATERIAIS DE ORIGEM MINERAL PARA CONSTRUÇÃO, A GRANEL",
      "itens": 25,
      "compras": 5,
-     "inferidos": 24,
-     "acertos": 24,
-     "cobertura": 0.96,
+     "inferidos": 25,
+     "acertos": 25,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 24,
+     "atribuidos_a_classe": 25,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2894,11 +3442,11 @@
      "nome": "FORRAGENS E ALIMENTOS",
      "itens": 24,
      "compras": 4,
-     "inferidos": 21,
-     "acertos": 21,
-     "cobertura": 0.875,
+     "inferidos": 24,
+     "acertos": 24,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 21,
+     "atribuidos_a_classe": 24,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2930,11 +3478,11 @@
      "nome": "ACESSÓRIOS E DISPOSITIVOS PARA ESCRITÓRIO",
      "itens": 22,
      "compras": 5,
-     "inferidos": 21,
-     "acertos": 21,
-     "cobertura": 0.9545,
+     "inferidos": 22,
+     "acertos": 22,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 21,
+     "atribuidos_a_classe": 22,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2942,11 +3490,11 @@
      "nome": "VASSOURAS, ESCOVAS, RODOS, ESPONJAS E ESFREGÕES",
      "itens": 22,
      "compras": 6,
-     "inferidos": 20,
-     "acertos": 20,
-     "cobertura": 0.9091,
+     "inferidos": 22,
+     "acertos": 22,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 20,
+     "atribuidos_a_classe": 22,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2954,11 +3502,11 @@
      "nome": "UTENSÍLIOS DOMÉSTICOS",
      "itens": 21,
      "compras": 4,
-     "inferidos": 17,
-     "acertos": 17,
-     "cobertura": 0.8095,
+     "inferidos": 21,
+     "acertos": 21,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 17,
+     "atribuidos_a_classe": 21,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2978,11 +3526,11 @@
      "nome": "EQUIPAMENTOS PARA COZINHAR, ASSAR E SERVIR ALIMENTOS",
      "itens": 20,
      "compras": 2,
-     "inferidos": 17,
-     "acertos": 17,
-     "cobertura": 0.85,
+     "inferidos": 19,
+     "acertos": 19,
+     "cobertura": 0.95,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 17,
+     "atribuidos_a_classe": 19,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -2990,11 +3538,11 @@
      "nome": "RECEPIENTES PARA USO DOMÉSTICO E COMERCIAL",
      "itens": 18,
      "compras": 6,
-     "inferidos": 17,
-     "acertos": 17,
-     "cobertura": 0.9444,
+     "inferidos": 18,
+     "acertos": 18,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 17,
+     "atribuidos_a_classe": 18,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3014,6 +3562,30 @@
      "nome": "PEÇAS E ACESSÓRIOS PARA COMPUTADORES",
      "itens": 16,
      "compras": 6,
+     "inferidos": 16,
+     "acertos": 16,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 16,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 7320,
+     "nome": "EQUIPAMENTOS E APARELHOS DE COZINHA",
+     "itens": 16,
+     "compras": 3,
+     "inferidos": 16,
+     "acertos": 16,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 16,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 8315,
+     "nome": "MIUDEZAS E AVIAMENTOS PARA COSTURA",
+     "itens": 16,
+     "compras": 2,
      "inferidos": 13,
      "acertos": 13,
      "cobertura": 0.8125,
@@ -3022,39 +3594,15 @@
      "precisao_da_atribuicao": 1.0
     },
     {
-     "classe": 7320,
-     "nome": "EQUIPAMENTOS E APARELHOS DE COZINHA",
-     "itens": 16,
-     "compras": 3,
-     "inferidos": 15,
-     "acertos": 15,
-     "cobertura": 0.9375,
-     "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 15,
-     "precisao_da_atribuicao": 1.0
-    },
-    {
-     "classe": 8315,
-     "nome": "MIUDEZAS E AVIAMENTOS PARA COSTURA",
-     "itens": 16,
-     "compras": 2,
-     "inferidos": 12,
-     "acertos": 12,
-     "cobertura": 0.75,
-     "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 12,
-     "precisao_da_atribuicao": 1.0
-    },
-    {
      "classe": 7110,
      "nome": "MOBILIÁRIO PARA ESCRITÓRIO",
      "itens": 15,
      "compras": 3,
-     "inferidos": 8,
-     "acertos": 8,
-     "cobertura": 0.5333,
+     "inferidos": 15,
+     "acertos": 15,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 8,
+     "atribuidos_a_classe": 15,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3062,11 +3610,11 @@
      "nome": "FERRAMENTAS MANUAIS SEM CORTE, NÃO ACIONADAS POR FORÇA MOTRIZ",
      "itens": 14,
      "compras": 5,
-     "inferidos": 13,
-     "acertos": 13,
-     "cobertura": 0.9286,
+     "inferidos": 14,
+     "acertos": 14,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 13,
+     "atribuidos_a_classe": 14,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3110,11 +3658,11 @@
      "nome": "CONECTORES ELÉTRICOS",
      "itens": 13,
      "compras": 5,
-     "inferidos": 8,
-     "acertos": 8,
-     "cobertura": 0.6154,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 0.5385,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 8,
+     "atribuidos_a_classe": 7,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3122,23 +3670,23 @@
      "nome": "LIVROS E FOLHETOS",
      "itens": 13,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 13,
+     "acertos": 13,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 13,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 5670,
      "nome": "COMPONENTES PRÉ-FABRICADOS PARA CONSTRUÇÃO",
      "itens": 12,
      "compras": 3,
-     "inferidos": 8,
-     "acertos": 8,
-     "cobertura": 0.6667,
+     "inferidos": 12,
+     "acertos": 12,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 8,
+     "atribuidos_a_classe": 12,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3146,11 +3694,11 @@
      "nome": "ARTIGOS DE PAPEL PARA HIGIENE",
      "itens": 12,
      "compras": 6,
-     "inferidos": 10,
-     "acertos": 10,
-     "cobertura": 0.8333,
+     "inferidos": 12,
+     "acertos": 12,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 10,
+     "atribuidos_a_classe": 12,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3158,11 +3706,11 @@
      "nome": "BEBIDAS NÃO ALCOÓLICAS",
      "itens": 12,
      "compras": 5,
-     "inferidos": 10,
-     "acertos": 10,
-     "cobertura": 0.8333,
+     "inferidos": 12,
+     "acertos": 12,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 10,
+     "atribuidos_a_classe": 12,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3170,11 +3718,11 @@
      "nome": "ÓLEOS E GRAXAS PARA CORTE, LUBRIFICAÇÃO E SISTEMAS HIDRÁULICOS",
      "itens": 12,
      "compras": 3,
-     "inferidos": 11,
-     "acertos": 11,
-     "cobertura": 0.9167,
+     "inferidos": 12,
+     "acertos": 12,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 11,
+     "atribuidos_a_classe": 12,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3194,11 +3742,11 @@
      "nome": "ACESSÓRIOS E FERRAGENS ESPECIAIS PARA MANGUEIRAS, CANOS E TUBOS",
      "itens": 11,
      "compras": 3,
-     "inferidos": 9,
-     "acertos": 9,
-     "cobertura": 0.8182,
+     "inferidos": 11,
+     "acertos": 11,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 9,
+     "atribuidos_a_classe": 11,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3218,11 +3766,11 @@
      "nome": "EQUIPAMENTO PARA REFRIGERAÇÃO",
      "itens": 10,
      "compras": 3,
-     "inferidos": 9,
-     "acertos": 9,
-     "cobertura": 0.9,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 9,
+     "atribuidos_a_classe": 10,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3230,11 +3778,11 @@
      "nome": "COMPONENTES DE EQUIPAMENTOS PARA REFRIGERAÇÃO E AR CONDICIONADO",
      "itens": 10,
      "compras": 3,
-     "inferidos": 9,
-     "acertos": 9,
-     "cobertura": 0.9,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 9,
+     "atribuidos_a_classe": 10,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3254,11 +3802,11 @@
      "nome": "SACOS E BOLSAS",
      "itens": 10,
      "compras": 6,
-     "inferidos": 9,
-     "acertos": 9,
-     "cobertura": 0.9,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 9,
+     "atribuidos_a_classe": 10,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3266,11 +3814,11 @@
      "nome": "SABONETES, ARTIGOS PARA BARBEAR E DENTIFRÍCIOS",
      "itens": 10,
      "compras": 5,
-     "inferidos": 10,
-     "acertos": 10,
-     "cobertura": 1.0,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 0.9,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 10,
+     "atribuidos_a_classe": 9,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3282,19 +3830,19 @@
      "acertos": 10,
      "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 10,
-     "precisao_da_atribuicao": 1.0
+     "atribuidos_a_classe": 12,
+     "precisao_da_atribuicao": 0.8333
     },
     {
      "classe": 9390,
      "nome": "PRODUTOS DIVERSOS NÃO METÁLICOS",
      "itens": 10,
      "compras": 5,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.4,
+     "inferidos": 10,
+     "acertos": 10,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 10,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3302,11 +3850,11 @@
      "nome": "CANOS E TUBOS",
      "itens": 9,
      "compras": 5,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.4444,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 9,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3314,6 +3862,18 @@
      "nome": "EQUIPAMENTOS E SUPRIMENTOS DE RAIOS-X DE USO MÉDICO, DENTÁRIO E VETERINÁRIO",
      "itens": 9,
      "compras": 3,
+     "inferidos": 9,
+     "acertos": 9,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 9,
+     "precisao_da_atribuicao": 1.0
+    },
+    {
+     "classe": 6840,
+     "nome": "PESTICIDAS E DESINFETANTES",
+     "itens": 9,
+     "compras": 6,
      "inferidos": 8,
      "acertos": 8,
      "cobertura": 0.8889,
@@ -3322,27 +3882,15 @@
      "precisao_da_atribuicao": 1.0
     },
     {
-     "classe": 6840,
-     "nome": "PESTICIDAS E DESINFETANTES",
-     "itens": 9,
-     "compras": 6,
-     "inferidos": 7,
-     "acertos": 7,
-     "cobertura": 0.7778,
-     "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 7,
-     "precisao_da_atribuicao": 1.0
-    },
-    {
      "classe": 6850,
      "nome": "ESPECIALIDADES QUÍMICAS DIVERSAS",
      "itens": 9,
      "compras": 4,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.4444,
-     "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "inferidos": 7,
+     "acertos": 6,
+     "cobertura": 0.7778,
+     "precisao_nos_itens_da_classe": 0.8571,
+     "atribuidos_a_classe": 6,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3350,12 +3898,12 @@
      "nome": "MOBILIÁRIOS DIVERSOS E ACESSÓRIOS",
      "itens": 9,
      "compras": 4,
-     "inferidos": 7,
-     "acertos": 7,
-     "cobertura": 0.7778,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 0.8889,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 9,
-     "precisao_da_atribuicao": 0.7778
+     "atribuidos_a_classe": 8,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8530,
@@ -3374,11 +3922,11 @@
      "nome": "MOBILIÁRIO, EQUIPAMENTOS, UTENSÍLIOS E SUPRIMENTOS HOSPITALARES",
      "itens": 8,
      "compras": 4,
-     "inferidos": 5,
-     "acertos": 5,
-     "cobertura": 0.625,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 5,
+     "atribuidos_a_classe": 8,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3386,11 +3934,11 @@
      "nome": "INSTRUMENTOS PARA ANÁLISES QUÍMICAS",
      "itens": 8,
      "compras": 2,
-     "inferidos": 6,
-     "acertos": 6,
-     "cobertura": 0.75,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 6,
+     "atribuidos_a_classe": 8,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3398,11 +3946,11 @@
      "nome": "ARMÁRIOS E ESTANTES",
      "itens": 8,
      "compras": 4,
-     "inferidos": 6,
-     "acertos": 6,
-     "cobertura": 0.75,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 6,
+     "atribuidos_a_classe": 8,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3434,11 +3982,11 @@
      "nome": "ITENS DIVERSOS",
      "itens": 8,
      "compras": 7,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.5,
+     "inferidos": 8,
+     "acertos": 8,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 8,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3446,11 +3994,11 @@
      "nome": "DISPOSITIVOS PARA FIXAÇÃO",
      "itens": 7,
      "compras": 3,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.5714,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 7,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3470,11 +4018,11 @@
      "nome": "PRODUTOS QUÍMICOS",
      "itens": 7,
      "compras": 5,
-     "inferidos": 5,
-     "acertos": 5,
-     "cobertura": 0.7143,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 5,
+     "atribuidos_a_classe": 7,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3482,23 +4030,23 @@
      "nome": "JOGOS, CONJUNTOS E EQUIPAMENTOS PARA PREPARAR E SERVIR ALIMENTOS",
      "itens": 7,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.1429,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 0.8571,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
-     "precisao_da_atribuicao": 0.3333
+     "atribuidos_a_classe": 6,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8305,
      "nome": "TECIDOS",
      "itens": 7,
      "compras": 5,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.5714,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 7,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3506,11 +4054,11 @@
      "nome": "VESTUÁRIO EXTERNO MASCULINO",
      "itens": 7,
      "compras": 4,
-     "inferidos": 5,
-     "acertos": 5,
-     "cobertura": 0.7143,
+     "inferidos": 7,
+     "acertos": 7,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 5,
+     "atribuidos_a_classe": 7,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3542,11 +4090,11 @@
      "nome": "EQUIPAMENTOS DE REDE DE TIC - LOCAL E REMOTA",
      "itens": 6,
      "compras": 3,
-     "inferidos": 5,
-     "acertos": 5,
-     "cobertura": 0.8333,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 5,
+     "atribuidos_a_classe": 6,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3566,11 +4114,11 @@
      "nome": "MOBILIÁRIO DOMÉSTICO",
      "itens": 6,
      "compras": 3,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.3333,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 6,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3578,11 +4126,11 @@
      "nome": "COMPOSTOS PRESERVATIVOS E VEDANTES",
      "itens": 6,
      "compras": 3,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.3333,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 6,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3602,11 +4150,11 @@
      "nome": "ÓLEOS E GORDURAS COMESTÍVEIS",
      "itens": 6,
      "compras": 4,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.6667,
+     "inferidos": 6,
+     "acertos": 6,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 6,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3650,12 +4198,12 @@
      "nome": "VÁLVULAS ACIONADAS POR FORÇA MOTRIZ",
      "itens": 5,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 5,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 5110,
@@ -3674,11 +4222,11 @@
      "nome": "EQUIPAMENTOS DE CONTROLE ELÉTRICO",
      "itens": 5,
      "compras": 3,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.2,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 5,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3686,11 +4234,11 @@
      "nome": "CONVERSORES ELÉTRICOS ESTÁTICOS",
      "itens": 5,
      "compras": 4,
-     "inferidos": 4,
-     "acertos": 4,
-     "cobertura": 0.8,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 4,
+     "atribuidos_a_classe": 5,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3698,11 +4246,11 @@
      "nome": "BATERIAS NAO RECARREGÁVEIS",
      "itens": 5,
      "compras": 2,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.6,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 5,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3722,23 +4270,23 @@
      "nome": "INSTRUMENTOS ÓTICOS, EQUIPAMENTOS DE TESTE, COMPONENTES E ACESSÓRIOS",
      "itens": 5,
      "compras": 3,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 0.4,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8040,
      "nome": "ADESIVOS",
      "itens": 5,
      "compras": 4,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.6,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 5,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3758,11 +4306,11 @@
      "nome": "EQUIPAMENTOS INDIVIDUAIS",
      "itens": 5,
      "compras": 4,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.4,
+     "inferidos": 5,
+     "acertos": 5,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 5,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3794,11 +4342,11 @@
      "nome": "EQUIPAMENTO PARA PREPARAÇÃO DO SOLO",
      "itens": 4,
      "compras": 1,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.75,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 4,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3806,11 +4354,11 @@
      "nome": "EQUIPAMENTOS NÃO AUTOPROPULSIONADO PARA MOVIMENTAÇÃO DE MATERIAIS",
      "itens": 4,
      "compras": 2,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.75,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 4,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3818,11 +4366,11 @@
      "nome": "INSTRUMENTOS DE MEDIÇÃO PARA ARTÍFICES",
      "itens": 4,
      "compras": 2,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.75,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 4,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3830,11 +4378,11 @@
      "nome": "BORNES, TERMINAIS E LÂMINAS TERMINAIS",
      "itens": 4,
      "compras": 1,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.25,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 4,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3866,11 +4414,11 @@
      "nome": "INSTRUMENTO DE TESTE E DE MEDIÇÃO DE PROPRIEDADES ELÉTRICAS E ELETRÔNICAS",
      "itens": 4,
      "compras": 2,
-     "inferidos": 3,
-     "acertos": 3,
-     "cobertura": 0.75,
+     "inferidos": 4,
+     "acertos": 4,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
+     "atribuidos_a_classe": 4,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3902,11 +4450,11 @@
      "nome": "EQUIPAMENTO PARA ATLETISMO E DESPORTO",
      "itens": 4,
      "compras": 3,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.5,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 0.75,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3926,11 +4474,11 @@
      "nome": "MÁQUINAS PARA INDÚSTRIAS DE PRODUTOS QUÍMICOS E FARMACÊUTICOS",
      "itens": 3,
      "compras": 2,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.6667,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3962,11 +4510,11 @@
      "nome": "EQUIPAMENTOS PARA PURIFICAÇÃO DE ÁGUA",
      "itens": 3,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.3333,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3974,11 +4522,11 @@
      "nome": "ESQUADRIAS",
      "itens": 3,
      "compras": 3,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.6667,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -3986,11 +4534,11 @@
      "nome": "COMPENSADOS E FOLHEADOS",
      "itens": 3,
      "compras": 2,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.6667,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4011,10 +4559,10 @@
      "itens": 3,
      "compras": 2,
      "inferidos": 3,
-     "acertos": 1,
+     "acertos": 3,
      "cobertura": 1.0,
-     "precisao_nos_itens_da_classe": 0.3333,
-     "atribuidos_a_classe": 1,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4034,12 +4582,12 @@
      "nome": "MICROCIRCUITOS ELETRÔNICOS",
      "itens": 3,
      "compras": 2,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 5995,
@@ -4070,12 +4618,12 @@
      "nome": "EQUIPAMENTOS, INSTRUMENTOS E SUPRIMENTOS OFTALMOLÓGICOS",
      "itens": 3,
      "compras": 2,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 3,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8430,
@@ -4106,11 +4654,11 @@
      "nome": "DISTINTIVOS E INSÍGNIAS",
      "itens": 3,
      "compras": 3,
-     "inferidos": 2,
-     "acertos": 2,
-     "cobertura": 0.6667,
+     "inferidos": 3,
+     "acertos": 3,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 2,
+     "atribuidos_a_classe": 3,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4154,35 +4702,35 @@
      "nome": "EQUIPAMENTOS DIVERSOS PARA SERVIÇOS PROFISSIONAIS E COMERCIAIS",
      "itens": 2,
      "compras": 2,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 0.5,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 3610,
      "nome": "EQUIPAMENTO PARA IMPRESSÃO, DUPLICAÇÃO E ENCADERNAÇÃO",
      "itens": 2,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 3740,
      "nome": "EQUIPAMENTO PARA CONTROLE DE PRAGAS, DOENÇAS E GEADAS",
      "itens": 2,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4202,11 +4750,11 @@
      "nome": "CABOS DE FIBRA, CORDOALHAS E BARBANTES",
      "itens": 2,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4226,11 +4774,11 @@
      "nome": "BOMBAS E COMPRESSORES A VÁCUO",
      "itens": 2,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4298,11 +4846,11 @@
      "nome": "FERRAGENS DIVERSAS",
      "itens": 2,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4350,8 +4898,8 @@
      "acertos": 2,
      "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 3,
-     "precisao_da_atribuicao": 0.6667
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 5930,
@@ -4406,35 +4954,35 @@
      "nome": "INSTRUMENTOS PARA MEDIÇÃO E CONTROLE DE PRESSÃO,TEMPERATURA E UMIDADE",
      "itens": 2,
      "compras": 2,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 7020,
      "nome": "IMPRESSORAS",
      "itens": 2,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 2,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 7080,
      "nome": "PEÇAS, ACESSÓRIOS E FERRAMENTAS PARA REDES DE TIC",
      "itens": 2,
      "compras": 2,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4442,11 +4990,11 @@
      "nome": "TAPEÇARIAS, CORTINAS E PERSIANAS",
      "itens": 2,
      "compras": 1,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4490,11 +5038,11 @@
      "nome": "ANIMAIS VIVOS, NÃO CRIADOS PARA ALIMENTAÇÃO",
      "itens": 2,
      "compras": 1,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4514,11 +5062,11 @@
      "nome": "EQUIPAMENTOS E ARTIGOS MORTUÁRIOS E DE CEMITÉRIO",
      "itens": 2,
      "compras": 1,
-     "inferidos": 1,
-     "acertos": 1,
-     "cobertura": 0.5,
+     "inferidos": 2,
+     "acertos": 2,
+     "cobertura": 1.0,
      "precisao_nos_itens_da_classe": 1.0,
-     "atribuidos_a_classe": 1,
+     "atribuidos_a_classe": 2,
      "precisao_da_atribuicao": 1.0
     },
     {
@@ -4634,12 +5182,12 @@
      "nome": "CORRENTES E CABOS DE AÇO",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 4030,
@@ -4670,12 +5218,12 @@
      "nome": "SECADORES, DESIDRATADORES E ANTI-HIDRATADORES",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 4510,
@@ -4850,24 +5398,24 @@
      "nome": "EQUIPAMENTOS DE ILUMINAÇÃO ELÉTRICA MANUAL E PORTÁTIL",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 6635,
      "nome": "EQUIPAMENTOS PARA TESTES DE PROPRIEDADES FÍSICAS",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 6645,
@@ -4902,8 +5450,8 @@
      "acertos": 0,
      "cobertura": 0.0,
      "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 0.0
     },
     {
      "classe": 6830,
@@ -4922,24 +5470,24 @@
      "nome": "ACESSÓRIOS PARA TREINAMENTO DE COMUNICAÇÕES",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 7040,
      "nome": "EQUIPAMENTOS DE ENTRADA DE DADOS",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 7220,
@@ -4970,24 +5518,24 @@
      "nome": "EQUIPAMENTOS DE SISTEMAS DE INFORMAÇÕES PARA ESCRITÓRIO",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8110,
      "nome": "TAMBORES E LATAS",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8120,
@@ -5006,12 +5554,12 @@
      "nome": "GARRAFAS E JARROS",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8130,
@@ -5042,12 +5590,12 @@
      "nome": "SEMENTES E MUDAS DE PLANTAS",
      "itens": 1,
      "compras": 1,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": 0.0,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 0,
-     "precisao_da_atribuicao": null
+     "inferidos": 1,
+     "acertos": 1,
+     "cobertura": 1.0,
+     "precisao_nos_itens_da_classe": 1.0,
+     "atribuidos_a_classe": 1,
+     "precisao_da_atribuicao": 1.0
     },
     {
      "classe": 8930,
@@ -5084,23 +5632,19 @@
      "precisao_nos_itens_da_classe": 1.0,
      "atribuidos_a_classe": 1,
      "precisao_da_atribuicao": 1.0
-    },
-    {
-     "classe": 8935,
-     "nome": "SOPAS E CALDOS",
-     "itens": 0,
-     "compras": 0,
-     "inferidos": 0,
-     "acertos": 0,
-     "cobertura": null,
-     "precisao_nos_itens_da_classe": null,
-     "atribuidos_a_classe": 2,
-     "precisao_da_atribuicao": 0.0
     }
    ]
   },
   "confusoes": {
    "nome curto": [
+    {
+     "informada": 6520,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
+     "inferida": 6810,
+     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "itens": 6,
+     "compras": 3
+    },
     {
      "informada": 6515,
      "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
@@ -5110,10 +5654,18 @@
      "compras": 1
     },
     {
+     "informada": 6515,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
+     "inferida": 6760,
+     "nome_da_inferida": "EQUIPAMENTO FOTOGRÁFICO E ACESSÓRIOS",
+     "itens": 1,
+     "compras": 1
+    },
+    {
      "informada": 6520,
      "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
-     "inferida": 6810,
-     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "inferida": 6515,
+     "nome_da_inferida": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
      "itens": 1,
      "compras": 1
     },
@@ -5128,42 +5680,26 @@
    ],
    "texto longo": [
     {
-     "informada": 5805,
-     "nome_da_informada": "EQUIPAMENTO TELEFÔNICO E TELEGRÁFICO",
-     "inferida": 7195,
-     "nome_da_inferida": "MOBILIÁRIOS DIVERSOS E ACESSÓRIOS",
+     "informada": 6515,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
+     "inferida": 9330,
+     "nome_da_inferida": "ARTIGOS DE PLÁSTICO",
      "itens": 2,
      "compras": 1
     },
     {
-     "informada": 7340,
-     "nome_da_informada": "CUTELARIA E TALHERES",
-     "inferida": 7360,
-     "nome_da_inferida": "JOGOS, CONJUNTOS E EQUIPAMENTOS PARA PREPARAR E SERVIR ALIMENTOS",
-     "itens": 2,
-     "compras": 1
-    },
-    {
-     "informada": 8950,
-     "nome_da_informada": "CONDIMENTOS E PRODUTOS CORRELATOS",
-     "inferida": 8935,
-     "nome_da_inferida": "SOPAS E CALDOS",
-     "itens": 2,
-     "compras": 1
-    },
-    {
-     "informada": 5510,
-     "nome_da_informada": "TÁBUAS E ARTIGOS CORRELATOS À BASE DE MADEIRA",
-     "inferida": 5660,
-     "nome_da_inferida": "CERCAS, GRADES E PORTÕES",
+     "informada": 6515,
+     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS MÉDICOS E CIRÚRGICOS",
+     "inferida": 6760,
+     "nome_da_inferida": "EQUIPAMENTO FOTOGRÁFICO E ACESSÓRIOS",
      "itens": 1,
      "compras": 1
     },
     {
-     "informada": 7510,
-     "nome_da_informada": "ARTIGOS PARA ESCRITÓRIO",
-     "inferida": 7090,
-     "nome_da_inferida": "SUPRIMENTOS DE INFORMÁTICA - TIC",
+     "informada": 6850,
+     "nome_da_informada": "ESPECIALIDADES QUÍMICAS DIVERSAS",
+     "inferida": 7930,
+     "nome_da_inferida": "COMPOSTOS E PREPARADOS PARA LIMPEZA E POLIMENTO",
      "itens": 1,
      "compras": 1
     },
@@ -5178,44 +5714,36 @@
    ],
    "sem o nome": [
     {
-     "informada": 7210,
-     "nome_da_informada": "UTENSÍLIOS DOMÉSTICOS",
-     "inferida": 8305,
-     "nome_da_inferida": "TECIDOS",
-     "itens": 6,
-     "compras": 1
-    },
-    {
-     "informada": 8415,
-     "nome_da_informada": "VESTUÁRIO PARA FINS ESPECIAIS",
-     "inferida": 8305,
-     "nome_da_inferida": "TECIDOS",
+     "informada": 2940,
+     "nome_da_informada": "FILTROS DE AR E DE ÓLEO, ELEMENTOS FILTRANTES E PURIFICADO- RES DE MOTORES, EXCETO DE AERONAVES",
+     "inferida": 3805,
+     "nome_da_inferida": "EQUIPAMENTOS PARA MOVIMENTAÇÃO E ESCAVAÇÃO DE TERRA",
      "itens": 4,
      "compras": 1
     },
     {
-     "informada": 7110,
-     "nome_da_informada": "MOBILIÁRIO PARA ESCRITÓRIO",
-     "inferida": 7125,
-     "nome_da_inferida": "ARMÁRIOS E ESTANTES",
+     "informada": 5963,
+     "nome_da_informada": "MÓDULOS ELETRÔNICOS",
+     "inferida": 7010,
+     "nome_da_inferida": "COMPUTADORES",
+     "itens": 4,
+     "compras": 1
+    },
+    {
+     "informada": 7210,
+     "nome_da_informada": "UTENSÍLIOS DOMÉSTICOS",
+     "inferida": 8305,
+     "nome_da_inferida": "TECIDOS",
      "itens": 3,
      "compras": 1
     },
     {
-     "informada": 7330,
-     "nome_da_informada": "UTENSÍLIOS E FERRAMENTAS MANUAIS DE COZINHA",
-     "inferida": 6810,
-     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "informada": 9905,
+     "nome_da_informada": "CARTAZES, MOSTRUÁRIOS E PLACAS DE IDENTIFICAÇÃO",
+     "inferida": 3610,
+     "nome_da_inferida": "EQUIPAMENTO PARA IMPRESSÃO, DUPLICAÇÃO E ENCADERNAÇÃO",
      "itens": 3,
-     "compras": 2
-    },
-    {
-     "informada": 8915,
-     "nome_da_informada": "FRUTAS, VERDURAS E LEGUMES",
-     "inferida": 8920,
-     "nome_da_inferida": "PRODUTOS DE PANIFICAÇÃO E CEREAIS",
-     "itens": 3,
-     "compras": 2
+     "compras": 1
     },
     {
      "informada": 3610,
@@ -5226,12 +5754,20 @@
      "compras": 1
     },
     {
-     "informada": 6520,
-     "nome_da_informada": "INSTRUMENTOS, EQUIPAMENTOS E SUPRIMENTOS DENTÁRIOS",
-     "inferida": 8910,
-     "nome_da_inferida": "OVOS E LATICÍNIOS",
+     "informada": 3650,
+     "nome_da_informada": "MÁQUINAS PARA INDÚSTRIAS DE PRODUTOS QUÍMICOS E FARMACÊUTICOS",
+     "inferida": 5365,
+     "nome_da_inferida": "ANÉIS, BUCHAS E ESPAÇADORES",
      "itens": 2,
-     "compras": 2
+     "compras": 1
+    },
+    {
+     "informada": 7330,
+     "nome_da_informada": "UTENSÍLIOS E FERRAMENTAS MANUAIS DE COZINHA",
+     "inferida": 6810,
+     "nome_da_inferida": "PRODUTOS QUÍMICOS",
+     "itens": 2,
+     "compras": 1
     },
     {
      "informada": 7510,
@@ -5240,14 +5776,6 @@
      "nome_da_inferida": "SUPRIMENTOS DE INFORMÁTICA - TIC",
      "itens": 2,
      "compras": 1
-    },
-    {
-     "informada": 7510,
-     "nome_da_informada": "ARTIGOS PARA ESCRITÓRIO",
-     "inferida": 9310,
-     "nome_da_inferida": "PAPÉIS E PAPELÕES",
-     "itens": 2,
-     "compras": 2
     },
     {
      "informada": 8925,
@@ -5263,6 +5791,22 @@
      "inferida": 8935,
      "nome_da_inferida": "SOPAS E CALDOS",
      "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 9390,
+     "nome_da_informada": "PRODUTOS DIVERSOS NÃO METÁLICOS",
+     "inferida": 5640,
+     "nome_da_inferida": "PAINEL DE PAPELÃO,PAPEL EMPREGADO EM CONSTRUÇÃO E MATERIAIS DE ISOLAMENTO TÉRMICO",
+     "itens": 2,
+     "compras": 1
+    },
+    {
+     "informada": 2320,
+     "nome_da_informada": "VEÍCULOS SOBRE RODAS",
+     "inferida": 2310,
+     "nome_da_inferida": "VEÍCULOS MOTORIZADOS DE PASSAGEIROS",
+     "itens": 1,
      "compras": 1
     },
     {
@@ -5288,14 +5832,6 @@
      "nome_da_inferida": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
      "itens": 1,
      "compras": 1
-    },
-    {
-     "informada": 4240,
-     "nome_da_informada": "EQUIPAMENTO PARA SEGURANÇA E SALVAMENTO",
-     "inferida": 8330,
-     "nome_da_inferida": "COUROS",
-     "itens": 1,
-     "compras": 1
     }
    ]
   }
@@ -5304,7 +5840,7 @@
   "sem_codigo_no_modulo_e_com_classe_na_pesquisa_de_precos": {
    "excluidos_por_ser_de_compra_do_treino_ou_da_validacao": 1,
    "classes": 16,
-   "semelhanca": {
+   "so_consulta": {
     "compras": 57,
     "itens": 76,
     "inferidos": 76,
@@ -5312,19 +5848,43 @@
     "precisao": 1.0,
     "cobertura": 1.0
    },
-   "consulta_ao_nome_do_catalogo": {
+   "so_semelhanca": {
     "compras": 57,
     "itens": 76,
     "inferidos": 76,
     "acertos": 76,
     "precisao": 1.0,
     "cobertura": 1.0
+   },
+   "combinada": {
+    "compras": 57,
+    "itens": 76,
+    "inferidos": 76,
+    "acertos": 76,
+    "precisao": 1.0,
+    "cobertura": 1.0
+   },
+   "semelhanca_onde_a_consulta_nao_responde": {
+    "compras": 0,
+    "itens": 0,
+    "inferidos": 0,
+    "acertos": 0,
+    "precisao": null,
+    "cobertura": null
    }
   },
   "outros_sistemas_do_pncp_com_codigo_do_catalogo": {
    "itens_com_codigo": 22,
    "classes": 3,
-   "semelhanca": {
+   "so_consulta": {
+    "compras": 1,
+    "itens": 21,
+    "inferidos": 0,
+    "acertos": 0,
+    "precisao": null,
+    "cobertura": 0.0
+   },
+   "so_semelhanca": {
     "compras": 1,
     "itens": 21,
     "inferidos": 9,
@@ -5332,69 +5892,81 @@
     "precisao": 1.0,
     "cobertura": 0.4286
    },
-   "consulta_ao_nome_do_catalogo": {
+   "combinada": {
     "compras": 1,
     "itens": 21,
-    "inferidos": 3,
-    "acertos": 2,
-    "precisao": 0.6667,
-    "cobertura": 0.1429
+    "inferidos": 15,
+    "acertos": 14,
+    "precisao": 0.9333,
+    "cobertura": 0.7143
+   },
+   "semelhanca_onde_a_consulta_nao_responde": {
+    "compras": 1,
+    "itens": 21,
+    "inferidos": 15,
+    "acertos": 14,
+    "precisao": 0.9333,
+    "cobertura": 0.7143
    }
   },
   "servico_com_classe_de_material_atribuida": {
    "itens": 6300,
    "compras": 2650,
-   "com_classe_inferida": 0.0348,
-   "recusas_por_motivo": {
-    "confiança abaixo do limiar": 5988,
-    "empate entre classes": 93
-   },
-   "consulta_ao_nome_do_catalogo": 0.0233
+   "so_consulta": 0.0079,
+   "so_semelhanca": 0.0348,
+   "combinada": 0.0895,
+   "recusas_da_combinada": {
+    "confiança abaixo do limiar": 5425,
+    "empate entre classes": 311
+   }
   }
  },
  "alcance_em_itens_sem_codigo": {
   "compras_gov_antes_do_corte": {
    "itens": 2288,
    "compras": 434,
-   "com_classe_inferida": 0.7889,
-   "recusas_por_motivo": {
-    "confiança abaixo do limiar": 337,
-    "empate entre classes": 146
-   },
-   "consulta_ao_nome_do_catalogo": 0.9034
+   "so_consulta": 0.8934,
+   "so_semelhanca": 0.7889,
+   "combinada": 0.9379,
+   "recusas_da_combinada": {
+    "empate entre classes": 88,
+    "confiança abaixo do limiar": 54
+   }
   },
   "compras_gov_depois_do_corte": {
    "itens": 21837,
    "compras": 1933,
-   "com_classe_inferida": 0.8049,
-   "recusas_por_motivo": {
-    "confiança abaixo do limiar": 3354,
-    "empate entre classes": 906
-   },
-   "consulta_ao_nome_do_catalogo": 0.9384
+   "so_consulta": 0.9287,
+   "so_semelhanca": 0.8049,
+   "combinada": 0.9581,
+   "recusas_da_combinada": {
+    "confiança abaixo do limiar": 609,
+    "empate entre classes": 306
+   }
   },
   "outros_sistemas_do_pncp": {
    "itens": 297,
    "compras": 38,
-   "com_classe_inferida": 0.2963,
-   "recusas_por_motivo": {
-    "confiança abaixo do limiar": 171,
-    "empate entre classes": 38
-   },
-   "consulta_ao_nome_do_catalogo": 0.4007
+   "so_consulta": 0.0909,
+   "so_semelhanca": 0.2963,
+   "combinada": 0.2828,
+   "recusas_da_combinada": {
+    "confiança abaixo do limiar": 169,
+    "empate entre classes": 44
+   }
   }
  },
  "maquina": {
-  "segundos_para_treinar": 0.49,
-  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 0.89,
-  "bytes_do_arquivo": 1113998,
-  "mb_do_modelo_na_memoria": 22.0,
-  "mb_no_pico_da_leitura": 30.9,
+  "segundos_para_treinar": 1.23,
+  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 1.64,
+  "bytes_do_arquivo": 1120086,
+  "mb_do_modelo_na_memoria": 26.2,
+  "mb_no_pico_da_leitura": 37.3,
   "classificacoes": 24125,
   "ms_por_item": {
-   "mediana": 1.7,
-   "p95": 2.83,
-   "maximo": 4.71
+   "mediana": 0.11,
+   "p95": 0.43,
+   "maximo": 5.92
   }
  }
 }
