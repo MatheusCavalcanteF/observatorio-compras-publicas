@@ -18,6 +18,9 @@ Com --ipca, a série baixada por `ipca.py` corrige os preços para o último mê
 comparação entre órgãos. O preço da compra continua em todo lugar, e a conciliação é feita só com ele. Sem --ipca, o site sai
 só com os valores da época. `preparar-release` não precisa da série: os anexos não têm nada dela.
 
+Com --anp, os resumos de preço de bomba gravados por `referencias.py` aparecem ao lado das compras de quatro códigos de combustível. A
+comparação usa o preço da época dos dois lados, com ou sem --ipca, e nada mais muda no site. `preparar-release` também não precisa dela.
+
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
 versão anterior. Se algo falha, a versão anterior continua como estava.
@@ -25,7 +28,7 @@ versão anterior. Se algo falha, a versão anterior continua como estava.
 As medidas da geração vão para um arquivo fora da pasta do site, só com contagens.
 
 Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
-                                    [--base-release pasta] [--retiradas arquivo] [--ipca arquivo]
+                                    [--base-release pasta] [--retiradas arquivo] [--ipca arquivo] [--anp arquivo]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -40,7 +43,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
-from observatorio import acervo, coletar, exportar, fornecedores, ipca, precos, retiradas, site
+from observatorio import acervo, coletar, exportar, fornecedores, ipca, precos, referencias, retiradas, site
 from observatorio.retiradas import NENHUMA, Retiradas
 
 SAIDA = Path(__file__).resolve().parent.parent / "build" / "fase1"
@@ -134,6 +137,7 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
             "registros_fora_do_acervo": len(pedidos.registros.difference(linha["registro"] for linha in linhas))}}
            if pedidos.pedidos else {}),
         **({"ipca": exportar.resumo_do_ipca(linhas, tratados.ipca)} if tratados.ipca else {}),
+        **({"anp": exportar.resumo_da_anp(linhas, tratados.anp)} if tratados.anp else {}),
         "conciliacao": {chave: valor for chave, valor in conciliacao.items() if chave != "por_pdm"},
         "pdms_conciliados": sum(1 for linha in conciliacao["por_pdm"] if linha["fechou"]),
         "paginas_html": paginas, "arquivos_varridos": varridos, "por_formato": exportar.tamanho_por_formato(pasta),
@@ -163,13 +167,13 @@ def _trocar(nova: Path, saida: Path) -> None:
 
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
           canal: str | None = None, canal_retirada: str | None = None, anterior: exportar.Anterior | None = None,
-          pedidos: Retiradas = NENHUMA, serie: ipca.Serie | None = None) -> dict:
+          pedidos: Retiradas = NENHUMA, serie: ipca.Serie | None = None, anp: referencias.SerieDaAnp | None = None) -> dict:
     """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas."""
     if not _pode_substituir(saida):
         raise SaidaOcupada(f"{saida} tem arquivos que não são de uma geração anterior; escolha outra pasta")
     canal = site.canal_valido(canal)
     canal_retirada = site.canal_valido(canal_retirada)
-    tratados = replace(tratar(carga, cadastro, anterior, pedidos), ipca=serie)
+    tratados = replace(tratar(carga, cadastro, anterior, pedidos), ipca=serie, anp=anp)
     nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
     try:
@@ -195,16 +199,18 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--base-release", type=Path, help="pasta com os anexos de uma versão anterior; mantém as classes que a coleta não pediu")
     leitor.add_argument("--retiradas", type=Path, help="arquivo local com os pedidos de retirada; fica em dados/ ou fora do repositório")
     leitor.add_argument("--ipca", type=Path, help="série baixada por observatorio.ipca; sem ela, só valores da época")
+    leitor.add_argument("--anp", type=Path, help="preços de bomba gravados por observatorio.referencias; sem eles, nenhuma referência aparece")
     opcoes = leitor.parse_args(argumentos)
     try:
         serie = ipca.carregar(opcoes.ipca) if opcoes.ipca else None
+        anp = referencias.carregar_anp(opcoes.anp) if opcoes.anp else None
         pedidos = retiradas.carregar(opcoes.retiradas) if opcoes.retiradas else NENHUMA
         carga, cadastro, anterior = entrada(opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj, opcoes.base_release, pedidos)
-    except (coletar.PedidoInvalido, retiradas.RetiradasInvalidas, ipca.IpcaInvalido) as erro:
+    except (coletar.PedidoInvalido, retiradas.RetiradasInvalidas, ipca.IpcaInvalido, referencias.ReferenciaInvalida) as erro:
         leitor.error(str(erro))
     saida = opcoes.saida.resolve()
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior, pedidos,
-                    serie)
+                    serie, anp)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)
     saida.with_name(saida.name + "-medidas.json").write_text(texto + "\n", encoding="utf-8", newline="\n")
     print(texto)

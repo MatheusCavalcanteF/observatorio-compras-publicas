@@ -10,6 +10,7 @@ Dentro da pasta do site, em `dados/`:
 - `orgaos.json` e `orgao/<uasg>.json`: o índice das unidades compradoras e o que a página de cada uma mostra, com a
   comparação com órgãos parecidos (`orgaos.py`);
 - `ipca.json`: a série usada para corrigir os preços, só na geração com `--ipca` (`ipca.py`);
+- `anp.json`: os resumos dos preços de bomba, só na geração com `--anp` (`referencias.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
 - `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
 
@@ -23,6 +24,9 @@ veio cada um; o manifesto lista a origem de cada classe.
 
 Com a série do IPCA, os resumos e o CSV trazem os preços corrigidos ao lado dos da época. O Parquet e a conciliação têm só o
 preço da compra, com ou sem ela.
+
+Com a série da ANP, o resumo dos códigos de combustível traz a comparação com o preço de bomba. Ela usa o preço da época e não muda nenhum
+outro número: o CSV, o Parquet e a conciliação são os mesmos com ou sem ela.
 """
 from __future__ import annotations
 
@@ -48,6 +52,7 @@ from investigacao.texto import gerar_csv
 from observatorio import orgaos, precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
 from observatorio.ipca import Serie
+from observatorio.referencias import SerieDaAnp, comparar_grupo
 from observatorio.retiradas import NENHUMA, Retiradas
 
 VERSAO = 1
@@ -139,7 +144,8 @@ class Anterior:
 class Tratados:
     """O que vai para os arquivos: linhas já mascaradas, a origem de cada classe e a guarda do que não pode sair.
 
-    `linhas` tem as da coleta e as mantidas de `anterior`, se houver. `ipca` é a série da correção pela inflação, se a geração a usa.
+    `linhas` tem as da coleta e as mantidas de `anterior`, se houver. `ipca` é a série da correção pela inflação e `anp`, a dos preços de
+    bomba, se a geração as usa.
     """
     carga: Carga
     juncao: dict
@@ -150,6 +156,7 @@ class Tratados:
     anterior: Anterior | None = None
     retiradas: Retiradas = NENHUMA
     ipca: Serie | None = None
+    anp: SerieDaAnp | None = None
 
 
 def tratar(carga: Carga, cadastro: CadastroDoMes, retiradas: Retiradas = NENHUMA) -> Tratados:
@@ -283,7 +290,17 @@ def resumo_do_ipca(linhas: list[dict], serie: Serie) -> dict:
     return {"referencia": serie.referencia, "precos_corrigidos": contagem["corrigidos"], "sem_correcao": contagem["sem_correcao"]}
 
 
-def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedores, serie: Serie | None = None) -> dict:
+def resumo_da_anp(linhas: list[dict], serie: SerieDaAnp) -> dict:
+    """De onde vêm os preços de bomba e quantas compras dos códigos de combustível foram comparadas com eles."""
+    grupos = [grupo for (codigo, unidade), do_grupo in precos.por_grupo(linhas).items()
+              if (grupo := comparar_grupo(codigo, unidade, [linha for linha in do_grupo if precos.comparavel(linha)], serie))]
+    comparados = sum(grupo.get("comparados", 0) for grupo in grupos)
+    return {**serie.procedencia(), "precos_comparados": comparados,
+            "precos_sem_referencia": sum(grupo["precos"] for grupo in grupos) - comparados}
+
+
+def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedores, serie: Serie | None = None,
+                      anp: SerieDaAnp | None = None) -> dict:
     """Tudo o que a página mostra de um código numa unidade. Só preço comparável entra nas contas.
 
     As marcas e a regra de valor atípico usam o preço da época, com ou sem `serie`.
@@ -291,6 +308,7 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
     comparaveis = [linha for linha in linhas if precos.comparavel(linha)]
     valores = [linha["preco"] for linha in comparaveis]
     limites = estatistica.limites_de_valor_atipico(valores, precos.MULTIPLO)
+    bomba = comparar_grupo(linhas[0]["codigo"], unidade, comparaveis, anp) if anp else None
     fora = Counter(linha["criterio"] if linha["criterio"] != precos.PRECO_UNITARIO else SEM_PRECO
                    for linha in linhas if not precos.comparavel(linha))
     return {
@@ -300,6 +318,7 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
         "unidades_a_conferir": sum(1 for linha in comparaveis if linha["unidade_a_conferir"]) if limites else None,
         "distribuicao": distribuicao(comparaveis, limites), "por_mes": _meses(comparaveis), "por_uf": _ufs(comparaveis),
+        **({"anp": bomba} if bomba else {}),
         "quem_fornece": quem_fornece(comparaveis, fornecedores) if comparaveis else None,
         "compras_recentes": [_compra(linha) for linha in _recentes(linhas)[:COMPRAS_RECENTES]],
     }
@@ -315,13 +334,15 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
         grupos = sorted(precos.por_grupo(do_codigo).items(), key=lambda par: (-len(par[1]), par[0]))
         codigos.append({"codigo": codigo, "descricao": do_codigo[0]["descricao"], "registros": len(do_codigo),
                         "registros_na_fonte": origem.totais_por_codigo.get(codigo),
-                        "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores, tratados.ipca)
+                        "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores, tratados.ipca, tratados.anp)
                                      for (_, unidade), grupo in grupos]})
+    com_a_bomba = any("anp" in unidade for codigo in codigos for unidade in codigo["unidades"])
     return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"], "classe": linhas[0]["classe"],
             "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": origem.fonte, "coleta": origem.coleta_fim[:10],
             "cadastro_do_cnpj": origem.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
             "registros_na_fonte": origem.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
             **({"ipca": resumo_do_ipca(linhas, tratados.ipca)} if tratados.ipca else {}),
+            **({"anp": resumo_da_anp(linhas, tratados.anp)} if com_a_bomba else {}),
             "codigos": codigos}
 
 
@@ -452,6 +473,8 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     registros_de.update(gravar_orgaos(tratados, coleta_de, pasta, de_onde))
     if tratados.ipca:
         gravar_json(pasta / "dados" / "ipca.json", tratados.ipca.publicavel())
+    if tratados.anp:
+        gravar_json(pasta / "dados" / "anp.json", tratados.anp.conteudo)
     conciliacao = conciliar(tratados, pasta)
     gravar_json(pasta / "dados" / "conciliacao.json", {**de_onde, **conciliacao})
     if not conciliacao["fechou"]:
@@ -491,6 +514,7 @@ def gravar_manifesto(tratados: Tratados, pasta: Path, de_onde: dict, registros_d
         "registros": len(tratados.linhas),
         **({"ipca": {**resumo_do_ipca(tratados.linhas, tratados.ipca), "coletado_em": tratados.ipca.procedencia.get("coletado_em")}}
            if tratados.ipca else {}),
+        **({"anp": resumo_da_anp(tratados.linhas, tratados.anp)} if tratados.anp else {}),
         "marcas_omitidas": sum(1 for linha in tratados.linhas if linha["marca_omitida"]),
         "colunas_do_parquet": [{"nome": campo.name, "tipo": str(campo.type)} for campo in ESQUEMA], "arquivos": arquivos})
 
@@ -602,7 +626,7 @@ def _valores_do_json(valor):
     if isinstance(valor, dict):
         for chave, dentro in valor.items():
             yield chave
-            if chave == "sha256" and isinstance(dentro, str) and _SHA256.fullmatch(dentro):
+            if chave in ("sha256", "sha256_conteudo") and isinstance(dentro, str) and _SHA256.fullmatch(dentro):
                 continue  # onze algarismos seguidos no meio de um resumo não são documento
             if chave in CAMPOS_DE_SOMA and isinstance(dentro, str) and _SOMA.fullmatch(dentro):
                 continue

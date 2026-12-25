@@ -25,6 +25,7 @@ from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import orgaos, precos
 from observatorio import ipca as inflacao
+from observatorio import referencias as varejo
 from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_QUARTIS, decimal_brasileiro
 from observatorio.qualidade import MINIMO_DE_REGISTROS, O_QUE_MEDE
 
@@ -35,6 +36,8 @@ MESES_NO_GRAFICO = 3
 PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
 COMPRADORAS_NA_PAGINA = 100  # as com mais registros; o JSON traz todas as que têm o mínimo
 COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz todas
+REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
+PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
 
 _PDM = re.compile(r"[0-9]{1,10}")
 
@@ -510,7 +513,67 @@ def _numeros_corrigidos(corrigido: dict, referencia: str) -> str:
             + (f'<p class="nota">Sem correção: {fora}. Eles contam só nos valores da época.</p>' if fora else ""))
 
 
-def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, referencia: str | None = None) -> str:
+def _sem_referencia(quantos: dict[str, int]) -> str:
+    motivos = ((varejo.FORA_DO_PERIODO, "de mês que a série da ANP não tem"),
+               (varejo.POUCOS_POSTOS, f"de mês e UF com menos de {varejo.MINIMO_DE_POSTOS} postos pesquisados"),
+               (varejo.SEM_DATA_OU_UF, "sem a data ou a UF da compra"))
+    partes = [f"{inteiro(quantos[motivo])} {texto}" for motivo, texto in motivos if quantos[motivo]]
+    return " e ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
+
+
+def _de_a(valores: list[int], singular: str, varios: str) -> str:
+    menor, maior = min(valores), max(valores)
+    return plural(menor, singular, varios) if menor == maior else f"de {inteiro(menor)} a {plural(maior, singular, varios)}"
+
+
+def _razao_com_a_bomba(valor: float) -> str:
+    return f"{valor:.2f}".replace(".", ",") if valor >= 0.005 else "menos de 0,01"
+
+
+def _referencia_de_varejo(anp: dict, procedencia: dict, com_ipca: bool) -> str:
+    """As compras do grupo ao lado do preço de bomba do mesmo mês e da mesma UF. Diz a distância, sem dizer o que ela significa."""
+    produto, unidade = PRODUTOS_DA_ANP[anp["produto"]], anp["unidade"]
+    partes = ['<section class="varejo"><h4>Referência de varejo (ANP)</h4><p class="nota">Preço de bomba que a ANP pesquisa em postos: '
+              f'{e(produto)}, por {e(unidade)}. É o que o consumidor paga no varejo. Não é teto, nem preço de atacado, nem de licitação. '
+              '<a href="../metodologia.html#anp">Como a comparação é feita</a>.</p>']
+    if not anp["unidade_compativel"]:
+        return partes[0] + ('<p>A unidade deste grupo não corresponde à que a ANP pesquisa, ou não foi informada. '
+                            f'{plural(anp["precos"], "preço fica", "preços ficam")} sem referência.</p></section>')
+    razao, usadas, fora = anp["razao"], anp["referencias"], _sem_referencia(anp["sem_referencia"])
+    itens = [("Preços comparados", f'{inteiro(anp["comparados"])} de {inteiro(anp["precos"])}', "")]
+    if razao:
+        itens = [("Preço da compra ÷ mediana da ANP", _razao_com_a_bomba(razao["mediana"]), ' class="principal"'),
+                 ("Metade fica entre", f'{_razao_com_a_bomba(razao["q1"])} e {_razao_com_a_bomba(razao["q3"])}', ""), *itens]
+    if usadas:
+        medianas = [referencia["mediana"] for referencia in usadas]
+        itens.append(("Medianas da ANP usadas", preco(medianas[0]) if min(medianas) == max(medianas) else
+                      f"{preco(min(medianas))} a {preco(max(medianas))}", ""))
+    partes.append('<dl class="numeros">' + "".join(
+        f"<div{classe}><dt>{nome}</dt><dd>{e(valor)}</dd></div>" for nome, valor, classe in itens) + "</dl>")
+    if razao:
+        partes.append('<p class="nota">1 é o mesmo preço da mediana de bomba no mês e na UF da compra.'
+                      + (" Os dois lados são valores da época, sem correção pelo IPCA." if com_ipca else "") + "</p>")
+    elif usadas:
+        partes.append(f'<p class="nota">Com menos de {varejo.MINIMO_DE_COMPARACOES} preços comparados, a razão não é calculada.</p>')
+    if fora:
+        partes.append(f'<p class="nota">Sem referência: {fora}.</p>')
+    primeiro, ultimo = mes_e_ano(procedencia["mes_min"]), mes_e_ano(procedencia["mes_max"])
+    periodo = primeiro if primeiro == ultimo else f"{primeiro} a {ultimo}"
+    tamanhos = ("" if not usadas else f' Cada referência usada tem {_de_a([r["postos"] for r in usadas], "posto", "postos")} e '
+                f'{_de_a([r["coletas"] for r in usadas], "coleta", "coletas")}.')
+    partes.append(f'<p class="nota">Série da ANP de {periodo}, baixada em {data(procedencia["coletado_em"])}.{tamanhos}</p>')
+    if usadas:
+        linhas = [[mes_e_ano(r["mes"]), e(r["uf"]), inteiro(r["precos"]), e(preco(r["mediana"])), f'{e(preco(r["q1"]))} a {e(preco(r["q3"]))}',
+                   inteiro(r["postos"]), inteiro(r["coletas"])] for r in usadas[:REFERENCIAS_NA_PAGINA]]
+        legenda = (f"As {REFERENCIAS_NA_PAGINA} mais recentes de {inteiro(len(usadas))}; todas no JSON"
+                   if len(usadas) > REFERENCIAS_NA_PAGINA else "Por mês e UF da compra")
+        partes.append('<details class="equivalente"><summary>Ver as referências usadas</summary>' + tabela(
+            ["Mês", "UF", "Compras", "Mediana da ANP", "Metade das coletas", "Postos", "Coletas"], linhas, legenda, (2, 3, 4, 5, 6)) + "</details>")
+    return "".join(partes) + "</section>"
+
+
+def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, referencia: str | None = None,
+           anp: dict | None = None) -> str:
     """Um código numa unidade: contas, gráficos, estados, fornecedores e compras."""
     resumo = grupo["resumo"]
     valor = (f'<span class="valor">mediana {e(preco(resumo["mediana"]))}</span>' if resumo
@@ -530,6 +593,8 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, 
             partes.append(f'<p class="nota">Com menos de {MINIMO_PARA_REGRA} preços, as marcas de valor atípico e de unidade a '
                           "conferir não são calculadas.</p>")
     partes.append(_fora_das_estatisticas(grupo["fora_das_estatisticas"]))
+    if "anp" in grupo:
+        partes.append(_referencia_de_varejo(grupo["anp"], anp, referencia is not None))
     if grupo["distribuicao"]:
         partes.append(f'<div class="par"><div>{grafico_da_distribuicao(grupo, numero_do_grupo, referencia)}</div>'
                       f"<div>{grafico_da_evolucao(grupo, numero_do_grupo, referencia)}</div></div>")
@@ -602,7 +667,7 @@ def pagina_do_material(material: dict) -> str:
             base = ancora(codigo["codigo"], grupo["unidade"])
             usados[base] += 1
             identificador = base if usados[base] == 1 else f"{base}-{usados[base]}"
-            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador, referencia))
+            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador, referencia, material.get("anp")))
             resumo = grupo["resumo"]
             quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
             linhas.append([f'<a href="#{e(identificador)}">{int(codigo["codigo"])}, {e(grupo["unidade"])}</a>'
@@ -712,6 +777,10 @@ def pagina_dos_dados(manifesto: dict, conciliacao: dict) -> str:
 só o preço da compra: para corrigir, multiplique pelo índice do último mês e divida pelo do mês da compra. O CSV já traz as duas colunas
 prontas. <a href="metodologia.html#ipca">Como a correção é feita</a>.</p>
 ''' if "ipca" in manifesto else "")
+    da_anp = (f'''<p>Os <a href="dados/anp.json">resumos dos preços de bomba da ANP</a>, por mês, UF e produto, vão de
+{mes_e_ano(manifesto["anp"]["mes_min"])} a {mes_e_ano(manifesto["anp"]["mes_max"])}. Eles aparecem só nas páginas de
+combustível, e o CSV e o Parquet não mudam por causa deles. <a href="metodologia.html#anp">Como a comparação é feita</a>.</p>
+''' if "anp" in manifesto else "")
     corpo = f'''<h1>Baixar dados</h1>
 <p class="guia">Todos os registros desta carga em Parquet, um arquivo por classe e ano da compra. Os arquivos já saem com os
 fornecedores mascarados.</p>
@@ -719,7 +788,7 @@ fornecedores mascarados.</p>
 A <a href="dados/conciliacao.json">conciliação</a> mostra, por material, que os {inteiro(conciliacao["registros_de_entrada"])}
 registros coletados são os {inteiro(conciliacao["registros_gravados"])} gravados, com a mesma soma de preço vezes quantidade.
 O CSV de cada material está na página dele.</p>
-{do_ipca}{classes}<h2>Arquivos</h2>
+{do_ipca}{da_anp}{classes}<h2>Arquivos</h2>
 {tabela(["Classe", "Ano", "Registros", "Tamanho", "Arquivo"], linhas, "Arquivos Parquet por classe e ano", (2, 3), texto=(0,))}
 <h2>Colunas</h2>
 {tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}'''
@@ -1039,6 +1108,37 @@ linha corrigida mostra.</p>
 '''
 
 
+def _secao_da_anp(anp: dict) -> str:
+    codigos = [f"{PRODUTOS_DA_ANP[produto]} ({codigo})" for codigo, produto in varejo.PRODUTO_DO_CODIGO.items()]
+    return f'''<h2 id="anp">Referência de varejo da ANP</h2>
+<p>A Agência Nacional do Petróleo pesquisa toda semana o preço de bomba em postos de todo o país. Nas páginas de combustível, a compra aparece ao
+lado da mediana desses preços no mesmo mês e na mesma UF. A série usada vai de {mes_e_ano(anp["mes_min"])} a
+{mes_e_ano(anp["mes_max"])}, foi baixada em {data(anp["coletado_em"])} da
+<a href="{e(varejo.PAGINA_DA_ANP)}" rel="noopener noreferrer">página de dados abertos da ANP</a> e está em <a href="dados/anp.json">JSON</a>.
+Nesta carga, {plural(anp["precos_comparados"], "preço foi comparado", "preços foram comparados")} e
+{plural(anp["precos_sem_referencia"], "ficou", "ficaram")} sem referência.</p>
+<ul>
+<li><strong>É preço de varejo.</strong> Mede o que o consumidor paga na bomba. Não é teto, nem preço de atacado, nem de licitação. Uma
+compra pública pode incluir entrega, prazo, volume e taxa de cartão que o posto não cobra do consumidor. A razão diz a distância entre os
+dois preços, não o motivo dela.</li>
+<li><strong>Onde aparece:</strong> só nos códigos do catálogo cuja descrição é a do produto pesquisado: {", ".join(codigos[:-1])} e {codigos[-1]}.
+Os outros combustíveis têm descrição ambígua ou não são pesquisados.</li>
+<li><strong>Mesma unidade:</strong> litro para gasolina e diesel, e 13 kg para o gás. O botijão de 45 kg e o registro sem capacidade ficam
+sem referência.</li>
+<li><strong>Mediana e quartis das coletas:</strong> cada coleta semanal de um posto pesa igual. A média que a ANP publica é ponderada, e
+por isso os números não são os mesmos.</li>
+<li><strong>Cinco postos ou mais:</strong> mês e UF com menos de {varejo.MINIMO_DE_POSTOS} postos diferentes não viram referência. O mesmo
+posto é visitado mais de uma vez por mês, e a tabela mostra as duas contas.</li>
+<li><strong>Valores da época:</strong> os dois preços são do mês da compra. A comparação não usa a correção pela inflação.</li>
+<li><strong>Quais compras entram:</strong> as que as estatísticas usam, com preço unitário confirmado. A razão só é calculada com
+{varejo.MINIMO_DE_COMPARACOES} ou mais.</li>
+<li><strong>Medicamentos não têm referência.</strong> A lista de preços máximos da CMED vale por apresentação, e o Compras.gov.br não
+informa o EAN, o registro nem o código GGREM do que foi comprado. Só o nome não diz qual é o limite.</li>
+</ul>
+
+'''
+
+
 def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None,
                           canal_retirada: str | None = None) -> str:
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
@@ -1082,7 +1182,7 @@ unitário. Em outras, a fonte não confirma o critério. Esses registros continu
 <p>A mediana é o valor do meio: metade dos preços fica abaixo dela e metade acima. Entre o primeiro e o terceiro quartil fica a
 metade central dos preços. Os quartis só aparecem com {MINIMO_PARA_QUARTIS} preços ou mais.</p>
 
-{_secao_do_ipca(ipca) if ipca else ""}<h2 id="valor-atipico">Valor atípico</h2>
+{_secao_do_ipca(ipca) if ipca else ""}{_secao_da_anp(manifesto["anp"]) if "anp" in manifesto else ""}<h2 id="valor-atipico">Valor atípico</h2>
 <p>É uma marca estatística, não uma conclusão sobre a compra. A regra compara o logaritmo de cada preço com os quartis do grupo e
 marca o que passa de {multiplo} vezes a distância entre eles. Vale para grupos com {MINIMO_PARA_REGRA} preços ou mais. O múltiplo
 {multiplo} é uma escolha: um número menor marcaria mais preços, e um maior, menos.</p>
