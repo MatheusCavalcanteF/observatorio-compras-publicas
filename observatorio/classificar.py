@@ -11,8 +11,11 @@ num limite e está em uma classe só. São limites:
 - o rótulo de uma característica do catálogo, como em "Suco apresentação: concentrado". Só vale rótulo que o treino viu em
   duas compras.
 
-Sem o limite, o nome é só o começo de outro: "cadeira de rodas" não é "cadeira", "papel A4" não é "papel". Também não são limite a barra, o
-"+", a abertura de parêntese e os dois-pontos colados no nome, porque aí ele é o rótulo de uma característica.
+Sem o limite, o nome é só o começo de outro: "cadeira de rodas" não é "cadeira", "papel A4" não é "papel". Também não são limite a
+barra, o "+", a abertura de parêntese e os dois-pontos colados no nome, porque aí ele é o rótulo de uma característica.
+
+O nome é comparado inteiro, com números, "com", "sem" e "de": "para caneta" não abre com "caneta". Só acento, caixa, pontuação e
+repetição não contam.
 
 Vale o nome mais longo. Se ele está em mais de uma classe, a consulta não responde, mesmo que haja um nome mais curto de uma
 classe só: o mais curto seria um chute.
@@ -111,7 +114,7 @@ class Resultado(NamedTuple):
 
 
 class Consulta(NamedTuple):
-    """Nome do catálogo que abre um texto, sem acento nem palavra vazia, e as classes em que ele está."""
+    """Nome do catálogo que abre um texto, sem acento, e as classes em que ele está."""
     nome: str
     classes: tuple[int, ...]
 
@@ -146,8 +149,8 @@ def _plano(texto) -> str:
 
 
 def termos(texto) -> tuple[str, ...]:
-    """Como `normalizar`, mas com os números e as letras soltas: no nome de um material eles contam."""
-    return tuple(dict.fromkeys(termo for termo in _TERMO.findall(_plano(texto)) if termo not in _PALAVRAS_VAZIAS))
+    """Tudo o que há no texto além de pontuação, na ordem e sem repetição. No nome de um material, "sem", "A4" e "B 12" contam."""
+    return tuple(dict.fromkeys(_TERMO.findall(_plano(texto))))
 
 
 def _limites_do_nome(plano: str, rotulos: frozenset[str]) -> Iterator[int]:
@@ -206,7 +209,7 @@ class Modelo:
         classes = defaultdict(list)
         for nome, classe in self.catalogo:
             classes[nome].append(classe)
-        self._classes_do_nome = {nome: tuple(varias) for nome, varias in classes.items()}
+        self.classes_do_nome = {nome: tuple(varias) for nome, varias in classes.items()}
         self._nome_mais_longo = max(map(len, classes), default=0)
         self._rotulos = frozenset(self.rotulos)
         if not self.documentos:
@@ -235,9 +238,9 @@ class Modelo:
             nome = termos(plano[:fim])
             if len(nome) > self._nome_mais_longo:
                 break
-            if nome in self._classes_do_nome:
+            if nome in self.classes_do_nome:
                 achado = nome  # os limites vêm em ordem: o último achado é o mais longo
-        return None if achado is None else Consulta(" ".join(achado), self._classes_do_nome[achado])
+        return None if achado is None else Consulta(" ".join(achado), self.classes_do_nome[achado])
 
     def candidatas(self, texto) -> list[tuple[int, float]]:
         """As duas classes mais parecidas, com a semelhança de cada uma. No empate, a de código menor vem primeiro."""
@@ -254,11 +257,11 @@ class Modelo:
         return sorted(arredondadas, key=lambda par: (-par[1], par[0]))[:2]
 
     def classificar(self, texto) -> Resultado:
-        if not normalizar(texto):
-            return Resultado(None, 0.0, 0.0, DESCRICAO_VAZIA)
         consulta = self.consultar(texto)
         if consulta and len(consulta.classes) == 1:
             return Resultado(consulta.classes[0], 1.0, 1.0, None, CONSULTA, consulta.nome)
+        if not normalizar(texto):
+            return Resultado(None, 0.0, 0.0, DESCRICAO_VAZIA)
         return decidir(self.candidatas(texto), self.parametros.confianca_minima, self.parametros.margem_minima)
 
     # ---------- arquivo ----------

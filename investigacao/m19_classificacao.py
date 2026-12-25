@@ -278,20 +278,12 @@ def sem_o_nome(texto: str, nome: str) -> str:
     return " ".join(pedaco for pedaco in texto.split() if not do_nome & set(c.normalizar(pedaco)))
 
 
-def nomes_do_catalogo(catalogo: list[tuple[str, int]]) -> dict[tuple[str, ...], set[int]]:
-    classes = defaultdict(set)
-    for nome, classe in catalogo:
-        if palavras := c.normalizar(nome):
-            classes[palavras].add(classe)
-    return dict(classes)
-
-
-def pela_consulta_solta(texto: str, nomes: dict[tuple[str, ...], set[int]]) -> int | None:
+def pela_consulta_solta(texto: str, nomes: dict[tuple[str, ...], tuple[int, ...]]) -> int | None:
     """A classe do nome de catálogo mais longo que abre o texto, se for uma só, sem olhar o que vem depois dele."""
-    palavras = c.normalizar(texto)
-    for tamanho in range(len(palavras), 0, -1):
-        if classes := nomes.get(palavras[:tamanho]):
-            return next(iter(classes)) if len(classes) == 1 else None
+    termos = c.termos(texto)
+    for tamanho in range(len(termos), 0, -1):
+        if classes := nomes.get(termos[:tamanho]):
+            return classes[0] if len(classes) == 1 else None
     return None
 
 
@@ -355,23 +347,25 @@ def itens_achados_na_pesquisa(m: Medicao, sem_codigo: list[dict]) -> list[dict]:
 
 
 def itens_de_outros_sistemas(m: Medicao, classe_do_codigo: dict[int, int]) -> tuple[list[dict], list[dict], int]:
-    """Materiais do PNCP publicados por outros sistemas (medição 8): todos, os que têm código de classe conhecida e quantos têm código."""
+    """Materiais do PNCP publicados por outros sistemas (medição 8): os sem código, os com código de classe conhecida e quantos têm código."""
     _, unicos, _, _ = m08.amostra_de_contratacoes(m, m08.dias_da_medicao())
-    todos, com_classe, com_codigo = [], [], 0
+    sem_codigo, com_classe, com_codigo = [], [], 0
     for contratacao, itens in m08.itens_das_sorteadas(m, unicos):
         if m08.origem(contratacao) == m08.ORIGEM_COMPRAS:
             continue
         for bruto in itens:
             if bruto["materialOuServico"] != "M":
                 continue
-            codigo = str(bruto.get("catalogoCodigoItem") or "")
+            codigo = bruto.get("catalogoCodigoItem")
             item = {"compra": contratacao["numeroControlePNCP"], "curta": bruto["descricao"] or "", "numero": bruto["numeroItem"],
                     "unidade": bruto["unidadeMedida"] or "", "codigo_informado": codigo}
-            todos.append(item)
-            com_codigo += bool(codigo)
-            if codigo.isdigit() and int(codigo) in classe_do_codigo:
+            if not c.informado({"catalogoCodigoItem": codigo}):
+                sem_codigo.append(item)
+                continue
+            com_codigo += 1
+            if str(codigo).isdigit() and int(codigo) in classe_do_codigo:
                 com_classe.append({**item, "classe": classe_do_codigo[int(codigo)]})
-    return todos, com_classe, com_codigo
+    return sem_codigo, com_classe, com_codigo
 
 
 # ---------- medição ----------
@@ -410,12 +404,12 @@ def parametros_de(escolhido: dict, regra: str) -> c.Parametros:
     return c.Parametros(escolhido[regra]["confianca_minima"], escolhido[regra]["margem_minima"], escolhido["peso_da_posicao"])
 
 
-def consulta_exata_e_solta(modelo: c.Modelo, itens: list[dict], nomes: dict[tuple[str, ...], set[int]]) -> dict:
-    """O que muda quando a consulta exige que o nome termine num limite, em cada forma do texto."""
+def consulta_exata_e_solta(modelo: c.Modelo, itens: list[dict]) -> dict:
+    """O que muda quando a consulta exige que o nome termine num limite, em cada forma do texto. O resto é igual nas duas."""
     saida = {}
     for forma in FORMAS:
         exata = _decisoes(prever(modelo, itens, lambda item: item["formas"][forma]), 0.0, 0.0, SO_CONSULTA)
-        solta = [(previsao, pela_consulta_solta(item["formas"][forma], nomes)) for item, (previsao, _) in zip(itens, exata)]
+        solta = [(previsao, pela_consulta_solta(item["formas"][forma], modelo.classes_do_nome)) for item, (previsao, _) in zip(itens, exata)]
         saida[forma] = {"exata": _contar(exata), "solta": _contar(solta),
                         "so_a_solta_responde": _contar([par for par, (_, da_exata) in zip(solta, exata) if da_exata is None and par[1] is not None])}
     return saida
@@ -572,6 +566,8 @@ def ler_planilha(caminho: Path, classes: set[int]) -> list[dict[str, str]]:
         for coluna, outros in (("classe_sugerida", ("",)), ("classe_conferida", ("", NENHUMA, SEM_COMO_SABER))):
             if linha[coluna] not in outros and not (_CLASSE.fullmatch(linha[coluna]) and int(linha[coluna]) in classes):
                 raise PlanilhaInvalida(f"{coluna} da {onde} não é uma classe do catálogo")
+            if linha[coluna] not in outros:
+                linha[coluna] = str(int(linha[coluna]))  # 07510 é a classe 7510
         if linha["classe_sugerida"] and linha["metodo"] not in (c.CONSULTA, c.SEMELHANCA) or not _VERSAO.fullmatch(linha["versao_modelo"]):
             raise PlanilhaInvalida(f"A {onde} não tem o método ou a versão que o modelo gravou")
         linhas.append(linha)
@@ -645,7 +641,6 @@ def medir() -> None:
     itens, sem_codigo, fora = ler_itens(m)
     pdms, nomes_das_classes = ler_catalogo(m)
     catalogo = [(pdm["nomePdm"], pdm["codigoClasse"]) for pdm in pdms if pdm["statusPdm"]]
-    do_catalogo = nomes_do_catalogo(catalogo)
     for item in itens:
         item["formas"] = formas_do_item(item)
     itens = juntar_compras(itens)
@@ -678,7 +673,7 @@ def medir() -> None:
     na_pesquisa = [item for item in achados if item["controle"] not in usadas]  # compra do treino não confere nada
     classe_do_codigo = {item["codigo"]: item["classe"] for item in itens}
     classe_do_codigo.update({registro["codigoItemCatalogo"]: registro["codigoClasse"] for registro in m16.ler_registros(m)["registros"].values()})
-    outros, outros_com_classe, outros_com_codigo = itens_de_outros_sistemas(m, classe_do_codigo)
+    outros_sem_codigo, outros_com_classe, outros_com_codigo = itens_de_outros_sistemas(m, classe_do_codigo)
 
     def externa(lista: list[dict]) -> dict:
         return {"classes": len({item["classe"] for item in lista}), **comparar(modelos, lista, lambda item: item["curta"])}
@@ -694,9 +689,7 @@ def medir() -> None:
             "nome_do_pdm_abre_o_texto_curto": proporcao(sum(c.normalizar(item["curta"])[:len(c.normalizar(item["nome_do_pdm"]))]
                                                            == c.normalizar(item["nome_do_pdm"]) for item in itens), len(itens)),
             "catalogo": {"pdms": len(pdms), "pdms_ativos": len(catalogo), "classes_dos_ativos": len({classe for _, classe in catalogo}),
-                         "nomes_ativos_em_mais_de_uma_classe": {
-                             "sem_os_numeros": sum(1 for varias in do_catalogo.values() if len(varias) > 1),
-                             "com_os_numeros": sum(1 for n in Counter(nome for nome, _ in modelo.catalogo).values() if n > 1)}}},
+                         "nomes_ativos_em_mais_de_uma_classe": sum(1 for varias in modelo.classes_do_nome.values() if len(varias) > 1)}},
         "alvo": {"escolhido": "classe de material", "suporte_por_classe": suporte(partes, "classe"), "suporte_por_pdm": suporte(partes, "pdm")},
         "divisao": {
             "chave": "compra, juntando as que têm o mesmo número de controle no PNCP", "parcelas": PARCELAS,
@@ -709,12 +702,12 @@ def medir() -> None:
             "combinada_com_os_limites_da_semelhanca_sozinha": {
                 forma: desempenho(lista, parametros[SO_SEMELHANCA].confianca_minima, parametros[SO_SEMELHANCA].margem_minima)
                 for forma, lista in prever_formas(modelos[SO_SEMELHANCA], validacao).items()},
-            "consulta": consulta_exata_e_solta(modelo, validacao, do_catalogo)},
-        "modelo": {"versao": modelo.versao, "documentos": len(modelo.documentos), "nomes_do_catalogo": len({nome for nome, _ in modelo.catalogo}),
+            "consulta": consulta_exata_e_solta(modelo, validacao)},
+        "modelo": {"versao": modelo.versao, "documentos": len(modelo.documentos), "nomes_do_catalogo": len(modelo.classes_do_nome),
                    "rotulos": len(modelo.rotulos), "palavras": len({palavra for palavras, _ in modelo.documentos for palavra in palavras})},
         "teste": {
             "por_forma": {forma: comparar(modelos, teste, lambda item: item["formas"][forma]) for forma in FORMAS},
-            "consulta": consulta_exata_e_solta(modelo, teste, do_catalogo),
+            "consulta": consulta_exata_e_solta(modelo, teste),
             "por_novidade": {forma: por_novidade(teste, previsoes[forma], treino, textos, limites) for forma in FORMAS[1:]},
             "curva": {forma: curva(lista) for forma, lista in previsoes.items()},
             "classes_por_suporte": classes_por_suporte(classes),
@@ -728,7 +721,7 @@ def medir() -> None:
         "alcance_em_itens_sem_codigo": {
             "compras_gov_antes_do_corte": alcance(modelos, [item for item in materiais if not item["depois_do_corte"]]),
             "compras_gov_depois_do_corte": alcance(modelos, [item for item in materiais if item["depois_do_corte"]]),
-            "outros_sistemas_do_pncp": alcance(modelos, outros)},
+            "outros_sistemas_do_pncp": alcance(modelos, outros_sem_codigo)},
         "maquina": medir_desempenho_da_maquina(treino, catalogo, modelo.parametros, materiais),
     })
 

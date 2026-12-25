@@ -246,8 +246,8 @@ ainda.**
 
 No teste, com 2.659 itens de 126 compras que não entraram no treino ([medição 19](investigacao/README.md)):
 
-- com o texto do catálogo, 99,8% das classes inferidas estavam certas, em 95,4% dos itens;
-- sem o nome do material no texto, que imita uma descrição escrita à mão, 94,9%, em 54,7% dos itens.
+- com o texto do catálogo, 99,8% das classes inferidas estavam certas, em 95,6% dos itens;
+- sem o nome do material no texto, que imita uma descrição escrita à mão, 95,1%, em 54,6% dos itens.
 
 O acerto em descrição livre de verdade, como a de muitos municípios, ainda não foi medido: quase não há item desses
 com código. O segundo comando grava um CSV com 275 deles para conferir à mão, e o terceiro calcula o acerto do

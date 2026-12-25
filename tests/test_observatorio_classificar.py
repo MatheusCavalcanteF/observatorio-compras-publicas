@@ -51,7 +51,7 @@ def test_nenhum_algarismo_entra_no_vocabulario():
 
 @pytest.mark.parametrize("texto", [
     "CANETA ESFEROGRÁFICA", "Caneta esferográfica, corpo de metal", "Caneta esferografica; azul", "Caneta esferográfica.",
-    "Caneta esferográfica - tinta azul", "Caneta esferográfica\nazul", "Caneta de esferográfica, azul",
+    "Caneta esferográfica - tinta azul", "Caneta esferográfica\nazul",
     "Caneta esferográfica material: plástico", "Caneta esferográfica cor tinta: azul, material: plástico",
     "Caneta Esferográfica Caneta Esferográfica, Material:Plástico", "Caneta (esferográfica) azul"])
 def test_nome_do_catalogo_que_termina_ali_da_a_classe(modelo, texto):
@@ -65,6 +65,7 @@ def test_nome_do_catalogo_que_termina_ali_da_a_classe(modelo, texto):
     "Caneta esferográfica: azul",  # nome colado nos dois-pontos é rótulo de característica
     "Caneta esferográfica retrátil: azul",  # "retrátil" não é característica do catálogo
     "Caneta esferográfica/material: azul", "Caneta esferográfica (material: metal)",
+    "Para caneta esferográfica, carga azul", "Sem caneta esferográfica, vazio", "Caneta de esferográfica, azul",
     "Estojo, caneta esferográfica", "Esferográfica caneta", "Caneta, material: esferográfica dura", "", "12"])
 def test_nome_que_continua_ou_nao_abre_o_texto_nao_e_consulta(modelo, texto):
     assert modelo.consultar(texto) is None and modelo.classificar(texto).metodo != c.CONSULTA
@@ -85,6 +86,18 @@ def test_vale_o_nome_mais_longo_que_termina_num_limite():
     assert modelo.consultar("Porta, madeira").classes == (PNEU,)
     assert modelo.consultar("Porta objeto conjugado, vidro") is None
     assert modelo.consultar("Porta, objeto, vidro").classes == (PAPEL,)  # há nome de catálogo com vírgula e parêntese no meio
+
+
+def test_com_e_sem_fazem_parte_do_nome():
+    modelo = c.treinar([], [("PÃO COM GLÚTEN", PNEU), ("PÃO SEM GLÚTEN", LEITE)], PARAMETROS)
+    assert modelo.consultar("Pão com glúten, francês") == c.Consulta("pao com gluten", (PNEU,))
+    assert modelo.consultar("Pão sem glúten, francês").classes == (LEITE,) and modelo.consultar("Pão glúten, francês") is None
+
+
+def test_nome_sem_palavra_so_de_letras_tambem_e_consultado():
+    modelo = c.treinar([], [*CATALOGO, ("A4", PAPEL)], PARAMETROS)
+    assert modelo.classificar("A4") == c.Resultado(PAPEL, 1.0, 1.0, None, c.CONSULTA, "a4")
+    assert modelo.classificar("A3").motivo == c.DESCRICAO_VAZIA
 
 
 def test_numero_do_nome_conta():
@@ -108,7 +121,7 @@ def test_rotulo_de_uma_compra_so_nao_abre_caminho():
 
 
 def test_nome_de_catalogo_sem_nenhum_termo_nao_entra(tmp_path):
-    modelo = c.treinar([], [*CATALOGO, ("---", PNEU), ("de", PNEU)], PARAMETROS)
+    modelo = c.treinar([], [*CATALOGO, ("---", PNEU)], PARAMETROS)
     c.gravar(modelo, tmp_path / "modelo.json")
     assert c.carregar(tmp_path / "modelo.json").versao == modelo.versao == c.treinar([], CATALOGO, PARAMETROS).versao
 
@@ -266,7 +279,7 @@ def _lista(nome, mudar):
     _trocar("parametros", {"confianca_minima": 0.6, "margem_minima": 0.05}), _trocar("parametros", [0.6, 0.05, 0.1]),
     _trocar("parametros", {"confianca_minima": 0.01, "margem_minima": 0.05, "peso_da_posicao": 0.1}),
     *(_trocar(lista, valor) for lista in ("itens", "catalogo", "rotulos") for valor in ([], {}, None, "caneta", [None])),
-    _primeiro(["caneta", "7510"], "catalogo"), _primeiro(["Caneta", 7510], "catalogo"), _primeiro(["caneta de mesa", 7510], "catalogo"),
+    _primeiro(["caneta", "7510"], "catalogo"), _primeiro(["Caneta", 7510], "catalogo"), _primeiro(["caneta  mesa", 7510], "catalogo"),
     _primeiro("Material", "rotulos"), _primeiro("cor tinta", "rotulos"), _primeiro(7510, "rotulos"),
     *(_lista(lista, mudar) for lista in ("itens", "catalogo", "rotulos")
       for mudar in (lambda linhas: linhas[::-1], lambda linhas: linhas[:-1], lambda linhas: [linhas[0], *linhas])),
@@ -296,7 +309,7 @@ def test_texto_nao_normalizado_e_recusado_mesmo_com_a_versao_refeita(tmp_path, p
 
 
 @pytest.mark.parametrize("catalogo,rotulos", [
-    ([(("caneta", "caneta"), CANETA)], []), ([(("Caneta",), CANETA)], []), ([(("caneta", "de", "mesa"), CANETA)], []), ([], ["cor tinta"]),
+    ([(("caneta", "caneta"), CANETA)], []), ([(("Caneta",), CANETA)], []), ([(("caneta-mesa",), CANETA)], []), ([], ["cor tinta"]),
     ([], ["Material"]), ([], ["m2"]), ([], ["para"])])
 def test_nome_e_rotulo_nao_normalizados_sao_recusados_mesmo_com_a_versao_refeita(tmp_path, catalogo, rotulos):
     modelo = c.Modelo([(("caneta",), PNEU)], PARAMETROS, catalogo, rotulos)
@@ -560,7 +573,7 @@ def test_o_limite_e_escolhido_para_a_regra_que_vai_ser_usada():
 def test_consulta_exata_e_solta(modelo):
     lista = [{"compra": "c1", "classe": classe, "formas": dict.fromkeys(m19.FORMAS, texto)} for classe, texto in (
         (CANETA, "Caneta esferográfica, azul"), (PAPEL, "Caneta esferográfica para quadro"), (PAPEL, "Quadro"))]
-    contas = m19.consulta_exata_e_solta(modelo, lista, m19.nomes_do_catalogo(CATALOGO))["texto longo"]
+    contas = m19.consulta_exata_e_solta(modelo, lista)["texto longo"]
     assert {nome: (conta["inferidos"], conta["acertos"]) for nome, conta in contas.items()} == {
         "exata": (1, 1), "solta": (2, 1), "so_a_solta_responde": (1, 0)}
 
@@ -610,11 +623,27 @@ def test_texto_sem_o_nome_do_catalogo():
 
 
 def test_consulta_solta_nao_olha_o_que_vem_depois():
-    nomes = m19.nomes_do_catalogo([*CATALOGO, ("PNEU", 9999), ("123", 1)])
+    nomes = c.treinar([], [*CATALOGO, ("PNEU", 9999), ("PAPEL A4", PAPEL)], PARAMETROS).classes_do_nome
     assert m19.pela_consulta_solta("Pneu veículo automotivo, aro 13", nomes) == PNEU  # vale o nome mais longo
     assert m19.pela_consulta_solta("Pneu de bicicleta", nomes) == 9999
     assert m19.pela_consulta_solta("Suporte de mesa", nomes) is None  # duas classes
     assert m19.pela_consulta_solta("Aro para pneu", nomes) is None and m19.pela_consulta_solta("", nomes) is None
+    # Fora o fim do nome, as duas consultas leem o texto do mesmo jeito: senão a comparação mediria duas coisas.
+    assert m19.pela_consulta_solta("Papel A4 branco", nomes) == PAPEL and m19.pela_consulta_solta("Papel A3 branco", nomes) is None
+
+
+@pytest.mark.parametrize("codigo,informado", [(None, False), ("", False), ("  ", False), ("261000", True), (0, True), ("0", True)])
+def test_item_de_outro_sistema_com_codigo_fica_fora_dos_sem_codigo(monkeypatch, codigo, informado):
+    itens = [{"materialOuServico": tipo, "descricao": "Caneta", "numeroItem": n, "unidadeMedida": "UN", "catalogoCodigoItem": valor}
+             for n, (tipo, valor) in enumerate([("M", codigo), ("M", None), ("S", None)], 1)]
+    fontes = [({"numeroControlePNCP": "a", "usuarioNome": "Outro"}, itens),
+              ({"numeroControlePNCP": "b", "usuarioNome": m19.m08.ORIGEM_COMPRAS}, itens)]
+    monkeypatch.setattr(m19.m08, "dias_da_medicao", lambda: [])
+    monkeypatch.setattr(m19.m08, "amostra_de_contratacoes", lambda m, dias: ([], [], {}, {}))
+    monkeypatch.setattr(m19.m08, "itens_das_sorteadas", lambda m, unicos: fontes)
+    sem_codigo, com_classe, com_codigo = m19.itens_de_outros_sistemas(None, {261000: CANETA})
+    assert [item["numero"] for item in sem_codigo] == ([2] if informado else [1, 2]) and com_codigo == informado
+    assert [item["classe"] for item in com_classe] == ([CANETA] if codigo == "261000" else [])
 
 
 # ---------- conferência à mão ----------
@@ -622,7 +651,7 @@ def test_consulta_solta_nao_olha_o_que_vem_depois():
 NOMES = {PNEU: "PNEUS", PAPEL: "PAPÉIS", CANETA: "ARTIGOS PARA ESCRITÓRIO", LEITE: "LATICÍNIOS"}
 
 
-def material(numero, texto, compra="compra-a", codigo="", unidade="UN"):
+def material(numero, texto, compra="compra-a", codigo=None, unidade="UN"):
     return {"compra": compra, "numero": numero, "curta": texto, "unidade": unidade, "codigo_informado": codigo}
 
 
@@ -717,6 +746,12 @@ def test_avaliacao_da_planilha_preenchida(gravada, codificacao):
     assert conta["resultado"] == {"compras": 1, "itens": 3, "inferidos": 2, "acertos": 1, "precisao": 0.5, "cobertura": 0.6667}
     assert (conta["por_metodo"][c.CONSULTA]["precisao"], conta["por_metodo"][c.SEMELHANCA]["precisao"]) == (1.0, 0.0)
     assert conta["trocas"] == [{"conferida": str(PAPEL), "sugerida": str(CANETA), "itens": 1}]
+
+
+def test_zero_a_esquerda_e_a_mesma_classe(gravada):
+    preencher(gravada, {"compra-a#1": f"0{CANETA}", "compra-a#2": f"0{PAPEL}"})
+    conta = m19.avaliar_planilha(m19.ler_planilha(gravada, set(NOMES)))
+    assert conta["resultado"]["acertos"] == 1 and conta["trocas"] == [{"conferida": str(PAPEL), "sugerida": str(CANETA), "itens": 1}]
 
 
 def test_sugestao_onde_nenhuma_classe_serve_e_erro(gravada):

@@ -378,8 +378,8 @@ de marcação explicada e uma medida da qualidade do dado publicado.
 
 1. **Consulta ao nome do catálogo.** A classe sai do nome de PDM ativo mais longo que abre o texto, se ele está em
    uma classe só e termina num limite: o fim do texto, um separador ou o rótulo de uma característica do catálogo,
-   como em "Suco apresentação: concentrado". Os 416 nomes que estão em mais de uma classe não decidem nada,
-   mesmo quando há um nome mais curto de uma classe só.
+   como em "Suco apresentação: concentrado". O nome é comparado inteiro, com números, "com" e "sem". Os 400 nomes
+   que estão em mais de uma classe não decidem nada, mesmo quando há um nome mais curto de uma classe só.
 2. **Semelhança de texto**, onde a consulta não responde. Compara a descrição com itens de classe conhecida e
    nomes do catálogo por TF-IDF e cosseno. Exige semelhança de 0,50 ou mais e 0,10 de distância para a segunda
    classe.
@@ -398,26 +398,27 @@ cobertura nos 2.659 itens do teste:
 
 | Texto | Só a consulta | Só a semelhança | As duas | Intervalo de 95% da precisão das duas |
 |---|---|---|---|---|
-| Nome curto | 99,5% em 90,5% | 99,8% em 90,4% | 99,5% em 91,5% | 99,1% a 99,9% |
-| Texto longo | 99,8% em 90,9% | 99,6% em 84,1% | 99,8% em 95,4% | 99,45% a 100% |
-| Sem o nome | 3 respostas, todas erradas | 94,1% em 43,0% | 94,9% em 54,7% | 92,7% a 96,5% |
+| Nome curto | 99,5% em 90,7% | 99,8% em 90,4% | 99,5% em 91,6% | 99,1% a 99,9% |
+| Texto longo | 99,8% em 91,1% | 99,6% em 84,1% | 99,8% em 95,6% | 99,45% a 100% |
+| Sem o nome | nenhuma resposta | 94,1% em 43,0% | 95,1% em 54,6% | 93,15% a 96,7% |
 
 O que isso diz:
 
 - **Juntar as duas alcança mais itens sem perder precisão no texto de catálogo.** No texto longo, a semelhança
-  classifica metade dos 241 itens que a consulta deixou, 119 certos em 120. Depois do corte de abril, a
+  classifica metade dos 237 itens que a consulta deixou, 119 certos em 120. Depois do corte de abril, a
   consulta dá classe a 92,9% dos 21.837 materiais sem código do Compras.gov.br, a semelhança a 80,5% e as duas
   a 95,8%.
 - **Os limites tiveram de ser escolhidos de novo.** Com os da semelhança sozinha, a regra combinada ficava em 94,9%
   na validação sem o nome, abaixo dos 95% pedidos. Escolhidos para as duas juntas, ela fica em 95,1% na
-  validação e em 94,9% no teste.
+  validação e no teste, muito perto do limite: o intervalo do teste começa abaixo dele.
 - **Exigir que o nome termine evita erro onde o nome não está.** Sem essa exigência, o começo de uma
-  característica passa por nome de material: seriam 43 respostas erradas no teste sem o nome, contra 3. No texto
-  de catálogo a exigência não muda a precisão: um erro a menos no nome curto e um a mais no texto longo.
+  característica passa por nome de material: seriam 38 respostas no teste sem o nome, todas erradas, contra
+  nenhuma. No texto de catálogo a exigência quase não muda a precisão: dois erros a menos no nome curto e o
+  mesmo número no texto longo.
 - **Material novo sem o nome continua inseguro.** Quando o PDM também não estava no treino, a precisão sem o nome
-  cai para 79,3% (169 inferidos em 719 itens).
-- **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 98,2% de precisão e 38,5%
-  de cobertura com confiança de 0,65; 99,0% e 26,1% com 0,75.
+  cai para 80,7% (166 inferidos em 719 itens).
+- **Subir o limite compra precisão com cobertura.** Sem o nome, com margem de 0,10: 98,5% de precisão e 38,4%
+  de cobertura com confiança de 0,65; 99,4% e 26,0% com 0,75.
 - **Por classe, no texto longo:** das 100 classes com cinco itens ou mais no teste, 98 têm 95% ou mais dos dois
   lados: nos próprios itens inferidos e no que foi posto nelas. A tabela inteira e as trocas entre classes estão
   no resultado.
@@ -426,7 +427,7 @@ O teste foi lido pela primeira vez quando só havia a semelhança. A consulta fo
 validação, mas a ideia veio de um número do teste. Ele já não vale como teste nunca visto.
 
 **O que falta medir é o texto livre.** Nos outros sistemas do PNCP, só 21 itens, de uma compra, têm classe
-conhecida: a regra combinada inferiu 15 e acertou 14. Nesses sistemas ela dá classe a 28,3% de 297 materiais, sem
+conhecida: a regra combinada inferiu 15 e acertou 14. Nos 275 materiais sem código desses sistemas ela dá classe a 24,4%, sem
 que se saiba quantos estão certos. Há um sinal de que o risco é maior ali: em 6.300 itens que não são material,
 9,0% receberiam uma classe, contra 3,5% com a semelhança sozinha e o limite antigo. `anotar` recusa serviço, mas o
 número mostra o que o limite de 0,50 deixa passar em texto de fora.
