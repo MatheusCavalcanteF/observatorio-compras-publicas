@@ -274,7 +274,7 @@ def _lista(nome, mudar):
 
 
 @pytest.mark.parametrize("mudar", [
-    _trocar("formato", 1), _trocar("formato", 2.0), _trocar("formato", True), _trocar("metodo", "outro"), _trocar("a_mais", 1),
+    _trocar("formato", 2), _trocar("formato", 3.0), _trocar("formato", True), _trocar("metodo", "outro"), _trocar("a_mais", 1),
     _trocar("versao", "0" * 16),
     _trocar("parametros", {"confianca_minima": 0.6, "margem_minima": 0.05}), _trocar("parametros", [0.6, 0.05, 0.1]),
     _trocar("parametros", {"confianca_minima": 0.01, "margem_minima": 0.05, "peso_da_posicao": 0.1}),
@@ -319,7 +319,7 @@ def test_nome_e_rotulo_nao_normalizados_sao_recusados_mesmo_com_a_versao_refeita
 
 
 def test_campo_repetido_no_arquivo_e_recusado(modelo, tmp_path):
-    (tmp_path / "modelo.json").write_text(modelo.texto().replace('{"formato": 2,', '{"formato": 2, "formato": 2,'), encoding="utf-8")
+    (tmp_path / "modelo.json").write_text(modelo.texto().replace('{"formato": 3,', '{"formato": 3, "formato": 3,'), encoding="utf-8")
     with pytest.raises(c.ModeloInvalido, match="não é um JSON válido"):
         c.carregar(tmp_path / "modelo.json")
 
@@ -619,7 +619,16 @@ def test_escolha_exige_precisao_em_todas_as_formas_do_texto():
 def test_texto_sem_o_nome_do_catalogo():
     texto = m19.sem_o_nome("LEITE EM PÓ, ORIGEM: DE VACA, LEITE/SORO, TEOR GORDURA: INTEGRAL", "LEITE EM PÓ")
     # Fica a pontuação: sem ela, a consulta nunca erraria aqui, e o teste pareceria melhor do que é.
-    assert texto == "EM ORIGEM: DE VACA, TEOR GORDURA: INTEGRAL"
+    assert texto == "ORIGEM: DE VACA, TEOR GORDURA: INTEGRAL"
+
+
+@pytest.mark.parametrize("texto,nome,resto", [
+    ("PORTA P/ BANHEIRO 2 FOLHAS, COR: AZUL", "PORTA P/ BANHEIRO 2 FOLHAS", "COR: AZUL"),
+    ("VITAMINA B12 - DOSAGEM: 5 MG", "VITAMINA B12", "DOSAGEM: 5 MG"),
+    ("CAFÉ COM LEITE, PACOTE COM 2", "CAFÉ COM LEITE", "PACOTE COM 2"), ("LEITE EM PÓ", "LEITE EM PÓ", "")])
+def test_nada_do_nome_sobra_no_comeco(texto, nome, resto):
+    """Um "EM" ou um "2" que sobrasse na frente impediria a consulta, e esconderia o erro que ela cometeria ali."""
+    assert m19.sem_o_nome(texto, nome) == resto
 
 
 def test_consulta_solta_nao_olha_o_que_vem_depois():
@@ -632,7 +641,8 @@ def test_consulta_solta_nao_olha_o_que_vem_depois():
     assert m19.pela_consulta_solta("Papel A4 branco", nomes) == PAPEL and m19.pela_consulta_solta("Papel A3 branco", nomes) is None
 
 
-@pytest.mark.parametrize("codigo,informado", [(None, False), ("", False), ("  ", False), ("261000", True), (0, True), ("0", True)])
+@pytest.mark.parametrize("codigo,informado", [(None, False), ("", False), ("  ", False), ("261000", True), (261000, True), (" 261000 ", True), (0, True), ("0", True), ("²", True),
+                                              ("26-1", True)])
 def test_item_de_outro_sistema_com_codigo_fica_fora_dos_sem_codigo(monkeypatch, codigo, informado):
     itens = [{"materialOuServico": tipo, "descricao": "Caneta", "numeroItem": n, "unidadeMedida": "UN", "catalogoCodigoItem": valor}
              for n, (tipo, valor) in enumerate([("M", codigo), ("M", None), ("S", None)], 1)]
@@ -643,7 +653,7 @@ def test_item_de_outro_sistema_com_codigo_fica_fora_dos_sem_codigo(monkeypatch, 
     monkeypatch.setattr(m19.m08, "itens_das_sorteadas", lambda m, unicos: fontes)
     sem_codigo, com_classe, com_codigo = m19.itens_de_outros_sistemas(None, {261000: CANETA})
     assert [item["numero"] for item in sem_codigo] == ([2] if informado else [1, 2]) and com_codigo == informado
-    assert [item["classe"] for item in com_classe] == ([CANETA] if codigo == "261000" else [])
+    assert [item["classe"] for item in com_classe] == ([CANETA] if str(codigo).strip() == "261000" else [])
 
 
 # ---------- conferência à mão ----------

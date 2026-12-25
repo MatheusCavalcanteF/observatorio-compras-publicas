@@ -941,14 +941,14 @@
     },
     "solta": {
      "itens": 3343,
-     "inferidos": 38,
+     "inferidos": 39,
      "acertos": 0,
      "precisao": 0.0,
-     "cobertura": 0.0114
+     "cobertura": 0.0117
     },
     "so_a_solta_responde": {
-     "itens": 25,
-     "inferidos": 25,
+     "itens": 26,
+     "inferidos": 26,
      "acertos": 0,
      "precisao": 0.0,
      "cobertura": 1.0
@@ -957,7 +957,7 @@
   }
  },
  "modelo": {
-  "versao": "113bc4f123daf060",
+  "versao": "ad7d7a41182cd8bc",
   "documentos": 19963,
   "nomes_do_catalogo": 14555,
   "rotulos": 235,
@@ -5954,16 +5954,16 @@
   }
  },
  "maquina": {
-  "segundos_para_treinar": 1.78,
-  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 2.59,
+  "segundos_para_treinar": 1.2,
+  "segundos_para_ler_o_arquivo_com_a_memoria_medida": 1.7,
   "bytes_do_arquivo": 1135571,
   "mb_do_modelo_na_memoria": 26.4,
   "mb_no_pico_da_leitura": 37.5,
   "classificacoes": 24125,
   "ms_por_item": {
    "mediana": 0.08,
-   "p95": 0.43,
-   "maximo": 12.74
+   "p95": 0.42,
+   "maximo": 6.56
   }
  }
 }

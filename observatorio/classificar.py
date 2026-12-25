@@ -60,7 +60,7 @@ from typing import NamedTuple
 
 from investigacao.texto import sem_acentos
 
-FORMATO = 2  # o 1 não tinha a consulta
+FORMATO = 3  # o 1 não tinha a consulta, e o 2 guardava o nome do catálogo sem "de", "com" e "sem"
 CONSULTA = "nome exato do catálogo"
 SEMELHANCA = "texto mais parecido de cada classe, TF-IDF com cosseno"
 METODO = f"{CONSULTA}; sem ele, {SEMELHANCA}"

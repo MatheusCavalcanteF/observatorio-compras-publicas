@@ -273,9 +273,16 @@ def melhor_limite(por_forma: dict[str, list[Previsao]], precisao_minima: float, 
 # ---------- textos ----------
 
 def sem_o_nome(texto: str, nome: str) -> str:
-    """O que sobra do texto sem as palavras do nome do PDM. A pontuação fica, porque é ela que a consulta lê."""
-    do_nome = set(c.normalizar(nome))
-    return " ".join(pedaco for pedaco in texto.split() if not do_nome & set(c.normalizar(pedaco)))
+    """O que sobra do texto sem as palavras do nome do PDM. A pontuação fica, porque é ela que a consulta lê.
+
+    No começo saem também os números e as palavras de ligação do nome. Sobrando na frente, eles impediriam a consulta e esconderiam os
+    erros dela.
+    """
+    palavras, inteiro, resto = set(c.normalizar(nome)), set(c.termos(nome)), []
+    for pedaco in texto.split():
+        if not palavras & set(c.normalizar(pedaco)) and (resto or not set(c.termos(pedaco)) <= inteiro):
+            resto.append(pedaco)
+    return " ".join(resto)
 
 
 def pela_consulta_solta(texto: str, nomes: dict[tuple[str, ...], tuple[int, ...]]) -> int | None:
@@ -363,8 +370,9 @@ def itens_de_outros_sistemas(m: Medicao, classe_do_codigo: dict[int, int]) -> tu
                 sem_codigo.append(item)
                 continue
             com_codigo += 1
-            if str(codigo).isdigit() and int(codigo) in classe_do_codigo:
-                com_classe.append({**item, "classe": classe_do_codigo[int(codigo)]})
+            numero = re.fullmatch(r"\s*([0-9]+)\s*", str(codigo))
+            if numero and int(numero[1]) in classe_do_codigo:
+                com_classe.append({**item, "classe": classe_do_codigo[int(numero[1])]})
     return sem_codigo, com_classe, com_codigo
 
 
