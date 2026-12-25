@@ -353,24 +353,26 @@
    }
   },
   "leitura_do_modulo": {
-   "segundos": 35,
+   "segundos": 33,
    "contagem": {
     "itens": 1304734,
-    "aceitos": 377320,
+    "aceitos": 376390,
     "objeto que não é só compra": 548699,
     "modalidade sem valor homologado": 233302,
     "sem preço homologado acima de zero": 144639,
+    "sem adjudicação no nível do julgamento": 930,
     "unidade em porcentagem": 3,
-    "vencedor que não é CNPJ": 583,
+    "quantidade que não é maior que zero": 0,
+    "vencedor que não é CNPJ ou não foi informado": 583,
     "descrição com número no formato de CPF": 188,
     "preço vezes quantidade não dá o total": 0
    },
-   "orgaos": 659,
-   "licitacoes": 16177,
+   "orgaos": 658,
+   "licitacoes": 16123,
    "por_modalidade": {
-    "PCE": 336495,
-    "PCP": 33847,
-    "PDE": 5522,
+    "PCE": 335584,
+    "PCP": 33831,
+    "PDE": 5519,
     "ESE": 569,
     "EST": 391,
     "CCE": 294,
@@ -380,39 +382,39 @@
    },
    "por_mes_da_homologacao": {
     "2026-01": 5053,
-    "2026-02": 19172,
-    "2026-03": 27700,
-    "2026-04": 30732,
-    "2026-05": 34290,
-    "2026-06": 38574,
-    "2026-07": 47543,
-    "2026-08": 41854,
-    "2026-09": 38189,
-    "2026-10": 37137,
-    "2026-11": 30698,
-    "2026-12": 25112,
-    "sem data": 1266
+    "2026-02": 19168,
+    "2026-03": 27697,
+    "2026-04": 30725,
+    "2026-05": 34204,
+    "2026-06": 38573,
+    "2026-07": 47253,
+    "2026-08": 41796,
+    "2026-09": 38168,
+    "2026-10": 37119,
+    "2026-11": 30669,
+    "2026-12": 25091,
+    "sem data": 874
    },
    "por_unidade": {
-    "UN": 248748,
-    "KG": 21894,
-    "PAC": 19561,
-    "CX": 13670,
-    "COM": 12561,
-    "FR": 8168,
-    "M": 6927,
-    "PC": 6070,
-    "RL": 4802,
-    "AMP": 3868,
+    "UN": 248126,
+    "KG": 21884,
+    "PAC": 19534,
+    "CX": 13624,
+    "COM": 12528,
+    "FR": 8099,
+    "M": 6920,
+    "PC": 6062,
+    "RL": 4797,
+    "AMP": 3851,
     "PAR": 3187,
-    "L": 3109,
+    "L": 3103,
     "EMB": 2954,
-    "KIT": 2431,
-    "M2": 1605
+    "KIT": 2415,
+    "M2": 1603
    },
    "quantidade_1_ou_menos": 0.0453,
    "letras_da_descricao": {
-    "n": 377320,
+    "n": 376390,
     "minimo": 2,
     "q1": 36.0,
     "mediana": 67.0,
@@ -422,13 +424,13 @@
   },
   "comparacao": {
    "texto_e_unidade_iguais": {
-    "grupos": 348330,
-    "grupos_de_um_preco_so": 331061,
+    "grupos": 347585,
+    "grupos_de_um_preco_so": 330481,
     "com_20_precos_de_10_licitacoes": 81,
     "passam_na_regra": 79,
     "parcela_que_passa": 0.9753,
-    "precos_nos_que_passam": 2506,
-    "parcela_dos_precos": 0.0066,
+    "precos_nos_que_passam": 2503,
+    "parcela_dos_precos": 0.0067,
     "entre_precos": {
      "n": 81,
      "minimo": 1.01,
@@ -447,12 +449,12 @@
     }
    },
    "mesmas_palavras_e_unidade": {
-    "grupos": 275851,
-    "grupos_de_um_preco_so": 235747,
+    "grupos": 275259,
+    "grupos_de_um_preco_so": 235336,
     "com_20_precos_de_10_licitacoes": 346,
     "passam_na_regra": 259,
     "parcela_que_passa": 0.7486,
-    "precos_nos_que_passam": 10555,
+    "precos_nos_que_passam": 10544,
     "parcela_dos_precos": 0.028,
     "entre_precos": {
      "n": 346,
@@ -475,7 +477,7 @@
     {
      "descricao": "GASOLINA COMUM",
      "unidade": "L",
-     "precos": 129,
+     "precos": 128,
      "orgaos": 118,
      "mediana": 6.19,
      "passa_na_regra": true
@@ -483,9 +485,9 @@
     {
      "descricao": "AREIA MEDIA",
      "unidade": "M3",
-     "precos": 75,
-     "orgaos": 72,
-     "mediana": 187.5,
+     "precos": 74,
+     "orgaos": 71,
+     "mediana": 186.75,
      "passa_na_regra": true
     },
     {
@@ -555,7 +557,7 @@
    ],
    "combustivel_contra_a_anp": {
     "GASOLINA COMUM": {
-     "precos": 129,
+     "precos": 128,
      "comparados": 112,
      "razao": {
       "n": 112,
@@ -584,13 +586,13 @@
   },
   "classe_inferida": {
    "amostra": 20000,
-   "com_classe": 5106,
-   "parcela": 0.2553,
+   "com_classe": 5132,
+   "parcela": 0.2566,
    "por_metodo": {
-    "texto mais parecido de cada classe, TF-IDF com cosseno": 4412,
-    "nome exato do catálogo": 694
+    "texto mais parecido de cada classe, TF-IDF com cosseno": 4398,
+    "nome exato do catálogo": 734
    },
-   "classes_distintas": 267
+   "classes_distintas": 272
   }
  },
  "tcu": {

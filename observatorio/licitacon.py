@@ -9,7 +9,8 @@ manual do leiaute define `VL_UNITARIO_HOMOLOGADO` como o valor unitário do item
 de uma nota fiscal, e os dados são declarados pelo órgão, sem análise do tribunal.
 
 Dispensa, inexigibilidade e adesão a ata não têm valor homologado. Pelo manual, o campo do valor estimado pode trazer nelas o preço
-contratado, mas ele não diz em quais; por isso elas ficam de fora, contadas.
+contratado, mas ele não diz em quais; por isso elas ficam de fora, contadas. Também fica de fora o item que tem valor mas não foi adjudicado
+no nível em que a licitação foi julgada: item, lote ou global.
 
 O que falta para comparar com o Compras.gov.br é o código de catálogo. O item só tem um texto livre, escrito por cada órgão, e a família e a
 subfamília do leiaute são opcionais e quase sempre vazias.
@@ -17,10 +18,10 @@ subfamília do leiaute são opcionais e quase sempre vazias.
 Privacidade
 -----------
 O zip traz CPF sem máscara e, em poucos casos, nome, endereço e telefone de pessoa física. `ler_precos` não abre as tabelas de pessoas, de
-propostas nem de comissões, e descarta o item assim que vê um vencedor que não seja CNPJ, no item, no lote ou na licitação. Do que fica,
-nenhum documento é devolvido, nem o de empresa: quem for publicar fornecedor precisa passar por `fornecedores.py`. A descrição que traz um
-número no formato de CPF também descarta o item. Por causa do conteúdo, o zip só é lido se estiver em `dados/` ou fora de qualquer
-repositório.
+propostas nem de comissões, e só aceita o item em que os documentos informados, no item, no lote e na licitação, são todos CNPJ e há pelo
+menos um. Do que fica, nenhum documento é devolvido, nem o de empresa: quem for publicar fornecedor precisa passar por `fornecedores.py`. A
+descrição que traz um número no formato de CPF também descarta o item. Por causa do conteúdo, o zip só é lido se estiver em `dados/` ou fora
+de qualquer repositório.
 
 As mensagens de erro dizem a tabela, a linha e o campo, nunca o conteúdo.
 """
@@ -69,15 +70,18 @@ COLUNAS = {
 _TIPO_DO_DOCUMENTO = {LOTE: (9, 11), ITEM: (25, 27)}
 
 COMPRAS = "COM"  # TP_OBJETO; os outros são obras, serviços, locações, concessões e a mistura de compras com serviços
-CNPJ, CPF, ESTRANGEIRO, PROVISORIO = "J", "F", "E", "P"  # TP_DOCUMENTO
+CNPJ = "J"  # TP_DOCUMENTO; os outros são CPF, documento de estrangeiro e identificador provisório
+ADJUDICADO = "A"  # resultado do item, do lote ou da licitação; os outros são deserto, fracassado, anulado e revogado
 SEM_HOMOLOGACAO = frozenset({"PRD", "PRI", "RPO", "CPC", "MAI", "CPP"})  # modalidades em que o manual manda não informar o homologado
 
 # Por que um item fica de fora. Vale o primeiro motivo desta ordem.
 OUTRO_OBJETO, CONTRATACAO_DIRETA = "objeto que não é só compra", "modalidade sem valor homologado"
-SEM_PRECO, EM_PORCENTAGEM = "sem preço homologado acima de zero", "unidade em porcentagem"
-VENCEDOR_SEM_CNPJ, CPF_NO_TEXTO = "vencedor que não é CNPJ", "descrição com número no formato de CPF"
+SEM_PRECO, NAO_ADJUDICADO = "sem preço homologado acima de zero", "sem adjudicação no nível do julgamento"
+EM_PORCENTAGEM, SEM_QUANTIDADE = "unidade em porcentagem", "quantidade que não é maior que zero"
+VENCEDOR_SEM_CNPJ, CPF_NO_TEXTO = "vencedor que não é CNPJ ou não foi informado", "descrição com número no formato de CPF"
 NAO_FECHA = "preço vezes quantidade não dá o total"
-MOTIVOS = (OUTRO_OBJETO, CONTRATACAO_DIRETA, SEM_PRECO, EM_PORCENTAGEM, VENCEDOR_SEM_CNPJ, CPF_NO_TEXTO, NAO_FECHA)
+MOTIVOS = (OUTRO_OBJETO, CONTRATACAO_DIRETA, SEM_PRECO, NAO_ADJUDICADO, EM_PORCENTAGEM, SEM_QUANTIDADE, VENCEDOR_SEM_CNPJ, CPF_NO_TEXTO,
+           NAO_FECHA)
 ITENS, ACEITOS = "itens", "aceitos"
 
 _INTEIRO = re.compile(r"[0-9]{1,12}")
@@ -118,7 +122,17 @@ class _Licitacao(NamedTuple):
     objeto: str
     data: str | None
     link: str
-    so_cnpj: bool
+    nivel: str
+    resultado: str
+    tipos: frozenset[str]
+
+
+class _Lote(NamedTuple):
+    resultado: str
+    tipos: frozenset[str]
+
+
+_SEM_LOTE = _Lote("", frozenset())
 
 
 def _recusar(motivo: str):
@@ -209,9 +223,9 @@ class _Leitor:
 _POSICAO = {tabela: {coluna: colunas.index(coluna) for coluna in colunas} for tabela, colunas in COLUNAS.items()}
 
 
-def _so_cnpj(*tipos: str) -> bool:
-    """Se nenhum dos tipos de documento é de outra coisa. Vazio é ausência: o vencedor pode estar no lote ou na licitação."""
-    return all(tipo in ("", CNPJ) for tipo in tipos)
+def _tipos(*documentos: str) -> frozenset[str]:
+    """Os tipos de documento informados. Vazio não conta: o vencedor pode estar só no item, só no lote ou só na licitação."""
+    return frozenset(tipo.strip() for tipo in documentos) - {""}
 
 
 def ler_licitacoes(pacote: zipfile.ZipFile) -> dict[Chave, _Licitacao]:
@@ -222,18 +236,20 @@ def ler_licitacoes(pacote: zipfile.ZipFile) -> dict[Chave, _Licitacao]:
         if chave in licitacoes:
             _recusar(f"{linha.onde}: licitação repetida")
         licitacoes[chave] = _Licitacao(linha.sigla("TP_OBJETO"), linha.dia("DT_HOMOLOGACAO"), linha.link("LINK_LICITACON_CIDADAO"),
-                                       _so_cnpj(linha.texto("TP_DOCUMENTO_VENCEDOR"), linha.texto("TP_DOCUMENTO_FORNECEDOR")))
+                                       linha.texto("TP_NIVEL_JULGAMENTO"), linha.texto("TP_RESULTADO_GLOBAL"),
+                                       _tipos(linha.texto("TP_DOCUMENTO_VENCEDOR"), linha.texto("TP_DOCUMENTO_FORNECEDOR")))
     return licitacoes
 
 
-def _lotes_de_outros(pacote: zipfile.ZipFile) -> set[tuple[Chave, int]]:
-    """Os lotes com vencedor que não é CNPJ."""
-    achados = set()
+def _ler_lotes(pacote: zipfile.ZipFile) -> dict[tuple[Chave, int], _Lote]:
+    lotes: dict[tuple[Chave, int], _Lote] = {}
     for numero, campos in linhas(pacote, LOTE):
-        if not _so_cnpj(*(campos[posicao].strip() for posicao in _TIPO_DO_DOCUMENTO[LOTE])):
-            linha = _Leitor(LOTE, numero, campos)
-            achados.add((linha.chave(), linha.inteiro("NR_LOTE")))
-    return achados
+        linha = _Leitor(LOTE, numero, campos)
+        chave = linha.chave(), linha.inteiro("NR_LOTE")
+        if chave in lotes:
+            _recusar(f"{linha.onde}: lote repetido")
+        lotes[chave] = _Lote(linha.texto("TP_RESULTADO_LOTE"), _tipos(*(campos[posicao] for posicao in _TIPO_DO_DOCUMENTO[LOTE])))
+    return lotes
 
 
 def _fecha(preco: float, quantidade: float, total: float) -> bool:
@@ -248,7 +264,7 @@ def ler_precos(caminho: Path, contagem: Counter | None = None) -> Iterator[Preco
     """
     contagem = Counter() if contagem is None else contagem
     with abrir(caminho) as pacote:
-        licitacoes, lotes = ler_licitacoes(pacote), _lotes_de_outros(pacote)
+        licitacoes, lotes = ler_licitacoes(pacote), _ler_lotes(pacote)
         vistos: set[tuple[Chave, int, int]] = set()
         for numero, campos in linhas(pacote, ITEM):
             linha = _Leitor(ITEM, numero, campos)
@@ -260,9 +276,7 @@ def ler_precos(caminho: Path, contagem: Counter | None = None) -> Iterator[Preco
             vistos.add((chave, lote, item))
             contagem[ITENS] += 1
             licitacao = licitacoes[chave]
-            so_cnpj = licitacao.so_cnpj and (chave, lote) not in lotes \
-                and _so_cnpj(*(campos[posicao].strip() for posicao in _TIPO_DO_DOCUMENTO[ITEM]))
-            if motivo := _motivo_de_fora(linha, licitacao, so_cnpj):
+            if motivo := _motivo_de_fora(linha, licitacao, lotes.get((chave, lote), _SEM_LOTE)):
                 contagem[motivo] += 1
                 continue
             contagem[ACEITOS] += 1
@@ -270,16 +284,21 @@ def ler_precos(caminho: Path, contagem: Counter | None = None) -> Iterator[Preco
                                   linha.decimal("QT_ITENS"), linha.decimal("VL_UNITARIO_HOMOLOGADO"), licitacao.data, licitacao.link)
 
 
-def _motivo_de_fora(linha: _Leitor, licitacao: _Licitacao, so_cnpj: bool) -> str | None:
+def _motivo_de_fora(linha: _Leitor, licitacao: _Licitacao, lote: _Lote) -> str | None:
     if licitacao.objeto != COMPRAS:
         return OUTRO_OBJETO
     if linha.texto("CD_TIPO_MODALIDADE") in SEM_HOMOLOGACAO:
         return CONTRATACAO_DIRETA
     if not linha.texto("VL_UNITARIO_HOMOLOGADO") or linha.decimal("VL_UNITARIO_HOMOLOGADO") <= 0:
         return SEM_PRECO
+    resultado_por_nivel = {"I": linha.texto("TP_RESULTADO_ITEM"), "L": lote.resultado, "G": licitacao.resultado}
+    if resultado_por_nivel.get(licitacao.nivel) != ADJUDICADO:
+        return NAO_ADJUDICADO
     if linha.texto("SG_UNIDADE_MEDIDA") == "%":
         return EM_PORCENTAGEM
-    if not so_cnpj:
+    if linha.decimal("QT_ITENS") <= 0:
+        return SEM_QUANTIDADE
+    if _tipos(*(linha.campos[posicao] for posicao in _TIPO_DO_DOCUMENTO[ITEM])) | lote.tipos | licitacao.tipos != {CNPJ}:
         return VENCEDOR_SEM_CNPJ
     if _CPF.search(linha.texto("DS_ITEM")):
         return CPF_NO_TEXTO

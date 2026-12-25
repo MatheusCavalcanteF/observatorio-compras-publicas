@@ -52,7 +52,7 @@ from investigacao.amostra import SEMENTE, gerador
 from investigacao.coleta import Coletor
 from investigacao.comum import PASTA_DADOS, Medicao, gravar, proporcao
 from investigacao.m20_referencias import quartis
-from investigacao.m21_sancoes_fornecedores import chamadas
+from investigacao.m21_sancoes_fornecedores import chamadas, documentos_em
 from investigacao.texto import normalizar_unidade, sem_acentos
 from observatorio import classificar, licitacon
 from observatorio import referencias as ref
@@ -169,13 +169,16 @@ class Pessoas:
         self.documentos: set[str] = set()
 
     def anotar(self, documento: str, nome: str) -> None:
-        self.nomes |= {" ".join(nome.upper().split())} - NOMES_DE_SISTEMA
+        self.nomes |= {self._sem_acento(nome)} - NOMES_DE_SISTEMA
         self.documentos.add(re.sub(r"[^0-9A-Z]", "", documento.upper()))
 
+    @staticmethod
+    def _sem_acento(texto: str) -> str:
+        return " ".join(sem_acentos(texto).upper().split())  # as descrições do resultado também saem sem acento
+
     def conferir(self, conteudo: str) -> None:
-        """Para se o texto trouxer um nome inteiro ou um documento, com ou sem pontuação. A mensagem não diz qual."""
-        maiusculo = conteudo.upper()
-        numeros = {re.sub(r"[./-]", "", trecho) for trecho in re.findall(r"[0-9][0-9A-Z./-]{9,}", maiusculo)}
+        """Para se o texto trouxer um nome inteiro, com ou sem acento, ou um documento, com ou sem pontuação. A mensagem não diz qual."""
+        maiusculo, numeros = self._sem_acento(conteudo), documentos_em(conteudo)
         minimo = m16.TAMANHO_MINIMO_PARA_VARRER
         if sancoes._CPF_NO_TEXTO.search(conteudo) or any(len(documento) >= minimo and documento in numeros for documento in self.documentos) \
                 or any(len(nome) >= minimo and nome in maiusculo and re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", maiusculo) for nome in self.nomes):

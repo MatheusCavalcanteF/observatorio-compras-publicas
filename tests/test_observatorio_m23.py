@@ -43,10 +43,11 @@ def limpo(conteudo) -> bool:
 @pytest.mark.parametrize("texto, para", [
     ("nada demais", False), (f"x {CPF} x", True), ("cpf de quem não está nos arquivos: 00099988877", True), (f"doc {DISTRIBUIDORA}", True),
     (f"doc {DISTRIBUIDORA[:2]}.{DISTRIBUIDORA[2:5]}.{DISTRIBUIDORA[5:8]}/{DISTRIBUIDORA[8:12]}-{DISTRIBUIDORA[12:]}", True),
+    (f"https://exemplo/{DISTRIBUIDORA}/y", True), (f"CNPJ{DISTRIBUIDORA}", True), ("de joao de exemplo", True), ("de João de Exemplo", True),
     (f"de {NOMES_SECRETOS['pf'].lower()}.", True), (f"X{NOMES_SECRETOS['pf']}", False), ("https://exemplo/licitacon/a", False), ("ANA", False)])
 def test_trava_para_com_nome_ou_documento_inteiro(texto, para):
     pessoas = m23.Pessoas()
-    for documento, nome in ((CPF, NOMES_SECRETOS["pf"]), (DISTRIBUIDORA, "DISTRIBUIDORA  MODELO LTDA"), ("", ""), ("1", "ANA"), ("2", "Licitacon")):
+    for documento, nome in ((CPF, NOMES_SECRETOS["pf"]), (DISTRIBUIDORA, "DISTRIBUIDORA  MODELO LTDA"), ("", ""), ("1", "ANA"), ("3", "João  de Exemplo"), ("2", "Licitacon")):
         pessoas.anotar(documento, nome)
     if not para:
         return pessoas.conferir(texto)

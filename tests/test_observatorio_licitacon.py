@@ -39,7 +39,7 @@ def _linha(tabela: str, padrao: dict, campos: dict) -> list[str]:
 
 def licitacao(**campos) -> list[str]:
     padrao = {"CD_ORGAO": "100", "NM_ORGAO": "PM DE EXEMPLO", "NR_LICITACAO": "7", "ANO_LICITACAO": "2026", "CD_TIPO_MODALIDADE": "PCE",
-              "TP_OBJETO": "COM", "DT_HOMOLOGACAO": "2026-03-10", "LINK_LICITACON_CIDADAO": LINK, "DS_OBSERVACAO": NOMES_SECRETOS["pe"]}
+              "TP_OBJETO": "COM", "TP_NIVEL_JULGAMENTO": "I", "DT_HOMOLOGACAO": "2026-03-10", "LINK_LICITACON_CIDADAO": LINK, "DS_OBSERVACAO": NOMES_SECRETOS["pe"]}
     return [{**padrao, **campos}.get(coluna, "") for coluna in l.COLUNAS[l.LICITACAO]]
 
 
@@ -106,6 +106,8 @@ def test_o_mesmo_numero_em_outro_orgao_ou_modalidade_e_outra_licitacao(tmp_path)
     ({}, {"TP_OBJETO": "CSE"}, l.OUTRO_OBJETO), ({}, {"TP_OBJETO": "OSE"}, l.OUTRO_OBJETO),
     ({"VL_UNITARIO_HOMOLOGADO": ""}, {}, l.SEM_PRECO), ({"VL_UNITARIO_HOMOLOGADO": "0.0"}, {}, l.SEM_PRECO),
     ({"VL_UNITARIO_HOMOLOGADO": "-1.0"}, {}, l.SEM_PRECO), ({"SG_UNIDADE_MEDIDA": "%"}, {}, l.EM_PORCENTAGEM),
+    ({"QT_ITENS": "0.0", "VL_TOTAL_HOMOLOGADO": "0.0"}, {}, l.SEM_QUANTIDADE),
+    ({"QT_ITENS": "-10.0", "VL_TOTAL_HOMOLOGADO": "-52.5"}, {}, l.SEM_QUANTIDADE), ({"vencedor": ("", "")}, {}, l.VENCEDOR_SEM_CNPJ),
     ({"vencedor": ("F", CPF)}, {}, l.VENCEDOR_SEM_CNPJ), ({"fornecedor": ("F", CPF)}, {}, l.VENCEDOR_SEM_CNPJ),
     ({"vencedor": ("E", "X1")}, {}, l.VENCEDOR_SEM_CNPJ), ({"vencedor": ("P", "1")}, {}, l.VENCEDOR_SEM_CNPJ),
     ({"vencedor": ("Z", "1")}, {}, l.VENCEDOR_SEM_CNPJ),
@@ -124,6 +126,28 @@ def test_modalidade_sem_valor_homologado(tmp_path, modalidade):
     assert contagem == {l.ITENS: 1, l.CONTRATACAO_DIRETA: 1}
 
 
+@pytest.mark.parametrize("nivel, do_item, do_lote, global_, entra", [
+    ("I", "A", "", "", True), ("I", "A", "F", "", True), ("I", "", "A", "A", False), ("I", "N", "A", "A", False), ("I", "R", "", "", False),
+    ("L", "", "A", "", True), ("L", "A", "F", "A", False), ("L", "A", "", "", False), ("G", "", "", "A", True), ("G", "A", "A", "R", False),
+    ("", "A", "A", "A", False), ("X", "A", "A", "A", False)])
+def test_so_vale_o_adjudicado_no_nivel_do_julgamento(tmp_path, nivel, do_item, do_lote, global_, entra):
+    caminho = zipar(tmp_path, [item(TP_RESULTADO_ITEM=do_item)], [licitacao(TP_NIVEL_JULGAMENTO=nivel, TP_RESULTADO_GLOBAL=global_)],
+                    [lote(TP_RESULTADO_LOTE=do_lote)])
+    assert ler(caminho)[1] == {l.ITENS: 1, l.ACEITOS if entra else l.NAO_ADJUDICADO: 1}
+
+
+@pytest.mark.parametrize("onde", ["lote", "licitação", "nenhum"])
+def test_o_cnpj_do_vencedor_pode_estar_em_qualquer_nivel_mas_precisa_estar(tmp_path, onde):
+    da_licitacao = {"TP_DOCUMENTO_VENCEDOR": "J"} if onde == "licitação" else {}
+    do_lote = {"vencedor": ("J", DISTRIBUIDORA)} if onde == "lote" else {}
+    _, contagem = ler(zipar(tmp_path, [item(vencedor=("", ""))], [licitacao(**da_licitacao)], [lote(**do_lote)]))
+    assert contagem == {l.ITENS: 1, l.VENCEDOR_SEM_CNPJ if onde == "nenhum" else l.ACEITOS: 1}
+
+
+def test_item_sem_linha_no_lote_vale_pelo_proprio_documento(tmp_path):
+    assert ler(zipar(tmp_path, [item()], lotes=[]))[1] == {l.ITENS: 1, l.ACEITOS: 1}
+
+
 @pytest.mark.parametrize("campo", ["vencedor", "fornecedor"])
 def test_vencedor_do_lote_que_nao_e_cnpj_tira_os_itens_dele(tmp_path, campo):
     itens = [item(1, vencedor=("", "")), item(2, vencedor=("", ""), NR_LOTE="2")]
@@ -136,7 +160,7 @@ def test_vale_o_primeiro_motivo_e_a_conta_fecha(tmp_path):
              item(4, VL_TOTAL_HOMOLOGADO="1")]
     precos, contagem = ler(zipar(tmp_path, itens))
     assert contagem == {l.ITENS: 4, l.ACEITOS: 1, l.SEM_PRECO: 1, l.VENCEDOR_SEM_CNPJ: 1, l.NAO_FECHA: 1} and len(precos) == 1
-    assert len(set(l.MOTIVOS)) == 7
+    assert len(set(l.MOTIVOS)) == 9
 
 
 @pytest.mark.parametrize("preco, quantidade, total, fecha", [
@@ -176,6 +200,8 @@ def test_repeticao_para_a_leitura(tmp_path):
         ler(zipar(tmp_path, [item(DS_ITEM="A"), item(DS_ITEM="B")]))
     with pytest.raises(l.LicitaconInvalido, match="linha 3: licitação repetida"):
         ler(zipar(tmp_path, [item()], [licitacao(), licitacao()]))
+    with pytest.raises(l.LicitaconInvalido, match="linha 3: lote repetido"):
+        ler(zipar(tmp_path, [item()], lotes=[lote(), lote()]))
 
 
 @pytest.mark.parametrize("tabela", [l.LICITACAO, l.LOTE, l.ITEM])

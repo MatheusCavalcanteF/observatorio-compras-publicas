@@ -695,12 +695,13 @@ O portal publica as licitações do LicitaCon num zip por ano e por órgão, sem
 - **O preço é unitário de verdade.** O manual do leiaute define o campo como o valor unitário do item na proposta vencedora. Preço vezes
   quantidade dá o total em todos os itens conferidos. A gasolina comum fica em 0,977 da mediana da bomba que a ANP mede no estado no mesmo mês, e
   99% das 112 compras comparadas ficam a até 20% dela. O preço é o da proposta, não o de uma nota fiscal, e quem declara é o órgão.
-- **O que `observatorio/licitacon.py` aproveita.** De 1.304.734 itens, 377.320 são compras com preço homologado e vencedor com CNPJ, de 659
-  órgãos. Saem 548.699 de serviços, obras e outros objetos, 233.302 de dispensa, inexigibilidade e adesão a ata, que não têm valor
-  homologado, e 144.639 sem preço. Cada um que fica tem o link do registro original.
+- **O que `observatorio/licitacon.py` aproveita.** De 1.304.734 itens, 376.390 são compras com preço homologado, adjudicação no nível do
+  julgamento e vencedor com CNPJ, de 658 órgãos. Saem 548.699 de serviços, obras e outros objetos, 233.302 de dispensa, inexigibilidade e adesão
+  a ata, que não têm valor homologado, 144.639 sem preço e 930 sem adjudicação no nível do julgamento. Cada um que fica tem o link do registro
+  original.
 - **Falta o código.** O item só tem o texto que cada órgão escreveu. Juntando texto e unidade iguais, 81 grupos têm 20 preços de dez
   licitações, e 79 passam na regra de variação da seção "Serviços", na qual passam 68% dos materiais. São cenoura, gasolina, areia. Só que eles
-  somam 2.506 preços, 0,7% do total. Com as mesmas palavras em qualquer ordem são 10.555, 2,8%, e passam 75% dos grupos.
+  somam 2.503 preços, 0,7% do total. Com as mesmas palavras em qualquer ordem são 10.544, 2,8%, e passam 75% dos grupos.
 - **A classe inferida ajuda pouco.** O modelo da fase 3 dá uma classe a 26% de 20.000 descrições sorteadas. O acerto dele aqui não foi medido, e
   classe não basta para comparar preço.
 - **Privacidade.** O zip traz 598.124 linhas de pessoa com CPF aberto, quase todas sem nome. O leitor não abre essa tabela, descarta o item com

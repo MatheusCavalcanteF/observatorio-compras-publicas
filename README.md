@@ -398,7 +398,7 @@ quantidade, unidade, data e link para o registro original. **Nenhuma página do 
 .venv/Scripts/python -m investigacao.m23_tribunais_e_controle medir
 ```
 
-- O arquivo de 2026 dá 377.320 preços de compras, de 659 órgãos. É a primeira fonte do projeto com preço de compra municipal feita fora do
+- O arquivo de 2026 dá 376.390 preços de compras, de 658 órgãos. É a primeira fonte do projeto com preço de compra municipal feita fora do
   Compras.gov.br.
 - O item não tem código de catálogo, só um texto livre. Com texto e unidade iguais, os preços variam pouco, mas isso só alcança 0,7% deles. Usar o
   resto depende da correspondência de itens.
