@@ -393,7 +393,7 @@
   }
  },
  "leitura_do_modulo": {
-  "segundos": 2.0,
+  "segundos": 1.8,
   "sancoes_guardadas": 15929,
   "bytes_do_json": 13254085,
   "contagem": {
@@ -682,7 +682,7 @@
     "grupos_com_ate_10_pontos": 12,
     "grupos_em_que_o_maior_visivel_e_com_certeza_o_maior": 11
    },
-   "registros_sem_quantidade_fora_da_conta": 0
+   "grupos_fora_por_ter_registro_sem_quantidade": 0
   }
  },
  "ressalvas": [

@@ -27,7 +27,8 @@ visível com a do maior de verdade, contado na memória com todos, e com a faixa
 - no máximo, a maior entre essa fatia e a de todos os registros sem nome juntos, se forem de um só.
 
 O site já publica quantos fornecedores distintos há em cada classe sem nome. Com isso a faixa fica mais estreita, e a medição traz as duas.
-Fornecedor é o CNPJ completo, então filiais contam em separado. Na conta por valor, registro sem quantidade fica de fora e é contado à parte.
+Fornecedor é o CNPJ completo, então filiais contam em separado. Na conta por valor só entra o grupo em que todo registro tem
+quantidade: com um valor desconhecido, não dá para saber a fatia de ninguém. Os outros grupos são contados à parte.
 
 O resultado traz contagens, proporções, cabeçalhos e as categorias da fonte. Nome e documento ficam só na leitura, e o passo `medir` para antes
 de gravar se achar no texto o nome ou o documento de um fornecedor ou de um sancionado.
@@ -328,14 +329,9 @@ def resumir_faixas(faixas: list[dict], com_distintos: bool) -> dict:
 
 
 def pesos(linhas: list[dict], de_registro: dict[int, int], por_valor: bool) -> tuple[Counter, dict[str, Counter]]:
-    """Peso por fornecedor distinto, com nome e sem. O fornecedor é o número de ordem de `fornecedores.py`: nenhum documento é usado.
-
-    Por valor, registro sem quantidade não entra: o valor dele é desconhecido, não zero.
-    """
+    """Peso por fornecedor distinto, com nome e sem. O fornecedor é o número de ordem de `fornecedores.py`: nenhum documento é usado."""
     visiveis, sem_nome = Counter(), defaultdict(Counter)
     for linha in linhas:
-        if por_valor and not linha["quantidade"]:
-            continue
         peso = linha["preco"] * linha["quantidade"] if por_valor else 1
         classe = linha["fornecedor_classe"]
         (visiveis if classe == p.PESSOA_JURIDICA else sem_nome[classe])[de_registro[linha["registro"]]] += peso
@@ -350,21 +346,33 @@ def medir_concentracao(linhas: list[dict], de_registro: dict[int, int]) -> dict:
     for nome, por_valor in (("por_numero_de_registros", False), ("por_valor", True)):
         faixas = []
         for grupo in grupos:
-            visiveis, sem_nome = pesos(grupo, de_registro, por_valor)
-            if sum(visiveis.values()) + sum(sum(classe.values()) for classe in sem_nome.values()) > 0:
-                faixas.append(faixa_do_maior(visiveis, sem_nome, 0 if por_valor else 1))
-                _conferir_faixa(faixas[-1], not por_valor)
+            if por_valor and not all(linha["quantidade"] and linha["quantidade"] > 0 for linha in grupo):
+                continue
+            faixas.append(faixa_do_maior(*pesos(grupo, de_registro, por_valor), 0 if por_valor else 1))
+            _conferir_faixa(faixas[-1], not por_valor)
         saida[nome] = resumir_faixas(faixas, not por_valor)
-    saida["por_valor"]["registros_sem_quantidade_fora_da_conta"] = sum(1 for grupo in grupos for linha in grupo if not linha["quantidade"])
+    saida["por_valor"]["grupos_fora_por_ter_registro_sem_quantidade"] = len(grupos) - saida["por_valor"]["grupos"]
     return saida
 
 
 # ---------- medição ----------
 
+# As formas em que um documento pode estar escrito. Cada uma acha o que as outras perdem: colado a letras, num endereço entre barras, com a
+# pontuação de costume no meio de outro texto ou com pontuação incomum, mas solto.
+_ESCRITAS = [re.compile(desenho) for desenho in (
+    r"[0-9]+", r"[0-9A-Z]+", r"[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}", r"[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}",
+    r"[0-9A-Z][0-9A-Z./-]*")]
+
+
+def documentos_em(texto: str) -> set[str]:
+    """Tudo o que pode ser um documento no texto, sem pontuação."""
+    return {normalizar_documento(trecho) for escrita in _ESCRITAS for trecho in escrita.findall(texto.upper())}
+
+
 def conferir_sem_sancionados(texto: str, caminhos: list[Path]) -> None:
     """Para se o texto trouxer o nome ou o documento de algum sancionado, este com ou sem pontuação. A mensagem não diz qual."""
     maiusculo = texto.upper()
-    documentos_no_texto = {normalizar_documento(trecho) for trecho in re.findall(r"[0-9A-Z][0-9A-Z./-]*", maiusculo)}
+    documentos_no_texto = documentos_em(texto)
     for caminho in caminhos:
         with s.abrir(caminho) as (cadastro, _, linhas):
             posicoes = [s.CABECALHO[cadastro].index(coluna) for coluna in (*s.COLUNAS_DE_NOME, "NOME FANTASIA - CADASTRO RECEITA")]

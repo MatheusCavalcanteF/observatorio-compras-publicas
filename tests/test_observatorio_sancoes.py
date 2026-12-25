@@ -659,17 +659,20 @@ def test_a_fatia_de_verdade_nunca_sai_da_faixa():
         m21._conferir_faixa({**faixa, "de_verdade": 1.5}, True)
 
 
-def test_registro_sem_quantidade_nao_vale_zero():
-    linhas = [{"registro": n, "preco": 10.0, "quantidade": quantidade, "fornecedor_classe": classe}
-              for n, (quantidade, classe) in enumerate([(2.0, p.PESSOA_JURIDICA), (None, p.PESSOA_JURIDICA), (None, p.MEI), (3.0, p.MEI)])]
-    de_registro = {0: 0, 1: 1, 2: 2, 3: 3}
-    visiveis, sem_nome = m21.pesos(linhas, de_registro, True)
-    assert dict(visiveis) == {0: 20.0} and dict(sem_nome[p.MEI]) == {3: 30.0}  # como dict: Counter ignora chave com zero ao comparar
-    assert m21.pesos(linhas, de_registro, False) == (Counter({0: 1, 1: 1}), {p.MEI: Counter({2: 1, 3: 1})})
-    grupo = [{**linhas[0], "registro": n, "codigo": 1, "unidade": "UN", "criterio": precos.PRECO_UNITARIO, "quantidade": None if n < 3 else 1.0}
-             for n in range(20)]
-    dados = m21.medir_concentracao(grupo, {n: n for n in range(20)})
-    assert dados["por_valor"]["registros_sem_quantidade_fora_da_conta"] == 3 and dados["por_valor"]["maior_de_verdade"]["mediana"] == round(1 / 17, 4)
+@pytest.mark.parametrize("quantidade", [None, 0.0, -1.0])
+def test_grupo_com_quantidade_desconhecida_sai_da_conta_por_valor(quantidade):
+    """Um visível com valor e 19 sem nome sem ele: sobraria só o visível, com fatia de 100%, e isso seria falso."""
+    def grupo(codigo, dos_sem_nome):
+        return [{"registro": 100 * codigo + n, "codigo": codigo, "unidade": "UN", "criterio": precos.PRECO_UNITARIO, "preco": 10.0,
+                 "quantidade": dos_sem_nome if n else 1.0, "fornecedor_classe": p.MEI if n else p.PESSOA_JURIDICA} for n in range(20)]
+    linhas = [*grupo(1, quantidade), *grupo(2, 1.0)]
+    dados = m21.medir_concentracao(linhas, {item["registro"]: item["registro"] for item in linhas})
+    assert dados["por_numero_de_registros"]["grupos"] == 2
+    por_valor = dados["por_valor"]
+    assert (por_valor["grupos"], por_valor["grupos_fora_por_ter_registro_sem_quantidade"]) == (1, 1)
+    assert por_valor["maior_de_verdade"]["maximo"] == 0.05
+    so_o_incompleto = m21.medir_concentracao(linhas[:20], {item["registro"]: item["registro"] for item in linhas})["por_valor"]
+    assert (so_o_incompleto["grupos"], so_o_incompleto["maior_de_verdade"]) == (0, None)
 
 
 def test_concentracao_usa_so_o_numero_de_ordem_do_fornecedor():
@@ -697,6 +700,29 @@ def test_resultado_com_nome_ou_documento_de_sancionado_nao_e_gravado(tmp_path):
         with pytest.raises(m21.MedicaoParada) as erro:
             m21.conferir_sem_sancionados(f'{{"x": "{vazado}"}}', caminhos)
         assert vazado not in str(erro.value)
+
+
+@pytest.mark.parametrize("molde", ["{}", "https://exemplo.org/2026/{}/x", "2026/{}", "{}/2026", "A-{}-B", "x.{}.y", "CNPJ{}", "CNPJ {}.",
+                                   "a_{}_b", "({})"])
+def test_documento_no_meio_de_outro_texto_tambem_e_achado(tmp_path, molde):
+    com_letra = ficticio.cnpj("12ABC34501DE")
+    caminhos = [arquivo(tmp_path, [linha(1), linha(2, documento=com_letra), pessoa_fisica()])]
+    for documento in (DISTRIBUIDORA, com_letra, ficticio.CPF):
+        pontuado = CPF_FORMATADO if documento == ficticio.CPF else (
+            f"{documento[:2]}.{documento[2:5]}.{documento[5:8]}/{documento[8:12]}-{documento[12:]}")
+        for escrito in (documento, pontuado):
+            if molde == "CNPJ{}" and escrito == com_letra:
+                continue  # letras coladas a um CNPJ que tem letras: não dá para saber onde ele começa
+            with pytest.raises(m21.MedicaoParada):
+                m21.conferir_sem_sancionados(json.dumps({"x": molde.format(escrito)}), caminhos)
+    m21.conferir_sem_sancionados(json.dumps({"x": molde.format("2026-12-24"), "sha256": "a1" * 32}), caminhos)
+
+
+@pytest.mark.parametrize("escrito", [f"{DISTRIBUIDORA[:8]}/{DISTRIBUIDORA[8:]}", f"{DISTRIBUIDORA[:12]}-{DISTRIBUIDORA[12:]}",
+                                     f"{ficticio.CPF[:9]}-{ficticio.CPF[9:]}"])
+def test_documento_com_pontuacao_incomum(tmp_path, escrito):
+    with pytest.raises(m21.MedicaoParada):
+        m21.conferir_sem_sancionados(json.dumps({"x": f"processo {escrito}, de 2026"}), [arquivo(tmp_path, [linha(), pessoa_fisica()])])
 
 
 def test_modulo_so_usa_biblioteca_padrao_e_o_proprio_projeto():
