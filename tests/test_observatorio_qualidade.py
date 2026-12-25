@@ -324,7 +324,7 @@ def test_frase_do_que_o_indicador_mede_abre_a_pagina_e_a_metodologia(tudo, pagin
 
 def test_menu_de_todas_as_paginas_leva_a_qualidade(tudo):
     for caminho in tudo.site.rglob("*.html"):
-        raiz = "../" if caminho.parent.name in ("material", "orgao") else ""
+        raiz = "../" if caminho.parent != tudo.site else ""
         assert f'href="{raiz}qualidade.html"' in caminho.read_text(encoding="utf-8")
 
 

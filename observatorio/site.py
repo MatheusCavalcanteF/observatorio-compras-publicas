@@ -7,7 +7,8 @@ aceita estilo, script e imagem do próprio site.
 
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
 `material/<pdm>.html`, `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
-de órgãos parecidos), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
+de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem), `fornecedor/<cnpj>.html` (o
+que cada uma forneceu e para quem), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar) e `metodologia.html`
 (regras e canal de erro).
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIM
 from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import orgaos, precos
+from observatorio import perfil_fornecedor as perfil
 from observatorio import ipca as inflacao
 from observatorio import referencias as varejo
 from observatorio.exportar import COMPRAS_RECENTES, LINHAS_NO_CSV, MINIMO_PARA_QUARTIS, decimal_brasileiro
@@ -36,6 +38,8 @@ MESES_NO_GRAFICO = 3
 PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
 COMPRADORAS_NA_PAGINA = 100  # as com mais registros; o JSON traz todas as que têm o mínimo
 COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz todas
+ITENS_NA_PAGINA = 200  # códigos e unidades de um fornecedor, os com mais registros; o JSON dele traz todos
+COMPRADORES_NA_PAGINA = 200  # unidades que compraram de um fornecedor, as com mais registros; o JSON dele traz todas
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
 
@@ -108,7 +112,7 @@ def sem_correcao(quantos: dict[str, int]) -> str:
 
 
 def cnpj(valor: str) -> str:
-    return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}" if len(valor) == 14 else valor
+    return perfil.cnpj_formatado(valor) if len(valor) == 14 else valor
 
 
 def tamanho(valor: int) -> str:
@@ -133,6 +137,7 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
                 + ("connect-src 'self'; " if conexao else "") + "base-uri 'none'; form-action 'none'")
     menu = "".join(f'<a href="{raiz}{destino}"{" aria-current=" + chr(34) + "page" + chr(34) if destino == atual else ""}>{nome}</a>'
                    for destino, nome in (("materiais.html", "Materiais"), ("orgaos.html", "Órgãos"),
+                                         ("fornecedores.html", "Fornecedores"),
                                          ("qualidade.html", "Qualidade dos dados"),
                                          ("dados.html", "Baixar dados"),
                                          ("metodologia.html", "Metodologia")))
@@ -424,8 +429,15 @@ def selo(texto: str, destino: str = "", classe: str = "") -> str:
             else f'<span class="{classes}">{e(texto)}</span>')
 
 
+def _fornecedor(nome: str, documento: str, raiz: str = "../") -> str:
+    """Razão social com o CNPJ e o link para a página. Só recebe quem tem nome, e todos eles têm página."""
+    texto = e(nome)
+    return (f'<a href="{raiz}fornecedor/{documento}.html">{texto}</a>' if perfil.codigo_valido(documento) else texto) \
+        + f"<small>CNPJ {e(cnpj(documento))}</small>"
+
+
 def _partes_da_compra(compra: dict) -> dict[str, str]:
-    """As células de uma compra que as páginas do material e do órgão têm em comum."""
+    """As células de uma compra que as páginas do material, do órgão e do fornecedor têm em comum. Na do fornecedor, ele não se repete."""
     link = origem(compra["link"])
     quando = data(compra["data"])
     selos = []
@@ -435,9 +447,9 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
         selos.append(selo("unidade a conferir", "unidade-a-conferir"))
     if compra["criterio"] != precos.PRECO_UNITARIO:
         selos.append(selo(compra["criterio"], "criterio"))
-    fornecedor = compra["fornecedor"]
-    quem = (f'{e(fornecedor["nome"])}<small>CNPJ {e(cnpj(fornecedor["documento"]))}</small>'
-            if fornecedor["classe"] == p.PESSOA_JURIDICA else e(fornecedor["classe"]))
+    fornecedor = compra.get("fornecedor")
+    quem = "" if fornecedor is None else (f'{e(fornecedor["nome"])}<small>CNPJ {e(cnpj(fornecedor["documento"]))}</small>'
+                                          if fornecedor["classe"] == p.PESSOA_JURIDICA else e(fornecedor["classe"]))
     marca = ('<a href="../metodologia.html#marca-omitida">omitida</a>' if compra["marca_omitida"]
              else e(compra["marca"]) or "não informada")
     return {"quando": f'<a href="{e(link)}" rel="noopener noreferrer">{quando}</a>' if link else f"{quando}<small>sem link</small>",
@@ -445,12 +457,15 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
             "fornecedor": quem, "marca": marca}
 
 
-def _linha_da_compra(compra: dict) -> list[str]:
-    partes = _partes_da_compra(compra)
+def _quem_comprou(compra: dict) -> str:
     lugar = " / ".join(parte for parte in (compra["municipio"], compra["uf"]) if parte)
     esfera = ESFERAS.get(compra["esfera"], "esfera não informada")
-    comprador = e(compra["orgao"] or "não informado") + f"<small>{e(', '.join(parte for parte in (lugar, esfera) if parte))}</small>"
-    return [partes["quando"], partes["preco"], partes["quantidade"], comprador, partes["fornecedor"], partes["marca"]]
+    return e(compra["orgao"] or "não informado") + f"<small>{e(', '.join(parte for parte in (lugar, esfera) if parte))}</small>"
+
+
+def _linha_da_compra(compra: dict) -> list[str]:
+    partes = _partes_da_compra(compra)
+    return [partes["quando"], partes["preco"], partes["quantidade"], _quem_comprou(compra), partes["fornecedor"], partes["marca"]]
 
 
 def _quem_fornece(lista: dict) -> str:
@@ -459,7 +474,7 @@ def _quem_fornece(lista: dict) -> str:
     def parte(item: dict) -> str:
         return parcela(item["precos"] / total if total else item["parcela"])
 
-    linhas = [[e(f["nome"]) + f'<small>CNPJ {e(cnpj(f["documento"]))}</small>'
+    linhas = [[_fornecedor(f["nome"], f["documento"])
                + (f'<small>{e(f["ressalva"])}</small>' if f.get("ressalva") else ""),
                inteiro(f["precos"]), parte(f)] for f in lista["com_nome"]]
     demais = lista["demais_com_nome"]
@@ -830,10 +845,10 @@ def _idade_dos_registros(idade: dict) -> str:
     return f'<p>{" ".join(partes) or "Nenhum registro desta carga traz a data da compra."}</p>'
 
 
-def _comprador(uasg: str, nome: str | None, raiz: str = "") -> str:
-    """O nome da unidade compradora com o código, e o link para a página dela, se ela puder ter uma."""
+def _comprador(uasg: str, nome: str | None, raiz: str = "", com_pagina: bool = True) -> str:
+    """O nome da unidade compradora com o código, e o link para a página dela, se ela tiver uma."""
     texto = e(nome or "sem nome")
-    return (f'<a href="{raiz}orgao/{uasg}.html">{texto}</a>' if orgaos.codigo_valido(uasg) else texto) + f"<small>{e(uasg)}</small>"
+    return (f'<a href="{raiz}orgao/{uasg}.html">{texto}</a>' if com_pagina and orgaos.codigo_valido(uasg) else texto) + f"<small>{e(uasg)}</small>"
 
 
 def pagina_da_qualidade(qualidade: dict) -> str:
@@ -922,10 +937,14 @@ def _razao(comparacao: dict) -> str:
     return texto + (f'<br>{selo(comparacao["aviso"], "orgaos")}' if comparacao["aviso"] else "")
 
 
+def _material_na_unidade(item: dict) -> str:
+    """O material com o link para o grupo de código e unidade na página dele."""
+    destino = f'../material/{item["pdm"]}.html#{ancora(item["codigo"], item["unidade"])}'
+    return f'<a href="{e(destino)}">{e(item["material"] or "sem nome")}</a>' + _contagem([str(int(item["codigo"])), item["unidade"]])
+
+
 def _linha_da_comparacao(comparacao: dict) -> list[str]:
-    destino = f'../material/{comparacao["pdm"]}.html#{ancora(comparacao["codigo"], comparacao["unidade"])}'
-    material = (f'<a href="{e(destino)}">{e(comparacao["material"] or "sem nome")}</a>'
-                + _contagem([str(int(comparacao["codigo"])), comparacao["unidade"]]))
+    material = _material_na_unidade(comparacao)
     pares, registros = comparacao["pares"], inteiro(comparacao["registros"])
     if not pares:
         so_falta_o_indice = comparacao["fora_da_comparacao"].get("sem_correcao")
@@ -961,7 +980,7 @@ def _valores_da_comparacao(valores: dict, raiz: str) -> str:
 
 
 def _fornecedores_do_orgao(fornecedores: dict, total: int) -> str:
-    linhas = [[e(f["nome"]) + f'<small>CNPJ {e(cnpj(f["documento"]))}</small>', inteiro(f["registros"]), parcela(f["registros"] / total)]
+    linhas = [[_fornecedor(f["nome"], f["documento"]), inteiro(f["registros"]), parcela(f["registros"] / total)]
               for f in fornecedores["com_nome"]]
     if demais := fornecedores["demais_com_nome"]:
         linhas.append([f'outras pessoas jurídicas ({inteiro(demais["fornecedores"])})', inteiro(demais["registros"]),
@@ -1055,6 +1074,150 @@ mais.{sem_codigo} A lista segue o alfabeto, nunca o preço nem a qualidade dos d
 </div>
 {lista}'''
     return pagina(f"Órgãos | {NOME}", corpo, atual="orgaos.html", scripts=("orgaos.js",),
+                  procedencia=procedencia_do(indice, indice["coleta_fim"]))
+
+
+# ---------- fornecedores ----------
+
+def _mediana_e_quantos(medidas: dict, referencia: str | None, extra: str = "") -> str:
+    """A mediana da época, quantos preços entram nela e, com a série, a corrigida em letra menor."""
+    texto = e(preco(medidas["mediana"])) + _contagem([plural(medidas["precos"], "preço", "preços"), extra])
+    if referencia:
+        corrigida = medidas["mediana_corrigida"]
+        texto += _contagem([f"{preco(corrigida)} corrigida" if corrigida is not None else "sem correção pelo IPCA"])
+    return texto
+
+
+def _linha_do_item(item: dict, referencia: str | None) -> list[str]:
+    dele, de_todos = item["do_fornecedor"], item["de_todos"]
+    if not dele:
+        return [_material_na_unidade(item), inteiro(item["registros"]), "<small>sem preço comparável</small>", ""]
+    atipicos, a_conferir, selos = item["valores_atipicos"], item["unidades_a_conferir"], []
+    if atipicos:
+        selos.append(selo(plural(atipicos, "valor atípico", "valores atípicos"), "valor-atipico", "atipico"))
+    if a_conferir:
+        selos.append(selo(plural(a_conferir, "unidade a conferir", "unidades a conferir"), "unidade-a-conferir"))
+    if de_todos:
+        geral = _mediana_e_quantos(de_todos, referencia, "todos deste fornecedor" if de_todos["precos"] == dele["precos"] else "")
+    else:
+        geral = "<small>não comparada: a unidade não está completa</small>"
+    return [_material_na_unidade(item), inteiro(item["registros"]),
+            _mediana_e_quantos(dele, referencia, _anos(item["periodo"])) + " ".join(selos), geral]
+
+
+def _os_com_mais_registros(lista: list[dict], quantos: int) -> list[dict]:
+    """Corta a lista longa sem mudar a ordem: ficam os que têm mais registros, ainda em ordem alfabética."""
+    escolhidos = sorted(range(len(lista)), key=lambda posicao: (-lista[posicao]["registros"], posicao))[:quantos]
+    return [lista[posicao] for posicao in sorted(escolhidos)]
+
+
+def _legenda_da_lista(mostrados: list, todos: list, inteira: str) -> str:
+    return inteira if len(mostrados) == len(todos) else \
+        f"{inteiro(len(mostrados))} com mais registros, de {inteiro(len(todos))}, em ordem alfabética; o arquivo traz todos"
+
+
+def pagina_do_fornecedor(fornecedor: dict) -> str:
+    nome, total, referencia = fornecedor["nome"], fornecedor["registros"], fornecedor["valores"]["referencia"]
+    numeros = [("Registros", inteiro(total)), ("Preços usados nas contas", inteiro(fornecedor["precos"])),
+               ("Materiais", inteiro(fornecedor["materiais"])), ("Unidades compradoras", inteiro(fornecedor["orgaos"])),
+               ("Estados", inteiro(fornecedor["ufs"]))]
+    itens = _os_com_mais_registros(fornecedor["itens"], ITENS_NA_PAGINA)
+    compradores = _os_com_mais_registros(fornecedor["compradores"], COMPRADORES_NA_PAGINA)
+    linhas_dos_compradores = [[_comprador(c["uasg"], c["nome"], "../", c["pagina"]), e(ESFERAS.get(c["esfera"], "não informada")),
+                               e(c["uf"] or "não informada"), inteiro(c["registros"])] for c in compradores]
+    sem_codigo = fornecedor["registros_sem_comprador"]
+    compras = []
+    for compra in fornecedor["compras_recentes"]:
+        partes = _partes_da_compra(compra)
+        material = (f'<a href="../material/{e(compra["pdm"])}.html">{e(compra["material"] or "sem nome")}</a>'
+                    + _contagem([str(int(compra["codigo"])), compra["unidade"]]))
+        compras.append([partes["quando"], material, partes["preco"], partes["quantidade"], _quem_comprou(compra), partes["marca"]])
+    if referencia:
+        valores = (f'As medianas são da época de cada compra. Em letra menor, a dos preços <a href="../metodologia.html#ipca">corrigidos pelo '
+                   f"IPCA</a> para {mes_e_ano(referencia)}.")
+    else:
+        valores = "As medianas são da época de cada compra, sem correção pela inflação."
+    ressalva = f'<p class="nota">Nome: {e(fornecedor["ressalva"])}.</p>' if fornecedor["ressalva"] else ""
+    corpo = f'''<h1>{e(nome)}</h1>
+<p class="guia">O que foi comprado deste fornecedor, e por quem, nos registros desta carga, que ainda é parcial.</p>
+<p>{perfil.O_QUE_MOSTRA}</p>
+<p class="procedencia">CNPJ {e(fornecedor["cnpj_formatado"])}. Cada filial tem o próprio CNPJ e a própria página.</p>
+{ressalva}<dl class="numeros">{"".join(f"<div><dt>{rotulo}</dt><dd>{valor}</dd></div>" for rotulo, valor in numeros)}</dl>
+{_fora_das_estatisticas(fornecedor["fora_das_estatisticas"])}
+<p>Baixar: <a href="../dados/fornecedor/{e(fornecedor["cnpj"])}.json" download>resumo em JSON</a>. Todos os registros estão no Parquet de
+cada classe, em <a href="../dados.html">Baixar dados</a>.</p>
+
+<h2>O que forneceu</h2>
+<p>A mediana de todos é a da página do material: o mesmo código e a mesma unidade, com os preços de todos os fornecedores, incluídos os
+deste. {valores} <a href="../metodologia.html#paginas-de-fornecedor">O que a tabela diz e o que não diz</a>.</p>
+{tabela(["Material", "Registros", "Mediana deste fornecedor", "Mediana de todos"], [_linha_do_item(item, referencia) for item in itens],
+        _legenda_da_lista(itens, fornecedor["itens"], "Por código e unidade, em ordem alfabética do material"), (1, 2, 3), "compacta")}
+
+<h2>Quem comprou</h2>
+{tabela(["Unidade compradora", "Esfera", "UF", "Registros"], linhas_dos_compradores,
+        _legenda_da_lista(compradores, fornecedor["compradores"], "Unidades compradoras, em ordem alfabética"), (3,),
+        "compacta") if compradores else ""}
+{f'<p class="nota">{plural(sem_codigo, "registro não informa", "registros não informam")} a unidade compradora.</p>' if sem_codigo else ""}
+<div class="par"><div>{tabela(["UF", "Registros"], [[e(uf["uf"] or "não informada"), inteiro(uf["registros"])] for uf in fornecedor["por_uf"]],
+                              "Estado do órgão que comprou", (1,))}</div>
+<div>{tabela(["Esfera", "Registros"], [[e(ESFERAS.get(esfera["esfera"], "não informada")), inteiro(esfera["registros"])]
+                                       for esfera in fornecedor["por_esfera"]], "Esfera do órgão que comprou", (1,))}</div></div>
+
+<h2>Compras recentes</h2>
+{tabela(["Compra", "Material", "Preço unitário", "Quantidade", "Quem comprou", "Marca"], compras,
+        f"As {len(compras)} mais recentes de {inteiro(total)}; a data abre o registro original" if total > len(compras) else
+        "Todos os registros; a data abre o registro original", (2, 3), "larga", (1, 4, 5))}'''
+    return pagina(f"{nome}: o que forneceu | {NOME}", corpo, raiz="../", procedencia=procedencia_do(fornecedor, fornecedor["coleta_fim"]))
+
+
+def _quem_nao_esta_na_lista(indice: dict) -> str:
+    """Quantos registros têm fornecedor com nome e quantos não, por classe. É o que separa a lista do conjunto de todos os fornecedores."""
+    total, com_nome, sem_nome = indice["registros"], indice["registros_com_nome"], indice["sem_nome"]
+    contados = all(classe["fornecedores"] is not None for classe in sem_nome)
+
+    def registros(quantos: int) -> str:
+        return f"{inteiro(quantos)}<small>{parcela(quantos / total)}</small>"
+
+    linhas = [["pessoa jurídica, com nome nesta lista", registros(com_nome), inteiro(len(indice["fornecedores"]))],
+              *([e(classe["classe"]), registros(classe["registros"]), inteiro(classe["fornecedores"]) if contados else "não se sabe"]
+                for classe in sem_nome)] if total else []
+    nota = "" if contados else (
+        '<p class="nota">Parte dos registros foi mantida de uma publicação anterior, que não guarda o identificador de quem está sem nome. Por '
+        "isso não dá para dizer quantos fornecedores diferentes são.</p>")
+    return (tabela(["Classe do fornecedor", "Registros", "Fornecedores diferentes"], linhas,
+                   "Registros desta carga, pela classe do fornecedor", (1, 2), "compacta")
+            + nota) if linhas else ""
+
+
+def pagina_dos_fornecedores(indice: dict) -> str:
+    fornecedores, total = indice["fornecedores"], indice["registros"]
+    if fornecedores:
+        resumo = (f'Esta carga, que ainda é parcial, tem {plural(total, "registro", "registros")}. Em '
+                  f'{inteiro(indice["registros_com_nome"])}, o fornecedor aparece com nome: '
+                  f'{plural(len(fornecedores), "CNPJ, listado", "CNPJs, listados")} abaixo. Nos outros {inteiro(indice["registros_sem_nome"])}, não.')
+    elif not (indice["cadastro_do_cnpj"] or indice.get("cadastros_do_cnpj")):
+        resumo = (f'Esta carga tem {plural(total, "registro", "registros")} e foi gerada sem o cadastro do CNPJ. Sem ele, nenhum fornecedor pode ser '
+                  "confirmado como pessoa jurídica, e por isso nenhum aparece com nome nem tem página.")
+    else:
+        resumo = f'Esta carga tem {plural(total, "registro", "registros")}, e nenhum fornecedor dela pode aparecer com nome.'
+    linhas = [[_fornecedor(f["nome"], f["cnpj"], ""), inteiro(f["registros"]), inteiro(f["materiais"]), inteiro(f["orgaos"]), inteiro(f["ufs"]),
+               _anos(f["periodo"]) or "sem data"] for f in fornecedores]
+    lista = f'''<h2>Fornecedores com nome</h2>
+<p>{perfil.O_QUE_MOSTRA} A lista segue o alfabeto, nunca o número de registros nem o preço.</p>
+<div class="busca" role="search" id="caixa-de-busca" hidden>
+<label for="busca">Filtrar por razão social ou CNPJ</label>
+<input type="search" id="busca" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="situacao">
+<p id="situacao" role="status"></p>
+</div>
+<div id="lista-de-fornecedores">{tabela(["Fornecedor", "Registros", "Materiais", "Unidades compradoras", "Estados", "Compras de"], linhas,
+                                        "Pessoas jurídicas com nome, em ordem alfabética", (1, 2, 3, 4, 5), "compacta")}</div>''' if linhas else ""
+    corpo = f'''<h1>Fornecedores</h1>
+<p class="guia">O que foi comprado de cada pessoa jurídica que aparece com nome, e por quem.</p>
+<p>{perfil.QUEM_ENTRA} <a href="metodologia.html#fornecedores">Quem fica sem nome, e por quê</a>.</p>
+<p>{resumo}</p>
+{_quem_nao_esta_na_lista(indice)}
+{lista}'''
+    return pagina(f"Fornecedores | {NOME}", corpo, atual="fornecedores.html", scripts=("fornecedores.js",) if linhas else (),
                   procedencia=procedencia_do(indice, indice["coleta_fim"]))
 
 
@@ -1277,6 +1440,21 @@ sem dizer quantos fornecedores são: quando os registros vêm de uma publicaçã
 </ul>
 <p>Mesma esfera e mesma UF não querem dizer mesmo porte, mesma distância nem mesmo volume. {datas_diferentes}, e a página mostra os anos de cada lado. Uma razão longe de 1 é um motivo para abrir o registro original, não uma conclusão.</p>
 
+<h2 id="paginas-de-fornecedor">Páginas de fornecedor</h2>
+<p>{perfil.QUEM_ENTRA} As páginas estão em <a href="fornecedores.html">Fornecedores</a>, com a contagem de quem não está na lista.</p>
+<ul>
+<li><strong>Uma página por CNPJ:</strong> cada filial tem a sua, e os registros de uma não são somados aos da outra.</li>
+<li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
+estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
+iguais, e a tabela diz isso.</li>
+<li><strong>Quando a mediana de todos não aparece:</strong> se o registro não informa a unidade, ou se falta a capacidade da embalagem, não dá
+para dizer que a unidade é a mesma.</li>
+<li><strong>Uma mediana maior ou menor que a outra não diz por quê.</strong> Lote, entrega, prazo, data, marca e especificação mudam o preço. O
+site não calcula razão, posição nem nota de fornecedor.</li>
+<li><strong>Não há soma de valores.</strong> O preço vezes a quantidade não é somado por fornecedor, porque um engano de unidade num registro
+só mudaria o total inteiro.</li>
+</ul>
+
 <h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
 {_canal(canal, canal_retirada)}
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
@@ -1306,10 +1484,11 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
     canal = canal_valido(canal)
     canal_retirada = canal_valido(canal_retirada)
     dados = pasta / "dados"
-    indice, manifesto, conciliacao, qualidade, dos_orgaos = (
-        _ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao", "qualidade", "orgaos"))
+    indice, manifesto, conciliacao, qualidade, dos_orgaos, dos_fornecedores = (
+        _ler(dados / f"{nome}.json") for nome in ("indice", "manifesto", "conciliacao", "qualidade", "orgaos", "fornecedores"))
     paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
-               "orgaos.html": pagina_dos_orgaos(dos_orgaos), "qualidade.html": pagina_da_qualidade(qualidade),
+               "orgaos.html": pagina_dos_orgaos(dos_orgaos), "fornecedores.html": pagina_dos_fornecedores(dos_fornecedores),
+               "qualidade.html": pagina_da_qualidade(qualidade),
                "dados.html": pagina_dos_dados(manifesto, conciliacao),
                "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada)}
     for material in indice["materiais"]:
@@ -1320,9 +1499,13 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
         if not orgaos.codigo_valido(orgao["uasg"]):
             raise ValueError("O índice traz uma unidade compradora com código fora do formato")
         paginas[f'orgao/{orgao["uasg"]}.html'] = pagina_do_orgao(_ler(dados / "orgao" / f'{orgao["uasg"]}.json'))
+    for fornecedor in dos_fornecedores["fornecedores"]:
+        if not perfil.codigo_valido(fornecedor["cnpj"]):
+            raise ValueError("O índice traz um fornecedor sem CNPJ válido")
+        paginas[f'fornecedor/{fornecedor["cnpj"]}.html'] = pagina_do_fornecedor(_ler(dados / "fornecedor" / f'{fornecedor["cnpj"]}.json'))
     for estatico in sorted(ESTATICOS.iterdir()):
         paginas[estatico.name] = estatico.read_text(encoding="utf-8")
-    for subpasta in ("material", "orgao"):
+    for subpasta in ("material", "orgao", *(["fornecedor"] if dos_fornecedores["fornecedores"] else [])):
         (pasta / subpasta).mkdir(exist_ok=True)
     for nome, conteudo in paginas.items():
         (pasta / nome).write_text(conteudo, encoding="utf-8", newline="\n")

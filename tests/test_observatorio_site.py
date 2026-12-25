@@ -135,8 +135,9 @@ def test_quem_fornece_na_pagina_traz_fornecedores_distintos_e_parcela(paginas):
     lista = texto[texto.index("<h4>Quem fornece</h4>"):texto.index("<h4>Por estado</h4>")]
     linhas = re.findall(r'<th scope="row">(.*?)</th><td class="num">(.*?)</td><td class="num">(.*?)</td>', lista)
     # 54 preços: 3 pessoas jurídicas com nome e 13 fornecedores mascarados.
-    assert linhas[0] == (f"DISTRIBUIDORA MODELO LTDA<small>CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</small>", "34", "63,0%")
-    assert linhas[1][0].startswith("INDUSTRIA EXEMPLO S.A.") and linhas[1][1] == "5"
+    assert linhas[0] == (f'<a href="../fornecedor/{ficticio.DISTRIBUIDORA}.html">DISTRIBUIDORA MODELO LTDA</a>'
+                         f"<small>CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</small>", "34", "63,0%")
+    assert "INDUSTRIA EXEMPLO S.A.</a>" in linhas[1][0] and linhas[1][1] == "5"
     assert linhas[3:] == [
         (f"{p.PESSOA_FISICA} (2)", "3", "5,6%"), (f"{p.MEI} (3)", "3", "5,6%"), (f"{p.UMA_PESSOA} (1)", "1", "1,9%"),
         (f"{p.SEM_CONFIRMACAO} (1)", "1", "1,9%"), (f"{p.ESTRANGEIRO} (3)", "3", "5,6%"),
@@ -206,7 +207,8 @@ def test_links_de_fora_sao_so_do_dominio_oficial_e_os_de_dentro_existem(paginas,
             assert alvo.is_file(), (nome, destino)
             if parte:
                 assert f'id="{parte}"' in alvo.read_text(encoding="utf-8"), (nome, destino)
-    assert oficiais == exportar.COMPRAS_RECENTES + 3 + exportar.COMPRAS_RECENTES  # os dois materiais e a página do órgão
+    # Os dois materiais, a página do órgão e as dos três fornecedores com nome.
+    assert oficiais == exportar.COMPRAS_RECENTES + 3 + exportar.COMPRAS_RECENTES + (exportar.COMPRAS_RECENTES + 5 + 1)
 
 
 @pytest.mark.parametrize("link", [
@@ -370,7 +372,7 @@ def test_medidas_da_geracao(geracao):
     assert (medidas["pdms"], medidas["codigos"], medidas["registros"], medidas["pdms_conciliados"]) == (2, 2, 61, 2)
     assert (medidas["precos_avaliados_pelas_regras"], medidas["valores_atipicos"], medidas["unidade_a_conferir"]) == (54, 3, 2)
     assert medidas["unidade_a_conferir_por_motivo"] == {precos.LOTE: 1, precos.PECA: 1}
-    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 9
+    assert medidas["conciliacao"]["fechou"] is True and medidas["paginas_html"] == 13
     assert medidas["arquivos_varridos"] == len(resumos(pasta))
     assert medidas["bytes_do_site"] == sum(caminho.stat().st_size for caminho in pasta.rglob("*") if caminho.is_file())
 

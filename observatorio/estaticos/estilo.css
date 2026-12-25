@@ -77,6 +77,9 @@ td small, th small { display: block; }
 .num { text-align: right; white-space: nowrap; }
 .larga { min-width: 52rem; }
 .larga .texto { min-width: 11rem; }
+/* Tabela que precisa caber inteira na tela estreita: o cabeçalho e a letra menor quebram a linha, e o preço não. */
+.compacta thead th, .compacta small { white-space: normal; }
+.compacta .selo { margin-top: .35rem; white-space: normal; }
 /* Tabela de muitas colunas: o cabeçalho quebra a linha, e o nome da linha fica parado quando o resto rola. */
 .medidas { min-width: 54rem; }
 .medidas th:not(:last-child), .medidas td:not(:last-child) { padding-right: .75rem; }
