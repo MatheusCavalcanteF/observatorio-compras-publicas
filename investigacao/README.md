@@ -11,8 +11,8 @@ em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da am
 - Cada fonte tem um teto de requisições para a etapa inteira, intervalo de 1 segundo
   entre chamadas e parada na terceira resposta 429 ou 403 seguida. Os tetos estão em
   `fontes.json`: 1.500 para o Compras.gov.br, 800 para o PNCP, 60 para os arquivos do CNPJ da
-  Receita (22 arquivos por mês), 10 para o servidor de arquivos da CGU (dois por dia) e 30 para cada
-  outra fonte.
+  Receita (22 arquivos por mês), 10 para o servidor de arquivos da CGU (dois por dia), 5 para a
+  consulta de veículos da FIPE (só sondagem) e 30 para cada outra fonte.
 - A coleta só fala com os domínios listados em `fontes.json`, sempre por HTTPS.
 - Na mesma fonte, um script por vez. Em fontes diferentes, podem rodar juntos.
 - Os resultados em `resultados/` não trazem nome nem documento de fornecedor.
@@ -57,6 +57,7 @@ gravaram, então rode na ordem dos números.
 | `m19_classificacao` | Classe de material inferida pela descrição (`observatorio/classificar.py`) contra a informada: divisão por compra em treino, validação e teste, comparação entre a consulta ao catálogo, a semelhança e as duas juntas, curva de precisão e cobertura, acerto por classe, trocas, conferências em itens sem código, tempo e memória. Relê do cache as medições 3, 5, 6, 8 e 13, sem rede, e grava o modelo em `dados/derivado/`. Leva cerca de seis minutos. Dois passos à parte: `planilha`, que grava o CSV para a conferência à mão, só em `dados/` ou fora de um repositório, e `avaliar`, que lê o CSV preenchido | Avaliação em amostra |
 | `m20_referencias` | Preços de referência da ANP (combustíveis) e da CMED (medicamentos): formatos, colunas, cobertura, conferência da agregação com a planilha oficial, a regra do CAP e o que dá para comparar com as compras do cache. Dois passos: `baixar` (rede, só `www.gov.br`), que guarda os arquivos em `dados/referencias/` com manifesto e não repete pedido, e `medir`, sem rede | Contagem |
 | `m21_sancoes_fornecedores` | Sanções do CEIS e do CNEP (`observatorio/sancoes.py`): formato dos arquivos do dia, linhas de pessoa física e de CNPJ, datas, tipos e abrangências; cruzamento com os fornecedores que têm nome nos registros das medições 5 e 6, com a data da compra contra as datas da sanção; e quanto o mascaramento muda a fatia do maior fornecedor em cada código. Quantos fornecedores sem nome têm sanção não é medido, de propósito. Dois passos: `baixar` (rede, só o Portal da Transparência e o servidor da CGU), que guarda os arquivos em `dados/sancoes/` com manifesto e não repete pedido, e `medir`, sem rede, com o cadastro da medição 16 em disco | Contagem |
+| `m22_servicos_e_referencias` | Preço de serviço no Compras.gov.br (`observatorio/servicos.py`): catálogo e unidades inteiros, primeira página de preços de 25 códigos escolhidos por regra fixa, critérios, unidades, quantidade 1, fornecedores por classe e quanto cada grupo varia, contra os grupos de materiais do cache. Cinco dos códigos só foram lidos depois de a regra estar escrita. Também tenta de novo o SINAPI, pelo IBGE e pela Caixa, e a FIPE. Dois passos: `baixar` (rede: 39 pedidos ao Compras.gov.br, mais IBGE, Caixa e FIPE), que não repete pedido, e `medir`, sem rede. A série sem fornecedor fica em `dados/servicos/` | Contagem e sondagem |
 
 ## Desenho das amostras
 

@@ -1,0 +1,2627 @@
+{
+ "script": "Medição 22: preço de serviço no Compras.gov.br (CATSER) e nova tentativa com SINAPI e FIPE.",
+ "semente": 20261113,
+ "respostas_usadas": 195,
+ "coleta_inicio": "2026-11-13T03:51:09Z",
+ "coleta_fim": "2026-12-25T12:13:35Z",
+ "tipo": "contagem do catálogo inteiro; primeira página de preços de códigos escolhidos; sondagem de acesso às outras fontes",
+ "pedidos_de_rede": {
+  "de": "2026-12-25T11:55:15Z",
+  "ate": "2026-12-25T12:17:31Z",
+  "por_dominio_e_status": {
+   "dadosabertos.compras.gov.br": {
+    "200": 39
+   },
+   "servicodados.ibge.gov.br": {
+    "200": 10,
+    "403": 3
+   },
+   "veiculos.fipe.org.br": {
+    "200": 2,
+    "404": 2
+   },
+   "www.caixa.gov.br": {
+    "302": 7
+   },
+   "www.fipe.org.br": {
+    "200": 1,
+    "302": 2,
+    "404": 1
+   }
+  },
+  "total_da_investigacao_por_dominio": {
+   "dadosabertos.compras.gov.br": 988,
+   "servicodados.ibge.gov.br": 18,
+   "veiculos.fipe.org.br": 4,
+   "www.caixa.gov.br": 9,
+   "www.fipe.org.br": 5
+  },
+  "recusas_da_documentacao_do_ibge": 3
+ },
+ "servicos": {
+  "catalogo": {
+   "servicos": 3114,
+   "ativos": 3029,
+   "grupos": 119,
+   "com_a_classe_informada": 2410,
+   "pares_de_servico_e_unidade": 3466,
+   "unidades_distintas": 53,
+   "servicos_por_unidade": {
+    "UNIDADE": 2849,
+    "METRO QUADRADO": 92,
+    "POSTO": 56,
+    "UND SERVICO TECNICO": 48,
+    "OUTRAS UNIDADES": 47,
+    "HORA": 35,
+    "MINUTOS": 32,
+    "MES / MESES": 30,
+    "PONTO DE FUNCAO": 28,
+    "PAGINA": 26,
+    "METRO LINEAR": 25,
+    "HORA SERVICO TECNICO": 18,
+    "METRO CUBICO": 15,
+    "QUILOMETRO": 14,
+    "PERFIL PROFISSIONAL": 13,
+    "DIA": 12,
+    "SPRINT": 12,
+    "COPIA": 10,
+    "PAGINAS MES": 9,
+    "MEGA BITS/SEGUNDO": 8,
+    "KILOGRAMA": 7,
+    "METRO QUADRADO / MES": 7,
+    "VEICULO": 7,
+    "HOMEM/HORA": 6,
+    "KILOMETRO RODADO": 6,
+    "PERC DESCONTO": 6,
+    "EQUIPAMENTO": 5,
+    "UND SERVICO EM NUVEM": 5,
+    "CONSULTA MEDICA": 3,
+    "LITRO": 3,
+    "POSTO/MES": 3,
+    "TONELADA": 3,
+    "GIGABYTE": 2,
+    "KM RODADO/POSTO": 2,
+    "LAUDAS": 2,
+    "LEITO": 2,
+    "POSTO/DIA": 2,
+    "ASSINATURA": 1,
+    "BOLSA": 1,
+    "CAIXA POSTAL": 1,
+    "COPIA POR MES": 1,
+    "DIARIA FRANQUIA HAB": 1,
+    "FIXO MENSAL": 1,
+    "MEGABYTE": 1,
+    "NIVEL MIN SERVICO": 1,
+    "P/CHAM + KM RODADO": 1,
+    "PF DE SUSTENTACAO": 1,
+    "PONTO DE REDE": 1,
+    "POR OBJETO": 1,
+    "QUANT. DE CHAMADOS": 1,
+    "TERABYTE": 1,
+    "TERABYTE/MES": 1,
+    "VALOR FIXO MENSAL": 1
+   },
+   "servicos_que_so_aceitam_UNIDADE": 2691,
+   "parcela_que_so_aceita_UNIDADE": 0.8642,
+   "com_alguma_unidade_que_mede": 304,
+   "parcela_com_unidade_que_mede": 0.0976,
+   "servicos_sem_unidade": 1
+  },
+  "itens_da_medicao_3": {
+   "itens": 45513,
+   "servicos": 7142,
+   "servicos_com_codigo": 836,
+   "codigos_distintos": 249,
+   "servicos_com_resultado": 5175,
+   "com_codigo_e_preco": 586,
+   "codigos_com_preco": 208,
+   "unidades": {
+    "UNIDADE": 6352,
+    "METRO QUADRADO": 148,
+    "UND SERVICO TECNICO": 122,
+    "METRO CUBICO": 101,
+    "HORA": 71,
+    "POSTO": 62,
+    "MES / MESES": 29,
+    "POSTO/MES": 29,
+    "DIA": 28,
+    "METRO LINEAR": 26,
+    "KILOMETRO RODADO": 23,
+    "MEGA BITS/SEGUNDO": 22,
+    "MINUTOS": 19,
+    "OUTRAS UNIDADES": 19,
+    "PAGINA": 11
+   },
+   "parcela_em_UNIDADE": 0.8894,
+   "criterios": {
+    "Menor preço": 4639,
+    "Não se aplica": 2278,
+    "Maior desconto": 186,
+    "Técnica e preço": 33,
+    "Melhor técnica": 4,
+    "Maior retorno econômico": 2
+   },
+   "quantidade_1": {
+    "servicos": 0.3996,
+    "materiais": 0.0664
+   }
+  },
+  "nomes_dos_criterios_no_modulo_de_contratacoes": {
+   "1: Menor preço": 52794,
+   "2: Maior desconto": 851,
+   "4: Técnica e preço": 37,
+   "6: Maior retorno econômico": 2,
+   "7: Não se aplica": 4998,
+   "8: Melhor técnica": 4,
+   "9: Conteúdo artístico": 1
+  },
+  "regra": {
+   "minimo_de_precos": 20,
+   "minimo_de_compras": 10,
+   "variacao_maxima_entre_precos": 3.12,
+   "variacao_maxima_entre_compras": 2.46
+  },
+  "regua_dos_materiais": {
+   "precos": 12904,
+   "parcela_com_quantidade_1": 0.0159,
+   "grupos_com_20_precos_ou_mais": 80,
+   "grupos_com_10_compras_tambem": 77,
+   "entre_precos": {
+    "n": 77,
+    "minimo": 1.11,
+    "q1": 1.37,
+    "mediana": 1.75,
+    "q3": 3.12,
+    "maximo": 401.23
+   },
+   "entre_compras": {
+    "n": 77,
+    "minimo": 1.11,
+    "q1": 1.36,
+    "mediana": 1.67,
+    "q3": 2.46,
+    "maximo": 401.23
+   },
+   "passam_na_mesma_regra": 52,
+   "parcela_que_passa": 0.6753,
+   "parcela_de_pessoa_fisica_ou_empresario_individual": 0.0408
+  },
+  "lidos": {
+   "codigos": 25,
+   "universo_da_confirmacao": 45,
+   "registros": 11870,
+   "registros_na_fonte": 242788,
+   "paginas_de_500_para_ler_tudo": 502,
+   "por_ano": {
+    "2021": 7,
+    "2022": 368,
+    "2023": 201,
+    "2024": 795,
+    "2025": 1786,
+    "2026": 8713
+   },
+   "por_criterio": {
+    "preço unitário": 7633,
+    "critério não confirmado": 3667,
+    "maior desconto": 569,
+    "técnica e preço": 1
+   },
+   "por_codigo_do_criterio": {
+    "1": 4127,
+    "V": 3506,
+    "0": 3226,
+    "D": 462,
+    "vazio": 441,
+    "2": 107,
+    "4": 1
+   },
+   "fora_da_comparacao": {
+    "unidade que não mede o serviço": 4913,
+    "critério não confirmado": 3667,
+    "entra": 1548,
+    "sem unidade": 981,
+    "maior desconto": 569,
+    "quantidade 1 ou menos": 176,
+    "preço zero": 15,
+    "técnica e preço": 1
+   },
+   "fornecedores_pela_classe": {
+    "pessoa jurídica": 10128,
+    "sem confirmação de pessoa jurídica": 764,
+    "pessoa física": 631,
+    "empresário individual": 343,
+    "identificador não reconhecido": 4
+   },
+   "parcela_de_pessoa_fisica_ou_empresario_individual": 0.0821,
+   "registros_com_numero_no_formato_de_cpf_no_texto": {
+    "objetoCompra": 3,
+    "descricaoDetalhadaItem": 1,
+    "descricaoItem": 0
+   }
+  },
+  "grupos_comparaveis": [
+   [
+    25089,
+    "DIA"
+   ],
+   [
+    25089,
+    "HORA"
+   ],
+   [
+    25089,
+    "KILOMETRO RODADO"
+   ]
+  ],
+  "primeiros_20": {
+   "codigos": 20,
+   "grupos_com_20_precos_ou_mais": 38,
+   "grupos_em_unidade_que_mede": 10,
+   "por_motivo": {
+    "unidade que não mede o serviço": 18,
+    "sem unidade": 10,
+    "varia demais entre os preços": 5,
+    "comparável": 3,
+    "varia demais entre as compras": 2
+   },
+   "codigos_com_grupo_comparavel": [
+    25089
+   ],
+   "entre_precos_onde_a_unidade_mede": {
+    "n": 10,
+    "minimo": 1.79,
+    "q1": 2.48,
+    "mediana": 5.46,
+    "q3": 27.27,
+    "maximo": 6271.15
+   },
+   "entre_precos_onde_nao_mede": {
+    "n": 28,
+    "minimo": 2.02,
+    "q1": 5.07,
+    "mediana": 13.63,
+    "q3": 41.41,
+    "maximo": 1892.31
+   },
+   "onde_nao_mede_passariam_sem_olhar_a_unidade": 0,
+   "mediana_com_quantidade_1_sobre_a_dos_outros": [
+    0.7,
+    73.5,
+    2396.7,
+    3383.3,
+    12190.3,
+    43544.3,
+    318750.0
+   ]
+  },
+  "confirmacao": {
+   "codigos": 5,
+   "grupos_com_20_precos_ou_mais": 13,
+   "grupos_em_unidade_que_mede": 6,
+   "por_motivo": {
+    "unidade que não mede o serviço": 4,
+    "varia demais entre os preços": 4,
+    "sem unidade": 3,
+    "poucas compras": 1,
+    "poucos preços": 1
+   },
+   "codigos_com_grupo_comparavel": [],
+   "entre_precos_onde_a_unidade_mede": {
+    "n": 6,
+    "minimo": 3.14,
+    "q1": 4.12,
+    "mediana": 11.74,
+    "q3": 433.65,
+    "maximo": 1363.99
+   },
+   "entre_precos_onde_nao_mede": {
+    "n": 7,
+    "minimo": 2.85,
+    "q1": 6.25,
+    "mediana": 32.44,
+    "q3": 100.7,
+    "maximo": 6554.79
+   },
+   "onde_nao_mede_passariam_sem_olhar_a_unidade": 0,
+   "mediana_com_quantidade_1_sobre_a_dos_outros": [
+    14.1,
+    3125.0,
+    39768.7
+   ]
+  },
+  "codigos": [
+   {
+    "codigo": 2771,
+    "nome_no_catalogo": "AR CONDICIONADO - MANUTENCAO DE SISTEMAS / LIMPEZA",
+    "parte": "mais comuns",
+    "registros_na_fonte": 32769,
+    "registros_lidos": 500,
+    "compras": 165,
+    "datas": [
+     "2026-10-20",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "preço unitário": 324,
+     "critério não confirmado": 174,
+     "maior desconto": 2
+    },
+    "por_unidade": {
+     "UNIDADE": 373,
+     "sem unidade": 127
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.142,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 265,
+     "sem confirmação de pessoa jurídica": 134,
+     "empresário individual": 101
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 197,
+       "compras": 57,
+       "mediana": 250.0,
+       "entre_precos": 10.35,
+       "entre_compras": 27.13,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.8
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 154,
+       "compras": 38,
+       "mediana": 179.95,
+       "entre_precos": 4.97,
+       "entre_compras": 7.27
+      },
+      "com_quantidade_1": {
+       "precos": 43,
+       "mediana": 6800.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 127,
+       "compras": 6,
+       "mediana": 180.0,
+       "entre_precos": 3.04,
+       "entre_compras": 9320.67,
+       "maximo_sobre_minimo_em_potencia_de_10": 5.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 124,
+       "compras": 3,
+       "mediana": 174.0,
+       "entre_precos": 2.78,
+       "entre_compras": 1.52
+      },
+      "com_quantidade_1": {
+       "precos": 3,
+       "mediana": 2699000.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     }
+    ]
+   },
+   {
+    "codigo": 22047,
+    "nome_no_catalogo": "LOCACAO PLANTA ORNAMENTAL",
+    "parte": "mais comuns",
+    "registros_na_fonte": 561,
+    "registros_lidos": 500,
+    "compras": 87,
+    "datas": [
+     "2022-06-22",
+     "2026-12-16"
+    ],
+    "por_criterio": {
+     "preço unitário": 484,
+     "critério não confirmado": 16
+    },
+    "por_unidade": {
+     "UNIDADE": 482,
+     "sem unidade": 18
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.124,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 446,
+     "sem confirmação de pessoa jurídica": 47,
+     "empresário individual": 7
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 466,
+       "compras": 68,
+       "mediana": 333.84,
+       "entre_precos": 8.32,
+       "entre_compras": 3.58,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.8
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 406,
+       "compras": 66,
+       "mediana": 283.12,
+       "entre_precos": 6.13,
+       "entre_compras": 3.01
+      },
+      "com_quantidade_1": {
+       "precos": 60,
+       "mediana": 5136.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 3697,
+    "nome_no_catalogo": "FORNECIMENTO DE REFEICOES / LANCHES / SALGADOS / DOCES",
+    "parte": "mais comuns",
+    "registros_na_fonte": 24024,
+    "registros_lidos": 500,
+    "compras": 257,
+    "datas": [
+     "2026-10-20",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "critério não confirmado": 253,
+     "preço unitário": 244,
+     "maior desconto": 3
+    },
+    "por_unidade": {
+     "UNIDADE": 486,
+     "sem unidade": 14
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.0779,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 344,
+     "sem confirmação de pessoa jurídica": 98,
+     "empresário individual": 54,
+     "pessoa física": 4
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 230,
+       "compras": 70,
+       "mediana": 32.25,
+       "entre_precos": 5.06,
+       "entre_compras": 79.29,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.6
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 212,
+       "compras": 52,
+       "mediana": 27.9,
+       "entre_precos": 3.41,
+       "entre_compras": 2.74
+      },
+      "com_quantidade_1": {
+       "precos": 18,
+       "mediana": 20250.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 3417,
+    "nome_no_catalogo": "DESINSETIZACAO / DESRATIZACAO / DEDETIZACAO",
+    "parte": "mais comuns",
+    "registros_na_fonte": 16914,
+    "registros_lidos": 500,
+    "compras": 295,
+    "datas": [
+     "2026-09-27",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "preço unitário": 315,
+     "critério não confirmado": 183,
+     "maior desconto": 2
+    },
+    "por_unidade": {
+     "UNIDADE": 286,
+     "METRO QUADRADO": 164,
+     "MES / MESES": 34,
+     "sem unidade": 16
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.2476,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 432,
+     "sem confirmação de pessoa jurídica": 65,
+     "empresário individual": 3
+    },
+    "entram_na_comparacao": 138,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 140,
+       "compras": 79,
+       "mediana": 1324.5,
+       "entre_precos": 5.0,
+       "entre_compras": 4.78,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 68,
+       "compras": 36,
+       "mediana": 549.5,
+       "entre_precos": 4.85,
+       "entre_compras": 4.46
+      },
+      "com_quantidade_1": {
+       "precos": 72,
+       "mediana": 2305.96
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "METRO QUADRADO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 138,
+       "compras": 43,
+       "mediana": 0.31,
+       "entre_precos": 6.67,
+       "entre_compras": 4.84,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 138,
+       "compras": 43,
+       "mediana": 0.31,
+       "entre_precos": 6.67,
+       "entre_compras": 4.84
+      },
+      "com_quantidade_1": {
+       "precos": 0,
+       "mediana": null
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "MES / MESES",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 21,
+       "compras": 18,
+       "mediana": 786.0,
+       "entre_precos": 2.52,
+       "entre_compras": 2.48,
+       "maximo_sobre_minimo_em_potencia_de_10": 1.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 20,
+       "compras": 17,
+       "mediana": 843.0,
+       "entre_precos": 2.52,
+       "entre_compras": 2.52
+      },
+      "com_quantidade_1": {
+       "precos": 1,
+       "mediana": 417.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
+     }
+    ]
+   },
+   {
+    "codigo": 4014,
+    "nome_no_catalogo": "LOCACAO DE VEICULOS - LEVES / PESADOS - SEM MOTORISTA",
+    "parte": "mais comuns",
+    "registros_na_fonte": 11980,
+    "registros_lidos": 500,
+    "compras": 160,
+    "datas": [
+     "2026-08-19",
+     "2026-12-17"
+    ],
+    "por_criterio": {
+     "preço unitário": 472,
+     "critério não confirmado": 28
+    },
+    "por_unidade": {
+     "UNIDADE": 366,
+     "sem unidade": 131,
+     "MES / MESES": 3
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1674,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 487,
+     "sem confirmação de pessoa jurídica": 9,
+     "empresário individual": 4
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 341,
+       "compras": 117,
+       "mediana": 9350.0,
+       "entre_precos": 28.98,
+       "entre_compras": 24.05,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.2
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 270,
+       "compras": 95,
+       "mediana": 4796.91,
+       "entre_precos": 18.62,
+       "entre_compras": 15.41
+      },
+      "com_quantidade_1": {
+       "precos": 71,
+       "mediana": 168072.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 131,
+       "compras": 27,
+       "mediana": 8800.0,
+       "entre_precos": 4.24,
+       "entre_compras": 22.65,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.2
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 123,
+       "compras": 22,
+       "mediana": 8800.0,
+       "entre_precos": 4.39,
+       "entre_compras": 14.67
+      },
+      "com_quantidade_1": {
+       "precos": 8,
+       "mediana": 7086755.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 17299,
+    "nome_no_catalogo": "FORNECIMENTO / TRANSPORTE DE AGUA - CARRO PIPA",
+    "parte": "por unidade",
+    "registros_na_fonte": 54002,
+    "registros_lidos": 500,
+    "compras": 497,
+    "datas": [
+     "2026-08-31",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "critério não confirmado": 490,
+     "preço unitário": 10
+    },
+    "por_unidade": {
+     "METRO CUBICO": 273,
+     "UNIDADE": 227
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1,
+    "fornecedores_pela_classe": {
+     "pessoa física": 443,
+     "empresário individual": 21,
+     "pessoa jurídica": 19,
+     "sem confirmação de pessoa jurídica": 17
+    },
+    "entram_na_comparacao": 5,
+    "grupos": []
+   },
+   {
+    "codigo": 19160,
+    "nome_no_catalogo": "MANUTENCAO DE REDES - AGUA / ESGOTO",
+    "parte": "por unidade",
+    "registros_na_fonte": 1727,
+    "registros_lidos": 500,
+    "compras": 243,
+    "datas": [
+     "2025-08-19",
+     "2026-12-21"
+    ],
+    "por_criterio": {
+     "preço unitário": 336,
+     "critério não confirmado": 140,
+     "maior desconto": 24
+    },
+    "por_unidade": {
+     "UNIDADE": 410,
+     "METRO LINEAR": 81,
+     "sem unidade": 9
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.3869,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 453,
+     "sem confirmação de pessoa jurídica": 25,
+     "empresário individual": 21,
+     "pessoa física": 1
+    },
+    "entram_na_comparacao": 63,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 261,
+       "compras": 124,
+       "mediana": 3900.0,
+       "entre_precos": 141.11,
+       "entre_compras": 54.15,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 136,
+       "compras": 34,
+       "mediana": 288.67,
+       "entre_precos": 36.92,
+       "entre_compras": 14.11
+      },
+      "com_quantidade_1": {
+       "precos": 125,
+       "mediana": 39990.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "METRO LINEAR",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 66,
+       "compras": 20,
+       "mediana": 38.0,
+       "entre_precos": 4.26,
+       "entre_compras": 6.52,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 63,
+       "compras": 17,
+       "mediana": 33.99,
+       "entre_precos": 3.57,
+       "entre_compras": 3.05
+      },
+      "com_quantidade_1": {
+       "precos": 3,
+       "mediana": 115000.0
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 19380,
+    "nome_no_catalogo": "COLETA / TRATAMENTO LIXO - HOSPITALAR",
+    "parte": "por unidade",
+    "registros_na_fonte": 2006,
+    "registros_lidos": 500,
+    "compras": 299,
+    "datas": [
+     "2025-10-31",
+     "2026-12-21"
+    ],
+    "por_criterio": {
+     "preço unitário": 416,
+     "critério não confirmado": 84
+    },
+    "por_unidade": {
+     "KILOGRAMA": 311,
+     "UNIDADE": 132,
+     "sem unidade": 28,
+     "METRO CUBICO": 17,
+     "LITRO": 12
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1082,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 487,
+     "sem confirmação de pessoa jurídica": 13
+    },
+    "entram_na_comparacao": 271,
+    "grupos": [
+     {
+      "unidade": "KILOGRAMA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 264,
+       "compras": 140,
+       "mediana": 8.2,
+       "entre_precos": 2.67,
+       "entre_compras": 3.22,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 248,
+       "compras": 127,
+       "mediana": 8.18,
+       "entre_precos": 2.49,
+       "entre_compras": 2.73
+      },
+      "com_quantidade_1": {
+       "precos": 16,
+       "mediana": 356192.5
+      },
+      "motivo": "varia demais entre as compras",
+      "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
+     },
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 99,
+       "compras": 83,
+       "mediana": 729.14,
+       "entre_precos": 149.47,
+       "entre_compras": 242.77,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.6
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 75,
+       "compras": 62,
+       "mediana": 146.0,
+       "entre_precos": 46.85,
+       "entre_compras": 53.79
+      },
+      "com_quantidade_1": {
+       "precos": 24,
+       "mediana": 74250.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 28,
+       "compras": 9,
+       "mediana": 53.71,
+       "entre_precos": 20.56,
+       "entre_compras": 3414.29,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 25,
+       "compras": 6,
+       "mediana": 8.44,
+       "entre_precos": 20.56,
+       "entre_compras": 14.26
+      },
+      "com_quantidade_1": {
+       "precos": 3,
+       "mediana": 7198000.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     }
+    ]
+   },
+   {
+    "codigo": 23507,
+    "nome_no_catalogo": "PRESTACAO DE SERVICO DE VIGILANCIA E SEGURANÇA - ORGANICA -44 HORAS SEMANAIS DIURNAS",
+    "parte": "por unidade",
+    "registros_na_fonte": 1113,
+    "registros_lidos": 500,
+    "compras": 237,
+    "datas": [
+     "2024-04-01",
+     "2026-12-01"
+    ],
+    "por_criterio": {
+     "preço unitário": 446,
+     "critério não confirmado": 54
+    },
+    "por_unidade": {
+     "POSTO": 446,
+     "sem unidade": 54
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.426,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 492,
+     "sem confirmação de pessoa jurídica": 8
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "POSTO",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 394,
+       "compras": 172,
+       "mediana": 75911.25,
+       "entre_precos": 11.71,
+       "entre_compras": 24.55,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 216,
+       "compras": 110,
+       "mediana": 19516.7,
+       "entre_precos": 14.37,
+       "entre_compras": 16.09
+      },
+      "com_quantidade_1": {
+       "precos": 178,
+       "mediana": 82081.4
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 52,
+       "compras": 29,
+       "mediana": 4681.45,
+       "entre_precos": 287.38,
+       "entre_compras": 68.84,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.6
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 40,
+       "compras": 20,
+       "mediana": 348.5,
+       "entre_precos": 30.46,
+       "entre_compras": 298.89
+      },
+      "com_quantidade_1": {
+       "precos": 12,
+       "mediana": 93688.85
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 24023,
+    "nome_no_catalogo": "PRESTACAO DE SERVICO DE LIMPEZA E CONSERVACAO - OUTRAS NECESSIDADES",
+    "parte": "por unidade",
+    "registros_na_fonte": 6618,
+    "registros_lidos": 500,
+    "compras": 199,
+    "datas": [
+     "2026-08-03",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "preço unitário": 438,
+     "critério não confirmado": 61,
+     "maior desconto": 1
+    },
+    "por_unidade": {
+     "POSTO/MES": 328,
+     "METRO QUADRADO": 135,
+     "sem unidade": 37
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.3037,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 479,
+     "sem confirmação de pessoa jurídica": 19,
+     "pessoa física": 2
+    },
+    "entram_na_comparacao": 88,
+    "grupos": [
+     {
+      "unidade": "POSTO/MES",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 277,
+       "compras": 96,
+       "mediana": 33661.0,
+       "entre_precos": 15.55,
+       "entre_compras": 28.75,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.8
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 198,
+       "compras": 69,
+       "mediana": 10457.4,
+       "entre_precos": 17.69,
+       "entre_compras": 8.78
+      },
+      "com_quantidade_1": {
+       "precos": 79,
+       "mediana": 284496.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "METRO QUADRADO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 124,
+       "compras": 47,
+       "mediana": 236.55,
+       "entre_precos": 6271.15,
+       "entre_compras": 1312.4,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 88,
+       "compras": 33,
+       "mediana": 48.5,
+       "entre_precos": 73.66,
+       "entre_compras": 2597.4
+      },
+      "com_quantidade_1": {
+       "precos": 36,
+       "mediana": 116242.0
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 37,
+       "compras": 17,
+       "mediana": 129450.0,
+       "entre_precos": 47.87,
+       "entre_compras": 80.76,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 19,
+       "compras": 7,
+       "mediana": 6249.7,
+       "entre_precos": 16.37,
+       "entre_compras": 21.63
+      },
+      "com_quantidade_1": {
+       "precos": 18,
+       "mediana": 299069.5
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucos preços"
+     }
+    ]
+   },
+   {
+    "codigo": 24325,
+    "nome_no_catalogo": "PRESTACAO DE SERVICO DE JARDINAGEM - OUTROS SERVICOS - OUTRA PRODUTIVIDADE",
+    "parte": "por unidade",
+    "registros_na_fonte": 1719,
+    "registros_lidos": 500,
+    "compras": 268,
+    "datas": [
+     "2025-10-10",
+     "2026-12-21"
+    ],
+    "por_criterio": {
+     "preço unitário": 401,
+     "critério não confirmado": 94,
+     "maior desconto": 5
+    },
+    "por_unidade": {
+     "OUTRAS UNIDADES": 379,
+     "METRO QUADRADO / MES": 112,
+     "sem unidade": 9
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.2968,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 432,
+     "sem confirmação de pessoa jurídica": 42,
+     "empresário individual": 22,
+     "pessoa física": 4
+    },
+    "entram_na_comparacao": 89,
+    "grupos": [
+     {
+      "unidade": "OUTRAS UNIDADES",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 293,
+       "compras": 132,
+       "mediana": 4900.0,
+       "entre_precos": 102.44,
+       "entre_compras": 26.52,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 186,
+       "compras": 77,
+       "mediana": 759.5,
+       "entre_precos": 108.71,
+       "entre_compras": 33.53
+      },
+      "com_quantidade_1": {
+       "precos": 107,
+       "mediana": 24100.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "METRO QUADRADO / MES",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 99,
+       "compras": 45,
+       "mediana": 4.42,
+       "entre_precos": 3938.89,
+       "entre_compras": 4495.59,
+       "maximo_sobre_minimo_em_potencia_de_10": 10.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 89,
+       "compras": 36,
+       "mediana": 2.49,
+       "entre_precos": 1828.57,
+       "entre_compras": 2131.71
+      },
+      "com_quantidade_1": {
+       "precos": 10,
+       "mediana": 30353.8
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 25089,
+    "nome_no_catalogo": "LOCACAO DE VEICULOS - LEVES / PESADOS / COM MOTORISTA",
+    "parte": "por unidade",
+    "registros_na_fonte": 11739,
+    "registros_lidos": 500,
+    "compras": 230,
+    "datas": [
+     "2026-09-08",
+     "2026-12-17"
+    ],
+    "por_criterio": {
+     "preço unitário": 314,
+     "critério não confirmado": 182,
+     "maior desconto": 4
+    },
+    "por_unidade": {
+     "DIA": 197,
+     "UNIDADE": 156,
+     "sem unidade": 51,
+     "HORA": 46,
+     "KILOMETRO RODADO": 45,
+     "MES / MESES": 5
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.2548,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 370,
+     "pessoa física": 101,
+     "empresário individual": 18,
+     "sem confirmação de pessoa jurídica": 10,
+     "identificador não reconhecido": 1
+    },
+    "entram_na_comparacao": 146,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 101,
+       "compras": 44,
+       "mediana": 7950.0,
+       "entre_precos": 17.08,
+       "entre_compras": 12.83,
+       "maximo_sobre_minimo_em_potencia_de_10": 8.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 72,
+       "compras": 25,
+       "mediana": 4560.0,
+       "entre_precos": 7.09,
+       "entre_compras": 14.76
+      },
+      "com_quantidade_1": {
+       "precos": 29,
+       "mediana": 79900.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "DIA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 82,
+       "compras": 24,
+       "mediana": 2547.5,
+       "entre_precos": 7.07,
+       "entre_compras": 2.38,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.3
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 68,
+       "compras": 20,
+       "mediana": 2400.0,
+       "entre_precos": 2.88,
+       "entre_compras": 2.22
+      },
+      "com_quantidade_1": {
+       "precos": 14,
+       "mediana": 176399.5
+      },
+      "motivo": null,
+      "motivo_sem_olhar_a_unidade": null
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 51,
+       "compras": 6,
+       "mediana": 69552.0,
+       "entre_precos": 2.02,
+       "entre_compras": 7.94,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 14,
+       "compras": 3,
+       "mediana": 143973.0,
+       "entre_precos": 2.91,
+       "entre_compras": 2.32
+      },
+      "com_quantidade_1": {
+       "precos": 37,
+       "mediana": 68796.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucos preços"
+     },
+     {
+      "unidade": "HORA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 39,
+       "compras": 22,
+       "mediana": 189.7,
+       "entre_precos": 2.41,
+       "entre_compras": 2.12,
+       "maximo_sobre_minimo_em_potencia_de_10": 1.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 39,
+       "compras": 22,
+       "mediana": 189.7,
+       "entre_precos": 2.41,
+       "entre_compras": 2.12
+      },
+      "com_quantidade_1": {
+       "precos": 0,
+       "mediana": null
+      },
+      "motivo": null,
+      "motivo_sem_olhar_a_unidade": null
+     },
+     {
+      "unidade": "KILOMETRO RODADO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 39,
+       "compras": 15,
+       "mediana": 10.0,
+       "entre_precos": 1.79,
+       "entre_compras": 1.69,
+       "maximo_sobre_minimo_em_potencia_de_10": 1.0
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 39,
+       "compras": 15,
+       "mediana": 10.0,
+       "entre_precos": 1.79,
+       "entre_compras": 1.69
+      },
+      "com_quantidade_1": {
+       "precos": 0,
+       "mediana": null
+      },
+      "motivo": null,
+      "motivo_sem_olhar_a_unidade": null
+     }
+    ]
+   },
+   {
+    "codigo": 26115,
+    "nome_no_catalogo": "CHAMADAS LOCAIS FIXO-FIXO STFC-LOCAL-FF",
+    "parte": "por unidade",
+    "registros_na_fonte": 1022,
+    "registros_lidos": 500,
+    "compras": 352,
+    "datas": [
+     "2023-11-17",
+     "2026-11-29"
+    ],
+    "por_criterio": {
+     "preço unitário": 422,
+     "critério não confirmado": 78
+    },
+    "por_unidade": {
+     "MINUTOS": 445,
+     "sem unidade": 55
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.113,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 493,
+     "sem confirmação de pessoa jurídica": 6,
+     "empresário individual": 1
+    },
+    "entram_na_comparacao": 314,
+    "grupos": [
+     {
+      "unidade": "MINUTOS",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 352,
+       "compras": 230,
+       "mediana": 0.06,
+       "entre_precos": 34.0,
+       "entre_compras": 42.34,
+       "maximo_sobre_minimo_em_potencia_de_10": 10.2
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 314,
+       "compras": 203,
+       "mediana": 0.04,
+       "entre_precos": 15.0,
+       "entre_compras": 15.0
+      },
+      "com_quantidade_1": {
+       "precos": 38,
+       "mediana": 12750.0
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 55,
+       "compras": 49,
+       "mediana": 0.17,
+       "entre_precos": 690.0,
+       "entre_compras": 1500.0,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 47,
+       "compras": 42,
+       "mediana": 0.08,
+       "entre_precos": 9.33,
+       "entre_compras": 11.2
+      },
+      "com_quantidade_1": {
+       "precos": 8,
+       "mediana": 43487.05
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 26484,
+    "nome_no_catalogo": "ACESSO A INTERNET VIA CABO",
+    "parte": "por unidade",
+    "registros_na_fonte": 8381,
+    "registros_lidos": 500,
+    "compras": 186,
+    "datas": [
+     "2026-08-19",
+     "2026-12-23"
+    ],
+    "por_criterio": {
+     "preço unitário": 408,
+     "critério não confirmado": 92
+    },
+    "por_unidade": {
+     "FIXO MENSAL": 412,
+     "MEGA BITS/SEGUNDO": 74,
+     "sem unidade": 14
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1348,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 491,
+     "sem confirmação de pessoa jurídica": 9
+    },
+    "entram_na_comparacao": 31,
+    "grupos": [
+     {
+      "unidade": "FIXO MENSAL",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 349,
+       "compras": 95,
+       "mediana": 261.3,
+       "entre_precos": 5.52,
+       "entre_compras": 6.91,
+       "maximo_sobre_minimo_em_potencia_de_10": 5.2
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 311,
+       "compras": 76,
+       "mediana": 238.33,
+       "entre_precos": 4.18,
+       "entre_compras": 5.02
+      },
+      "com_quantidade_1": {
+       "precos": 38,
+       "mediana": 9604.1
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "MEGA BITS/SEGUNDO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 45,
+       "compras": 19,
+       "mediana": 772.52,
+       "entre_precos": 2.04,
+       "entre_compras": 6.96,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 31,
+       "compras": 15,
+       "mediana": 970.0,
+       "entre_precos": 1.54,
+       "entre_compras": 5.55
+      },
+      "com_quantidade_1": {
+       "precos": 14,
+       "mediana": 664.93
+      },
+      "motivo": "varia demais entre as compras",
+      "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
+     }
+    ]
+   },
+   {
+    "codigo": 13331,
+    "nome_no_catalogo": "INSTALACAO DE SISTEMA ELETRONICO INTEGRADO DE SEGURANCA -(PESSOAL / PATRIMONIAL)",
+    "parte": "sorteados",
+    "registros_na_fonte": 1020,
+    "registros_lidos": 500,
+    "compras": 182,
+    "datas": [
+     "2024-01-15",
+     "2026-12-17"
+    ],
+    "por_criterio": {
+     "preço unitário": 409,
+     "critério não confirmado": 91
+    },
+    "por_unidade": {
+     "UNIDADE": 447,
+     "sem unidade": 53
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.3374,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 449,
+     "sem confirmação de pessoa jurídica": 28,
+     "empresário individual": 23
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 357,
+       "compras": 86,
+       "mediana": 1175.0,
+       "entre_precos": 39.25,
+       "entre_compras": 34.51,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 266,
+       "compras": 26,
+       "mediana": 511.0,
+       "entre_precos": 27.4,
+       "entre_compras": 24.97
+      },
+      "com_quantidade_1": {
+       "precos": 91,
+       "mediana": 10365.8
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 52,
+       "compras": 15,
+       "mediana": 5500.0,
+       "entre_precos": 27.99,
+       "entre_compras": 8.44,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.3
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 5,
+       "compras": 2,
+       "mediana": 1250.0,
+       "entre_precos": 3.48,
+       "entre_compras": 1.75
+      },
+      "com_quantidade_1": {
+       "precos": 47,
+       "mediana": 7100.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucos preços"
+     }
+    ]
+   },
+   {
+    "codigo": 16500,
+    "nome_no_catalogo": "CONTROLE MICROBIOLOGICO / QUALIDADE DO AR",
+    "parte": "sorteados",
+    "registros_na_fonte": 301,
+    "registros_lidos": 301,
+    "compras": 127,
+    "datas": [
+     "2021-12-02",
+     "2026-12-09"
+    ],
+    "por_criterio": {
+     "preço unitário": 242,
+     "critério não confirmado": 37,
+     "maior desconto": 22
+    },
+    "por_unidade": {
+     "UNIDADE": 259,
+     "sem unidade": 42
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1818,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 283,
+     "sem confirmação de pessoa jurídica": 18
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 200,
+       "compras": 78,
+       "mediana": 340.0,
+       "entre_precos": 30.62,
+       "entre_compras": 112.01,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 159,
+       "compras": 53,
+       "mediana": 240.0,
+       "entre_precos": 3.11,
+       "entre_compras": 14.81
+      },
+      "com_quantidade_1": {
+       "precos": 41,
+       "mediana": 40899.6
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre as compras"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 42,
+       "compras": 9,
+       "mediana": 483.13,
+       "entre_precos": 2.23,
+       "entre_compras": 94.28,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 39,
+       "compras": 6,
+       "mediana": 483.13,
+       "entre_precos": 2.34,
+       "entre_compras": 3.48
+      },
+      "com_quantidade_1": {
+       "precos": 3,
+       "mediana": 33883.3
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     }
+    ]
+   },
+   {
+    "codigo": 17663,
+    "nome_no_catalogo": "CURSO APERFEICOAMENTO / ESPECIALIZACAO PROFISSIONAL",
+    "parte": "sorteados",
+    "registros_na_fonte": 14520,
+    "registros_lidos": 500,
+    "compras": 446,
+    "datas": [
+     "2026-10-29",
+     "2026-12-22"
+    ],
+    "por_criterio": {
+     "critério não confirmado": 484,
+     "preço unitário": 16
+    },
+    "por_unidade": {
+     "UNIDADE": 499,
+     "sem unidade": 1
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.375,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 392,
+     "pessoa física": 72,
+     "sem confirmação de pessoa jurídica": 26,
+     "empresário individual": 7,
+     "identificador não reconhecido": 3
+    },
+    "entram_na_comparacao": 0,
+    "grupos": []
+   },
+   {
+    "codigo": 18660,
+    "nome_no_catalogo": "MANUTENCAO EQUIPAMENTO - DEDETIZACAO / PULVERIZACAO",
+    "parte": "sorteados",
+    "registros_na_fonte": 69,
+    "registros_lidos": 69,
+    "compras": 43,
+    "datas": [
+     "2021-12-13",
+     "2026-11-10"
+    ],
+    "por_criterio": {
+     "preço unitário": 45,
+     "critério não confirmado": 24
+    },
+    "por_unidade": {
+     "UNIDADE": 68,
+     "sem unidade": 1
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.3333,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 54,
+     "sem confirmação de pessoa jurídica": 10,
+     "empresário individual": 3,
+     "pessoa física": 2
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 44,
+       "compras": 25,
+       "mediana": 564.0,
+       "entre_precos": 1892.31,
+       "entre_compras": 1202.08,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 29,
+       "compras": 17,
+       "mediana": 2.2,
+       "entre_precos": 804.04,
+       "entre_compras": 1507.55
+      },
+      "com_quantidade_1": {
+       "precos": 15,
+       "mediana": 19865.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 22250,
+    "nome_no_catalogo": "REVISAO VEICULO - QUILOMETRAGEM",
+    "parte": "sorteados",
+    "registros_na_fonte": 1174,
+    "registros_lidos": 500,
+    "compras": 351,
+    "datas": [
+     "2025-03-30",
+     "2026-12-21"
+    ],
+    "por_criterio": {
+     "critério não confirmado": 469,
+     "preço unitário": 31
+    },
+    "por_unidade": {
+     "UNIDADE": 500
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.9032,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 484,
+     "sem confirmação de pessoa jurídica": 14,
+     "empresário individual": 2
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 31,
+       "compras": 20,
+       "mediana": 3450.0,
+       "entre_precos": 5.36,
+       "entre_compras": 4.69,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.2
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 3,
+       "compras": 2,
+       "mediana": 3.8,
+       "entre_precos": 627.96,
+       "entre_compras": 2.99
+      },
+      "com_quantidade_1": {
+       "precos": 28,
+       "mediana": 3688.38
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "poucos preços"
+     }
+    ]
+   },
+   {
+    "codigo": 27170,
+    "nome_no_catalogo": "EMISSAO DE CERTIFICADO DIGITAL A1 PARA EQUIPAMENTO SERVIDOR",
+    "parte": "sorteados",
+    "registros_na_fonte": 522,
+    "registros_lidos": 500,
+    "compras": 364,
+    "datas": [
+     "2022-03-31",
+     "2026-12-20"
+    ],
+    "por_criterio": {
+     "preço unitário": 313,
+     "critério não confirmado": 187
+    },
+    "por_unidade": {
+     "UNIDADE": 463,
+     "sem unidade": 37
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.3067,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 421,
+     "sem confirmação de pessoa jurídica": 71,
+     "empresário individual": 8
+    },
+    "entram_na_comparacao": 0,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 276,
+       "compras": 170,
+       "mediana": 678.0,
+       "entre_precos": 5.07,
+       "entre_compras": 3.61,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.1
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 190,
+       "compras": 98,
+       "mediana": 535.0,
+       "entre_precos": 4.8,
+       "entre_compras": 3.29
+      },
+      "com_quantidade_1": {
+       "precos": 86,
+       "mediana": 1044.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 37,
+       "compras": 22,
+       "mediana": 526.88,
+       "entre_precos": 9.98,
+       "entre_compras": 5.32,
+       "maximo_sobre_minimo_em_potencia_de_10": 2.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 27,
+       "compras": 12,
+       "mediana": 316.0,
+       "entre_precos": 12.33,
+       "entre_compras": 8.46
+      },
+      "com_quantidade_1": {
+       "precos": 10,
+       "mediana": 731.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 14265,
+    "nome_no_catalogo": "COLETA DE LIXO - RESIDENCIAL / COMERCIAL / INDUSTRIAL",
+    "parte": "confirmação",
+    "registros_na_fonte": 2284,
+    "registros_lidos": 500,
+    "compras": 242,
+    "datas": [
+     "2025-12-23",
+     "2026-12-24"
+    ],
+    "por_criterio": {
+     "preço unitário": 343,
+     "critério não confirmado": 148,
+     "maior desconto": 9
+    },
+    "por_unidade": {
+     "UNIDADE": 216,
+     "KILOGRAMA": 94,
+     "METRO CUBICO": 77,
+     "sem unidade": 65,
+     "TONELADA": 33,
+     "LITRO": 15
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1079,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 486,
+     "sem confirmação de pessoa jurídica": 12,
+     "empresário individual": 2
+    },
+    "entram_na_comparacao": 133,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 136,
+       "compras": 87,
+       "mediana": 1039.0,
+       "entre_precos": 162.86,
+       "entre_compras": 180.04,
+       "maximo_sobre_minimo_em_potencia_de_10": 7.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 110,
+       "compras": 63,
+       "mediana": 494.5,
+       "entre_precos": 37.6,
+       "entre_compras": 12.06
+      },
+      "com_quantidade_1": {
+       "precos": 26,
+       "mediana": 268797.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 65,
+       "compras": 8,
+       "mediana": 84.66,
+       "entre_precos": 2.85,
+       "entre_compras": 2769.56,
+       "maximo_sobre_minimo_em_potencia_de_10": 8.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 63,
+       "compras": 6,
+       "mediana": 82.5,
+       "entre_precos": 4.44,
+       "entre_compras": 3.44
+      },
+      "com_quantidade_1": {
+       "precos": 2,
+       "mediana": 425697400.0
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     },
+     {
+      "unidade": "METRO CUBICO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 62,
+       "compras": 37,
+       "mediana": 176.75,
+       "entre_precos": 5.06,
+       "entre_compras": 3.23,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.6
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 61,
+       "compras": 36,
+       "mediana": 176.0,
+       "entre_precos": 5.03,
+       "entre_compras": 3.36
+      },
+      "com_quantidade_1": {
+       "precos": 1,
+       "mediana": 21216.0
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "KILOGRAMA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 39,
+       "compras": 15,
+       "mediana": 2.35,
+       "entre_precos": 3.14,
+       "entre_compras": 3.26,
+       "maximo_sobre_minimo_em_potencia_de_10": 1.7
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 39,
+       "compras": 15,
+       "mediana": 2.35,
+       "entre_precos": 3.14,
+       "entre_compras": 3.26
+      },
+      "com_quantidade_1": {
+       "precos": 0,
+       "mediana": null
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "TONELADA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 26,
+       "compras": 18,
+       "mediana": 518.0,
+       "entre_precos": 572.06,
+       "entre_compras": 2.31,
+       "maximo_sobre_minimo_em_potencia_de_10": 5.6
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 18,
+       "compras": 15,
+       "mediana": 395.0,
+       "entre_precos": 2.1,
+       "entre_compras": 1.78
+      },
+      "com_quantidade_1": {
+       "precos": 8,
+       "mediana": 1234356.0
+      },
+      "motivo": "poucos preços",
+      "motivo_sem_olhar_a_unidade": "poucos preços"
+     }
+    ]
+   },
+   {
+    "codigo": 22225,
+    "nome_no_catalogo": "SERVICO ENGENHARIA",
+    "parte": "confirmação",
+    "registros_na_fonte": 30568,
+    "registros_lidos": 500,
+    "compras": 19,
+    "datas": [
+     "2026-12-14",
+     "2026-12-23"
+    ],
+    "por_criterio": {
+     "maior desconto": 484,
+     "critério não confirmado": 14,
+     "preço unitário": 1,
+     "técnica e preço": 1
+    },
+    "por_unidade": {
+     "sem unidade": 357,
+     "UNIDADE": 143
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 1.0,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 495,
+     "sem confirmação de pessoa jurídica": 3,
+     "empresário individual": 1,
+     "pessoa física": 1
+    },
+    "entram_na_comparacao": 0,
+    "grupos": []
+   },
+   {
+    "codigo": 22888,
+    "nome_no_catalogo": "LOCACAO BENS MOVEIS",
+    "parte": "confirmação",
+    "registros_na_fonte": 4804,
+    "registros_lidos": 500,
+    "compras": 114,
+    "datas": [
+     "2026-07-14",
+     "2026-12-16"
+    ],
+    "por_criterio": {
+     "preço unitário": 429,
+     "critério não confirmado": 71
+    },
+    "por_unidade": {
+     "UNIDADE": 389,
+     "DIA": 100,
+     "sem unidade": 11
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.2751,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 399,
+     "sem confirmação de pessoa jurídica": 67,
+     "empresário individual": 33,
+     "pessoa física": 1
+    },
+    "entram_na_comparacao": 62,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 328,
+       "compras": 50,
+       "mediana": 670.0,
+       "entre_precos": 32.44,
+       "entre_compras": 37.98,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 247,
+       "compras": 44,
+       "mediana": 400.0,
+       "entre_precos": 26.9,
+       "entre_compras": 11.22
+      },
+      "com_quantidade_1": {
+       "precos": 81,
+       "mediana": 6760.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "DIA",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 90,
+       "compras": 16,
+       "mediana": 1940.0,
+       "entre_precos": 18.42,
+       "entre_compras": 15.6,
+       "maximo_sobre_minimo_em_potencia_de_10": 3.8
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 62,
+       "compras": 12,
+       "mediana": 490.0,
+       "entre_precos": 12.48,
+       "entre_compras": 9.32
+      },
+      "com_quantidade_1": {
+       "precos": 28,
+       "mediana": 6900.0
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 24210,
+    "nome_no_catalogo": "PRESTACAO DE SERVICO DE TRANSPORTE PARA SERVIDOR ENVOLVENDO VEICULO/CONDUCAO/MANUTENCAO/COMBUSTIVEL-OUTRAS NECESSIDADES",
+    "parte": "confirmação",
+    "registros_na_fonte": 1048,
+    "registros_lidos": 500,
+    "compras": 91,
+    "datas": [
+     "2024-12-03",
+     "2026-12-03"
+    ],
+    "por_criterio": {
+     "preço unitário": 459,
+     "critério não confirmado": 39,
+     "maior desconto": 2
+    },
+    "por_unidade": {
+     "KILOMETRO RODADO": 177,
+     "sem unidade": 172,
+     "OUTRAS UNIDADES": 151
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.0588,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 498,
+     "sem confirmação de pessoa jurídica": 2
+    },
+    "entram_na_comparacao": 162,
+    "grupos": [
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 172,
+       "compras": 9,
+       "mediana": 10.5,
+       "entre_precos": 6554.79,
+       "entre_compras": 526.72,
+       "maximo_sobre_minimo_em_potencia_de_10": 5.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 170,
+       "compras": 7,
+       "mediana": 10.29,
+       "entre_precos": 6528.51,
+       "entre_compras": 176.05
+      },
+      "com_quantidade_1": {
+       "precos": 2,
+       "mediana": 73358.5
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     },
+     {
+      "unidade": "KILOMETRO RODADO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 166,
+       "compras": 31,
+       "mediana": 5.88,
+       "entre_precos": 3.8,
+       "entre_compras": 1.89,
+       "maximo_sobre_minimo_em_potencia_de_10": 5.9
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 162,
+       "compras": 27,
+       "mediana": 5.78,
+       "entre_precos": 3.76,
+       "entre_compras": 1.68
+      },
+      "com_quantidade_1": {
+       "precos": 4,
+       "mediana": 229862.96
+      },
+      "motivo": "varia demais entre os preços",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "OUTRAS UNIDADES",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 121,
+       "compras": 29,
+       "mediana": 16541.8,
+       "entre_precos": 5.2,
+       "entre_compras": 292.94,
+       "maximo_sobre_minimo_em_potencia_de_10": 4.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 100,
+       "compras": 13,
+       "mediana": 15551.25,
+       "entre_precos": 6.82,
+       "entre_compras": 4.71
+      },
+      "com_quantidade_1": {
+       "precos": 21,
+       "mediana": 433000.0
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   },
+   {
+    "codigo": 25194,
+    "nome_no_catalogo": "SERVICO ESPECIALIZADO DE LIMPEZA",
+    "parte": "confirmação",
+    "registros_na_fonte": 11903,
+    "registros_lidos": 500,
+    "compras": 199,
+    "datas": [
+     "2026-09-16",
+     "2026-12-21"
+    ],
+    "por_criterio": {
+     "preço unitário": 315,
+     "critério não confirmado": 174,
+     "maior desconto": 11
+    },
+    "por_unidade": {
+     "UNIDADE": 403,
+     "METRO QUADRADO": 57,
+     "sem unidade": 39,
+     "METRO CUBICO": 1
+    },
+    "quantidade_1_entre_os_de_preco_unitario": 0.1651,
+    "fornecedores_pela_classe": {
+     "pessoa jurídica": 477,
+     "empresário individual": 12,
+     "sem confirmação de pessoa jurídica": 11
+    },
+    "entram_na_comparacao": 46,
+    "grupos": [
+     {
+      "unidade": "UNIDADE",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 228,
+       "compras": 78,
+       "mediana": 6533.41,
+       "entre_precos": 38.54,
+       "entre_compras": 52.49,
+       "maximo_sobre_minimo_em_potencia_de_10": 8.4
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 185,
+       "compras": 53,
+       "mediana": 4970.0,
+       "entre_precos": 27.81,
+       "entre_compras": 123.96
+      },
+      "com_quantidade_1": {
+       "precos": 43,
+       "mediana": 99895.9
+      },
+      "motivo": "unidade que não mede o serviço",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     },
+     {
+      "unidade": "METRO QUADRADO",
+      "a_unidade_mede": true,
+      "todos": {
+       "precos": 48,
+       "compras": 11,
+       "mediana": 15.26,
+       "entre_precos": 1363.99,
+       "entre_compras": 718.45,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.5
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 46,
+       "compras": 9,
+       "mediana": 11.53,
+       "entre_precos": 1220.35,
+       "entre_compras": 19.07
+      },
+      "com_quantidade_1": {
+       "precos": 2,
+       "mediana": 137870.0
+      },
+      "motivo": "poucas compras",
+      "motivo_sem_olhar_a_unidade": "poucas compras"
+     },
+     {
+      "unidade": "sem unidade",
+      "a_unidade_mede": false,
+      "todos": {
+       "precos": 39,
+       "compras": 16,
+       "mediana": 44516.2,
+       "entre_precos": 7.3,
+       "entre_compras": 21.42,
+       "maximo_sobre_minimo_em_potencia_de_10": 6.1
+      },
+      "com_quantidade_maior_que_1": {
+       "precos": 32,
+       "compras": 10,
+       "mediana": 43041.0,
+       "entre_precos": 11.5,
+       "entre_compras": 16.56
+      },
+      "com_quantidade_1": {
+       "precos": 7,
+       "mediana": 75344.2
+      },
+      "motivo": "sem unidade",
+      "motivo_sem_olhar_a_unidade": "varia demais entre os preços"
+     }
+    ]
+   }
+  ]
+ },
+ "sinapi": {
+  "ibge": {
+   "tabelas_do_sinapi": {
+    "2062": "Preços medianos, por materiais e serviços (série encerrada em setembro de 2013)",
+    "2296": "Custo médio m² em moeda corrente e variações percentuais no mês, no ano e em doze meses",
+    "30": "Custo médio m² em moeda corrente (série encerrada em abril de 2004)",
+    "32": "Custo médio m² em variação percentual, por tipo de índice (série encerrada em abril de 2004)",
+    "33": "Custo de projeto m², por padrão de acabamento e tipo de projeto (série encerada em dezembro de 1998)",
+    "34": "Preços medianos, por materiais e serviços (série encerrada em dezembro de 2002)",
+    "35": "Salários medianos, por categorias profissionais (série encerrada em setembro de 2013)",
+    "647": "Custo de projeto m², por tipo de projeto e padrão de acabamento",
+    "6586": "Custo médio m² em moeda corrente e variações percentuais no mês, no ano e em doze meses, sem desoneração da folha de pagamento"
+   },
+   "metadados": {
+    "2296": {
+     "o_que_e": "custo por m²",
+     "frequencia": "mensal",
+     "inicio": 198603,
+     "fim": 202611,
+     "niveis": [
+      "N1",
+      "N2",
+      "N3"
+     ],
+     "unidades": [
+      "%",
+      "Número-índice",
+      "Reais"
+     ],
+     "categorias": {}
+    },
+    "6586": {
+     "o_que_e": "custo por m², sem desoneração da folha",
+     "frequencia": "mensal",
+     "inicio": 201701,
+     "fim": 202611,
+     "niveis": [
+      "N1",
+      "N2",
+      "N3"
+     ],
+     "unidades": [
+      "%",
+      "Número-índice",
+      "Reais"
+     ],
+     "categorias": {}
+    },
+    "647": {
+     "o_que_e": "custo por m² por tipo de projeto e padrão",
+     "frequencia": "mensal",
+     "inicio": 199901,
+     "fim": 202611,
+     "niveis": [
+      "N3"
+     ],
+     "unidades": [
+      "Reais"
+     ],
+     "categorias": {
+      "Tipo de projeto": 39,
+      "Padrão de acabamento": 4
+     }
+    },
+    "2062": {
+     "o_que_e": "preço mediano por material e serviço",
+     "frequencia": "mensal",
+     "inicio": 200301,
+     "fim": 201309,
+     "niveis": [
+      "N3"
+     ],
+     "unidades": [
+      "Reais"
+     ],
+     "categorias": {
+      "Materiais e serviços": 69
+     }
+    }
+   },
+   "serie_nacional": {
+    "meses_com_valor_em_reais": 171,
+    "primeiro": "201209",
+    "ultimo": "202611",
+    "meses_com_indice_de_material": 390,
+    "primeiro_do_indice": "199406",
+    "maior_diferenca_entre_o_custo_e_a_soma_das_partes": 0.0,
+    "ultimo_valor": {
+     "custo": 2010.15,
+     "material": 1135.5,
+     "mao_de_obra": 874.65
+    }
+   },
+   "por_uf_no_ultimo_mes": {
+    "ufs": 27,
+    "menor": [
+     "N3:Sergipe",
+     1784.85
+    ],
+    "maior": [
+     "N3:Acre",
+     2352.61
+    ]
+   },
+   "projetos_em_sao_paulo": {
+    "combinacoes_de_projeto_e_padrao": 156,
+    "com_valor": 84,
+    "menor": 458.64,
+    "maior": 3664.33
+   },
+   "precos_por_material": {
+    "ultimo_mes": "201309",
+    "materiais_e_servicos": 69,
+    "ufs": 27,
+    "valores": 1863
+   },
+   "compras_de_material_de_construcao_no_cache": {
+    "registros": 855,
+    "codigos": 19,
+    "por_material": {
+     "CIMENTO PORTLAND": 562,
+     "ARGAMASSA": 283,
+     "ACABAMENTO": 10
+    },
+    "por_unidade": {
+     "SC 50 KG": 276,
+     "SC 20 KG": 195,
+     "UN": 189,
+     "SC KG": 92,
+     "KG": 37,
+     "SEM UNIDADE": 20,
+     "SC 25 KG": 14,
+     "SC 40 KG": 8,
+     "SC 15 KG": 7,
+     "SC 1 KG": 3,
+     "SC 42.5 KG": 3,
+     "SC 5 KG": 3,
+     "M3": 2,
+     "PCT 15 KG": 2,
+     "SC 10 KG": 2,
+     "PCT 1 KG": 1,
+     "PCT KG": 1
+    }
+   },
+   "alta_acumulada_em_por_cento_ate_o_ultimo_mes": {
+    "1 ano": {
+     "material_do_sinapi": 5.6,
+     "ipca": 4.8
+    },
+    "2 anos": {
+     "material_do_sinapi": 10.1,
+     "ipca": 9.5
+    },
+    "3 anos": {
+     "material_do_sinapi": 13.7,
+     "ipca": 14.8
+    },
+    "5 anos": {
+     "material_do_sinapi": 25.7,
+     "ipca": 27.3
+    },
+    "7 anos": {
+     "material_do_sinapi": 87.3,
+     "ipca": 47.0
+    }
+   },
+   "correcao_pelo_material_sobre_a_correcao_pelo_ipca": {
+    "o_que_e": "por compra de material de construção no cache: 1,10 quer dizer preço corrigido 10% maior",
+    "n": 700,
+    "minimo": 0.935,
+    "q1": 0.997,
+    "mediana": 1.002,
+    "q3": 1.008,
+    "maximo": 1.021,
+    "com_mais_de_5_por_cento_de_diferenca": 25
+   }
+  },
+  "caixa": {
+   "página do SINAPI": {
+    "endereco": "https://www.caixa.gov.br/poder-publico/modernizacao-gestao/sinapi/Paginas/default.aspx",
+    "status": 302,
+    "redireciona_para": "https://www.caixa.gov.br/poder-publico/modernizacao-gestao/sinapi/Paginas/default.aspx",
+    "para_o_proprio_endereco": true,
+    "manda_cookie": true,
+    "recusado_pelo_cliente": null
+   },
+   "arquivo mensal do SINAPI": {
+    "endereco": "https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-2026-10-formato-xlsx.zip",
+    "status": 302,
+    "redireciona_para": "https://www.caixa.gov.br/Downloads/sinapi-relatorios-mensais/SINAPI-2026-10-formato-xlsx.zip",
+    "para_o_proprio_endereco": true,
+    "manda_cookie": false,
+    "recusado_pelo_cliente": null
+   },
+   "robots.txt da Caixa": {
+    "endereco": "https://www.caixa.gov.br/robots.txt",
+    "status": 302,
+    "redireciona_para": "https://www.caixa.gov.br/robots.txt",
+    "para_o_proprio_endereco": true,
+    "manda_cookie": true,
+    "recusado_pelo_cliente": null
+   }
+  }
+ },
+ "fipe": {
+  "sondas": {
+   "página de veículos no site da FIPE": {
+    "endereco": "https://www.fipe.org.br/pt-br/indices/veiculos/",
+    "status": 302,
+    "redireciona_para": "http://veiculos.fipe.org.br/",
+    "para_o_proprio_endereco": false,
+    "manda_cookie": true,
+    "recusado_pelo_cliente": "Só HTTPS é aceito: http://veiculos.fipe.org.br/"
+   },
+   "consulta de veículos da FIPE": {
+    "endereco": "https://veiculos.fipe.org.br/",
+    "status": 200,
+    "redireciona_para": null,
+    "para_o_proprio_endereco": false,
+    "manda_cookie": null,
+    "recusado_pelo_cliente": null
+   },
+   "script da consulta da FIPE": {
+    "endereco": "https://veiculos.fipe.org.br/content/js/modulos/veiculos_function.js?v=20160805",
+    "status": 200,
+    "redireciona_para": null,
+    "para_o_proprio_endereco": false,
+    "manda_cookie": null,
+    "recusado_pelo_cliente": null
+   },
+   "consulta da FIPE por GET": {
+    "endereco": "https://veiculos.fipe.org.br/api/veiculos/ConsultarTabelaDeReferencia",
+    "status": 404,
+    "redireciona_para": null,
+    "para_o_proprio_endereco": false,
+    "manda_cookie": null,
+    "recusado_pelo_cliente": null
+   }
+  },
+  "a_pagina_oferece_a_tabela_completa_por_contrato": true,
+  "todos_os_direitos_reservados": true,
+  "menciona_licenca_aberta": false,
+  "aviso_de_que_nao_ha_api_nem_download": "no HTML, em comentário",
+  "carrega_recaptcha": true,
+  "metodo_da_consulta": [
+   "POST"
+  ]
+ },
+ "ressalvas": [
+  "Os códigos de serviço foram escolhidos, não sorteados do acervo, e só a primeira página de cada um foi lida.",
+  "Passar na regra de comparação não garante que os serviços sejam iguais: o código de serviço é largo.",
+  "A classe do fornecedor é a que o documento e a razão social permitem dizer, sem o cadastro da Receita.",
+  "O arquivo mensal do SINAPI foi pedido pelo endereço que a Caixa costuma usar; como nada do domínio responde, ele não foi confirmado.",
+  "A licença dos dados do IBGE não foi confirmada: a página de documentação da API recusou o cliente."
+ ]
+}

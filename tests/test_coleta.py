@@ -175,9 +175,11 @@ def test_catalogo_versionado_tem_os_tetos_combinados():
     assert catalogo["fontes"]["arquivos.receitafederal.gov.br"]["teto"] == 60
     # Dois arquivos por dia, um de cada cadastro de sanções.
     assert catalogo["fontes"]["dadosabertos-download.cgu.gov.br"]["teto"] == 10
+    # Só sondagem, sem coleta.
+    assert catalogo["fontes"]["veiculos.fipe.org.br"]["teto"] == 5
     demais = {d: f["teto"] for d, f in catalogo["fontes"].items()
               if d not in ("dadosabertos.compras.gov.br", "pncp.gov.br", "arquivos.receitafederal.gov.br",
-                           "dadosabertos-download.cgu.gov.br")}
+                           "dadosabertos-download.cgu.gov.br", "veiculos.fipe.org.br")}
     assert demais and set(demais.values()) == {30}
 
 
