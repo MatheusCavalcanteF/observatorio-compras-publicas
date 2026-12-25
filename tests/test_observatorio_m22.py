@@ -347,6 +347,8 @@ def test_o_que_a_fipe_diz_na_pagina():
                      "aviso_de_que_nao_ha_api_nem_download": "no HTML, em comentário", "carrega_recaptcha": True, "metodo_da_consulta": ["POST"]}
     visivel = m22.descrever_fipe(PAGINA.replace("<!--", "").replace("-->", ""), "")
     assert visivel["aviso_de_que_nao_ha_api_nem_download"] == "visível" and visivel["metodo_da_consulta"] == []
+    sem_tag = m22.descrever_fipe("<!-- NÃO disponibilizamos serviço de API --><p>Tabela</p>", "")
+    assert sem_tag["aviso_de_que_nao_ha_api_nem_download"] == "no HTML, em comentário"
     dos_dois_jeitos = m22.descrever_fipe(PAGINA + "<p>NÃO disponibilizamos serviço de API.</p>", "")
     assert dos_dois_jeitos["aviso_de_que_nao_ha_api_nem_download"] == "visível"
     vazia = m22.descrever_fipe("<p>Conteúdo sob licença aberta</p>", "")
@@ -362,23 +364,32 @@ def test_medir_sem_as_sondas_para_antes_de_ler_o_cache(tmp_path, monkeypatch, ca
     assert m22.main(["medir", "--pasta", str(tmp_path)]) == 1 and "rode o passo baixar" in capsys.readouterr().err
 
 
-def test_pedidos_contam_da_primeira_pagina_a_ultima_sonda(tmp_path):
-    def linha(url, dominio, status=200, quando="2026-12-25T12:00:00Z"):
-        return json.dumps({"url": url, "dominio": dominio, "status": status, "quando": quando})
-    primeira = f"{m22.CATALOGO}?pagina=1&tamanhoPagina=500"
-    sonda = m22.SONDAS["robots.txt da Caixa"]
-    linhas = [linha(m22.CATALOGO, "a"), linha(primeira, "a"), linha("x", "a"), linha(m22.DOCUMENTACAO_DO_IBGE, "b", 403),
-              linha(sonda, "c", 302), linha("y", "a"), linha("z", "a", quando="2027-03-01T09:00:00Z"),
-              linha(sonda, "c", quando="2027-03-01T09:00:01Z")]
-    (tmp_path / "_registro.jsonl").write_text("\n".join(linhas), encoding="utf-8")
-    coletor = SimpleNamespace(pasta=tmp_path, orcamento=lambda: {dominio: {"requisicoes": 9} for dominio in "abc"})
-    dados = m22.pedidos_desta_medicao(coletor)
-    assert dados["por_dominio_e_status"] == {"a": {"200": 2}, "b": {"403": 1}, "c": {"302": 1}} and dados["recusas_da_documentacao_do_ibge"] == 1
-    assert dados["total_da_investigacao_por_dominio"] == {"a": 9, "b": 9, "c": 9}
-    for sem_os_pedidos in (linhas[2:], [linhas[4], linhas[1]], linhas[1:3]):
-        (tmp_path / "_registro.jsonl").write_text("\n".join(sem_os_pedidos), encoding="utf-8")
+def linha_do_registro(url, dominio, status=200, quando="2026-12-25T12:00:00Z") -> str:
+    return json.dumps({"url": url, "dominio": dominio, "status": status, "quando": quando})
+
+
+def test_pedidos_contam_os_enderecos_da_medicao_mesmo_retomada_noutro_dia(tmp_path):
+    primeira, depois = f"{m22.CATALOGO}?pagina=1&tamanhoPagina=500", "2026-12-29T09:00:00Z"
+    sonda = m22.SONDAS["página do SINAPI"]
+    linhas = [linha_do_registro(sonda, "caixa", 302, "2026-11-13T04:00:00Z"), linha_do_registro(primeira, "compras"),
+              linha_do_registro("https://exemplo.gov.br/preco", "compras"), linha_do_registro("https://exemplo.gov.br/de-outra-medicao", "compras"),
+              *(linha_do_registro(url, "ibge") for url in m22.SERIES.values()), *[linha_do_registro(m22.DOCUMENTACAO_DO_IBGE, "ibge", 403)] * 3,
+              *(linha_do_registro(url, "sondas", 302, depois) for url in m22.SONDAS.values()),
+              linha_do_registro("https://exemplo.gov.br/de-outra-medicao", "compras", quando="2027-03-01T09:00:00Z")]
+    registro_de_chamadas = tmp_path / "_registro.jsonl"
+    registro_de_chamadas.write_text("\n".join(linhas), encoding="utf-8")
+    coletor = SimpleNamespace(pasta=tmp_path, orcamento=lambda: {dominio: {"requisicoes": 9} for dominio in ("caixa", "compras", "ibge", "sondas")})
+    usados = {primeira, "https://exemplo.gov.br/preco", *m22.SERIES.values()}
+    dados = m22.pedidos_desta_medicao(coletor, usados)
+    assert dados["por_dominio_e_status"] == {"compras": {"200": 2}, "ibge": {"200": 4, "403": 3}, "sondas": {"302": len(m22.SONDAS)}}
+    assert (dados["de"], dados["ate"]) == ("2026-12-25T12:00:00Z", depois)
+    assert (dados["de_exploracao"], dados["recusas_da_documentacao_do_ibge"]) == (3, 3)
+    assert dados["total_da_investigacao_por_dominio"] == {"compras": 9, "ibge": 9, "sondas": 9}
+    # Falta a primeira página, uma série ou uma sonda: nenhuma conta parcial sai.
+    for falta in (1, 4, len(linhas) - 2):
+        registro_de_chamadas.write_text("\n".join(linhas[:falta] + linhas[falta + 1:]), encoding="utf-8")
         with pytest.raises(m22.MedicaoParada, match="rode o passo baixar"):
-            m22.pedidos_desta_medicao(coletor)
+            m22.pedidos_desta_medicao(coletor, usados)
 
 
 # ---------- o resultado versionado ----------

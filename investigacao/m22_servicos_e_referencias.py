@@ -46,7 +46,6 @@ import math
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
 from pathlib import Path
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
@@ -88,7 +87,6 @@ CLASSES_DE_CONSTRUCAO = range(5600, 5700)  # grupo 56 do catálogo: materiais de
 CAIXA = "https://www.caixa.gov.br"
 PAGINA_DA_FIPE = "https://veiculos.fipe.org.br/"
 SCRIPT_DA_FIPE = PAGINA_DA_FIPE + "content/js/modulos/veiculos_function.js?v=20160805"
-PRAZO = timedelta(days=1)
 SONDAS = {
     "página do SINAPI": f"{CAIXA}/poder-publico/modernizacao-gestao/sinapi/Paginas/default.aspx",
     "arquivo mensal do SINAPI": f"{CAIXA}/Downloads/sinapi-relatorios-mensais/SINAPI-2026-10-formato-xlsx.zip",
@@ -97,6 +95,10 @@ SONDAS = {
     "consulta de veículos da FIPE": PAGINA_DA_FIPE,
     "script da consulta da FIPE": SCRIPT_DA_FIPE,
     "consulta da FIPE por GET": PAGINA_DA_FIPE + "api/veiculos/ConsultarTabelaDeReferencia"}
+# Pedidos feitos à mão antes de escrever a medição. `baixar` não os repete e o resultado não os usa, mas eles contam no total.
+EXPLORACAO = (
+    DOCUMENTACAO_DO_IBGE, f"{IBGE}/2296/periodos/all/variaveis/{CUSTO}|{MATERIAL}|{MAO_DE_OBRA}?localidades=N1[all]", f"{CAIXA}/sinapi",
+    "https://www.fipe.org.br/pt-br/home", "https://www.fipe.org.br/robots.txt", PAGINA_DA_FIPE + "robots.txt")
 
 
 class MedicaoParada(RuntimeError):
@@ -534,7 +536,7 @@ def descrever_ibge(respostas: dict, linhas_de_material: list[dict], serie_do_ipc
 
 def descrever_fipe(pagina: str, script: str) -> dict:
     """O que a página da consulta diz sobre o uso dos dados e como ela consulta. Separa o que o visitante vê do que está comentado no HTML."""
-    visivel, comentado = re.sub(r"<!--.*?-->", " ", pagina, flags=re.S), " ".join(re.findall(r"<!--.*?-->", pagina, re.S))
+    visivel, comentado = re.sub(r"<!--.*?-->", " ", pagina, flags=re.S), " ".join(re.findall(r"<!--(.*?)-->", pagina, re.S))
 
     def tem(desenho: str, onde: str) -> bool:
         return re.search(desenho, " ".join(re.sub(r"<[^>]+>", " ", onde).split()), re.I) is not None
@@ -554,30 +556,26 @@ def descrever_fipe(pagina: str, script: str) -> dict:
 
 # ---------- medição ----------
 
-def _instante(texto: str) -> datetime:
-    return datetime.fromisoformat(texto)
+def pedidos_desta_medicao(coletor: Coletor, usados: set[str]) -> dict:
+    """Pedidos de rede por domínio desde a primeira página do catálogo de serviços, com as novas tentativas e os de EXPLORACAO.
 
-
-def pedidos_desta_medicao(coletor: Coletor) -> dict:
-    """Pedidos de rede por domínio, da primeira página do catálogo de serviços à última sonda, com as novas tentativas e o que foi exploração.
-
-    O registro é um só para a investigação inteira. A janela não passa de PRAZO, para um pedido aos mesmos endereços noutro dia não entrar.
+    O registro é um só para a investigação inteira, então a conta é pelos endereços: os que a medição leu, as sondas e a exploração. Não importa
+    se a coleta foi feita de uma vez. A Caixa e a página de veículos da FIPE não ficam no cache: se outra medição as pedir, entram na conta.
     """
     registro = coletor.pasta / "_registro.jsonl"
     linhas = [json.loads(linha) for linha in registro.read_text(encoding="utf-8").splitlines()]
     primeiro = montar_url(CATALOGO, {"pagina": 1, "tamanhoPagina": PAGINA})
-    ultimos = set(SONDAS.values()) | set(SERIES.values())
     inicio = next((posicao for posicao, linha in enumerate(linhas) if linha["url"] == primeiro), len(linhas))
-    da_janela = [linha for linha in linhas[inicio:] if _instante(linha["quando"]) - _instante(linhas[inicio]["quando"]) <= PRAZO]
-    fim = max((posicao for posicao, linha in enumerate(da_janela) if linha["url"] in ultimos), default=None)
-    if fim is None:
-        raise MedicaoParada("O registro de chamadas não tem os pedidos desta medição: rode o passo baixar")
-    da_medicao = da_janela[:fim + 1]
+    enderecos = {*usados, *SONDAS.values(), *EXPLORACAO}
+    da_medicao = [linha for linha in linhas[inicio:] if linha["url"] in enderecos]
+    if not {primeiro, *SERIES.values(), *SONDAS.values()} <= {linha["url"] for linha in da_medicao}:
+        raise MedicaoParada("O registro de chamadas não tem todos os pedidos desta medição: rode o passo baixar")
     por_dominio = defaultdict(Counter)
     for linha in da_medicao:
         por_dominio[linha["dominio"]][str(linha["status"])] += 1
     return {"de": da_medicao[0]["quando"], "ate": da_medicao[-1]["quando"],
             "por_dominio_e_status": {dominio: dict(sorted(status.items())) for dominio, status in sorted(por_dominio.items())},
+            "de_exploracao": sum(1 for linha in da_medicao if linha["url"] in EXPLORACAO),
             "total_da_investigacao_por_dominio": {dominio: coletor.orcamento()[dominio]["requisicoes"] for dominio in sorted(por_dominio)},
             "recusas_da_documentacao_do_ibge": sum(1 for linha in da_medicao if linha["url"] == DOCUMENTACAO_DO_IBGE and linha["status"] == 403)}
 
@@ -605,7 +603,7 @@ def medir(pasta: Path) -> None:
     serie_do_ipca = ipca.ler_resposta(m.obter(ipca.ENDERECO).corpo)
     conteudo = {
         "tipo": "contagem do catálogo inteiro; primeira página de preços de códigos escolhidos; sondagem de acesso às outras fontes",
-        "pedidos_de_rede": pedidos_desta_medicao(m.coletor),
+        "pedidos_de_rede": pedidos_desta_medicao(m.coletor, m.urls),
         "servicos": servicos,
         "sinapi": {"ibge": descrever_ibge(respostas, linhas, serie_do_ipca),
                    "caixa": {nome: sondas[nome] for nome in SONDAS if CAIXA in SONDAS[nome]}},
