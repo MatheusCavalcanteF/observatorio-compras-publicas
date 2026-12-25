@@ -356,7 +356,7 @@ Lido nas páginas públicas em 13/11/2026, sem criar conta e sem passar por logi
 | Ferramenta | O que é | Acesso | Lacuna para quem quer comparar |
 |---|---|---|---|
 | [Pesquisa de Preços do Compras.gov.br](https://www.gov.br/compras/pt-br/sistemas/conheca-o-compras/pesquisa-de-precos) | Consulta oficial de preços praticados | Versão completa com login de gestor público; a página cita uma versão sem login e os dados abertos | Feita para o comprador montar um orçamento, não para o cidadão comparar órgãos. Só compras do Compras.gov.br |
-| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos) | Compras de medicamentos e dispositivos médicos | Consulta aberta; bases anuais em CSV | Só saúde |
+| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos) | Compras de medicamentos e dispositivos médicos | Consulta aberta; um CSV por ano no portal de dados abertos do SUS [m24] | Só saúde, e só de quem registra: 153 municípios em 2026 |
 | [Banco de Preços](https://www.bancodeprecos.com.br/) | Serviço comercial de pesquisa de preços | Assinatura | Pago e fechado |
 | [Effecti](https://effecti.com.br/) | Serviço comercial para quem vende ao governo | Pago | Outro público: o fornecedor |
 | MCP Compras.gov.br | Conector que expõe as APIs do Compras.gov.br a outros programas | Código aberto, [listado em catálogo de terceiros](https://glama.ai/mcp/servers/uq9akwun4a) | É ferramenta de programador, sem página para leitura |
@@ -739,6 +739,68 @@ A API mudou para `api.queridodiario.org.br` e responde sem chave, com conteúdo 
 e o PDF do diário, sem campo de item, valor ou fornecedor: tirar preço dali seria interpretar texto livre. As duas buscas levaram 22 e 80
 segundos. Pode servir para achar a publicação de uma compra, não para comparar preço.
 
+## Banco de Preços em Saúde
+
+O BPS é o sistema em que estados e municípios registram o que compram de medicamentos e dispositivos médicos. A medição 24 leu, em 25/12/2026,
+todos os registros de 2020 a 2026, com 23 pedidos, só GET e HTTPS [m24]. **É a primeira fonte do projeto que junta preço municipal de fora do
+Compras.gov.br, código de catálogo e unidade estruturada**, mas ainda não dá para pôr no site.
+
+### De onde vêm os arquivos
+
+- **A página do gov.br está desatualizada.** Ela lista 27 bases, desde 1997, e a mais nova é a de 2023 e 2024, publicada em 24/02/2025. A página
+  promete CSV, mas as duas bases mais novas são planilhas XLSX, e 52% das linhas de 2024 são repetição.
+- **O portal de dados abertos do SUS tem o que falta.** A página de dados abertos do ministério leva a ele; a das bases, não. São sete CSV, de 2020 a
+  2026, com 32 MB em zip. Os lidos foram refeitos no próprio dia, embora o portal declare atualização semestral. De 89% a 97% das linhas distintas das
+  planilhas, conforme o ano, estão neles.
+- **Os arquivos ficam num servidor compartilhado.** O endereço que o portal publica é o de um serviço de armazenamento com muitos donos. O
+  catálogo de fontes aceita nele só a pasta do BPS, e a coleta recusa o resto.
+- **Licença.** O campo do conjunto está vazio, e o rodapé do portal e o do gov.br dizem Creative Commons Atribuição-SemDerivações 3.0. Dado tratado
+  pode contar como obra derivada: é preciso perguntar ao ministério antes de publicar.
+
+### O que os registros têm
+
+- **Contrato estável.** Os 437.913 registros têm as mesmas 34 colunas, e em todos os aceitos preço vezes quantidade dá o total.
+  `observatorio/bps.py` aceita 430.077: saem 7.716 compras judiciais, 45 de instituição privada e 75 sem unidade.
+- **Cobertura.** São 93% de municípios, 7% de estados e 122 registros federais. Os municípios caem de 459 em 2020 para 392 em 2022, 226 em 2025 e 153
+  em 2026. De 2022 para 2023, os registros caem de 93.853 para 39.734; um informe do ministério diz que o sistema mudou de versão e que os dados de
+  2023 e 2024 ainda estavam sendo inseridos. Rondônia sozinha tem 24% dos registros de 2026.
+- **Atraso.** Entre a compra e o registro passam de 70 a 294 dias, na mediana de cada ano. Até as compras de 2020 ainda recebiam registros em dezembro
+  de 2026.
+- **Código de catálogo.** Todos os registros têm um código de seis algarismos, e em 99,9% o padrão descritivo existe no catálogo do Compras.gov.br. São
+  15.012 materiais. O cache já tinha 1.554 deles, que somam 45% dos registros.
+- **Uma armadilha na unidade.** A capacidade vem em centésimos: 100 numa ampola de 1 ml. O leitor corrige e confere com a unidade por extenso.
+
+### O que dá para comparar
+
+- **Os preços variam pouco.** Em 2025 e 2026, 728 grupos de código e unidade têm 20 preços de dez compras, e 675 (93%) passam na regra de variação da
+  seção "Serviços", na qual passam 68% dos materiais do Compras.gov.br. Eles somam 62% dos preços aceitos desses dois anos.
+- **A ponte com a CMED existe.** Dos registros aceitos de 2026, 52% trazem o registro da Anvisa, e 99% desses estão na lista de 24/12/2026. Em 2020 são
+  75%. Em 97% dos casos de 2026 o nome da substância também bate. É o que falta no Compras.gov.br, que não diz qual apresentação foi comprada.
+- **Preço contra o limite.** Em 6.527 registros dá para comparar por comprimido, cápsula ou drágea. A mediana é 0,26 do limite com ICMS zero e 0,20 com a
+  maior alíquota, e a razão passa de 1 em 13% e em 5%. Isso não diz que a compra ficou acima do teto: a lista é posterior a quase todas elas, e a
+  alíquota do comprador não é conhecida. Em 103 registros a razão é de dez vezes ou mais mesmo na maior alíquota, e a causa pode ser preço de
+  caixa lançado como o de um comprimido.
+- **Medianas parecidas com as do Compras.gov.br.** Só cinco grupos têm cinco preços ou mais de cada lado desde 2024. A mediana do BPS fica entre 0,93 e
+  1,14 da outra. As duas fontes têm o mesmo defeito: no tubete de anestésico de 1,8 ml, a mediana passa de R$ 100 nas duas, e o primeiro
+  quartil fica perto de R$ 3. São preços de caixa e de tubete na mesma unidade.
+
+### O que impede o uso no site
+
+1. **Não há link para o registro original**, nem chave do PNCP ou do Compras.gov.br. O projeto só mostra compra com link.
+2. **Compra em dobro.** Dos 159 compradores de 2026, 72 têm o CNPJ de um órgão cadastrado no Compras.gov.br, e deles vêm 43% dos registros (52% em 2020).
+   Em 25 registros do cache, o mesmo comprador tem o mesmo código no BPS, e em três deles há lá também o mesmo fornecedor e o mesmo preço. É pouco
+   para estimar a parcela, mas mostra que a repetição existe. Sem chave, as saídas são mostrar as fontes separadas ou tirar esses compradores.
+3. **Licença**, como dito acima.
+
+### Privacidade
+
+- **O paciente aparece no texto livre.** A observação cita paciente, autor ou beneficiário em 720 das 7.716 compras judiciais e em 435 das outras. Em
+  39 registros vêm as iniciais logo depois. Nomes não foram procurados, mas podem existir. Ao lado do medicamento e do município, é dado de
+  saúde. O leitor não lê esse campo e deixa de fora toda compra judicial.
+- **Fornecedor.** Todos têm CNPJ válido. Quatro registros trazem número no formato de CPF na razão social do fornecedor, e 373, na do fabricante. O
+  leitor não devolve nenhum dos dois.
+- **Arquivo.** O zip só é lido em `dados/` ou fora de um repositório, e a medição para se algum nome ou documento for parar no resultado.
+
 ## Outras fontes
 
 Acesso testado com uma requisição por endereço, sem conta e sem chave [m10]. Licença e
@@ -749,7 +811,7 @@ frequência conforme a página de cada fonte.
 | IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18]. O [ensaio 51683685079](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51683685079) baixou a série de dentro do GitHub Actions |
 | [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons. Arquivos por posto baixados em 25/12/2026 [m20] |
 | [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado. Lista de 24/12/2026 baixada em 25/12/2026 [m20] |
-| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Bases anuais em CSV |
+| [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Avaliado em 25/12/2026: preço unitário com código CATMAT e registro da Anvisa, em CSV diário no portal de dados abertos do SUS; sem link do registro; CC BY-ND 3.0 [m24] |
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela). Os arquivos do dia não exigem: os de 24/12/2026 foram baixados em 25/12/2026 [m21] |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Avaliado em 25/12/2026: despesa por credor e licitação com preço orçado, sem preço unitário pago; sem licença nas páginas lidas [m23] |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Avaliado em 25/12/2026: preço unitário homologado por item, sem código de catálogo; licença não declarada [m23] |
@@ -1105,6 +1167,8 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
   natureza (caso da pesquisa de preços) e cuja razão social não tem a raiz do CNPJ nem 11
   dígitos. Na pesquisa de preços, a razão social mascarou 5 dos 1.388 fornecedores que o
   cadastro exibiria [m16].
+- O Banco de Preços em Saúde às vezes identifica o paciente na observação de compras judiciais [m24]. O arquivo bruto fica só em `dados/`,
+  e `observatorio/bps.py` não lê esse campo.
 - Nome de sócio nunca é guardado: o arquivo de sócios é lido em fluxo e só o número e o tipo de
   sócio por CNPJ ficam. Um erro de leitura diz o número da linha, nunca o conteúdo.
 
@@ -1151,13 +1215,15 @@ decisões de 25/11/2026.
   medição estão prontos, fora do site [m19]; falta conferir à mão o acerto em texto livre.
 - **Fase 4: preços de referência e serviços.** Avaliação concluída em 25/12/2026. A ANP aparece no site em quatro códigos de
   combustível, se a geração a recebe; a CMED está lida, mas ainda não dá para comparar [m20]. Serviço, SINAPI e FIPE foram medidos e
-  ficam fora do site [m22]. Fica em aberto, sem data, casar à mão os medicamentos mais comprados.
+  ficam fora do site [m22]. Fica em aberto, sem data, casar à mão os medicamentos mais comprados. O registro da Anvisa que o Banco de
+  Preços em Saúde informa pode poupar parte desse trabalho [m24].
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
   tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor e os avisos de novos dados estão prontos. A leitura e o cruzamento das
   sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem. Os tribunais de contas foram
   avaliados [m23]: o do Rio Grande do Sul tem preço unitário de compra municipal, com leitor pronto e fora do site, à espera da
-  correspondência de itens; os outros não têm preço comparável.
+  correspondência de itens; os outros não têm preço comparável. O Banco de Preços em Saúde também foi avaliado [m24]: tem preço
+  municipal com código de catálogo e leitor pronto, fora do site enquanto não se resolver a licença, o link do registro e a compra em dobro.
 
 ## Limitações desta investigação
 

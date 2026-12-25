@@ -25,7 +25,8 @@ serviços, porque quase nenhum preço de serviço se compara com outro do mesmo 
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
   CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
   (`sancoes.py`), contrato e regra de comparação dos preços de serviço, fora do site
-  (`servicos.py`), leitor dos preços homologados do TCE-RS, fora do site (`licitacon.py`),
+  (`servicos.py`), leitores dos preços homologados do TCE-RS (`licitacon.py`) e do Banco de Preços em
+  Saúde (`bps.py`), os dois fora do site,
   avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
@@ -52,7 +53,7 @@ serviços, porque quase nenhum preço de serviço se compara com outro do mesmo 
   classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, dos avisos de novos dados, das páginas dos
   órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
   das sanções, dos preços de serviço, dos
-  preços do TCE-RS e das regras de segurança dos
+  preços do TCE-RS e do Banco de Preços em Saúde e das regras de segurança dos
   fluxos do GitHub Actions.
 
 ## O que a investigação encontrou
@@ -407,6 +408,27 @@ quantidade, unidade, data e link para o registro original. **Nenhuma página do 
 
 A [medição 23](investigacao/README.md) também avaliou o TCE-SP, que não publica o preço unitário pago, o TCU, que só entrega as listas de sanção
 por POST, e o Querido Diário, que tem o texto dos diários e nenhum dado de compra estruturado.
+
+### Preços de medicamentos e materiais de saúde
+
+`observatorio/bps.py` lê o Banco de Preços em Saúde (BPS), em que estados e municípios registram o que compram, e devolve o preço unitário com o
+código do catálogo, a unidade, a data e o registro da Anvisa. **Nenhuma página do site usa isso ainda.**
+
+```
+.venv/Scripts/python -m investigacao.m24_bps baixar
+.venv/Scripts/python -m investigacao.m24_bps medir
+```
+
+- São 437.913 registros de 2020 a 2026, 93% deles municipais, e todos trazem o código de material, o mesmo do Compras.gov.br. O leitor aceita 430.077.
+- Os preços do mesmo código e da mesma unidade variam pouco: nos dois últimos anos, 93% dos grupos com preços suficientes passam na regra, contra
+  68% nos materiais do Compras.gov.br.
+- O registro da Anvisa leva à apresentação exata na lista da CMED, o que o Compras.gov.br não permite.
+- A cobertura é pequena e cai: 459 municípios em 2020 e 153 em 2026, até agora.
+- A observação das compras judiciais às vezes identifica o paciente. O leitor não lê esse campo e deixa de fora toda compra judicial. Também não
+  devolve fornecedor, e só aceita o zip em `dados/` ou fora de um repositório.
+
+Três coisas impedem de pôr isso no site hoje: o arquivo não traz link para o registro original, parte das compras também está no Compras.gov.br, sem
+uma chave que diga quais, e a licença do portal é das que não permitem obra derivada. Os números estão na [medição 24](investigacao/README.md).
 
 ### Atender um pedido de retirada
 
