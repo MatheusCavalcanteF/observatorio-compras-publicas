@@ -31,7 +31,7 @@ def em_pasta_versionada(caminho: Path) -> bool:
     caminho, dados = Path(caminho).resolve(), PASTA_DADOS.resolve()
     if caminho.is_relative_to(dados):
         return False
-    return caminho.is_relative_to(dados.parent) or any((pasta / ".git").exists() for pasta in caminho.parents)
+    return caminho.is_relative_to(dados.parent) or any((pasta / ".git").exists() for pasta in (caminho, *caminho.parents))
 
 
 class Medicao:

@@ -500,6 +500,15 @@ def test_outro_repositorio_tambem_e_recusado(tmp_path):
     assert not em_pasta_versionada(PASTA_DADOS / "referencias" / "x.csv")
 
 
+def test_a_raiz_de_outro_repositorio_tambem_conta(tmp_path, capsys):
+    """--pasta recebe um diretório, e ele pode ser a própria raiz: a trava não pode olhar só as pastas de cima."""
+    outro = tmp_path / "outro"
+    (outro / ".git").mkdir(parents=True)
+    assert em_pasta_versionada(outro) and em_pasta_versionada(outro / "x" / "y.csv") and not em_pasta_versionada(tmp_path)
+    assert ref.main(["resumir-anp", "--pasta", str(outro), "--saida", str(tmp_path / "anp.json")]) == 1
+    assert "fora de qualquer repositório" in capsys.readouterr().err
+
+
 def test_download_grava_inteiro_e_diz_a_procedencia(tmp_path):
     destino = tmp_path / "nova" / "x.csv"
     dados = ref.baixar(coletor(tmp_path, {URL: b"conteudo"}), URL, destino)
