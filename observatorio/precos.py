@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 
 from investigacao import estatistica
@@ -46,6 +46,7 @@ PRECO_MAXIMO_DA_PECA = 0.5     # e o preço, sozinho, no máximo esta fração d
 VEZES_DO_LOTE = 10.0           # quantidade 1 e preço de pelo menos tantas vezes a mediana
 PECA = "preço de peça da embalagem"
 LOTE = "preço de lote com quantidade 1"
+SEM_PRECO = "preço ausente ou zero"
 
 _ITEM = re.compile(r"[0-9]{22}")
 _PDM = re.compile(r"[0-9]{1,10}")
@@ -174,6 +175,12 @@ def juntar(lotes) -> dict:
 def comparavel(linha: dict) -> bool:
     """O preço entra nas estatísticas: critério confirmado como preço unitário e preço acima de zero."""
     return linha["criterio"] == PRECO_UNITARIO and linha["preco"] is not None and linha["preco"] > 0
+
+
+def fora_das_estatisticas(linhas: list[dict]) -> dict[str, int]:
+    """Quantos registros não entram nas estatísticas, por motivo: o critério, se não é preço unitário, ou a falta do preço."""
+    motivos = Counter(linha["criterio"] if linha["criterio"] != PRECO_UNITARIO else SEM_PRECO for linha in linhas if not comparavel(linha))
+    return dict(sorted(motivos.items()))
 
 
 def por_grupo(linhas: list[dict]) -> dict[tuple[int, str], list[dict]]:

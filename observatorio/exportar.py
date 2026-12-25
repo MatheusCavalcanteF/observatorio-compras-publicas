@@ -9,6 +9,8 @@ Dentro da pasta do site, em `dados/`:
 - `qualidade.json`: o indicador de qualidade dos dados publicados (`qualidade.py`);
 - `orgaos.json` e `orgao/<uasg>.json`: o índice das unidades compradoras e o que a página de cada uma mostra, com a
   comparação com órgãos parecidos (`orgaos.py`);
+- `fornecedores.json` e `fornecedor/<cnpj>.json`: o índice das pessoas jurídicas que aparecem com nome, com a contagem de quem não
+  aparece, e o que a página de cada uma mostra (`perfil_fornecedor.py`);
 - `ipca.json`: a série usada para corrigir os preços, só na geração com `--ipca` (`ipca.py`);
 - `anp.json`: os resumos dos preços de bomba, só na geração com `--anp` (`referencias.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
@@ -37,6 +39,7 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -49,7 +52,7 @@ import pyarrow.parquet as pq
 from investigacao import estatistica
 from investigacao.m09_prova_de_conceito import ESFERAS, FONTE, MINIMO_POR_MES, link_da_compra, por_mes
 from investigacao.texto import gerar_csv
-from observatorio import orgaos, precos, qualidade
+from observatorio import orgaos, perfil_fornecedor, precos, qualidade
 from observatorio.fornecedores import CadastroDoMes, Fornecedores, Guarda, aplicar, quem_fornece
 from observatorio.ipca import Serie
 from observatorio.referencias import SerieDaAnp, comparar_grupo
@@ -62,7 +65,6 @@ COMPRAS_RECENTES = 20
 MINIMO_PARA_QUARTIS = 5  # com menos preços que isto, só a mediana; vale também para os gráficos
 FAIXAS_DA_DISTRIBUICAO = 20
 SEM_DATA = "sem-data"
-SEM_PRECO = "preço ausente ou zero"
 DA_COLETA, DA_VERSAO_ANTERIOR = "coleta", "versão anterior"
 MARCA_OMITIDA = "omitida: pode identificar o fornecedor"
 
@@ -309,10 +311,8 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
     valores = [linha["preco"] for linha in comparaveis]
     limites = estatistica.limites_de_valor_atipico(valores, precos.MULTIPLO)
     bomba = comparar_grupo(linhas[0]["codigo"], unidade, comparaveis, anp) if anp else None
-    fora = Counter(linha["criterio"] if linha["criterio"] != precos.PRECO_UNITARIO else SEM_PRECO
-                   for linha in linhas if not precos.comparavel(linha))
     return {
-        "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": dict(sorted(fora.items())),
+        "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": precos.fora_das_estatisticas(linhas),
         "resumo": _resumo_dos_precos(valores), **({"corrigido": _corrigido(comparaveis, serie)} if serie and comparaveis else {}),
         "faixa_da_regra": [_preco(limite) for limite in limites] if limites else None,
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
@@ -348,14 +348,14 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
 
 # ---------- órgãos ----------
 
-def _compra_do_orgao(linha: dict) -> dict:
-    """Uma compra na página do órgão: no lugar de quem comprou, o material."""
-    compra = {campo: valor for campo, valor in _compra(linha).items() if campo not in ("orgao", "municipio", "uf", "esfera")}
+def _compra_com_o_material(linha: dict, sem: tuple[str, ...]) -> dict:
+    """Uma compra na página de um órgão ou de um fornecedor: no lugar do que a página já diz de quem é, o material."""
+    compra = {campo: valor for campo, valor in _compra(linha).items() if campo not in sem}
     return {"pdm": linha["pdm"], "material": linha["nome_do_pdm"], "codigo": linha["codigo"], "unidade": linha["unidade"], **compra}
 
 
-def _procedencia_do_orgao(linhas: list[dict], tratados: Tratados) -> dict:
-    """De onde vêm os registros de um órgão, que podem ser de classes coletadas em dias diferentes."""
+def _procedencia_das_linhas(linhas: list[dict], tratados: Tratados) -> dict:
+    """De onde vêm os registros de um órgão ou de um fornecedor, que podem ser de classes coletadas em dias diferentes."""
     origens = [tratados.origens[classe] for classe in sorted({linha["classe"] for linha in linhas})]
     cadastros = {origem.cadastro for origem in origens}
     return {"versao": VERSAO, "fonte": tratados.carga.fonte, "coleta_inicio": min(origem.coleta_inicio for origem in origens),
@@ -373,8 +373,29 @@ def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de
         if not orgaos.codigo_valido(uasg):
             raise ValueError("Há uma unidade compradora com código fora do formato")
         destino, linhas = pasta / "dados" / "orgao" / f"{uasg}.json", linhas_de[uasg]
-        gravar_json(destino, {**_procedencia_do_orgao(linhas, tratados), **resumo,
-                              "compras_recentes": [_compra_do_orgao(linha) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
+        gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
+            _compra_com_o_material(linha, ("orgao", "municipio", "uf", "esfera")) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
+        registros_de[destino] = len(linhas)
+    return registros_de
+
+
+# ---------- fornecedores com nome ----------
+
+def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: Path, de_onde: dict) -> dict[Path, int]:
+    """O índice e um arquivo por fornecedor com nome. `com_pagina` são as unidades compradoras com arquivo próprio.
+
+    Quantos fornecedores distintos estão sem nome só se sabe quando não há classe mantida: a versão anterior não guarda o identificador
+    de quem está sem nome (`acervo.py`).
+    """
+    ha_mantidas = tratados.anterior is not None and bool(tratados.anterior.linhas)
+    sem_nome = None if ha_mantidas else Counter(publico["classe"] for publico in tratados.fornecedores.publicos)
+    indice, resumos = perfil_fornecedor.calcular(tratados.linhas, com_pagina, sem_nome, tratados.ipca)
+    gravar_json(pasta / "dados" / "fornecedores.json", {**de_onde, **indice})
+    registros_de, linhas_de = {}, perfil_fornecedor.com_nome(tratados.linhas)
+    for documento, resumo in resumos.items():
+        destino, linhas = pasta / "dados" / "fornecedor" / f"{documento}.json", linhas_de[documento]
+        gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
+            _compra_com_o_material(linha, ("fornecedor",)) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
         registros_de[destino] = len(linhas)
     return registros_de
 
@@ -470,7 +491,9 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     gravar_json(pasta / "dados" / "indice.json", {**de_onde, "registros": len(tratados.linhas), "materiais": materiais})
     coleta_de = {classe: origem.coleta_fim for classe, origem in tratados.origens.items()}
     gravar_json(pasta / "dados" / "qualidade.json", {**de_onde, **qualidade.calcular(tratados.linhas, coleta_de)})
-    registros_de.update(gravar_orgaos(tratados, coleta_de, pasta, de_onde))
+    dos_orgaos = gravar_orgaos(tratados, coleta_de, pasta, de_onde)
+    registros_de.update(dos_orgaos)
+    registros_de.update(gravar_fornecedores(tratados, {caminho.stem for caminho in dos_orgaos}, pasta, de_onde))
     if tratados.ipca:
         gravar_json(pasta / "dados" / "ipca.json", tratados.ipca.publicavel())
     if tratados.anp:

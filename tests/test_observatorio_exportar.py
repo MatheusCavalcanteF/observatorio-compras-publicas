@@ -119,7 +119,7 @@ def test_resumo_do_material_soma_os_registros_e_separa_o_que_fica_fora(gravado):
     assert (material["periodo"], material["cadastro_do_cnpj"]) == (["2026-01-15", "2026-06-15"], "2026-11")
     grupo, = material["codigos"][0]["unidades"]
     assert grupo["unidade"] == "CX 50 UN" and grupo["registros"] == 58
-    assert grupo["fora_das_estatisticas"] == {"critério não confirmado": 1, "maior desconto": 1, exportar.SEM_PRECO: 2}
+    assert grupo["fora_das_estatisticas"] == {"critério não confirmado": 1, "maior desconto": 1, precos.SEM_PRECO: 2}
     assert grupo["resumo"]["precos"] == 54 and grupo["resumo"]["minimo"] == 0.24 and grupo["resumo"]["maximo"] == 9000.0
     assert (grupo["valores_atipicos"], grupo["unidades_a_conferir"]) == (3, 2)
     for parte, soma in (("por_uf", 54), ("por_mes", 53)):  # um preço não tem data
@@ -258,7 +258,7 @@ def test_soma_acima_de_dez_bilhoes_nao_e_tomada_por_cpf(tmp_path):
     tratados = exportar.tratar(carga, ficticio.cadastro())
     conciliacao = exportar.gravar_dados(tratados, tmp_path)
     assert len(conciliacao["valor_gravado"].split(".")[0]) == 11
-    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 8
+    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 10
 
 
 def test_varredura_aceita_o_que_pode_sair(tmp_path):

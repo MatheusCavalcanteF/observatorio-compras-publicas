@@ -127,6 +127,7 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
         "marcas_omitidas": sum(1 for linha in linhas if linha["marca_omitida"]),
         f"fornecedores{da_coleta}": len(publicos),
         f"fornecedores_por_classe{da_coleta}": dict(sorted(Counter(f["classe"] for f in publicos).items())),
+        "fornecedores_com_pagina": len({linha["fornecedor_documento"] for linha in linhas} - {None}),
         "registros_por_classe_de_fornecedor": dict(sorted(Counter(linha["fornecedor_classe"] for linha in linhas).items())),
         **({"versao_anterior": {
             "sha256": anterior.sha256, "classes_mantidas": sorted(anterior.origens), "classes_substituidas": sorted(anterior.substituidas),
