@@ -542,6 +542,24 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
 - **Tamanho.** As páginas e os arquivos somam 14 MB, cerca de 10 kB por fornecedor. O índice tem 370 kB, porque a lista inteira está na
   página, para funcionar sem script. Com dezenas de milhares de fornecedores ela vai precisar ser dividida.
 - **O que não mudou.** O Parquet, o CSV, a conciliação e os anexos de versão são os mesmos com ou sem as páginas.
+- **Fora dos buscadores.** Decisão de 25/12/2026: as páginas individuais levam `noindex`, porque a razão social de uma limitada pode ter o
+  sobrenome dos sócios. A lista em `fornecedores.html` continua indexável e tem os mesmos nomes.
+
+## Avisos de novos dados
+
+`observatorio/novidades.py` registra o que mudou em cada publicação, em `dados/novidades.json`, e o site monta o `feed.xml` com a mesma
+lista, em Atom 1.0. É a parte de avisos da fase 5, sem servidor, banco nem serviço de fora.
+
+- **O que cada entrada tem.** Classes novas, atualizadas, mantidas e que saíram; registros e materiais do acervo e a diferença para a
+  versão anterior, no total e por classe atualizada; o mês do cadastro do CNPJ; e o mês do IPCA e o período da ANP, se foram usados.
+- **De onde vem o histórico.** O arquivo é mais um anexo da versão, conferido como os outros. As diferenças são calculadas com os
+  Parquet da versão anterior, então uma versão de antes do histórico também serve de base. São no máximo 50 entradas.
+- **Identificador e data.** O identificador é a data da coleta mais o começo do SHA-256 da entrada, refeito a cada leitura: uma entrada
+  mexida é recusada. A data é a do fim da coleta, porque nenhum arquivo do site traz a hora em que foi gerado.
+- **Privacidade.** Nenhuma entrada fala de fornecedor. O pedido de retirada não aparece, porque dizer que houve um ajudaria a achar quem
+  foi. A varredura lê o `feed.xml` por dentro: sem o escape do XML e, no conteúdo em HTML, sem o segundo escape.
+- **Endereço do site.** Com `--url-base`, ou a variável `URL_BASE` no fluxo, os links do feed são absolutos. Sem ele, são relativos, e
+  os identificadores usam o esquema `tag:` (RFC 4151).
 
 ## Sanções a fornecedores
 
@@ -1017,7 +1035,7 @@ decisões de 25/11/2026.
   e FIPE precisam ser reavaliadas.
 - **Fase 5: fornecedores e controle.** Perfil de pessoa jurídica com o cadastro do CNPJ (o
   cruzamento em si já vem da fase 1), sanções (CEIS e CNEP), concentração de mercado,
-  tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor estão no site. A leitura e o cruzamento das
+  tribunais de contas, dados para download e avisos de novos dados. As páginas de fornecedor e os avisos de novos dados estão prontos. A leitura e o cruzamento das
   sanções estão prontos, fora do site [m21]; falta decidir se e como sanção e concentração aparecem.
 
 ## Limitações desta investigação

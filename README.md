@@ -23,7 +23,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   correção dos preços pelo IPCA (`ipca.py`), classe inferida para item sem código, ainda
   fora do site (`classificar.py`), preços de referência da ANP, que podem entrar nas páginas de combustível, e da
   CMED, ainda fora do site (`referencias.py`), sanções do CEIS e do CNEP, também fora do site
-  (`sancoes.py`), páginas estáticas (`site.py`), geração
+  (`sancoes.py`), avisos de novos dados (`novidades.py`), páginas estáticas (`site.py`), geração
   local a partir do cache ou de uma coleta (`gerar.py`), coleta retomável, com os anexos de
   versão do acervo mascarado (`coletar.py`), a junção de uma coleta com as classes de uma versão
   anterior (`acervo.py`), os pedidos de retirada de nome (`retiradas.py`), o cadastro mensal do
@@ -46,7 +46,7 @@ municipais, nem serviços. Essas ficam para fases seguintes, descritas em `docs/
   listagem de arquivos do CNPJ, do download desses arquivos, da leitura em fluxo de empresas,
   Simples e sócios, da classificação dos fornecedores da pesquisa de preços, do pacote
   `observatorio/` de ponta a ponta, da coleta e do cadastro aos anexos de versão, do acúmulo de
-  classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, das páginas dos
+  classes entre versões, dos pedidos de retirada, do indicador de qualidade, das páginas de fornecedor, dos avisos de novos dados, das páginas dos
   órgãos, da correção pelo IPCA, da classificação de itens sem código, dos preços de referência,
   das sanções e das regras de segurança dos
   fluxos do GitHub Actions.
@@ -225,9 +225,33 @@ a essas páginas.
   de todos não aparece.
 - **Sem ordem de tamanho ou de preço.** As listas seguem o alfabeto. O site não calcula razão, posição, nota nem soma de valores por
   fornecedor.
+- **Fora dos buscadores.** Cada `fornecedor/<cnpj>.html` leva `<meta name="robots" content="noindex">`, porque a razão social de uma
+  limitada pode ter o sobrenome dos sócios. As outras páginas, inclusive a lista, aparecem normalmente. É um pedido aos buscadores, não
+  um bloqueio.
 
 Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros. Elas somam 14 MB com os
 arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38,6 MB, com o teto em 800 MB.
+
+### Avisos de novos dados
+
+Cada geração grava `dados/novidades.json` e `feed.xml`, em Atom 1.0. Qualquer leitor de RSS ou Atom acompanha as cargas novas sem cadastro:
+são dois arquivos do site, sem servidor nem serviço de fora. A mesma lista está em `dados.html`, e todas as páginas têm o link.
+
+Cada entrada diz quais classes são novas, quais foram atualizadas, com a diferença de registros e materiais, quais continuam da versão
+anterior e quais saíram, porque a fonte não devolveu mais nada delas. Se a geração usou o IPCA ou a ANP, diz também o mês e o período.
+**Nada fala de fornecedor**, e um pedido de retirada não vira novidade.
+
+```
+.venv/Scripts/python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11 --url-base https://exemplo.org/observatorio
+```
+
+- **O histórico viaja nos anexos da versão**, como `novidades.json`, e guarda até 50 publicações. Com `--base-release`, a entrada nova
+  entra na frente das anteriores. Uma versão antiga, sem esse anexo, também serve de base: a lista começa na rodada atual. Sem versão
+  anterior, ela recomeça.
+- **A data é a do fim da coleta**, não a da geração, e o identificador sai dela e do conteúdo. A mesma carga gera os mesmos bytes.
+- **`--url-base`** é o endereço público do site, só `https`. Com ele, os links e os identificadores do feed são absolutos. Sem ele, os
+  links são relativos e os identificadores usam o esquema `tag:`. Nos dois casos o feed é válido, mas trocar o endereço de um
+  site já publicado muda os identificadores, e o leitor mostra as entradas de novo.
 
 ### Correção pelo IPCA
 
@@ -420,7 +444,8 @@ pessoal e não sai do executor, nem como artefato nem como cache.
 Antes da primeira publicação, em Settings do repositório:
 
 1. em Pages, escolha GitHub Actions como origem;
-2. em Secrets and variables > Actions > Variables, crie `CANAL_URL` e `CANAL_RETIRADA_URL`.
+2. em Secrets and variables > Actions > Variables, crie `CANAL_URL` e `CANAL_RETIRADA_URL`. `URL_BASE`, com o endereço público do
+   site, é opcional e deixa absolutos os links do feed de novidades.
 
 Sem os dois endereços, o fluxo recusa publicar o site. `CANAL_RETIRADA_URL` também é recusado se
 estiver no GitHub, porque lá o pedido ficaria público. No ensaio, sem `CANAL_URL`, valem as issues
