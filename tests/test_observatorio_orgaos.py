@@ -3,10 +3,12 @@ import json
 import re
 import socket
 from pathlib import Path
+from random import Random
 
 import pytest
 
 from investigacao import privacidade as p
+from investigacao.estatistica import quantil
 from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA
 from observatorio import coletar, exportar, fornecedores, gerar, orgaos, precos, qualidade, site
 from observatorio.retiradas import Retiradas
@@ -118,6 +120,34 @@ def test_nome_e_lugar_sao_os_da_compra_mais_recente():
 
 
 # ---------- pares ----------
+
+@pytest.mark.parametrize("quantos", [5, 6, 7, 11, 23])
+def test_indice_equivale_a_retirar_cada_orgao_antes_de_ordenar(quantos):
+    sorteio = Random(2712)
+    ofertas = [(sorteio.choice([1., 2., 2., 3., 9.]), str(i), sorteio.choice([None, "2026-03-01", "2026-04-01"]))
+               for i in range(quantos) for _ in range(1 + i % 4)]
+    chave = (100, "UN", "F")
+    indice = {chave: orgaos._Grupo(ofertas.copy())}
+    for i in range(quantos):
+        outros = [(valor, data) for valor, orgao, data in ofertas if orgao != str(i)]
+        valores = sorted(valor for valor, _ in outros)
+        datas = [data for _, data in outros if data]
+        pares = orgaos._pares(indice, chave, str(i), None)
+        assert (pares["orgaos"], pares["precos"]) == (quantos - 1, len(valores))
+        if quantos - 1 < 5 or len(valores) < 10:
+            assert pares["grupo"] == orgaos.SEM_PARES
+        else:
+            assert pares["grupo"] == orgaos.NO_BRASIL
+            assert pares["periodo"] == [min(datas), max(datas)]
+            assert [pares[k] for k in ("q1", "mediana", "q3")] == [quantil(valores, p) for p in (0.25, 0.5, 0.75)]
+
+
+@pytest.mark.parametrize("data", [None, "2026-04-10"])
+def test_periodo_exclui_as_duas_pontas_do_proprio_orgao(data):
+    registros = compras(ORGAO, 1, VINTE, dataCompra="2026-01-01") + pares_de(5, dataCompra=data)
+    registros[1]["dataCompra"] = "2026-05-01"
+    assert comparacao(registros)["pares"]["periodo"] == ([data, data] if data else None)
+
 
 def test_pares_da_mesma_esfera_e_uf_com_as_contas_feitas_a_mao():
     registros = compras(ORGAO, 1, VINTE) + pares_de(5) + pares_de(5, (900.0,), 2000, 300000, estado="SP") \

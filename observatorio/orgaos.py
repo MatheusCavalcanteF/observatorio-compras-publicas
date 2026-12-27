@@ -41,8 +41,10 @@ a coleta nova mudaria de sentido entre uma publicação e outra.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from heapq import nlargest, nsmallest
 
 from investigacao import estatistica
 from investigacao import privacidade as p
@@ -86,32 +88,82 @@ def _periodo(datas) -> list[str] | None:
 
 # ---------- pares ----------
 
-def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple], serie: Serie | None = None) -> dict[tuple, list[tuple]]:
-    """Os preços comparáveis em ordem, como (preço, UASG, data). A chave é (código, unidade, esfera) para o Brasil e a mesma
-    com a UF para cada estado: quem tem pares na UF não percorre os do país inteiro."""
+class _PrecosDosPares:
+    """Acesso por posição para calcular os quartis sem copiar todos os preços a cada consulta."""
+
+    def __init__(self, valores: list[float], pulos: list[int]):
+        self.valores, self.pulos = valores, pulos
+
+    def __len__(self):
+        return len(self.valores) - len(self.pulos)
+
+    def __getitem__(self, indice: int) -> float:
+        if not 0 <= indice < len(self):
+            raise IndexError(indice)
+        return self.valores[indice + bisect_right(self.pulos, indice)]
+
+
+class _Grupo:
+    """Uma ordenação por grupo. Para cada órgão, guarda só os cortes que o excluem."""
+
+    def __init__(self, ofertas: list[tuple]):
+        self.valores = []
+        self.pulos = defaultdict(list)
+        primeiras, ultimas = {}, {}
+        ofertas.sort(key=lambda oferta: oferta[0])
+        for posicao, (preco, uasg, data) in enumerate(ofertas):
+            self.valores.append(preco)
+            pulos = self.pulos[uasg]
+            # Quantos preços dos outros vêm antes deste? A partir dessa posição, pular mais um.
+            pulos.append(posicao - len(pulos))
+            if data:
+                primeiras[uasg] = min(data, primeiras.get(uasg, data))
+                ultimas[uasg] = max(data, ultimas.get(uasg, data))
+        # Se o extremo era do próprio órgão, só o próximo órgão pode passar a ser o extremo.
+        self.inicios = nsmallest(2, ((data, u) for u, data in primeiras.items()))
+        self.fins = nlargest(2, ((data, u) for u, data in ultimas.items()))
+
+    def periodo(self, uasg: str) -> list[str] | None:
+        inicio = next((data for data, u in self.inicios if u != uasg), None)
+        return [inicio, next(data for data, u in self.fins if u != uasg)] if inicio else None
+
+
+def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple], serie: Serie | None = None) -> dict[tuple, _Grupo]:
+    """Um índice por código, unidade e esfera no Brasil e outro em cada UF com preços comparáveis."""
     ofertas = defaultdict(list)
     for linha in linhas:
         if linha["uasg"] is not None and comparavel(linha) and (valor := _valor(linha, serie)) is not None:
             esfera, uf = lugar_de[linha["uasg"]]
-            no_brasil = (linha["codigo"], linha["unidade"], esfera)
-            for chave in (no_brasil, (*no_brasil, uf)):
-                ofertas[chave].append((valor, linha["uasg"], linha["data"]))
-    for lista in ofertas.values():
-        lista.sort(key=lambda oferta: oferta[0])
-    return ofertas
+            if not esfera:
+                continue
+            chave = (linha["codigo"], linha["unidade"], esfera)
+            oferta = (valor, linha["uasg"], linha["data"])
+            ofertas[chave].append(oferta)
+            if uf:
+                ofertas[(*chave, uf)].append(oferta)
+    grupos = {}
+    while ofertas:
+        chave, lista = ofertas.popitem()
+        grupos[chave] = _Grupo(lista)
+    return grupos
 
 
-def _pares(ofertas: dict[tuple, list[tuple]], no_brasil: tuple, uasg: str, uf: str | None) -> dict:
-    """O grupo de pares usado e a distribuição dos preços dele, sem arredondar. Sem esfera, não há pares; sem UF, só os do Brasil."""
-    esfera, valores, orgaos = no_brasil[-1], [], 0
+def _pares(ofertas: dict[tuple, _Grupo], no_brasil: tuple, uasg: str, uf: str | None) -> dict:
+    """Sem esfera, não há pares. Sem UF, só os do Brasil. A contagem final é a do último grupo consultado."""
+    precos_dos_pares = orgaos = 0
     for grupo, chave in ((MESMA_UF, (*no_brasil, uf) if uf else None), (NO_BRASIL, no_brasil)):
-        escolhidas = [oferta for oferta in ofertas.get(chave, ()) if oferta[1] != uasg] if esfera else []
-        valores, orgaos = [oferta[0] for oferta in escolhidas], len({oferta[1] for oferta in escolhidas})
-        if orgaos >= MINIMO_DE_PARES and len(valores) >= MINIMO_DE_PRECOS_DOS_PARES:
+        indice = ofertas.get(chave)
+        if indice is None:
+            precos_dos_pares = orgaos = 0
+            continue
+        valores = _PrecosDosPares(indice.valores, indice.pulos.get(uasg, []))
+        precos_dos_pares = len(valores)
+        orgaos = len(indice.pulos) - (uasg in indice.pulos)
+        if orgaos >= MINIMO_DE_PARES and precos_dos_pares >= MINIMO_DE_PRECOS_DOS_PARES:
             q1, mediana, q3 = (estatistica.quantil(valores, ponto) for ponto in (0.25, 0.5, 0.75))
-            return {"grupo": grupo, "orgaos": orgaos, "precos": len(valores), "mediana": mediana, "q1": q1, "q3": q3,
-                    "periodo": _periodo(oferta[2] for oferta in escolhidas)}
-    return {"grupo": SEM_PARES, "orgaos": orgaos, "precos": len(valores), "mediana": None, "q1": None, "q3": None, "periodo": None}
+            return {"grupo": grupo, "orgaos": orgaos, "precos": precos_dos_pares, "mediana": mediana, "q1": q1, "q3": q3,
+                    "periodo": indice.periodo(uasg)}
+    return {"grupo": SEM_PARES, "orgaos": orgaos, "precos": precos_dos_pares, "mediana": None, "q1": None, "q3": None, "periodo": None}
 
 
 def _razao(mediana: float, pares: dict) -> tuple[float | None, str | None]:
@@ -128,7 +180,7 @@ def _mediana(valores: Iterable[float]) -> float:
     return estatistica.quantil(sorted(valores), 0.5)
 
 
-def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str, esfera: str | None, uf: str | None,
+def _comparacao(linhas: list[dict], ofertas: dict[tuple, _Grupo], uasg: str, esfera: str | None, uf: str | None,
                 serie: Serie | None) -> dict:
     """Um código numa unidade de fornecimento: os preços do órgão e os dos pares."""
     primeira, sem_duvida = linhas[0], [linha for linha in linhas if comparavel(linha)]
