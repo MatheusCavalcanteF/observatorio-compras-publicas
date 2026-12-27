@@ -201,12 +201,15 @@ def motivo_de_fora(preco: PrecoDeServico) -> str | None:
 
 
 class Variacao(NamedTuple):
-    """Quanto variam os preços de um grupo, todos acima de zero. As duas razões são entre o terceiro e o primeiro quartil."""
+    """Quanto variam os preços de um grupo, todos acima de zero. As duas razões são entre o terceiro e o primeiro quartil.
+
+    Razão None é a que não cabe num float: a variação passa de qualquer limite.
+    """
     precos: int
     compras: int
     mediana: float
-    entre_precos: float
-    entre_compras: float
+    entre_precos: float | None
+    entre_compras: float | None
 
 
 def medir_variacao(precos: Iterable[tuple[str, float]]) -> Variacao:
@@ -227,9 +230,9 @@ def motivo_do_grupo(variacao: Variacao) -> str | None:
     """Por que o grupo não é comparável, ou None. Não pergunta se cada preço devia estar nele: isso é com `motivo_de_fora`."""
     if not tem_o_minimo(variacao):
         return POUCOS_PRECOS if variacao.precos < MINIMO_PARA_REGRA else POUCAS_COMPRAS
-    if variacao.entre_precos > VARIACAO_MAXIMA_ENTRE_PRECOS:
+    if variacao.entre_precos is None or variacao.entre_precos > VARIACAO_MAXIMA_ENTRE_PRECOS:
         return VARIA_ENTRE_PRECOS
-    return VARIA_ENTRE_COMPRAS if variacao.entre_compras > VARIACAO_MAXIMA_ENTRE_COMPRAS else None
+    return VARIA_ENTRE_COMPRAS if variacao.entre_compras is None or variacao.entre_compras > VARIACAO_MAXIMA_ENTRE_COMPRAS else None
 
 
 class Grupo(NamedTuple):

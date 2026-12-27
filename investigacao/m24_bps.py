@@ -47,6 +47,7 @@ from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao.coleta import Coletor
 from investigacao.comum import PASTA_DADOS, UASG, Medicao, baixar_pdms, gravar, proporcao
 from investigacao.documento import cnpj_valido, normalizar_documento
+from investigacao.estatistica import arredondar, razao_finita
 from investigacao.m02_cadastro_orgaos import baixar_tudo
 from investigacao.m05_precos import PRECO_UNITARIO, classe_do_criterio
 from investigacao.m20_referencias import codigos_do_cache, palavras, quartis
@@ -471,7 +472,7 @@ def comparar_medianas(precos: list[bps.PrecoEmSaude], registros: list[dict], des
     for codigo, embalagem in sorted(bastam, key=lambda chave: (-min(len(do_compras[chave]), len(do_bps[chave])), chave[0])):
         dos_dois = [quartis(lado[codigo, embalagem]) for lado in (do_compras, do_bps)]
         grupos.append({"codigo": codigo, "descricao": descricoes[codigo], "unidade": _por_extenso(embalagem),
-                       "compras_gov": dos_dois[0], "bps": dos_dois[1], "mediana_do_bps_sobre_a_outra": round(dos_dois[1]["mediana"] / dos_dois[0]["mediana"], 3)})
+                       "compras_gov": dos_dois[0], "bps": dos_dois[1], "mediana_do_bps_sobre_a_outra": arredondar(razao_finita(dos_dois[1]["mediana"], dos_dois[0]["mediana"]), 3)})
     return {"desde": desde, "grupos_no_cache_com_codigo_do_bps": sum(codigo in descricoes for codigo, _ in do_compras),
             "com_a_mesma_unidade": len(em_comum), "minimo_de_precos_de_cada_lado": MINIMO_DE_CADA_LADO, "grupos": grupos}
 
@@ -499,7 +500,7 @@ def medir_variacao(precos: list[bps.PrecoEmSaude], ultimo: int) -> dict:
         f"ultimos_{RECENTES}_anos_por_comprador": descrever_grupos(agrupar(recentes, "comprador")),
         "materiais_com_mais_precos": [
             {"codigo": chave[0], "descricao": descricoes[chave[0]], "unidade": _por_extenso(chave[1:]), "precos": len(pares), "ufs": len(ufs[chave]),
-             "mediana": round((variacao := servicos.medir_variacao(pares)).mediana, 4), "entre_precos": round(variacao.entre_precos, 2),
+             "mediana": round((variacao := servicos.medir_variacao(pares)).mediana, 4), "entre_precos": arredondar(variacao.entre_precos, 2),
              "passa_na_regra": servicos.motivo_do_grupo(variacao) is None} for chave, pares in comuns]}
 
 

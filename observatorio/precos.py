@@ -174,7 +174,7 @@ def juntar(lotes) -> dict:
 
 def comparavel(linha: dict) -> bool:
     """O preço entra nas estatísticas: critério confirmado como preço unitário e preço acima de zero."""
-    return linha["criterio"] == PRECO_UNITARIO and linha["preco"] is not None and linha["preco"] > 0
+    return linha["criterio"] == PRECO_UNITARIO and estatistica.preco_valido(linha["preco"])
 
 
 def fora_das_estatisticas(linhas: list[dict]) -> dict[str, int]:

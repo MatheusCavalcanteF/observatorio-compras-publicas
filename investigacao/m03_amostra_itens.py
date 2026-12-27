@@ -24,6 +24,7 @@ Rodar: python -m investigacao.m03_amostra_itens
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter, defaultdict
 from datetime import datetime
 
@@ -95,6 +96,34 @@ def com_intervalo(paginas: list[list[dict]], condicao, base=lambda item: True) -
     parte, total = sum(g[0] for g in grupos), sum(g[1] for g in grupos)
     baixo, alto = intervalo_por_conglomerado(grupos, SEMENTE)
     return {"proporcao": proporcao(parte, total), "ic95": [round(baixo, 4), round(alto, 4)], "n": total}
+
+
+def dispersao_dos_precos(grupos: dict[tuple, list[float]]) -> list[dict]:
+    """Quanto variam os preços de cada grupo de código e unidade que tem o mínimo da regra."""
+    dispersao = []
+    for (codigo, unidade), lidos in grupos.items():
+        precos = [preco for preco in lidos if estatistica.preco_valido(preco)]
+        if len(precos) >= estatistica.MINIMO_PARA_REGRA:
+            resumo = estatistica.resumo(precos)
+            limites = estatistica.limites_de_valor_atipico(precos)
+            dispersao.append({"codigo": codigo, "unidade": unidade, "n": resumo["n"],
+                              "razao_max_min": estatistica.arredondar(resumo["razao_max_min"], 1),
+                              "razao_q3_q1": estatistica.arredondar(resumo["razao_q3_q1"], 2),
+                              "valores_atipicos": sum(1 for preco in precos if estatistica.e_valor_atipico(preco, limites))})
+    return dispersao
+
+
+def resumo_da_dispersao(dispersao: list[dict]) -> dict:
+    """As razões de todos os grupos. A que não cabe num float é None e conta como a maior."""
+    razoes = estatistica.em_ordem([linha["razao_max_min"] for linha in dispersao])
+    razoes_quartis = estatistica.em_ordem([linha["razao_q3_q1"] for linha in dispersao])
+    return {
+        "razao_max_min": {"mediana": estatistica.quantil(razoes, 0.5), "q3": estatistica.quantil(razoes, 0.75),
+                          "maxima": razoes[-1]} if razoes else None,
+        "razao_q3_q1": {"mediana": estatistica.quantil(razoes_quartis, 0.5),
+                        "q3": estatistica.quantil(razoes_quartis, 0.75)} if razoes_quartis else None,
+        "dez_grupos_mais_dispersos": sorted(
+            dispersao, key=lambda linha: -math.inf if linha["razao_max_min"] is None else -linha["razao_max_min"])[:10]}
 
 
 def main() -> None:
@@ -177,24 +206,13 @@ def main() -> None:
     grupos = defaultdict(list)
     fora_por_criterio = Counter()
     for item in com_resultado:
-        if item["tem_codigo"] and item["preco"] and item["preco"] > 0:
+        if item["tem_codigo"] and estatistica.preco_valido(item["preco"]):
             if item["criterio"] != CRITERIO_DE_PRECO_UNITARIO:
                 fora_por_criterio[item["criterio"]] += 1
                 continue
             grupos[(item["codigo"], item["unidade"])].append(item["preco"])
-    dispersao, atipicos, avaliados = [], 0, 0
-    for (codigo, unidade), precos in grupos.items():
-        if len(precos) >= estatistica.MINIMO_PARA_REGRA:
-            resumo = estatistica.resumo(precos)
-            limites = estatistica.limites_de_valor_atipico(precos)
-            fora = sum(1 for preco in precos if estatistica.e_valor_atipico(preco, limites))
-            atipicos += fora
-            avaliados += len(precos)
-            dispersao.append({"codigo": codigo, "unidade": unidade, "n": resumo["n"],
-                              "razao_max_min": round(resumo["razao_max_min"], 1),
-                              "razao_q3_q1": round(resumo["razao_q3_q1"], 2), "valores_atipicos": fora})
-    razoes = sorted(linha["razao_max_min"] for linha in dispersao)
-    razoes_quartis = sorted(linha["razao_q3_q1"] for linha in dispersao)
+    dispersao = dispersao_dos_precos(grupos)
+    atipicos, avaliados = sum(linha["valores_atipicos"] for linha in dispersao), sum(linha["n"] for linha in dispersao)
     codigos_com_preco = defaultdict(set)
     for (codigo, unidade) in grupos:
         codigos_com_preco[codigo].add(unidade)
@@ -310,11 +328,7 @@ def main() -> None:
             "precos_avaliados": avaliados,
             "valores_atipicos": atipicos,
             "parcela_de_valores_atipicos": proporcao(atipicos, avaliados),
-            "razao_max_min": {"mediana": estatistica.quantil(razoes, 0.5), "q3": estatistica.quantil(razoes, 0.75),
-                              "maxima": razoes[-1]} if razoes else None,
-            "razao_q3_q1": {"mediana": estatistica.quantil(razoes_quartis, 0.5),
-                            "q3": estatistica.quantil(razoes_quartis, 0.75)} if razoes_quartis else None,
-            "dez_grupos_mais_dispersos": sorted(dispersao, key=lambda linha: -linha["razao_max_min"])[:10],
+            **resumo_da_dispersao(dispersao),
         },
     })
 

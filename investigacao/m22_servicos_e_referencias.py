@@ -55,7 +55,7 @@ from investigacao import texto
 from investigacao.amostra import SEMENTE, gerador
 from investigacao.coleta import STATUS_DE_REDIRECIONAMENTO, Coletor, DominioForaDoCatalogo, montar_url, transporte_urllib
 from investigacao.comum import COMPRAS, PASTA_DADOS, Medicao, em_pasta_versionada, gravar, proporcao
-from investigacao.estatistica import MINIMO_PARA_REGRA, quantil, resumo
+from investigacao.estatistica import MINIMO_PARA_REGRA, arredondar, quantil, razao_finita, resumo
 from investigacao.m20_referencias import quartis
 from observatorio import gerar, ipca, precos
 from observatorio import servicos as s
@@ -287,7 +287,7 @@ def nomes_dos_criterios(m: Medicao) -> dict:
 
 def _variacao(variacao: s.Variacao) -> dict:
     return {"precos": variacao.precos, "compras": variacao.compras, "mediana": round(variacao.mediana, 2),
-            "entre_precos": round(variacao.entre_precos, 2), "entre_compras": round(variacao.entre_compras, 2)}
+            "entre_precos": arredondar(variacao.entre_precos, 2), "entre_compras": arredondar(variacao.entre_compras, 2)}
 
 
 def _mediana(valores: list[float]) -> float | None:
@@ -310,15 +310,16 @@ def descrever_grupos(lidos: list[s.PrecoDeServico]) -> list[dict]:
         mede = unidade is not None and s.UNIDADES[unidade]
         motivo = s.motivo_do_grupo(sem_uma) if sem_uma else s.POUCOS_PRECOS
         faixa = resumo([preco.preco for preco in do_grupo])
+        potencia = math.log10(faixa["razao_max_min"]) if faixa["razao_max_min"] else math.log10(faixa["maximo"]) - math.log10(faixa["minimo"])
         saida.append({
             "unidade": unidade or "sem unidade", "a_unidade_mede": mede,
             # Em potência de dez, porque a razão chega a onze algarismos e a varredura a tomaria por um CPF.
             "todos": {**_variacao(s.medir_variacao((preco.compra, preco.preco) for preco in do_grupo)),
-                      "maximo_sobre_minimo_em_potencia_de_10": round(math.log10(faixa["razao_max_min"]), 1)},
+                      "maximo_sobre_minimo_em_potencia_de_10": round(potencia, 1)},
             "com_quantidade_maior_que_1": _variacao(sem_uma) if sem_uma else None,
             "com_quantidade_1": {"precos": len(com_uma), "mediana": round(_mediana(com_uma), 2) if com_uma else None},
             # Com as medianas inteiras: arredondada a centavos, a de um minuto de telefone pode virar zero.
-            "mediana_com_quantidade_1_sobre_a_dos_outros": round(_mediana(com_uma) / sem_uma.mediana, 1)
+            "mediana_com_quantidade_1_sobre_a_dos_outros": arredondar(razao_finita(_mediana(com_uma), sem_uma.mediana), 1)
             if min(len(com_uma), len(restantes)) >= MINIMO_PARA_A_RAZAO else None,
             "motivo": motivo if mede else s.UNIDADE_QUE_NAO_MEDE if unidade else s.SEM_UNIDADE, "motivo_sem_olhar_a_unidade": motivo})
     return saida

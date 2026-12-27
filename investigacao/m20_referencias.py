@@ -104,13 +104,13 @@ def baixar(pasta: Path, coletor: Coletor | None = None) -> None:
 
 # ---------- ANP ----------
 
-def quartis(valores: list[float], casas: int = 4) -> dict | None:
-    ordenados = sorted(valores)
+def quartis(valores: list[float | None], casas: int = 4) -> dict | None:
+    ordenados = estatistica.em_ordem(valores)
     if not ordenados:
         return None
-    return {"n": len(ordenados), "minimo": round(ordenados[0], casas),
-            **{nome: round(estatistica.quantil(ordenados, fracao), casas) for nome, fracao in (("q1", 0.25), ("mediana", 0.5), ("q3", 0.75))},
-            "maximo": round(ordenados[-1], casas)}
+    return {"n": len(ordenados), "minimo": estatistica.arredondar(ordenados[0], casas),
+            **{nome: estatistica.arredondar(estatistica.quantil(ordenados, fracao), casas) for nome, fracao in (("q1", 0.25), ("mediana", 0.5), ("q3", 0.75))},
+            "maximo": estatistica.arredondar(ordenados[-1], casas)}
 
 
 def medir_anp(pasta: Path, nomes: list[str]) -> tuple[dict, dict]:

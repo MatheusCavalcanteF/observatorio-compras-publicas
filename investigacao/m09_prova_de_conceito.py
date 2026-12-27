@@ -16,6 +16,7 @@ Ver:   python -m http.server 8000 --directory build/prova
 from __future__ import annotations
 
 import math
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -84,14 +85,56 @@ def comparaveis(linhas: list[dict]) -> list[dict]:
     return [linha for linha in linhas if linha["criterio"] == PRECO_UNITARIO]
 
 
-def reais(valor: float) -> str:
-    casas = 2 if valor >= 1 else 4
-    texto = f"{valor:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+_SOBRESCRITO = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def _mantissa_e_potencia(valor: float, casas: int = 2) -> tuple[str, str]:
+    mantissa, expoente = f"{valor:.{casas}e}".split("e")
+    return mantissa.replace(".", ","), "10" + str(int(expoente)).translate(_SOBRESCRITO)
+
+
+def reais(valor: float, casas_a_mais: int = 0) -> str:
+    """Duas casas, ou quatro abaixo de R$ 1. Um valor positivo nunca aparece como zero: o que quatro casas zeram sai com
+    seis. Vai em potência de dez o que seis zeram e o que passa de mil trilhões, em que o float já não guarda centavos."""
+    if valor >= 1e15 or (valor > 0 and not round(valor, 6)):
+        return "R$ " + " × ".join(_mantissa_e_potencia(valor, 2 + casas_a_mais))
+    casas = 2 if valor >= 1 else 4 if round(valor, 4) or not valor else 6
+    texto = f"{valor:,.{casas + casas_a_mais}f}".replace(",", "_").replace(".", ",").replace("_", ".")
     return f"R$ {texto}"
+
+
+def rotulos_distintos(valores: list[float], formatar=reais) -> list[str]:
+    """O texto de cada limite das barras. Só os que ficariam iguais, sendo valores diferentes, ganham casas até se distinguir."""
+    textos, por_texto = {valor: formatar(valor) for valor in valores}, defaultdict(list)
+    for valor, texto in textos.items():
+        por_texto[texto].append(valor)
+    for iguais in por_texto.values():
+        casas = 0
+        while len({textos[valor] for valor in iguais}) < len(iguais):
+            casas += 1
+            textos.update({valor: formatar(valor, casas) for valor in iguais})
+    return [textos[valor] for valor in valores]
+
+
+def potencia_no_eixo(valor: float) -> str | None:
+    """O rótulo curto de um valor que não cabe à esquerda do gráfico, de cem milhões em diante ou zerado por seis casas."""
+    if valor < 1e8 and (valor <= 0 or round(valor, 6)):
+        return None
+    mantissa, potencia = _mantissa_e_potencia(valor)
+    return f"{mantissa.rstrip('0').rstrip(',')}×{potencia}"
 
 
 def inteiro(valor) -> str:
     return f"{int(valor):,}".replace(",", ".")
+
+
+def texto_da_faixa(limites) -> str:
+    """O começo da frase que explica a regra. O limite que não cabe em reais (None) não aparece."""
+    if not limites:
+        return "Há poucos preços nesta unidade para aplicar a regra"
+    lados = [f"{lado} de {reais(limite)}" for lado, limite in zip(("abaixo", "acima"), limites) if limite is not None]
+    texto = " ou ".join(lados) or "além dos limites da regra, que aqui não cabem em reais"
+    return texto[0].upper() + texto[1:]
 
 
 def nome_do_fornecedor(fornecedor: dict) -> str:
@@ -105,22 +148,24 @@ def histograma(linhas: list[dict], limites) -> str:
     precos = sorted(linha["preco"] for linha in linhas)
     resumo = estatistica.resumo(precos)
     # Faixa do eixo: cobre os limites da regra e um pouco além; o que passa disso vai para as pontas.
-    baixo = max(precos[0], (limites[0] if limites else resumo["q1"]) / 2)
-    alto = min(precos[-1], (limites[1] if limites else resumo["q3"]) * 2)
-    if alto <= baixo:
-        baixo, alto = precos[0] * 0.9, precos[-1] * 1.1
-    faixas = 28
-    passo = (math.log(alto) - math.log(baixo)) / faixas
+    baixo, alto = estatistica.extremos_do_eixo(precos, limites)
+    amplitude = math.log(alto) - math.log(baixo)
+    if amplitude <= 0:  # preços iguais, ou tão próximos que têm o mesmo logaritmo
+        baixo, alto = precos[0] * 0.9, min(precos[-1] * 1.1, sys.float_info.max)
+        amplitude = math.log(alto) - math.log(baixo)
+    faixas = 28 if amplitude else 27  # sem amplitude, a barra do meio fica no centro, com a mediana
+    cortes = estatistica.limites_das_faixas(baixo, alto, faixas)
     contagem = [[0, 0] for _ in range(faixas)]
     for linha in linhas:
-        indice = min(faixas - 1, max(0, int((math.log(linha["preco"]) - math.log(baixo)) / passo))) if passo else 0
+        indice = estatistica.faixa_do_preco(linha["preco"], cortes) if amplitude else faixas // 2
         contagem[indice][1 if linha["atipico"] else 0] += 1
     largura, altura, esquerda, base, topo = 720, 260, 44, 210, 24
     area = largura - esquerda - 12
     maior = max(sum(par) for par in contagem) or 1
 
     def x(preco: float) -> float:
-        return esquerda + (math.log(preco) - math.log(baixo)) / (math.log(alto) - math.log(baixo)) * area
+        # Os menores floats não têm vizinho a 10%: o eixo fica num ponto só, e tudo vai para o meio.
+        return esquerda + ((math.log(preco) - math.log(baixo)) / amplitude if amplitude else 0.5) * area
 
     partes = [f'<svg viewBox="0 0 {largura} {altura}" role="img" aria-labelledby="t-hist d-hist" class="grafico">',
               '<title id="t-hist">Distribuição dos preços unitários</title>',
@@ -131,10 +176,8 @@ def histograma(linhas: list[dict], limites) -> str:
         y = base - (base - topo) * fracao
         partes.append(f'<line class="grade" x1="{esquerda}" x2="{largura - 12}" y1="{y:.1f}" y2="{y:.1f}"/>'
                       f'<text class="eixo" x="{esquerda - 6}" y="{y + 4:.1f}" text-anchor="end">{round(maior * fracao)}</text>')
-    largura_barra = area / faixas
+    largura_barra, rotulos = area / faixas, rotulos_distintos(cortes)
     for indice, (comuns, atipicos) in enumerate(contagem):
-        inicio = baixo * math.exp(passo * indice)
-        fim = baixo * math.exp(passo * (indice + 1))
         deslocamento = 0.0
         for quantidade, classe, rotulo in ((comuns, "barra", "dentro da faixa"), (atipicos, "barra atipica", "valores atípicos")):
             if not quantidade:
@@ -143,7 +186,7 @@ def histograma(linhas: list[dict], limites) -> str:
             partes.append(
                 f'<rect class="{classe}" x="{esquerda + indice * largura_barra + 1:.1f}" y="{base - deslocamento - h:.1f}" '
                 f'width="{largura_barra - 2:.1f}" height="{max(h - (2 if deslocamento else 0), 1):.1f}" rx="2">'
-                f'<title>{e(reais(inicio))} a {e(reais(fim))}: {quantidade} preços, {rotulo}</title></rect>')
+                f'<title>{e(rotulos[indice])} a {e(rotulos[indice + 1])}: {quantidade} preços, {rotulo}</title></rect>')
             deslocamento += h
     partes.append(f'<line class="base" x1="{esquerda}" x2="{largura - 12}" y1="{base}" y2="{base}"/>')
     for nome, valor in (("Q1", resumo["q1"]), ("mediana", resumo["mediana"]), ("Q3", resumo["q3"])):
@@ -152,7 +195,7 @@ def histograma(linhas: list[dict], limites) -> str:
             partes.append(f'<line class="{classe}" x1="{x(valor):.1f}" x2="{x(valor):.1f}" y1="{topo - 6}" y2="{base}"/>')
     partes.append(f'<text class="rotulo" x="{x(resumo["mediana"]):.1f}" y="{topo - 10}" text-anchor="middle">'
                   f'mediana {e(reais(resumo["mediana"]))}</text>')
-    for valor, ancora in ((baixo, "start"), (math.sqrt(baixo * alto), "middle"), (alto, "end")):
+    for valor, ancora in ((baixo, "start"), (cortes[faixas // 2], "middle"), (alto, "end")):
         partes.append(f'<text class="eixo" x="{x(valor):.1f}" y="{base + 18}" text-anchor="{ancora}">{e(reais(valor))}</text>')
     partes.append(f'<text class="eixo" x="{esquerda}" y="{altura - 6}">preço unitário, em escala de proporção; '
                   'as barras das pontas juntam o que fica além do eixo</text></svg>')
@@ -180,7 +223,7 @@ def evolucao(meses: list[dict]) -> str:
     largura, altura, esquerda, base, topo = 720, 260, 64, 210, 20
     area = largura - esquerda - 16
     minimo = min(mes["q1"] for mes in pontos) * 0.95
-    maximo = max(mes["q3"] for mes in pontos) * 1.05
+    maximo = min(max(mes["q3"] for mes in pontos) * 1.05, sys.float_info.max)
 
     def indice_do_mes(mes: str) -> int:
         return int(mes[:4]) * 12 + int(mes[5:7])
@@ -191,7 +234,7 @@ def evolucao(meses: list[dict]) -> str:
         return esquerda + (indice_do_mes(mes) - primeiro) / max(ultimo - primeiro, 1) * area
 
     def y(valor: float) -> float:
-        return base - (valor - minimo) / (maximo - minimo) * (base - topo)
+        return base - ((valor - minimo) / (maximo - minimo) if maximo > minimo else 0.5) * (base - topo)
 
     faixa = " ".join(f"{x(mes['mes']):.1f},{y(mes['q3']):.1f}" for mes in pontos) + " " + \
             " ".join(f"{x(mes['mes']):.1f},{y(mes['q1']):.1f}" for mes in reversed(pontos))
@@ -200,10 +243,9 @@ def evolucao(meses: list[dict]) -> str:
               '<title id="t-evo">Mediana mensal do preço unitário</title>',
               f'<desc id="d-evo">Linha da mediana de {pontos[0]["mes"]} a {pontos[-1]["mes"]}, com a faixa entre os '
               'quartis. Valores nominais, sem correção pela inflação. A tabela abaixo traz os mesmos números.</desc>']
-    for fracao in (0.0, 0.5, 1.0):
-        valor = minimo + (maximo - minimo) * fracao
+    for valor in (minimo, minimo + (maximo - minimo) * 0.5, maximo):
         partes.append(f'<line class="grade" x1="{esquerda}" x2="{largura - 16}" y1="{y(valor):.1f}" y2="{y(valor):.1f}"/>'
-                      f'<text class="eixo" x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(reais(valor))}</text>')
+                      f'<text class="eixo" x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(potencia_no_eixo(valor) or reais(valor))}</text>')
     partes.append(f'<polygon class="faixa" points="{faixa}"/><polyline class="linha" points="{linha}"/>')
     for mes in pontos:
         partes.append(f'<circle class="ponto" cx="{x(mes["mes"]):.1f}" cy="{y(mes["mediana"]):.1f}" r="4">'
@@ -291,8 +333,7 @@ def pagina(codigo: int, descricao: str, linhas: list[dict], coletado_em: str) ->
                                e(linha["orgao"]), e(linha["uf"]), e(linha["esfera"]), e(linha["marca"]),
                                e(nome_do_fornecedor(linha["fornecedor"])), origem])
 
-    faixa = (f'Abaixo de {e(reais(limites[0]))} ou acima de {e(reais(limites[1]))}' if limites
-             else "Há poucos preços nesta unidade para aplicar a regra")
+    faixa = e(texto_da_faixa(limites))
     return f'''<!doctype html>
 <html lang="pt-BR">
 <head>

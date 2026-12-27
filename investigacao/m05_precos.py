@@ -150,6 +150,20 @@ def estatisticas(grupos: dict[str, list]) -> dict:
             "valores_atipicos_com_fator_3": atipicos_largo}
 
 
+def razoes_dos_maiores_grupos(grupos: list[dict]) -> dict:
+    """As razões de todos os grupos. A que não cabe num float é None e conta como a maior."""
+    def ponto(razoes: list, fracao: float, casas: int) -> float | None:
+        return estatistica.arredondar(estatistica.quantil(razoes, fracao), casas)
+
+    razoes = estatistica.em_ordem([grupo["razao_max_min"] for grupo in grupos])
+    razoes_quartis = estatistica.em_ordem([grupo["razao_q3_q1"] for grupo in grupos])
+    return {
+        "razao_max_min_no_maior_grupo": {"mediana": ponto(razoes, 0.5, 1), "q3": ponto(razoes, 0.75, 1),
+                                         "maxima": estatistica.arredondar(razoes[-1], 1)} if razoes else None,
+        "razao_q3_q1_no_maior_grupo": {"mediana": ponto(razoes_quartis, 0.5, 2),
+                                       "q3": ponto(razoes_quartis, 0.75, 2)} if razoes_quartis else None}
+
+
 def descrever(registros: list[dict]) -> dict:
     """Resumo de um código, sem nenhum dado de fornecedor.
 
@@ -268,8 +282,6 @@ def main() -> None:
 
     grupos_grandes = [maior_grupo(linha) for linha in aleatorios
                       if maior_grupo(linha) and maior_grupo(linha)["n"] >= estatistica.MINIMO_PARA_REGRA]
-    razoes = sorted(grupo["razao_max_min"] for grupo in grupos_grandes)
-    razoes_quartis = sorted(grupo["razao_q3_q1"] for grupo in grupos_grandes)
     totais = sorted(linha["total_de_registros"] for linha in aleatorios)
     avaliados = sum(linha["precos_avaliados_pela_regra"] for linha in aleatorios)
     incluindo = [linha["se_incluir_criterio_nao_confirmado"] for linha in aleatorios]
@@ -304,11 +316,7 @@ def main() -> None:
                                      "q3": estatistica.quantil(totais, 0.75), "maximo": totais[-1]},
             "com_mais_de_uma_unidade": sum(1 for linha in aleatorios if linha["unidades_distintas"] > 1),
             "grupos_com_pelo_menos_20_precos": len(grupos_grandes),
-            "razao_max_min_no_maior_grupo": {"mediana": round(estatistica.quantil(razoes, 0.5), 1),
-                                             "q3": round(estatistica.quantil(razoes, 0.75), 1),
-                                             "maxima": round(razoes[-1], 1)} if razoes else None,
-            "razao_q3_q1_no_maior_grupo": {"mediana": round(estatistica.quantil(razoes_quartis, 0.5), 2),
-                                           "q3": round(estatistica.quantil(razoes_quartis, 0.75), 2)} if razoes_quartis else None,
+            **razoes_dos_maiores_grupos(grupos_grandes),
             "parcela_de_valores_atipicos": proporcao(sum(linha["valores_atipicos"] for linha in aleatorios), avaliados),
             "parcela_de_valores_atipicos_com_fator_3": proporcao(
                 sum(linha["valores_atipicos_com_fator_3"] for linha in aleatorios), avaliados),

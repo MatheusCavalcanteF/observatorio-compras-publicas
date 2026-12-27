@@ -215,12 +215,13 @@ def _periodo(linhas: list[dict]) -> list[str] | None:
 
 
 def _preco(valor: float) -> float:
-    return round(valor, 6)
+    """Seis casas. O valor positivo que elas zerariam fica com sete algarismos: zero não é o preço."""
+    return round(valor, 6) or float(f"{valor:.6e}")
 
 
 # ---------- resumo por material ----------
 
-def distribuicao(linhas: list[dict], limites: tuple[float, float] | None) -> dict | None:
+def distribuicao(linhas: list[dict], limites: tuple[float | None, float | None] | None) -> dict | None:
     """Contagem por faixa de preço, em escala de proporção: [dentro da faixa, valores atípicos].
 
     O eixo cobre os limites da regra com folga; a primeira e a última faixa juntam o que passa dele.
@@ -228,17 +229,15 @@ def distribuicao(linhas: list[dict], limites: tuple[float, float] | None) -> dic
     valores = sorted(linha["preco"] for linha in linhas)
     if len(valores) < MINIMO_PARA_QUARTIS or valores[0] == valores[-1]:
         return None
-    resumo = estatistica.resumo(valores)
-    baixo = max(valores[0], (limites[0] if limites else resumo["q1"]) / 2)
-    alto = min(valores[-1], (limites[1] if limites else resumo["q3"]) * 2)
-    if _preco(baixo) <= 0 or _preco(baixo) >= _preco(alto):
+    baixo, alto = estatistica.extremos_do_eixo(valores, limites)
+    if math.log(alto) <= math.log(baixo):  # preços tão próximos que têm o mesmo logaritmo
         return None
-    passo = (math.log(alto) - math.log(baixo)) / FAIXAS_DA_DISTRIBUICAO
+    cortes = estatistica.limites_das_faixas(baixo, alto, FAIXAS_DA_DISTRIBUICAO)
     faixas = [[0, 0] for _ in range(FAIXAS_DA_DISTRIBUICAO)]
     for linha in linhas:
-        indice = int((math.log(linha["preco"]) - math.log(baixo)) / passo)
-        faixas[min(FAIXAS_DA_DISTRIBUICAO - 1, max(0, indice))][1 if linha["valor_atipico"] else 0] += 1
-    return {"eixo": [_preco(baixo), _preco(alto)], "abaixo": valores[0] < baixo, "acima": valores[-1] > alto,
+        faixas[estatistica.faixa_do_preco(linha["preco"], cortes)][1 if linha["valor_atipico"] else 0] += 1
+    # O eixo vai sem arredondar: o site refaz os mesmos cortes a partir dele.
+    return {"eixo": [baixo, alto], "abaixo": valores[0] < baixo, "acima": valores[-1] > alto,
             "faixas": faixas}
 
 
@@ -320,7 +319,7 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
     return {
         "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": precos.fora_das_estatisticas(linhas),
         "resumo": _resumo_dos_precos(valores), **({"corrigido": _corrigido(comparaveis, serie)} if serie and comparaveis else {}),
-        "faixa_da_regra": [_preco(limite) for limite in limites] if limites else None,
+        "faixa_da_regra": [None if limite is None else _preco(limite) for limite in limites] if limites else None,
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
         "unidades_a_conferir": sum(1 for linha in comparaveis if linha["unidade_a_conferir"]) if limites else None,
         "distribuicao": distribuicao(comparaveis, limites), "por_mes": _meses(comparaveis), "por_uf": _ufs(comparaveis),

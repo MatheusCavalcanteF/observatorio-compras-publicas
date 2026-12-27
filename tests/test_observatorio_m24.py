@@ -1,5 +1,6 @@
 """Medição 24: Banco de Preços em Saúde, com dados inventados, e o resultado versionado. Sem rede."""
 import json
+import math
 import re
 import socket
 import zipfile
@@ -247,6 +248,15 @@ def test_medianas_so_com_a_mesma_unidade_e_no_mesmo_periodo(tmp_path):
     grupo, = dados["grupos"]
     assert (dados["grupos_no_cache_com_codigo_do_bps"], dados["com_a_mesma_unidade"]) == (2, 1)
     assert (grupo["unidade"], grupo["compras_gov"]["n"], grupo["bps"]["n"], grupo["mediana_do_bps_sobre_a_outra"]) == ("COMPRIMIDO", 5, 5, 2.0)
+
+
+@pytest.mark.parametrize("do_bps,do_cache", [(math.inf, 10.0), (10.0, math.inf), (math.inf, math.inf)])
+def test_mediana_ausente_de_um_lado_deixa_a_razao_vazia(tmp_path, do_bps, do_cache):
+    precos = [preco._replace(preco=do_bps) for preco in ler(tmp_path, *(registro(numero) for numero in range(1, 6)))]
+    grupo, = m24.comparar_medianas(precos, [do_compras(preco=do_cache) for _ in range(5)], 2024)["grupos"]
+    assert (grupo["bps"]["mediana"], grupo["compras_gov"]["mediana"]) == tuple(None if v == math.inf else v for v in (do_bps, do_cache))
+    assert grupo["mediana_do_bps_sobre_a_outra"] is None
+    json.dumps(grupo, allow_nan=False)
 
 
 def test_variacao_separa_capacidade_e_conta_compras(tmp_path):

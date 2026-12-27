@@ -17,13 +17,14 @@ from __future__ import annotations
 import json
 import math
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
 from investigacao import privacidade as p
-from investigacao.estatistica import MINIMO_PARA_REGRA
-from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, inteiro, reais
+from investigacao.estatistica import MINIMO_PARA_REGRA, distancia, limites_das_faixas
+from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, inteiro, potencia_no_eixo, reais, rotulos_distintos
 from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import novidades, orgaos, precos
@@ -62,13 +63,13 @@ CAUSAS = (
 
 # ---------- formatos ----------
 
-def preco(valor: float | None) -> str:
-    """Reais com duas casas; abaixo de R$ 1, até quatro, sem zeros sobrando."""
+def preco(valor: float | None, casas_a_mais: int = 0) -> str:
+    """Reais com duas casas; abaixo de R$ 1, até quatro, sem zeros sobrando; os extremos, em potência de dez."""
     if valor is None:
         return "sem preço"
     if 0 < abs(valor) < 0.0001:
-        return f"R$ {decimal_brasileiro(valor)}"
-    texto = reais(valor)
+        return f"R$ {decimal_brasileiro(valor)}" if round(valor, 6) else reais(valor, casas_a_mais)
+    texto = reais(valor, casas_a_mais)
     if abs(valor) < 1:
         inteira, decimais = texto.rsplit(",", 1)
         texto = f"{inteira},{decimais.rstrip('0').ljust(2, '0')}"
@@ -76,7 +77,8 @@ def preco(valor: float | None) -> str:
 
 
 def preco_no_eixo(valor: float) -> str:
-    return f"R$ {inteiro(valor)}" if valor >= 1 and (valor >= 1000 or float(valor).is_integer()) else preco(valor)
+    normal = f"R$ {inteiro(valor)}" if valor >= 1 and (valor >= 1000 or float(valor).is_integer()) else preco(valor)
+    return potencia_no_eixo(valor) or normal
 
 
 def numero(valor: float | None) -> str:
@@ -217,27 +219,35 @@ def _barra(x: float, y: float, largura: float, altura: float, redonda: bool) -> 
             f"q{raio:.1f} 0 {raio:.1f} {raio:.1f}V{y + altura:.1f}z")
 
 
-def _limites_das_faixas(eixo: list[float], quantas: int) -> list[float]:
-    baixo, alto = eixo
-    return [baixo * (alto / baixo) ** (i / quantas) for i in range(quantas + 1)]
-
-
-def _nome_da_faixa(distribuicao: dict, limites: list[float], indice: int) -> str:
+def _nome_da_faixa(distribuicao: dict, limites: list[str], indice: int) -> str:
     if indice == 0 and distribuicao["abaixo"]:
-        return f"até {preco(limites[1])}"
+        return f"até {limites[1]}"
     if indice == len(limites) - 2 and distribuicao["acima"]:
-        return f"{preco(limites[-2])} ou mais"
-    return f"{preco(limites[indice])} a {preco(limites[indice + 1])}"
+        return f"{limites[-2]} ou mais"
+    return f"{limites[indice]} a {limites[indice + 1]}"
+
+
+def _dentro_da_borda(x: float, texto: str) -> float:
+    """O centro do rótulo: a marca, ou o ponto mais perto dela em que ele cabe no gráfico. A largura das letras é aproximada."""
+    metade = sum(3.4 if letra in " .," else 6.8 for letra in texto) / 2 + 0.1
+    return min(max(x, metade), LARGURA - metade)
+
+
+def _sem_residuo(valor: float) -> float:
+    """Tira do valor redondo o resíduo da conta em binário, sem zerar o que é menor que dez casas."""
+    return round(valor, 10) if valor >= 1e-6 else float(f"{valor:.9e}")
 
 
 def marcas_redondas(minimo: float, maximo: float, quantas: int = 3) -> list[float]:
-    """Valores redondos para o eixo, todos dentro do intervalo."""
+    """Valores redondos para o eixo, todos dentro do intervalo. Entre os menores floats não há redondos: ficam os extremos."""
     bruto = (maximo - minimo) / quantas
+    if bruto < sys.float_info.min:
+        return [minimo, maximo]
     potencia = 10 ** math.floor(math.log10(bruto))
     passo = next(m * potencia for m in (1, 2, 2.5, 5, 10) if m * potencia >= bruto * (1 - 1e-9))
     primeiro = math.ceil(minimo / passo - 1e-9)
     ultimo = math.floor(maximo / passo + 1e-9)
-    return [round(i * passo, 10) for i in range(primeiro, ultimo + 1)]
+    return [_sem_residuo(i * passo) for i in range(primeiro, ultimo + 1)]
 
 
 def marcas_em_proporcao(baixo: float, alto: float, x, distancia: float = 62) -> list[float]:
@@ -245,8 +255,8 @@ def marcas_em_proporcao(baixo: float, alto: float, x, distancia: float = 62) -> 
 
     Num eixo estreito demais para ter dois deles, ficam os extremos.
     """
-    candidatos = [round(m * 10.0 ** potencia, 10) for potencia in range(math.floor(math.log10(baixo)), math.ceil(math.log10(alto)) + 1)
-                  for m in (1, 2, 5)]
+    ultima = min(math.ceil(math.log10(alto)), sys.float_info.max_10_exp)
+    candidatos = [_sem_residuo(m * 10.0 ** potencia) for potencia in range(math.floor(math.log10(baixo)), ultima + 1) for m in (1, 2, 5)]
     marcas: list[float] = []
     for valor in candidatos:
         if baixo <= valor <= alto and x(valor) <= DIREITA - 16 and (not marcas or x(valor) - x(marcas[-1]) >= distancia):
@@ -257,14 +267,14 @@ def marcas_em_proporcao(baixo: float, alto: float, x, distancia: float = 62) -> 
 def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int, referencia: str | None = None) -> str:
     distribuicao, resumo = grupo["distribuicao"], grupo["resumo"]
     faixas = distribuicao["faixas"]
-    limites = _limites_das_faixas(distribuicao["eixo"], len(faixas))
+    baixo, alto = distribuicao["eixo"]
+    limites = rotulos_distintos(limites_das_faixas(baixo, alto, len(faixas)), preco)
     esquerda, maior = 36, max(sum(faixa) for faixa in faixas)
     largura = (DIREITA - esquerda) / len(faixas)
-    baixo, alto = distribuicao["eixo"]
 
     def x(valor: float) -> float:
         dentro = min(max(valor, baixo), alto)
-        return esquerda + math.log(dentro / baixo) / math.log(alto / baixo) * (DIREITA - esquerda)
+        return esquerda + distancia(dentro, baixo) / distancia(alto, baixo) * (DIREITA - esquerda)
 
     def y(quantos: float) -> float:
         return BASE - quantos / maior * (BASE - TOPO)
@@ -296,8 +306,9 @@ def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int, referencia: str |
                   f'<text class="forte" x="{meio:.1f}" y="{TOPO - 14}" text-anchor="{ancoragem}">'
                   f'mediana {e(preco(resumo["mediana"]))}</text>')
     for valor in marcas_em_proporcao(baixo, alto, x):
+        rotulo = preco_no_eixo(valor)
         partes.append(f'<line class="eixo" x1="{x(valor):.1f}" x2="{x(valor):.1f}" y1="{BASE}" y2="{BASE + 4}"/>'
-                      f'<text x="{x(valor):.1f}" y="{BASE + 18}" text-anchor="middle">{e(preco_no_eixo(valor))}</text>')
+                      f'<text x="{_dentro_da_borda(x(valor), rotulo):.1f}" y="{BASE + 18}" text-anchor="middle">{e(rotulo)}</text>')
     partes.append(f'<text x="{esquerda}" y="{ALTURA - 4}">preço unitário, em escala de proporção</text></svg>')
     linhas = [[e(_nome_da_faixa(distribuicao, limites, i)), inteiro(faixa[0]), inteiro(faixa[1])]
               for i, faixa in enumerate(faixas) if sum(faixa)]
@@ -349,12 +360,12 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | Non
     menor, maior = min(mes["q1"] for mes in pontos), max(mes["q3"] for mes in pontos)
     if corrigido:
         menor, maior = min(menor, *(mes["mediana"] for mes in da_epoca)), max(maior, *(mes["mediana"] for mes in da_epoca))
-    folga = (maior - menor) * 0.06 or maior * 0.1
+    folga = max((maior - menor) * 0.06 or maior * 0.1, 2 * math.ulp(maior))  # nos menores floats, 10% pode ser zero
     rotulo = preco(pontos[-1]["mediana"])
     acaba_antes = pontos[-1]["mes"] != da_epoca[-1]["mes"]  # falta corrigir o fim da linha: o rótulo diz de que mês é o valor
     letras = max(len(rotulo), len("em 00/0000") if acaba_antes else 0)
     fim = DIREITA - 8 - 6.8 * letras  # o rótulo do último mês fica à direita da linha, sem cobri-la
-    minimo, maximo = max(menor - folga, 0), maior + folga
+    minimo, maximo = max(menor - folga, 0), min(maior + folga, sys.float_info.max)
     primeiro, ultimo = _indice_do_mes(da_epoca[0]["mes"]), _indice_do_mes(da_epoca[-1]["mes"])
 
     def x(mes: str) -> float:
@@ -593,6 +604,12 @@ def _referencia_de_varejo(anp: dict, procedencia: dict, com_ipca: bool) -> str:
     return "".join(partes) + "</section>"
 
 
+def _texto_da_faixa(faixa: list[float | None]) -> str:
+    """Os limites da regra. O que não cabe em reais fica de fora: nenhum preço passa dele."""
+    lados = zip(("abaixo de", "acima de"), faixa)
+    return " ou ".join(f"{lado} {preco(limite)}" for lado, limite in lados if limite is not None)
+
+
 def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, referencia: str | None = None,
            anp: dict | None = None) -> str:
     """Um código numa unidade: contas, gráficos, estados, fornecedores e compras."""
@@ -608,8 +625,8 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, 
             partes.append(_numeros_corrigidos(grupo["corrigido"], referencia))
         faixa = grupo["faixa_da_regra"]
         if faixa and grupo["valores_atipicos"]:
-            partes.append(f'<p class="nota">Aqui, valor atípico é o que fica abaixo de {e(preco(faixa[0]))} ou acima de '
-                          f'{e(preco(faixa[1]))}{", em valores da época" if referencia else ""}. <a href="../metodologia.html#valor-atipico">A regra e as causas possíveis</a>.</p>')
+            partes.append(f'<p class="nota">Aqui, valor atípico é o que fica {e(_texto_da_faixa(faixa))}'
+                          f'{", em valores da época" if referencia else ""}. <a href="../metodologia.html#valor-atipico">A regra e as causas possíveis</a>.</p>')
         elif not faixa:
             partes.append(f'<p class="nota">Com menos de {MINIMO_PARA_REGRA} preços, as marcas de valor atípico e de unidade a '
                           "conferir não são calculadas.</p>")
