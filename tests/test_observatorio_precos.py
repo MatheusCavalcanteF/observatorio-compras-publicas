@@ -1,4 +1,6 @@
 """Contrato de dados, chave única e as duas marcas, com registros fictícios. Sem rede e sem cache."""
+from itertools import permutations
+
 import pytest
 
 from investigacao.m05_precos import MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, CriterioDesconhecido
@@ -98,6 +100,53 @@ def test_mesma_chave_com_outro_conteudo_fica_com_a_versao_mais_nova(invertido):
 def test_mesma_chave_sem_data_que_desempate_interrompe(atualizacao):
     with pytest.raises(precos.ContratoInvalido, match="dois conteúdos"):
         precos.juntar([[registro(1), registro(1, precoUnitario=6.0, dataHoraAtualizacaoItem=atualizacao)]])
+
+
+def _versao(hora, preco):
+    return registro(1, precoUnitario=preco, dataHoraAtualizacaoItem=hora)
+
+
+def test_instante_em_utc_decide_em_todas_as_ordens():
+    nova = _versao("2026-10-01T10:00:00-03:00", 10.0)
+    outras = [_versao("2026-10-01T12:00:00Z", 12.0), _versao("2026-10-02T01:00:00+14:00", 11.0)]
+    for ordem in permutations([nova, *outras]):
+        assert precos.juntar([[r] for r in ordem]) == {
+            "registros": {1: nova}, "linhas": 3, "repetidas": 0, "substituidas": 2}
+
+
+@pytest.mark.parametrize("mais_nova", [True, False])
+def test_equivalentes_contam_como_repeticao_em_qualquer_ordem(mais_nova):
+    a = _versao("2026-10-01T10:00:00.1-03:00", 10.0)
+    b = _versao("2026-10-01T13:00:00.100000000Z", 10.0)
+    c = _versao("2026-10-01T13:00:00.100000001+00:00" if mais_nova else "2026-10-01T12:59:59Z", 11.0)
+    for ordem in permutations([a, b, c]):
+        assert precos.juntar([ordem]) == {
+            "registros": {1: c if mais_nova else a}, "linhas": 3, "repetidas": 1, "substituidas": 1}
+
+
+def test_mesmo_instante_com_conflito_antigo_tambem_para_em_todas_as_ordens():
+    serie = [_versao("2026-10-01T13:00:00+00:00", 10.0), _versao("2026-10-01T10:00:00-03:00", 15.0),
+             _versao("2026-10-01T14:00:00Z", 20.0)]
+    for ordem in permutations(serie):
+        with pytest.raises(precos.ContratoInvalido, match="mesmo instante"):
+            precos.juntar([ordem[:2], ordem[2:]])
+
+
+@pytest.mark.parametrize("hora", ["2026-02-30T10:00:00Z", "2026-10-01T25:00", "2026-10-01", "2026-10-01T10:00:00+03:60",
+                                  "2026-10-01T10:00:00lixo", "0001-01-01T00:00:00+12:00", "", 123, False])
+def test_atualizacao_invalida_recusada_mesmo_sem_repeticao(hora):
+    with pytest.raises(precos.ContratoInvalido, match="dataHoraAtualizacaoItem"):
+        precos.juntar([[_versao(hora, 10.0)]])
+
+
+def test_sem_fuso_nao_depende_do_relogio_da_maquina():
+    a = _versao("2026-10-01T10:00:00", 10.0)
+    b = _versao("2026-10-01T11:00:00Z", 20.0)
+    for ordem in permutations([a, b]):
+        with pytest.raises(precos.ContratoInvalido, match="horários comparáveis"):
+            precos.juntar([ordem])
+    b["dataHoraAtualizacaoItem"] = "2026-10-01 11:00:00"
+    assert precos.juntar([[a, b]])["registros"][1] == b
 
 
 @pytest.mark.parametrize("chave", [None, "1", 1.0, True])

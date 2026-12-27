@@ -30,7 +30,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime, timezone
 
 from investigacao import estatistica
 from investigacao.estatistica import MINIMO_PARA_REGRA
@@ -147,14 +147,39 @@ def normalizar(registro: dict) -> dict:
 
 # ---------- chave única ----------
 
-def juntar(lotes) -> dict:
-    """Junta lotes de registros pela chave `idItemCompra`, contando o que se repete.
+_CAMPO_ATUALIZACAO = "dataHoraAtualizacaoItem"
+_ATUALIZACAO = re.compile(
+    r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,](\d{1,9}))?)?)"
+    r"(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?", re.ASCII)
+Instante = tuple[datetime, int]
 
-    O mesmo registro em duas consultas conta uma vez. A mesma chave com outro conteúdo é uma versão
-    nova da fonte: fica a de `dataHoraAtualizacaoItem` mais recente. Sem essa data para desempatar,
-    o tratamento para.
+
+def _instante(registro: dict) -> Instante | None:
+    """Instante em UTC, ou hora local sem fuso. Preserva também frações menores que um microssegundo."""
+    texto = registro.get(_CAMPO_ATUALIZACAO)
+    if texto is None:
+        return None
+    partes = _ATUALIZACAO.fullmatch(texto) if isinstance(texto, str) else None
+    if partes:
+        try:
+            hora = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+            if hora.tzinfo is not None:
+                hora = hora.astimezone(timezone.utc)
+            return hora, int((partes[2] or "").ljust(9, "0")[6:])
+        except (ValueError, OverflowError):
+            pass
+    _recusar(registro, _CAMPO_ATUALIZACAO, "não é uma data e hora válida")
+
+
+def juntar(lotes) -> dict:
+    """Por chave, conserva a versão mais recente e conta cada outra versão uma vez.
+
+    Horários sem fuso só se comparam com outros sem fuso. Um conflito no mesmo instante,
+    mesmo numa versão antiga, interrompe a junção em qualquer ordem dos lotes.
     """
     registros: dict[int, dict] = {}
+    # Só as chaves com mais de uma versão precisam de histórico para detectar conflitos fora de ordem.
+    versoes: dict[int, dict[Instante, dict]] = {}
     linhas = repetidas = substituidas = 0
     for lote in lotes:
         for registro in lote:
@@ -162,20 +187,32 @@ def juntar(lotes) -> dict:
                 chave = chave_do_registro(registro)
             except ValueError as erro:
                 raise ContratoInvalido(str(erro)) from None
+            instante = _instante(registro)
             linhas += 1
             anterior = registros.get(chave)
             if anterior is None:
                 registros[chave] = registro
-            elif anterior == registro:
+                continue
+            if anterior == registro:
                 repetidas += 1
+                continue
+            ultimo = _instante(anterior)
+            if instante is None or ultimo is None or (instante[0].tzinfo is None) != (ultimo[0].tzinfo is None):
+                raise ContratoInvalido(f"Registro {chave}: dois conteúdos para a mesma chave, sem horários comparáveis")
+            historico = versoes.setdefault(chave, {ultimo: anterior})
+            mesmo = historico.get(instante)
+            if mesmo is not None:
+                if mesmo | {_CAMPO_ATUALIZACAO: registro[_CAMPO_ATUALIZACAO]} != registro:
+                    raise ContratoInvalido(f"Registro {chave}: dois conteúdos para a mesma chave no mesmo instante")
+                repetidas += 1
+                # Só a grafia varia. Mantenha uma das originais, sempre a mesma.
+                if registro[_CAMPO_ATUALIZACAO] >= mesmo[_CAMPO_ATUALIZACAO]:
+                    continue
             else:
-                novo, velho = (str(r.get("dataHoraAtualizacaoItem") or "") for r in (registro, anterior))
-                if novo == velho or not novo or not velho:
-                    raise ContratoInvalido(f"Registro {chave}: dois conteúdos para a mesma chave, sem data de "
-                                           "atualização que diga qual vale")
                 substituidas += 1
-                if novo > velho:
-                    registros[chave] = registro
+            historico[instante] = registro
+            if instante >= ultimo:
+                registros[chave] = registro
     return {"registros": registros, "linhas": linhas, "repetidas": repetidas, "substituidas": substituidas}
 
 
