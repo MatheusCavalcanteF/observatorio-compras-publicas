@@ -1577,7 +1577,8 @@ não informa quando o registro foi publicado, e por isso o atraso de publicaçã
 páginas dos materiais e nos arquivos.</li>
 <li><strong>Órgãos parecidos:</strong> as outras unidades compradoras da mesma esfera e da mesma UF que compraram o mesmo código na mesma
 unidade de fornecimento. São precisos {orgaos.MINIMO_DE_PARES} órgãos e {orgaos.MINIMO_DE_PRECOS_DOS_PARES} preços. Se não houver, valem os
-da mesma esfera no Brasil, com o mesmo mínimo. Se ainda faltar, a página diz “{orgaos.SEM_PARES}” e não compara.</li>
+da mesma esfera no Brasil, com o mesmo mínimo. Os órgãos no exterior (EX) podem consultar esse grupo nacional, mas seus preços não entram
+nos grupos de pares. Se ainda faltar, a página diz “{orgaos.SEM_PARES}” e não compara.</li>
 <li><strong>O próprio órgão fica fora dos pares</strong>, para não ser comparado consigo mesmo.</li>
 <li><strong>Quais preços entram:</strong> os que as estatísticas usam e em que a unidade não deixa dúvida. Ficam fora o registro sem unidade,
 o que tem a marca de unidade a conferir e a embalagem sem a capacidade. Na página do material, o preço com a marca continua nas contas,

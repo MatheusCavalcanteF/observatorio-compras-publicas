@@ -12,7 +12,7 @@ dos quartis dos preços de órgãos parecidos:
   MINIMO_DE_PRECOS_DOS_PARES preços ao todo, valem as da mesma esfera no Brasil. Se nem assim houver, não há comparação. O
   grupo usado vai junto de cada resultado;
 - a própria unidade nunca entra nos pares. Quem não informa a esfera não tem pares, e quem não informa a UF só tem os do
-  Brasil;
+  Brasil. Órgãos no exterior (EX) consultam o grupo nacional, mas não são pares de outros órgãos;
 - os quartis são dos preços, não dos órgãos: um par com mais compras pesa mais;
 - só entra o preço que as estatísticas usam (`precos.comparavel`, que já recusa a embalagem ambígua) e cuja unidade não deixa
   dúvida: informada e sem a marca `unidade_a_conferir`. É mais rígido que a página do material, em que o preço com a marca
@@ -134,7 +134,7 @@ def _ofertas(linhas: list[dict], lugar_de: dict[str, tuple], serie: Serie | None
     for linha in linhas:
         if linha["uasg"] is not None and comparavel(linha) and (valor := _valor(linha, serie)) is not None:
             esfera, uf = lugar_de[linha["uasg"]]
-            if not esfera:
+            if not esfera or uf == "EX":
                 continue
             chave = (linha["codigo"], linha["unidade"], esfera)
             oferta = (valor, linha["uasg"], linha["data"])

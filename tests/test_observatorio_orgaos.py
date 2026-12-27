@@ -179,6 +179,25 @@ def test_sem_o_minimo_na_uf_valem_os_da_mesma_esfera_no_brasil(tmp_path, na_uf, 
     assert do_orgao(rodada)["comparacoes"][0]["pares"]["grupo"] == grupo and f"{grupo}<small>" in html_do(rodada)
 
 
+def test_exterior_nao_completa_o_minimo_de_cinco_orgaos_no_brasil(tmp_path):
+    registros = compras(ORGAO, 1, VINTE) + pares_de(4, (10., 10., 10.))
+    registros += pares_de(1, (10., 10., 10.), 3000, 300000, estado="EX", municipio=None, codigoMunicipio=None)
+    rodada = publicar(tmp_path, carga(registros, A), cadastro())
+    feito = do_orgao(rodada)["comparacoes"][0]
+    assert (feito["pares"]["orgaos"], feito["pares"]["precos"], feito["razao"]) == (4, 12, None)
+    assert "sem pares suficientes<small>4 órgãos, 12 preços</small>" in html_do(rodada)
+    assert "órgãos no exterior (EX)" in (rodada.site / "metodologia.html").read_text(encoding="utf-8")
+
+
+def test_exterior_nao_e_uma_uf_e_o_orgao_conserva_suas_compras():
+    exterior = pares_de(6, VINTE, estado="EX", municipio=None, codigoMunicipio=None)
+    feito = comparacao(exterior, "200000")
+    assert (feito["registros"], feito["mediana"], feito["pares"]["grupo"]) == (20, 30., orgaos.SEM_PARES)
+    nacionais = pares_de(5, (10., 10.), 3000, 300000)
+    feito = comparacao(exterior + nacionais, "200000")
+    assert (feito["pares"]["grupo"], feito["pares"]["orgaos"], feito["razao"]) == (orgaos.NO_BRASIL, 5, 3.)
+
+
 def test_sem_pares_suficientes_nao_ha_mediana_nem_razao(tmp_path):
     registros = compras(ORGAO, 1, VINTE) + pares_de(4) + pares_de(30, primeira=3000, uasg=300000, esfera="M")
     feito = comparacao(registros)
