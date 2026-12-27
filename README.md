@@ -468,14 +468,21 @@ Com o arquivo pronto, some `--retiradas dados/retiradas.json` à geração e a `
   site e dos anexos, e um achado para a geração. Os pedidos por registro ficam fora dessa busca,
   porque o fornecedor pode aparecer em outras linhas.
 - Um arquivo com erro é recusado inteiro. A mensagem diz o número do pedido e o campo, nunca o
-  conteúdo. As medidas da geração mostram quantos registros pedidos não existem no acervo.
+  conteúdo. Se um registro pedido não está no acervo, a geração avisa no terminal, sem dizer qual.
 - `preparar-release` refaz o tratamento e recusa o site gerado com outros pedidos.
 
 Três cuidados:
 
-1. **Não apague pedidos já atendidos.** Eles valem enquanto estiverem no arquivo, e a coleta seguinte
-   traria o nome de volta. A versão guarda só um sim ou não de que houve pedidos, e quem parte dela
-   sem `--retiradas` é recusado.
+1. **Guarde todos os pedidos.** A primeira retirada cria `dados/historico-retiradas.json` na máquina
+   da geração. Ele guarda apenas raízes e números de registro. Antes de gerar o site ou preparar a
+   versão, todos os pedidos desse histórico precisam estar em `--retiradas`, inclusive sem
+   `--base-release`. Os acréscimos são guardados antes da geração. Se ela falhar, repita com a lista
+   completa. Não há revogação automática. Mantenha uma cópia privada dos dois arquivos fora das
+   pastas de saída e restaure ambos ao mudar de máquina. Uma versão pública só informa se houve
+   pedidos e não permite reconstruir a lista. Se faltar o histórico, recupere a cópia privada ou,
+   após conferir o arquivo completo com o controle original, refaça o histórico local com
+   `python -c "from pathlib import Path; from observatorio import retiradas as r; r.conferir(r.carregar(Path('dados/retiradas.json')))"`.
+   Se o arquivo estiver corrompido, preserve-o em separado antes da recuperação.
 2. **Apague as versões antigas** em que o nome aparece. O site novo substitui o anterior, mas os
    anexos já publicados continuam no ar até alguém removê-los.
 3. **O fluxo do GitHub ainda não recebe esse arquivo.** Ele recusa uma versão anterior feita com

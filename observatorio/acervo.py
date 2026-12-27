@@ -43,7 +43,7 @@ import pyarrow.parquet as pq
 from investigacao import privacidade as p
 from observatorio import exportar, novidades, precos
 from observatorio.fornecedores import CadastroDoMes, basicos_com_nome, mascarar_mantidas, reclassificar
-from observatorio.retiradas import Retiradas
+from observatorio.retiradas import Retiradas, RetiradasInvalidas, conferir as conferir_historico
 
 VERSAO = 1
 COMPLEMENTO = "acervo-complemento.parquet"
@@ -193,11 +193,12 @@ def ler(pasta: Path, parquets: list[str], classes: dict, conciliacao: dict, sha2
 
 # ---------- junção ----------
 
-def conferir_retiradas(anterior: exportar.Anterior, retiradas: Retiradas) -> None:
-    """A versão feita com pedidos de retirada só serve de base para uma rodada que também os traz."""
-    if anterior.com_retiradas and not retiradas.pedidos:
-        raise AcumuloInvalido("A versão anterior foi feita com pedidos de retirada, e esta rodada não trouxe nenhum. Rode com "
-                              "--retiradas e o arquivo completo: sem ele, os nomes retirados voltariam")
+def conferir_retiradas(anterior: exportar.Anterior | None, retiradas: Retiradas) -> None:
+    """A lista precisa incluir todas as retiradas, inclusive numa geração sem versão anterior."""
+    try:
+        conferir_historico(retiradas, obrigatorio=bool(anterior and anterior.com_retiradas))
+    except RetiradasInvalidas as erro:
+        raise AcumuloInvalido(str(erro)) from None
 
 
 def _mantidas(anterior: exportar.Anterior, pedidas: frozenset[int]) -> list[dict]:

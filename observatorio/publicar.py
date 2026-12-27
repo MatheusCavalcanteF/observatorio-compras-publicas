@@ -48,7 +48,7 @@ from dataclasses import asdict, dataclass
 from types import ModuleType
 
 from investigacao.coleta import carregar_catalogo
-from observatorio import cnpj, coletar, gerar, ipca, novidades, referencias, site
+from observatorio import cnpj, coletar, gerar, ipca, novidades, referencias, retiradas, site
 
 COLETA = coletar.RAIZ / "dados" / "coleta_workflow"
 IPCA = coletar.RAIZ / "dados" / "ipca_workflow.json"
@@ -228,6 +228,11 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if passo in ("ipca", "anp", "coletar") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
         print("A versão anterior foi feita com pedidos de retirada, e o arquivo deles não existe aqui. Rode a coleta e a geração na "
               "máquina que o tem, com --retiradas", file=sys.stderr)
+        return coletar.SAIDA_ERRO
+    try:
+        retiradas.conferir(retiradas.NENHUMA)
+    except retiradas.RetiradasInvalidas as erro:
+        print(str(erro), file=sys.stderr)
         return coletar.SAIDA_ERRO
     da_vez = comandos(parametros)[passo]
     if not da_vez:

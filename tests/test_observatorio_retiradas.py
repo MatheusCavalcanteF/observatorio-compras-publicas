@@ -59,7 +59,7 @@ def tudo(tmp_path_factory):
     return publicar(tmp_path_factory.mktemp("tudo"), carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B), cadastro())
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="function")
 def so_a_com_retirada(tmp_path_factory):
     return publicar(tmp_path_factory.mktemp("ar"), carga(REGISTROS_DE_A, A), cadastro(), pedidos=de_cnpj("33444555"))
 
@@ -87,7 +87,7 @@ def test_arquivo_sem_pedido_nao_tira_nada(tmp_path):
 
 def test_conteudo_nao_aparece_quando_o_objeto_vai_para_um_log(tmp_path):
     lidas = retiradas.carregar(arquivo(tmp_path, {"protocolo": PROTOCOLO, "cnpjs": [DISTRIBUIDORA], "registros": [987654]}))
-    assert repr(lidas) == "Retiradas(pedidos=1)"
+    assert repr(lidas) == "Retiradas()"
     assert not hasattr(lidas, "protocolo")
 
 
@@ -400,8 +400,10 @@ def _tratados(pedidos: Retiradas) -> exportar.Tratados:
     (de_registro(1), de_registro(2), coletar.ReleaseInvalido),
 ], ids=["cnpj-faltou-na-geracao", "cnpj-faltou-nos-anexos", "outro-cnpj", "registro-faltou-na-geracao", "registro-faltou-nos-anexos",
         "outro-registro"])
-def test_release_exige_as_retiradas_da_geracao(tmp_path, na_geracao, nos_anexos, erro):
+def test_release_exige_as_retiradas_da_geracao(tmp_path, na_geracao, nos_anexos, erro, monkeypatch):
     gerar.gerar(carga(REGISTROS_DE_A, A), cadastro(), tmp_path / "site", pedidos=na_geracao)
+    # Simula outra máquina sem o histórico da geração para exercitar também a conferência do conteúdo.
+    monkeypatch.setattr(retiradas, "HISTORICO", tmp_path / "outra" / "historico.json")
     with pytest.raises(erro) as parada:
         coletar.preparar_release(tmp_path / "site", tmp_path / "anexos", _tratados(nos_anexos))
     assert nada_do_arquivo_em(str(parada.value)) and not (tmp_path / "anexos").exists()
@@ -421,10 +423,24 @@ def test_comandos_de_ponta_a_ponta_nao_mostram_nada_do_arquivo(tmp_path, capsys,
     assert coletar.main([*preparar, *com]) == 0
     assert coletar.main(["verificar-release", str(tmp_path / "s" / "anexos")]) == 0
     saida = capsys.readouterr()
+    assert "retiradas" not in saida.out and "retiradas" not in ler(tmp_path / "s" / "site-medidas.json")
     assert nada_do_arquivo_em(recusa.out + recusa.err + saida.out + saida.err)
     # O site, os anexos e as medidas: nem o pedido, nem quem pediu.
     assert segredos_em(tmp_path / "s", (*DA_DISTRIBUIDORA, PROTOCOLO, MOTIVO, "segredo.json")) == []
     assert linhas_de(tmp_path / "s" / "anexos")[31]["fornecedor_nome"] is None
+
+
+@pytest.mark.parametrize("registros,avisa", [([31], False), ([31, 987654], True)])
+def test_registro_que_nao_esta_no_acervo_vira_aviso_sem_numero(tmp_path, capsys, monkeypatch, registros, avisa):
+    """Um número digitado errado não tira nome de ninguém, e quem atende o pedido precisa saber."""
+    monkeypatch.setattr(fornecedores, "cadastro_local", lambda *_: cadastro())
+    rodar(tmp_path / "coleta", Fonte(), classes=[A, B])
+    pedidos = arquivo(tmp_path, {"registros": registros})
+    capsys.readouterr()
+    assert gerar.main(["--coleta", str(tmp_path / "coleta"), "--retiradas", str(pedidos), "--saida", str(tmp_path / "s" / "site")]) == 0
+    saida = capsys.readouterr()
+    assert ("não está neste acervo" in saida.err) is avisa
+    assert "987654" not in saida.out + saida.err
 
 
 @pytest.mark.parametrize("comando", ["gerar", "preparar-release"])
@@ -448,3 +464,99 @@ def test_metodologia_diz_que_ha_nome_retirado_sem_dizer_se_houve_pedido(so_a, so
     """O texto é o mesmo com e sem pedidos."""
     textos = [" ".join((rodada.site / "metodologia.html").read_text(encoding="utf-8").split()) for rodada in (so_a, so_a_com_retirada)]
     assert "ou o nome saiu a pedido" in textos[0] and textos[0] == textos[1]
+
+
+# ---------- continuidade entre gerações ----------
+
+@pytest.mark.parametrize("base", [False, True])
+@pytest.mark.parametrize("caso", ["ausente", "vazio", "outro", "parcial"])
+def test_pedido_omitido_para_todas_as_entradas(tmp_path, historico_privado, monkeypatch, capsys, base, caso):
+    completa = retiradas.carregar(arquivo(tmp_path, {"cnpjs": [DISTRIBUIDORA], "registros": [31, 999]}))
+    carga_a = carga(REGISTROS_DE_A, A)
+    desatualizado = gerar.tratar(carga_a, cadastro())
+    primeira = publicar(tmp_path / "primeira", carga_a, cadastro(), pedidos=completa)
+    copia = historico_privado.read_bytes()
+    site_antes = dados(primeira.site)
+    anterior = coletar.carregar_base(primeira.anexos) if base else None
+    opcoes = ["--base-release", str(primeira.anexos)] if base else []
+    pedidos = NENHUMA
+    if caso != "ausente":
+        lista = {"vazio": [], "outro": [{"cnpjs": [INDUSTRIA]}],
+                 "parcial": [{"cnpjs": [DISTRIBUIDORA], "registros": [31]}]}[caso]
+        caminho = arquivo(tmp_path, *lista)
+        opcoes.extend(["--retiradas", str(caminho)])
+        pedidos = retiradas.carregar(caminho)
+    monkeypatch.setattr(gerar, "carga_do_cache", lambda: pytest.fail("leu a carga"))
+    monkeypatch.setattr(exportar, "tratar", lambda *_: pytest.fail("começou a tratar"))
+    destino = tmp_path / "versao"
+    for chamada in (
+        lambda: gerar.entrada(base=primeira.anexos if base else None, pedidos=pedidos),
+        lambda: gerar.tratar(carga_a, cadastro(), anterior, pedidos),
+        lambda: gerar.gerar(carga_a, cadastro(), primeira.site, anterior=anterior, pedidos=pedidos),
+        lambda: gerar.main(["--saida", str(primeira.site), *opcoes]),
+        lambda: coletar.preparar_release(primeira.site, destino, desatualizado),
+    ):
+        with pytest.raises(acervo.AcumuloInvalido, match="Falta pedido") as erro:
+            chamada()
+        assert nada_do_arquivo_em(str(erro.value)) and "999" not in str(erro.value)
+    assert coletar.main(["preparar-release", "--site", str(primeira.site), "--destino", str(destino), *opcoes]) == coletar.SAIDA_ERRO
+    assert "Falta pedido" in capsys.readouterr().err
+    assert historico_privado.read_bytes() == copia and dados(primeira.site) == site_antes and not destino.exists()
+
+
+def test_pedidos_cumulativos_nao_alteram_precos(tmp_path, historico_privado, so_a):
+    controle = publicar(tmp_path / "controle", carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B), cadastro(), so_a.anexos)
+    primeira = publicar(tmp_path / "primeira", carga(REGISTROS_DE_A, A), cadastro(),
+                        pedidos=retiradas.carregar(arquivo(tmp_path, {"cnpjs": [DISTRIBUIDORA], "protocolo": PROTOCOLO})))
+    ambos = retiradas.carregar(arquivo(tmp_path, {"cnpjs": [DISTRIBUIDORA[:8]]}, {"registros": [31]}))
+    segunda = publicar(tmp_path / "segunda", carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B), cadastro(), primeira.anexos, ambos)
+    assert segredos_em(tmp_path / "segunda", DA_DISTRIBUIDORA) == []
+    assert ler(historico_privado) == {"versao": 1, "raizes": [DISTRIBUIDORA[:8]], "registros": [31]}
+    assert repr(ambos) == "Retiradas()"
+    # A referência da versão anterior difere, pois uma delas já ocultava o nome.
+    antes, depois = (ler(r.site / "dados/conciliacao.json") for r in (controle, segunda))
+    assert antes["fechou"] and depois["fechou"]
+    for campo in ("registros_gravados", "valor_gravado", "por_pdm"):
+        assert antes[campo] == depois[campo]
+    for pdm in ("500", "600"):
+        assert grupo_de(segunda, pdm)["resumo"] == grupo_de(controle, pdm)["resumo"]
+    with pytest.raises(acervo.AcumuloInvalido, match="Falta pedido"):
+        gerar.tratar(carga(REGISTROS_DE_A, A), cadastro(), pedidos=de_cnpj(DISTRIBUIDORA[:8]))
+
+
+@pytest.mark.parametrize("danificado", [None, "{", "{}", '{"versao":2,"raizes":[],"registros":[1]}',
+                                         '{"versao":1,"raizes":[],"registros":[]}', '{"versao":1,"raizes":[],"registros":[true]}'])
+def test_sem_historico_confiavel_nao_refaz_da_lista_recebida(historico_privado, so_a_com_retirada, danificado):
+    anterior = coletar.carregar_base(so_a_com_retirada.anexos)
+    if danificado is None:
+        historico_privado.unlink()
+    else:
+        historico_privado.write_text(danificado, encoding="utf8")
+    with pytest.raises(acervo.AcumuloInvalido, match="Restaure"):
+        gerar.tratar(carga(REGISTROS_DE_B, B), cadastro(), anterior, de_registro(31))
+    assert (historico_privado.read_text(encoding="utf8") if historico_privado.exists() else None) == danificado
+
+
+def test_falha_na_geracao_nao_esquece_pedido(tmp_path, monkeypatch, historico_privado):
+    def falhar(*args, **kwargs):
+        raise RuntimeError("interrupção")
+    monkeypatch.setattr(site, "gerar_site", falhar)
+    saida = tmp_path / "site"
+    with pytest.raises(RuntimeError, match="interrupção"):
+        gerar.gerar(carga(REGISTROS_DE_A, A), cadastro(), saida, pedidos=de_registro(31))
+    assert not saida.exists() and historico_privado.exists()
+    with pytest.raises(acervo.AcumuloInvalido, match="Falta pedido"):
+        gerar.entrada()
+
+
+def test_falha_na_gravacao_preserva_historico(historico_privado, monkeypatch):
+    retiradas.conferir(de_registro(31))
+    original = historico_privado.read_bytes()
+
+    def falhar(*args):
+        raise OSError("falha de escrita")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(RetiradasInvalidas, match="guardar o histórico"):
+        retiradas.conferir(de_registro(31, 32))
+    assert historico_privado.read_bytes() == original
+    assert not list(historico_privado.parent.glob("tmp*"))

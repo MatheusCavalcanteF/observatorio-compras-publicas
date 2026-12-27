@@ -482,3 +482,12 @@ def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):
     ambiente = {**ENSAIO, "CLASSES": "7510", "TETO_REQUISICOES": "1", "SEM_CADASTRO": "true"}
     assert publicar.main(["coletar"], ambiente) == coletar.SAIDA_RETOMAVEL
     assert "teto" in capsys.readouterr().err.lower()
+
+
+def test_historico_local_para_antes_da_rede_mesmo_sem_base(runner, capsys):
+    from observatorio import retiradas
+    retiradas.conferir(retiradas.Retiradas(registros=frozenset({31}), pedidos=1))
+    for passo in ("ipca", "anp", "coletar"):
+        assert publicar.main([passo], {**ENSAIO, "CLASSES": "7510"}) == coletar.SAIDA_ERRO
+        assert "Falta pedido" in capsys.readouterr().err
+    assert runner.compras.pedidos == runner.anp.pedidos == runner.ibge.pedidos == []

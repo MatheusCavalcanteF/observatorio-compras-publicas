@@ -597,6 +597,7 @@ def preparar_release(pasta_site: Path, destino: Path, tratados: exportar.Tratado
     depois de o SHA-256 bater com o manifesto, de a varredura não achar nada, de os Parquet serem os de
     `tratados` e de `verificar_release` aprovar.
     """
+    acervo.conferir_retiradas(tratados.anterior, tratados.retiradas)
     pasta_site, destino = Path(pasta_site), Path(destino)
     if destino.exists() and (not destino.is_dir() or any(destino.iterdir())):
         raise ReleaseInvalido("O destino precisa ser uma pasta nova ou vazia")

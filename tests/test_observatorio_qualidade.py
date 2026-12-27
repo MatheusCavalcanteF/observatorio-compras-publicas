@@ -247,15 +247,17 @@ def test_idade_da_classe_mantida_usa_a_data_da_coleta_dela(tmp_path):
     assert (feito["geral"]["idade"]["da_mais_recente"], feito["geral"]["idade"]["da_mais_antiga"]) == (5, 10)
 
 
-def test_pedido_de_retirada_nao_muda_o_indicador(tmp_path, tudo):
+def test_pedido_de_retirada_nao_muda_o_indicador(tmp_path, tudo, historico_privado):
     """O pedido tira o fornecedor. Da marca do registro retirado só muda quem a omite: ela continua contada como publicada."""
     da_carga = carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B)
     por_cnpj = publicar(tmp_path / "c", da_carga, cadastro(), pedidos=Retiradas(raizes=frozenset({"33444555"}), pedidos=1))
     assert ler(por_cnpj) == ler(tudo)
+    historico_privado.unlink()  # ensaios independentes sobre a mesma carga original
     por_registro = publicar(tmp_path / "r", da_carga, cadastro(), pedidos=Retiradas(registros=frozenset({1, 2}), pedidos=1))
     antes, depois = ler(tudo)["geral"], ler(por_registro)["geral"]
     assert depois["campos"]["marca"] == {**antes["campos"]["marca"], "omitidas": antes["campos"]["marca"]["omitidas"] + 2}
     assert {nome: depois[nome] for nome in ("criterio", "unidade", "idade")} == {nome: antes[nome] for nome in ("criterio", "unidade", "idade")}
+    historico_privado.unlink()
     base = publicar(tmp_path / "1", carga(REGISTROS_DE_A, A), cadastro())
     segunda = publicar(tmp_path / "2", carga(REGISTROS_DE_B, B), cadastro(), base.anexos, Retiradas(raizes=frozenset({"33444555"}), pedidos=1))
     assert ler(segunda)["geral"] == antes

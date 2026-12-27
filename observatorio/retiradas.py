@@ -22,10 +22,9 @@ O fornecedor retirado entra na classe "sem confirmação de pessoa jurídica". U
 quem fez o pedido; nesta ele se mistura com quem está nela por outro motivo, e a metodologia avisa que ela inclui
 nomes que saíram a pedido. Quem já estava sem nome continua na classe em que estava, pela mesma razão.
 
-Cada pedido vale enquanto estiver no arquivo, então nenhum deve ser apagado dele: a coleta seguinte traz o nome de
-novo. A versão publicada guarda só um sim ou não de que foi feita com pedidos, e a rodada que parte dela não roda
-sem o arquivo (`acervo.py`). Nenhum resumo criptográfico é publicado: as raízes de CNPJ são poucas, e daria para
-descobrir qual é testando todas.
+O histórico privado em dados/historico-retiradas.json guarda só raízes e números de registro. Toda rodada
+precisa incluir o conjunto anterior, mesmo sem versão de base. O histórico é atualizado antes de gerar a saída.
+Se uma geração falhar, os pedidos continuam valendo. A versão pública guarda só se houve pedidos.
 
 As mensagens de erro dizem o número do pedido e o campo, nunca o conteúdo nem o nome do arquivo.
 """
@@ -33,6 +32,7 @@ from __future__ import annotations
 
 import json
 import re
+from tempfile import NamedTemporaryFile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -41,6 +41,7 @@ from investigacao.comum import PASTA_DADOS
 from investigacao.documento import cnpj_valido, normalizar_documento
 
 VERSAO = 1
+HISTORICO = PASTA_DADOS / "historico-retiradas.json"
 CAMPOS_DE_CONTROLE = ("protocolo", "data", "motivo")
 CAMPOS = frozenset({"cnpjs", "registros", *CAMPOS_DE_CONTROLE})
 
@@ -56,7 +57,14 @@ class Retiradas:
     """O que os pedidos tiram, já conferido. O conteúdo não aparece no `repr`, para não ir parar num log."""
     raizes: frozenset[str] = field(default=frozenset(), repr=False)
     registros: frozenset[int] = field(default=frozenset(), repr=False)
-    pedidos: int = 0
+    pedidos: int = field(default=0, repr=False)
+
+    def __post_init__(self):
+        if self.raizes or self.registros:
+            object.__setattr__(self, "raizes", frozenset(_raiz(r, "cnpjs") for r in self.raizes))
+            object.__setattr__(self, "registros", frozenset(_registro(n, "registros") for n in self.registros))
+            if not self.pedidos:
+                raise RetiradasInvalidas("Informe os pedidos completos de retirada.")
 
 
 NENHUMA = Retiradas()
@@ -137,3 +145,46 @@ def carregar(caminho: Path) -> Retiradas:
         raizes |= {_raiz(valor, f"{onde}, item {j} de cnpjs") for j, valor in enumerate(cnpjs, 1)}
         registros |= {_registro(valor, f"{onde}, item {j} de registros") for j, valor in enumerate(linhas, 1)}
     return Retiradas(frozenset(raizes), frozenset(registros), len(conteudo["pedidos"]))
+
+
+def _historico(obrigatorio: bool) -> tuple[frozenset[str], frozenset[int]]:
+    """Ausência só é normal antes da primeira retirada. Um histórico vazio nunca é válido."""
+    try:
+        dados = json.loads(HISTORICO.read_text(encoding="utf-8"), object_pairs_hook=_sem_chave_repetida)
+        if (not isinstance(dados, dict) or set(dados) != {"versao", "raizes", "registros"}
+                or type(dados["versao"]) is not int or dados["versao"] != VERSAO
+                or not isinstance(dados["raizes"], list) or not isinstance(dados["registros"], list)
+                or not (dados["raizes"] or dados["registros"])
+                or any(not isinstance(r, str) or not _RAIZ.fullmatch(r) for r in dados["raizes"])
+                or any(type(n) is not int or n < 0 for n in dados["registros"])):
+            raise ValueError
+        return frozenset(dados["raizes"]), frozenset(dados["registros"])
+    except FileNotFoundError:
+        if not obrigatorio:
+            return frozenset(), frozenset()
+    except (OSError, ValueError, RecursionError):
+        pass
+    raise RetiradasInvalidas("Histórico privado ausente ou inválido. Restaure a cópia privada ou refaça o histórico "
+                             "com o arquivo completo de --retiradas conforme o README.") from None
+
+
+def conferir(pedidos: Retiradas, obrigatorio: bool = False) -> None:
+    """Só aceita acréscimos. A troca atômica precede qualquer saída, mesmo se o tratamento depois falhar."""
+    raizes, registros = _historico(obrigatorio)
+    if not (raizes <= pedidos.raizes and registros <= pedidos.registros):
+        raise RetiradasInvalidas("Falta pedido já atendido. Use --retiradas com o arquivo completo.")
+    if raizes == pedidos.raizes and registros == pedidos.registros:
+        return
+    dados = {"versao": VERSAO, "raizes": sorted(pedidos.raizes), "registros": sorted(pedidos.registros)}
+    try:
+        HISTORICO.parent.mkdir(parents=True, exist_ok=True)
+        arquivo = NamedTemporaryFile(dir=HISTORICO.parent, mode="w", encoding="utf-8", delete=False)
+        temporario = Path(arquivo.name)
+        try:
+            with arquivo:
+                json.dump(dados, arquivo)
+            temporario.replace(HISTORICO)
+        finally:
+            temporario.unlink(missing_ok=True)
+    except OSError:
+        raise RetiradasInvalidas("Não foi possível guardar o histórico privado de retiradas.") from None

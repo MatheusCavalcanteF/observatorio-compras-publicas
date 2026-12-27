@@ -79,14 +79,13 @@ def entrada(coleta: Path | None = None, sem_cadastro: bool = False, cnpj: Path |
 
     A carga vem do cache da investigação ou de uma pasta de coleta. O cadastro vem dos intermediários da
     investigação, de uma pasta mensal de `cnpj.py` ou de lugar nenhum, com todos mascarados. A versão anterior é
-    a primeira a ser conferida: se ela não serve, ou se foi feita com pedidos de retirada e `pedidos` está vazio,
+    a primeira a ser conferida: se ela não serve, ou se faltar algum pedido de retirada,
     nada mais é lido.
     """
     if cnpj and sem_cadastro:
         raise coletar.PedidoInvalido("--cnpj e --sem-cadastro não podem ser usados juntos: um pede o cruzamento, o outro o dispensa")
     anterior = coletar.carregar_base(base) if base else None
-    if anterior:
-        acervo.conferir_retiradas(anterior, pedidos)
+    acervo.conferir_retiradas(anterior, pedidos)
     carga = coletar.carregar_carga(coleta) if coleta else carga_do_cache()
     if sem_cadastro:
         return carga, fornecedores.SEM_CADASTRO, anterior
@@ -100,6 +99,7 @@ def entrada(coleta: Path | None = None, sem_cadastro: bool = False, cnpj: Path |
 def tratar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, anterior: exportar.Anterior | None = None,
            pedidos: Retiradas = NENHUMA) -> exportar.Tratados:
     """A carga tratada, somada às classes mantidas da versão anterior, se houver uma, e com os pedidos de retirada atendidos."""
+    acervo.conferir_retiradas(anterior, pedidos)
     mantidos = acervo.basicos_mantidos(anterior, carga.classes) if anterior else frozenset()
     cadastro = cadastro.lendo_junto(mantidos | pedidos.raizes)
     tratados = exportar.tratar(carga, cadastro, pedidos)
@@ -221,6 +221,8 @@ def main(argumentos: list[str] | None = None) -> int:
     saida = opcoes.saida.resolve()
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior, pedidos,
                     serie, anp, url_base)
+    if medidas.pop("retiradas", {}).get("registros_fora_do_acervo"):  # as contagens não vão para o terminal nem para o arquivo
+        print("Aviso: há registro pedido em --retiradas que não está neste acervo. Confira os números no arquivo.", file=sys.stderr)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)
     saida.with_name(saida.name + "-medidas.json").write_text(texto + "\n", encoding="utf-8", newline="\n")
     print(texto)
