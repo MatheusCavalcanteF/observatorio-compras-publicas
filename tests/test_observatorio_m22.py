@@ -166,7 +166,7 @@ def test_codigo_sem_nenhum_registro():
 
 def linhas_de_material(variacoes) -> list[dict]:
     """Um grupo por variação pedida: doze preços 1 e doze do valor dela, cada um de uma compra. O primeiro tem quantidade 1."""
-    return [{"codigo": codigo, "unidade": "UN", "criterio": s.PRECO_UNITARIO, "preco": 1.0 if n < 12 else razao,
+    return [{"codigo": codigo, "unidade": "UN", "capacidade": 0.0, "criterio": s.PRECO_UNITARIO, "preco": 1.0 if n < 12 else razao,
              "quantidade": 1.0 if n == 0 else 2.0, "compra": str(n)} for codigo, razao in enumerate(variacoes) for n in range(24)]
 
 
@@ -265,7 +265,7 @@ def respostas_do_ibge() -> dict:
 
 
 def compra_de_cimento(data, **campos) -> dict:
-    return {"classe": 5610, "codigo": 1, "nome_do_pdm": "CIMENTO", "unidade": "SC 50 KG", "data": data, "criterio": s.PRECO_UNITARIO, "preco": 30.0,
+    return {"classe": 5610, "codigo": 1, "nome_do_pdm": "CIMENTO", "unidade": "SC 50 KG", "capacidade": 50.0, "data": data, "criterio": s.PRECO_UNITARIO, "preco": 30.0,
             **campos}
 
 

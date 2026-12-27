@@ -1409,7 +1409,7 @@ dinheiro de {referencia}, o último mês da série.</p>
 registro original. A conferência também é feita só com ele.</li>
 <li><strong>Compra recente pode ficar sem correção.</strong> O IBGE divulga o índice de um mês no começo do mês seguinte. Até lá, a compra tem só o
 valor da época, e nenhuma inflação é estimada. A compra sem data também não tem correção, nem o registro que fica fora das estatísticas,
-porque o campo dele pode não ser um preço. Nesta carga,
+porque o campo dele pode não ser um preço unitário ou a embalagem não diz quanto cabe nela. Nesta carga,
 {f"{inteiro(ipca['precos_corrigidos'])} preços foram corrigidos e {inteiro(sum(ipca['sem_correcao'].values()))} não: {fora}" if fora else f"os {inteiro(ipca['precos_corrigidos'])} preços usados nas contas foram corrigidos"}.</li>
 <li><strong>Valor atípico e unidade a conferir</strong> continuam calculados com o valor da época.</li>
 <li><strong>Nos gráficos por mês</strong>, a linha azul e a área clara são corrigidas, e a linha cinza é a mediana da época.</li>
@@ -1491,6 +1491,10 @@ e caixa ficam em grupos separados, e nenhum valor é convertido de uma unidade p
 <p>Só entram na mediana, nos quartis, nos gráficos e na lista de fornecedores os registros com critério de julgamento confirmado
 como preço unitário e com preço acima de zero. Nas compras por maior desconto, o campo de preço pode trazer um valor que não é
 unitário. Em outras, a fonte não confirma o critério. Esses registros continuam na lista de compras, com um selo, e no CSV.</p>
+<p>Também fica fora o preço da embalagem que não diz quanto cabe nela, porque um saco de 1 kg e um de 50 kg cairiam na mesma mediana. São dois
+casos: a unidade traz uma medida sem a capacidade, como “EMB KG”, ou a capacidade sem a medida, como “CX 50”. Nenhuma capacidade é
+suposta. O registro continua na lista de compras, no CSV e nos totais, e a página diz quantos são. A venda por “KG” ou “UN” não é um
+desses casos.</p>
 <p>A mediana é o valor do meio: metade dos preços fica abaixo dela e metade acima. Entre o primeiro e o terceiro quartil fica a
 metade central dos preços. Os quartis só aparecem com {MINIMO_PARA_QUARTIS} preços ou mais.</p>
 
@@ -1554,7 +1558,8 @@ material, os mais recentes. A página mostra as {COMPRAS_RECENTES} compras mais 
 que é uma forma de compra e não uma falha, ou têm o critério vazio ou não confirmado.</li>
 <li><strong>Unidade utilizável:</strong> registros com unidade informada e sem a marca de unidade a conferir. Um registro sem unidade
 conta só nesse grupo, mesmo que tenha a marca. Onde a marca não é calculada,
-por falta de preços no grupo ou pelo critério, a unidade informada conta como utilizável, e a página diz quantos são.</li>
+por falta de preços no grupo, pelo critério ou pela embalagem sem a capacidade ou sem a medida, a unidade informada conta como utilizável,
+e a página diz quantos são.</li>
 <li><strong>Campo preenchido:</strong> data da compra, UF, município, unidade, capacidade e marca. A fonte sempre traz um número na
 capacidade, e zero é o normal na venda por quilo ou por unidade. Por isso ela só conta na embalagem que vem com uma medida, e aí zero é
 falta.</li>
@@ -1598,8 +1603,8 @@ pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalment
 <li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
 estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
 iguais, e a tabela diz isso.</li>
-<li><strong>Quando a mediana de todos não aparece:</strong> se o registro não informa a unidade, ou se falta a capacidade da embalagem, não dá
-para dizer que a unidade é a mesma.</li>
+<li><strong>Quando a mediana de todos não aparece:</strong> se o registro não informa a unidade, não dá para dizer que ela é a mesma. Se falta a
+capacidade da embalagem ou a medida dela, nenhuma das duas medianas aparece, porque o preço fica fora das contas.</li>
 <li><strong>Uma mediana maior ou menor que a outra não diz por quê.</strong> Lote, entrega, prazo, data, marca e especificação mudam o preço. O
 site não calcula razão, posição nem nota de fornecedor.</li>
 <li><strong>Não há soma de valores.</strong> O preço vezes a quantidade não é somado por fornecedor, porque um engano de unidade num registro

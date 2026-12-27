@@ -597,7 +597,8 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
   identificador, e o número de fornecedores sai como desconhecido.
 - **O que a página compara.** A mediana do fornecedor e a de todos, no mesmo código e na mesma unidade. A de todos é a da página do
   material, com os preços do próprio fornecedor, para o mesmo número não aparecer diferente em dois lugares. Se ele é o único do
-  grupo, a tabela diz. Sem unidade ou sem a capacidade da embalagem, a de todos não aparece, como na comparação entre órgãos.
+  grupo, a tabela diz. Sem unidade, a de todos não aparece, como na comparação entre órgãos. Na embalagem sem a capacidade ou
+  sem a medida, não aparece nenhuma das duas, porque o preço fica fora das estatísticas.
 - **O que a página não faz.** Não há razão entre as medianas, posição, nota nem soma de preço vezes quantidade: um engano de unidade num
   registro só mudaria o total. As listas seguem o alfabeto. Sanções e concentração ficam fora até as decisões pendentes da seção
   seguinte.
@@ -858,7 +859,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | `codigo`, `pdm`, `classe` | catálogo de materiais | Informados pelo órgão. Código inferido, quando existir, fica em coluna separada |
 | `data` | `dataCompra` | |
 | `preco`, `quantidade` | `precoUnitario`, `quantidade` | |
-| `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam |
+| `unidade` | sigla, capacidade e medida | Preços de unidades diferentes nunca se misturam. A embalagem com medida e sem capacidade ("EMB KG"), ou com capacidade e sem medida ("CX 50"), fica fora das estatísticas |
 | `uf`, `municipio`, `uasg`, `orgao`, `esfera`, `poder` | registro e cadastro de unidades | |
 | `marca` | `marca` | Texto livre, sempre escapado |
 | `unidade_a_conferir` | verificação de unidade | Marca do preço que parece de embalagem ou de lote. O preço continua nas estatísticas |
@@ -1138,7 +1139,8 @@ publicada (`investigacao/m09_prova_de_conceito.py`).
   antes de decidir se confere cada item.
 - Preço que não é unitário, unidade com capacidade zerada e especificação diferente no mesmo
   código geram comparações enganosas. Por isso a separação por unidade, só o critério
-  confirmado como preço unitário nas estatísticas e a explicação da regra. A fonte também
+  confirmado como preço unitário e só a embalagem que diz quanto cabe nela nas
+  estatísticas, e a explicação da regra. A fonte também
   muda códigos: um valor de critério desconhecido interrompe a coleta.
 - A estimativa de volume tem faixa larga. A trava de tamanho na montagem do site evita uma
   publicação que estoure o limite.

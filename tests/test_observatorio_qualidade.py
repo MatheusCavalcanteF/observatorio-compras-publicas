@@ -102,7 +102,7 @@ def test_unidade_separa_quem_nao_tem_quem_esta_marcado_e_quem_a_regra_nao_avalio
 @pytest.mark.parametrize("sigla,capacidade,medida,preenchidos,de", [
     ("EMB", 5.0, "KG", 1, 1), ("EMB", 0.0, "KG", 0, 1), ("EMB", None, "KG", 0, 1),  # embalagem com medida: zero é falta
     ("KG", 0.0, None, 0, 0), ("UN", 0.0, None, 0, 0),                               # a unidade é a medida: zero é o normal
-    (None, 0.0, None, 0, 0)])
+    (None, 0.0, None, 0, 0), ("CX", 50.0, None, 0, 0)])                             # sem unidade; com a capacidade e sem a medida
 def test_capacidade_so_conta_na_embalagem_que_tem_medida(sigla, capacidade, medida, preenchidos, de):
     campo = calcular([registro(1, siglaUnidadeFornecimento=sigla, capacidadeUnidadeFornecimento=capacidade,
                                siglaUnidadeMedida=medida)])["geral"]["campos"]["capacidade"]

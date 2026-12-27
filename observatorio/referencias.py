@@ -774,7 +774,7 @@ def unidade_compativel(produto: str, unidade: str) -> bool:
 def comparar_grupo(codigo: int, unidade: str, linhas: list[dict], serie: SerieDaAnp) -> dict | None:
     """As compras de um código numa unidade contra a bomba do mesmo mês e da mesma UF. None quando o código não tem produto na ANP.
 
-    `linhas` são só as de preço unitário confirmado. O preço usado é o da compra, sem correção, porque o da ANP também é o da época.
+    `linhas` são só as que as estatísticas usam (`precos.comparavel`). O preço usado é o da compra, sem correção, porque o da ANP também é o da época.
     """
     produto = PRODUTO_DO_CODIGO.get(codigo)
     if produto is None or not linhas:

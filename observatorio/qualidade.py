@@ -6,7 +6,7 @@ versão anterior, e nenhum campo de fornecedor é lido.
 
 - `criterio`: quantos registros têm o critério de julgamento confirmado como preço unitário, quantos são por maior
   desconto e quantos a fonte não confirma. Maior desconto é uma forma de compra, não uma falha: o que ele diz é que o
-  preço não se compara. `nas_estatisticas` são os de preço unitário com preço acima de zero;
+  preço não se compara. `nas_estatisticas` são os que `precos.comparavel` aceita;
 - `unidade`: cada registro está em um de três grupos. Sem unidade; com a marca `unidade_a_conferir`; ou utilizável, que
   é o resto. A marca só é calculada em grupo com preços suficientes (`precos.py`), e `utilizavel_nao_avaliada` diz
   quantos dos utilizáveis ficaram fora da regra;
@@ -29,14 +29,13 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 
 from investigacao import estatistica
-from investigacao.m05_precos import MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, unidade_de
+from investigacao.m05_precos import MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO
 from investigacao.m09_prova_de_conceito import ESFERAS
 from observatorio import precos
 
 O_QUE_MEDE = ("Este indicador mede a qualidade dos dados publicados na fonte (preenchimento e usabilidade das unidades e critérios), "
               "nunca a conduta do órgão comprador.")
 MINIMO_DE_REGISTROS = 20  # com menos que isto, a unidade compradora não entra e a idade não tem quartis
-SEM_UNIDADE = unidade_de({})
 _BRASILIA = timezone(timedelta(hours=-3))  # fixo: não há horário de verão desde 2019
 CAMPOS = ("data", "uf", "municipio", "unidade", "capacidade", "marca")
 
@@ -50,18 +49,17 @@ def _contar(linhas: list[dict], condicao: Callable[[dict], bool]) -> int:
 
 
 def sem_unidade(linha: dict) -> bool:
-    return linha["unidade"] == SEM_UNIDADE
+    return linha["unidade"] == precos.SEM_UNIDADE
 
 
 def sem_capacidade(linha: dict) -> bool:
     """A embalagem vem com uma medida, mas a fonte não diz quanto cabe nela ("EMB KG")."""
-    return _embalagem_com_medida(linha) and not linha["capacidade"]
+    return precos.embalagem_ambigua(linha) == precos.SEM_CAPACIDADE
 
 
 def _embalagem_com_medida(linha: dict) -> bool:
-    """A unidade tem sigla e medida, como "EMB 5 KG" ou, sem a capacidade, "EMB KG". Vale porque as siglas da fonte não
-    têm espaço: a unidade tratada junta as partes com um."""
-    return " " in linha["unidade"] and not sem_unidade(linha)
+    """A unidade tem sigla e medida, como "EMB 5 KG" ou, sem a capacidade, "EMB KG". Em "CX 50", falta a medida."""
+    return " " in linha["unidade"] and not sem_unidade(linha) and precos.embalagem_ambigua(linha) != precos.SEM_MEDIDA
 
 
 def _marca_preenchida(linha: dict) -> bool:

@@ -9,6 +9,11 @@ Registro fora do contrato interrompe o tratamento com `ContratoInvalido`, e crit
 fora da lista conhecida, com `CriterioDesconhecido`. As mensagens trazem a chave do registro e o
 nome do campo, nunca o conteúdo.
 
+Embalagem ambígua (`embalagem_ambigua`) é a que não diz quanto cabe nela: vem com uma medida e sem a capacidade ("EMB KG") ou com
+a capacidade e sem a medida ("CX 50"). O preço dela fica fora de todas as estatísticas, e o registro continua na página, nos
+arquivos e nos totais. A sigla sozinha ("UN", "KG") não é ambígua, e "SEM UNIDADE" tem o próprio tratamento em `orgaos.py` e
+`perfil_fornecedor.py`.
+
 Duas marcas avisam que um preço talvez não se compare com os outros do grupo (mesmo código e mesma
 unidade). Nenhuma exclui o preço das estatísticas nem da tabela:
 
@@ -18,7 +23,7 @@ unidade). Nenhuma exclui o preço das estatísticas nem da tabela:
   capacidade cai perto da mediana, ou de um lote inteiro lançado com quantidade 1.
 
 As duas valem True ou False quando a regra se aplica e None quando não se aplica: critério que não
-é preço unitário, preço ausente ou zero, ou grupo com menos de MINIMO_PARA_REGRA preços.
+é preço unitário, preço ausente ou zero, embalagem ambígua, ou grupo com menos de MINIMO_PARA_REGRA preços.
 """
 from __future__ import annotations
 
@@ -47,6 +52,9 @@ VEZES_DO_LOTE = 10.0           # quantidade 1 e preço de pelo menos tantas veze
 PECA = "preço de peça da embalagem"
 LOTE = "preço de lote com quantidade 1"
 SEM_PRECO = "preço ausente ou zero"
+SEM_CAPACIDADE = "embalagem sem a capacidade informada"
+SEM_MEDIDA = "capacidade da embalagem sem a unidade de medida"
+SEM_UNIDADE = unidade_de({})
 
 _ITEM = re.compile(r"[0-9]{22}")
 _PDM = re.compile(r"[0-9]{1,10}")
@@ -112,6 +120,7 @@ def normalizar(registro: dict) -> dict:
         chave = chave_do_registro(registro)
     except ValueError as erro:
         raise ContratoInvalido(str(erro)) from None
+    capacidade = _numero(registro, "capacidadeUnidadeFornecimento")  # antes de `unidade_de`, que conta com um número
     item = registro.get("idCompraItem")
     if not isinstance(item, str) or not _ITEM.fullmatch(item):
         _recusar(registro, "idCompraItem", "não tem 22 dígitos")
@@ -132,7 +141,7 @@ def normalizar(registro: dict) -> dict:
         "nome_da_unidade_compradora": _texto(registro, "nomeUasg"), "nome_do_municipio": _texto(registro, "municipio"),
         "descricao": _texto(registro, "descricaoItem"), "nome_do_pdm": _texto(registro, "nomePdm"),
         "nome_da_classe": _texto(registro, "nomeClasse"),
-        "capacidade": _numero(registro, "capacidadeUnidadeFornecimento"),
+        "capacidade": capacidade,
     }
 
 
@@ -172,15 +181,35 @@ def juntar(lotes) -> dict:
 
 # ---------- marcas ----------
 
+def embalagem_ambigua(linha: dict) -> str | None:
+    """SEM_CAPACIDADE, SEM_MEDIDA ou None. É a única regra que diz isso; quem precisa dela chama esta função.
+
+    Lê o nome da unidade, porque a versão publicada não guarda a medida à parte. Vale porque as siglas da fonte não têm espaço:
+    a unidade completa tem dois ("EMB 5 KG"), e a sigla sozinha, nenhum.
+    """
+    if linha["unidade"] == SEM_UNIDADE:
+        return None
+    espacos, capacidade = linha["unidade"].count(" "), linha["capacidade"] or 0
+    if espacos and not capacidade:
+        return SEM_CAPACIDADE
+    return SEM_MEDIDA if capacidade > 1 and espacos < 2 else None
+
+
+def motivo_de_fora(linha: dict) -> str | None:
+    """Por que o preço não entra nas estatísticas: o critério, se não é preço unitário, a falta do preço ou a embalagem ambígua."""
+    if linha["criterio"] != PRECO_UNITARIO:
+        return linha["criterio"]
+    return embalagem_ambigua(linha) if estatistica.preco_valido(linha["preco"]) else SEM_PRECO
+
+
 def comparavel(linha: dict) -> bool:
-    """O preço entra nas estatísticas: critério confirmado como preço unitário e preço acima de zero."""
-    return linha["criterio"] == PRECO_UNITARIO and estatistica.preco_valido(linha["preco"])
+    """O preço entra nas estatísticas: critério de preço unitário, preço acima de zero e embalagem sem ambiguidade."""
+    return motivo_de_fora(linha) is None
 
 
 def fora_das_estatisticas(linhas: list[dict]) -> dict[str, int]:
-    """Quantos registros não entram nas estatísticas, por motivo: o critério, se não é preço unitário, ou a falta do preço."""
-    motivos = Counter(linha["criterio"] if linha["criterio"] != PRECO_UNITARIO else SEM_PRECO for linha in linhas if not comparavel(linha))
-    return dict(sorted(motivos.items()))
+    """Quantos registros não entram nas estatísticas, por motivo. Cada registro conta em um só."""
+    return dict(sorted(Counter(motivo for linha in linhas if (motivo := motivo_de_fora(linha))).items()))
 
 
 def por_grupo(linhas: list[dict]) -> dict[tuple[int, str], list[dict]]:

@@ -663,7 +663,7 @@ def test_a_fatia_de_verdade_nunca_sai_da_faixa():
 def test_grupo_com_quantidade_desconhecida_sai_da_conta_por_valor(quantidade):
     """Um visível com valor e 19 sem nome sem ele: sobraria só o visível, com fatia de 100%, e isso seria falso."""
     def grupo(codigo, dos_sem_nome):
-        return [{"registro": 100 * codigo + n, "codigo": codigo, "unidade": "UN", "criterio": precos.PRECO_UNITARIO, "preco": 10.0,
+        return [{"registro": 100 * codigo + n, "codigo": codigo, "unidade": "UN", "capacidade": 0.0, "criterio": precos.PRECO_UNITARIO, "preco": 10.0,
                  "quantidade": dos_sem_nome if n else 1.0, "fornecedor_classe": p.MEI if n else p.PESSOA_JURIDICA} for n in range(20)]
     linhas = [*grupo(1, quantidade), *grupo(2, 1.0)]
     dados = m21.medir_concentracao(linhas, {item["registro"]: item["registro"] for item in linhas})

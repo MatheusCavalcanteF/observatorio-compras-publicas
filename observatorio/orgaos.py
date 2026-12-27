@@ -14,9 +14,9 @@ dos quartis dos preços de órgãos parecidos:
 - a própria unidade nunca entra nos pares. Quem não informa a esfera não tem pares, e quem não informa a UF só tem os do
   Brasil;
 - os quartis são dos preços, não dos órgãos: um par com mais compras pesa mais;
-- só entra o preço que as estatísticas usam (`precos.comparavel`) e cuja unidade não deixa dúvida: informada, sem a marca
-  `unidade_a_conferir` e, na embalagem que vem com uma medida, com a capacidade. É mais rígido que a página do material, em
-  que o preço com a marca continua nas contas. Lá o grupo com a marca tem pelo menos 20 preços, e um deles quase não muda a
+- só entra o preço que as estatísticas usam (`precos.comparavel`, que já recusa a embalagem ambígua) e cuja unidade não deixa
+  dúvida: informada e sem a marca `unidade_a_conferir`. É mais rígido que a página do material, em que o preço com a marca
+  continua nas contas. Lá o grupo com a marca tem pelo menos 20 preços, e um deles quase não muda a
   mediana. Aqui o órgão muitas vezes tem um preço só, e a unidade errada viraria uma razão de dezenas de vezes;
 - o valor atípico continua na conta, como na página do material, e a quantidade vai anotada;
 - com a série do IPCA (`ipca.py`), os dois lados usam o preço corrigido, porque órgãos parecidos compram em anos diferentes. A
@@ -71,8 +71,7 @@ def codigo_valido(uasg) -> bool:
 
 def comparavel(linha: dict) -> bool:
     """O preço entra na comparação entre órgãos: está nas estatísticas, e a unidade dele não deixa dúvida."""
-    return precos.comparavel(linha) and linha["unidade_a_conferir"] is not True and not qualidade.sem_unidade(linha) \
-        and not qualidade.sem_capacidade(linha)
+    return precos.comparavel(linha) and linha["unidade_a_conferir"] is not True and not qualidade.sem_unidade(linha)
 
 
 def _valor(linha: dict, serie: Serie | None) -> float | None:
@@ -134,7 +133,8 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str
     """Um código numa unidade de fornecimento: os preços do órgão e os dos pares."""
     primeira, sem_duvida = linhas[0], [linha for linha in linhas if comparavel(linha)]
     usadas = [linha for linha in sem_duvida if _valor(linha, serie) is not None]
-    nas_estatisticas = sum(1 for linha in linhas if precos.comparavel(linha))
+    # A embalagem ambígua tem preço unitário: o que está em dúvida é a unidade.
+    sem_preco = sum(1 for linha in linhas if precos.motivo_de_fora(linha) not in (None, precos.SEM_CAPACIDADE, precos.SEM_MEDIDA))
     mediana = _mediana(_valor(linha, serie) for linha in usadas) if usadas else None
     pares = _pares(ofertas, (primeira["codigo"], primeira["unidade"], esfera), uasg, uf) if usadas else None
     razao, aviso = _razao(mediana, pares) if pares else (None, None)
@@ -146,7 +146,7 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, list[tuple]], uasg: str
         **({"mediana_da_epoca": round(_mediana(linha["preco"] for linha in usadas), 6) if usadas else None} if serie else {}),
         "periodo": _periodo(linha["data"] for linha in usadas),
         "valores_atipicos": sum(1 for linha in usadas if linha["valor_atipico"]),
-        "fora_da_comparacao": {"sem_preco_unitario": len(linhas) - nas_estatisticas, "unidade_em_duvida": nas_estatisticas - len(sem_duvida),
+        "fora_da_comparacao": {"sem_preco_unitario": sem_preco, "unidade_em_duvida": len(linhas) - sem_preco - len(sem_duvida),
                                **({"sem_correcao": len(sem_duvida) - len(usadas)} if serie else {})},
         "pares": pares, "razao": razao, "aviso": aviso}
 

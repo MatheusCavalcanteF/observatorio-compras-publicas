@@ -72,12 +72,15 @@ def total_de(m: Medicao, codigo: int, tipo: str = "codigoItemCatalogo") -> int:
 
 
 def unidade_de(registro: dict) -> str:
-    """Unidade de fornecimento comparável: sigla, capacidade e unidade de medida."""
+    """Unidade de fornecimento: sigla, capacidade e unidade de medida. Sem a medida, a capacidade maior que 1 continua no nome
+    ("CX 50"), para que caixas de tamanhos diferentes não fiquem no mesmo grupo."""
     sigla = texto.normalizar_unidade(registro.get("siglaUnidadeFornecimento"))
     capacidade = registro.get("capacidadeUnidadeFornecimento") or 0
     medida = texto.normalizar_unidade(registro.get("siglaUnidadeMedida"))
     if capacidade and medida:
         return f"{sigla} {capacidade:g} {medida}"
+    if capacidade > 1 and sigla:
+        return f"{sigla} {capacidade:g}"
     return " ".join(parte for parte in (sigla, medida) if parte) or "SEM UNIDADE"
 
 

@@ -154,7 +154,7 @@ def test_paginas_sao_html_bem_formado_e_o_texto_da_fonte_so_aparece_escapado(pag
         assert all(atributos.get("src") for atributos in leitor.de("script")), nome
     texto = "".join(Leitor(paginas["material/600.html"]).texto)
     assert f"MATERIAL {ficticio.ATAQUE}" in texto and f"ITEM {ficticio.ATAQUE}" in texto  # aparece, como texto
-    assert ficticio.ATAQUE_EM_ATRIBUTO in texto and f"UN {ficticio.ATAQUE}".upper() in texto
+    assert ficticio.ATAQUE_EM_ATRIBUTO in texto and f"UN{ficticio.ATAQUE}".upper() in texto
 
 
 def test_texto_hostil_nas_compras_e_na_razao_social(tmp_path):

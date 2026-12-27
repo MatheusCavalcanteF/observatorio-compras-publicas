@@ -116,7 +116,7 @@ def registros() -> list[dict]:
     linhas += [registro(58, idCompraItem=registro(1)["idCompraItem"], niFornecedor=INDUSTRIA,         # mesmo item, outro fornecedor
                         nomeFornecedor="INDUSTRIA EXEMPLO S/A")]
     hostil = {"codigoItemCatalogo": 200, "descricaoItem": f"ITEM {ATAQUE}", "codigoPdm": 600, "nomePdm": f"MATERIAL {ATAQUE}",
-              "codigoClasse": 8110, "nomeClasse": f"CLASSE {ATAQUE_EM_ATRIBUTO}", "siglaUnidadeFornecimento": f"UN {ATAQUE}",
+              "codigoClasse": 8110, "nomeClasse": f"CLASSE {ATAQUE_EM_ATRIBUTO}", "siglaUnidadeFornecimento": f"UN{ATAQUE}",  # sem espaço, como toda sigla da fonte
               "capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None, "dataCompra": "2025-07-01"}
     linhas += [registro(chave, **hostil) for chave in range(101, 104)]
     return linhas

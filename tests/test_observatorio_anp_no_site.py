@@ -298,11 +298,11 @@ def glp(chave, capacidade, preco=132.0):
 
 
 def test_botijao_de_13_compara_e_o_de_45_e_o_sem_capacidade_nao():
-    """O mesmo código, três unidades. Só a que tem 13 kg escritos mede o que a ANP pesquisa."""
+    """O mesmo código, três unidades. Só a que tem 13 kg escritos mede o que a ANP pesquisa. A sem capacidade nem entra nas estatísticas."""
     treze, quarenta_e_cinco, sem = comparar([glp(1, 13.0), glp(2, 45.0, 480.0), glp(3, 0.0)])
     assert (treze["comparados"], treze["referencias"][0]["mediana"]) == (1, 120.0)
-    for grupo in (quarenta_e_cinco, sem):
-        assert grupo == {"produto": "GLP", "unidade": "botijão de 13 kg", "precos": 1, "unidade_compativel": False}
+    assert quarenta_e_cinco == {"produto": "GLP", "unidade": "botijão de 13 kg", "precos": 1, "unidade_compativel": False}
+    assert sem is None
 
 
 # ---------- comparação do grupo ----------

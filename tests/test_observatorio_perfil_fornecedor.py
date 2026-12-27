@@ -319,10 +319,8 @@ def test_esfera_desconhecida_nao_se_mistura_com_a_nao_informada(tmp_path):
     assert "<small>100001</small></th><td>O</td>" in pagina and "<small>100002</small></th><td>não informada</td>" in pagina
 
 
-@pytest.mark.parametrize("campos", [{"siglaUnidadeFornecimento": None, "capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None},
-                                    {"siglaUnidadeFornecimento": "EMB", "capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": "KG"}],
-                         ids=["sem-unidade", "sem-capacidade"])
-def test_sem_a_mesma_unidade_nao_ha_mediana_de_todos(tmp_path, campos):
+def test_sem_unidade_nao_ha_mediana_de_todos(tmp_path):
+    campos = {"siglaUnidadeFornecimento": None, "capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None}
     rodada = publicar(tmp_path, carga(vendas(1, [10.0, 20.0], **campos) + vendas(10, [500.0], **{**DA_INDUSTRIA, **campos}), A), cadastro())
     item, = arquivo_de(rodada)["itens"]
     assert (item["unidade_informada"], item["de_todos"], item["do_fornecedor"]["mediana"]) == (False, None, 15.0)

@@ -154,7 +154,7 @@ def conferir(linhas: list[dict], complemento: pa.Table, classes: dict) -> None:
     preço sem nome, e vai de um até o número de preços.
     """
     por_registro = {linha["registro"]: linha for linha in linhas}
-    extras = complemento.select(["registro", "marca_omitida", "fornecedor_ressalva"]).to_pylist()
+    extras = complemento.select(["registro", "capacidade", "marca_omitida", "fornecedor_ressalva"]).to_pylist()
     if len(extras) != len(linhas) or {extra["registro"] for extra in extras} != set(por_registro):
         raise ReleaseInvalido(f"{COMPLEMENTO}: os registros não são os dos Parquet")
     for extra in extras:
@@ -169,8 +169,10 @@ def conferir(linhas: list[dict], complemento: pa.Table, classes: dict) -> None:
         raise ReleaseInvalido(f"{CLASSES}: as classes não são as dos Parquet")
     if any(linha["fornecedor_classe"] == p.PESSOA_JURIDICA and origens[linha["classe"]].cadastro is None for linha in linhas):
         raise ReleaseInvalido(f"{CLASSES}: há fornecedor com nome numa classe sem o cadastro do CNPJ")
+    capacidade_de = {extra["registro"]: extra["capacidade"] for extra in extras}  # o Parquet público não a traz
     precos_sem_nome = Counter((linha["codigo"], linha["unidade"], linha["fornecedor_classe"]) for linha in linhas
-                              if precos.comparavel(linha) and linha["fornecedor_classe"] != p.PESSOA_JURIDICA)
+                              if linha["fornecedor_classe"] != p.PESSOA_JURIDICA
+                              and precos.comparavel({**linha, "capacidade": capacidade_de[linha["registro"]]}))
     contados = {(*grupo, classe): quantos for grupo, contagem in distintos.items() for classe, quantos in contagem.items()}
     if set(contados) != set(precos_sem_nome) \
             or not all(_natural(quantos) and 1 <= quantos <= precos_sem_nome[chave] for chave, quantos in contados.items()):

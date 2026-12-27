@@ -13,8 +13,8 @@ fornecedores. Numa classe mantida de uma versão anterior, quem está sem nome n
 
 Preços. Para cada código de catálogo e unidade de fornecimento, a mediana dos preços do fornecedor fica ao lado da mediana de todos
 os preços do grupo, que é a mesma da página do material e inclui os dele. As duas são da época. Com a série do IPCA, a corrigida
-vai junto, sem trocar nenhuma. Só entra o preço que as estatísticas usam (`precos.comparavel`). Sem unidade informada, ou na embalagem
-sem a capacidade, não há como dizer que a unidade é a mesma, e a mediana de todos não aparece.
+vai junto, sem trocar nenhuma. Só entra o preço que as estatísticas usam (`precos.comparavel`). Na embalagem
+ambígua não há mediana nenhuma. Sem unidade informada, não há como dizer que ela é a mesma, e a mediana de todos não aparece.
 
 Não há razão entre as medianas, soma de valores nem ordem por preço ou por tamanho: as listas seguem o alfabeto. O preço vezes a
 quantidade não é somado porque um engano de unidade num registro só mudaria o total de um fornecedor inteiro.
@@ -89,7 +89,7 @@ def _medianas(linhas: list[dict], serie: Serie | None) -> dict | None:
 def _item(linhas: list[dict], de_todos: dict | None, serie: Serie | None) -> dict:
     """Um código numa unidade de fornecimento: os preços do fornecedor e os de todos."""
     primeira, dele = linhas[0], _medianas(linhas, serie)
-    mesma_unidade = not qualidade.sem_unidade(primeira) and not qualidade.sem_capacidade(primeira)
+    mesma_unidade = not qualidade.sem_unidade(primeira) and not precos.embalagem_ambigua(primeira)
     return {
         "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
         "registros": len(linhas), "do_fornecedor": dele,
