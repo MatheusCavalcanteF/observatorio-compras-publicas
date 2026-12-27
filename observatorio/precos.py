@@ -36,6 +36,7 @@ from investigacao import estatistica
 from investigacao.estatistica import MINIMO_PARA_REGRA
 from investigacao.m05_precos import FATOR_LARGO, PRECO_UNITARIO, classe_do_criterio, unidade_de
 from investigacao.m11_volume_e_tamanho import chave_do_registro
+from observatorio.referencias import UFS
 
 # Esquema da primeira versão (docs/plano.md), na ordem em que vai para o Parquet.
 COLUNAS = ("registro", "item", "compra", "codigo", "pdm", "classe", "data", "preco", "quantidade", "unidade", "uf",
@@ -56,9 +57,13 @@ SEM_CAPACIDADE = "embalagem sem a capacidade informada"
 SEM_MEDIDA = "capacidade da embalagem sem a unidade de medida"
 SEM_UNIDADE = unidade_de({})
 
+_DATA_HORA = re.compile(
+    r"(\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::\d{2}(?:[.,](\d{1,9}))?)?)"
+    r"(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?", re.ASCII)
+# EX é o exterior: a fonte traz compras de órgãos federais fora do país.
+_LUGARES = frozenset({*UFS, "EX"})
 _ITEM = re.compile(r"[0-9]{22}")
 _PDM = re.compile(r"[0-9]{1,10}")
-_UF = re.compile(r"[A-Z]{2}")
 
 
 class ContratoInvalido(ValueError):
@@ -84,6 +89,8 @@ def _numero(registro: dict, campo: str) -> float | None:
         return None
     if not isinstance(valor, (int, float)) or isinstance(valor, bool) or not math.isfinite(valor):
         _recusar(registro, campo, "não é um número finito")
+    if valor < 0:
+        _recusar(registro, campo, "não pode ser negativo")
     return float(valor)
 
 
@@ -97,6 +104,7 @@ def _texto(registro: dict, campo: str) -> str | None:
 
 
 def _data(registro: dict) -> str | None:
+    """O dia da compra é o da fonte, mesmo se o horário vier com fuso."""
     valor = _texto(registro, "dataCompra")
     if valor is None:
         return None
@@ -104,8 +112,12 @@ def _data(registro: dict) -> str | None:
         # fromisoformat aceita outros desenhos ISO (20260115, 2026-W03-4); só AAAA-MM-DD serve.
         if date.fromisoformat(valor[:10]).isoformat() != valor[:10] or valor[10:11] not in ("", "T"):
             raise ValueError
+        if len(valor) > 10:
+            if not _DATA_HORA.fullmatch(valor):
+                raise ValueError
+            datetime.fromisoformat(valor.replace("Z", "+00:00"))
     except ValueError:
-        _recusar(registro, "dataCompra", "não é uma data AAAA-MM-DD")
+        _recusar(registro, "dataCompra", "não é uma data AAAA-MM-DD com horário opcional válido")
     return valor[:10]
 
 
@@ -128,8 +140,8 @@ def normalizar(registro: dict) -> dict:
     if not _PDM.fullmatch(pdm):
         _recusar(registro, "codigoPdm", "não é um código numérico")
     uf = _texto(registro, "estado")
-    if uf is not None and not _UF.fullmatch(uf):
-        _recusar(registro, "estado", "não é uma sigla de duas letras")
+    if uf is not None and uf not in _LUGARES:
+        _recusar(registro, "estado", "não é uma UF nem EX, de exterior")
     return {
         "registro": chave, "item": item, "compra": item[:17],
         "codigo": _inteiro(registro, "codigoItemCatalogo"), "pdm": pdm, "classe": _inteiro(registro, "codigoClasse"),
@@ -148,9 +160,6 @@ def normalizar(registro: dict) -> dict:
 # ---------- chave única ----------
 
 _CAMPO_ATUALIZACAO = "dataHoraAtualizacaoItem"
-_ATUALIZACAO = re.compile(
-    r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,](\d{1,9}))?)?)"
-    r"(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?", re.ASCII)
 Instante = tuple[datetime, int]
 
 
@@ -159,7 +168,7 @@ def _instante(registro: dict) -> Instante | None:
     texto = registro.get(_CAMPO_ATUALIZACAO)
     if texto is None:
         return None
-    partes = _ATUALIZACAO.fullmatch(texto) if isinstance(texto, str) else None
+    partes = _DATA_HORA.fullmatch(texto) if isinstance(texto, str) else None
     if partes:
         try:
             hora = datetime.fromisoformat(texto.replace("Z", "+00:00"))

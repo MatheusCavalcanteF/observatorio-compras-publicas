@@ -786,7 +786,7 @@ COLUNAS_EXPLICADAS = {
     "compra": "Número da compra, com 17 dígitos; é o que abre o registro original", "codigo": "Código do material no catálogo",
     "pdm": "Padrão descritivo do material, que reúne códigos parecidos", "classe": "Classe do catálogo", "data": "Data da compra",
     "preco": "Preço unitário informado", "quantidade": "Quantidade informada",
-    "unidade": "Unidade de fornecimento, com a capacidade da embalagem quando informada", "uf": "Estado do órgão que comprou",
+    "unidade": "Unidade de fornecimento, com a capacidade da embalagem quando informada", "uf": "Estado do órgão que comprou, ou EX para órgão no exterior",
     "municipio": "Código do município do órgão", "uasg": "Código da unidade que comprou", "orgao": "Código do órgão",
     "esfera": "F federal, E estadual, M municipal, D distrital", "poder": "Poder do órgão, como vem da fonte",
     "marca": "Marca informada; vazia quando a fonte não informa ou quando foi omitida",

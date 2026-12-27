@@ -49,11 +49,33 @@ def test_linha_tem_todas_as_colunas_do_esquema():
     ("idCompraItem", "0700140590042202500001\n"), ("codigoPdm", None), ("codigoPdm", "../x"), ("codigoItemCatalogo", "100"),
     ("codigoItemCatalogo", True), ("codigoClasse", None), ("precoUnitario", "10,00"), ("precoUnitario", float("nan")),
     ("precoUnitario", float("inf")), ("quantidade", "1"), ("dataCompra", "15/01/2026"), ("dataCompra", "2026-02-30"),
+    ("quantidade", -1), ("precoUnitario", -0.01), ("capacidadeUnidadeFornecimento", -1), ("estado", "XX"),
+    ("estado", "ZZ"), ("dataCompra", "2026-01-15T"), ("dataCompra", "2026-01-15Tinválido"),
+    ("dataCompra", "2026-01-15T23:01:00-03:99"), ("dataCompra", "2026-01-15T24:00:00"),
     ("dataCompra", "20260115"), ("dataCompra", "2026-01-155"), ("estado", "Pará"), ("marca", 7), ("codigoMunicipio", -1),
 ])
 def test_registro_fora_do_contrato_interrompe(campo, valor):
     with pytest.raises(precos.ContratoInvalido, match=campo):
         precos.normalizar(registro(1, **{campo: valor}))
+
+
+@pytest.mark.parametrize("valor", [None, 0.0, 1.5])
+def test_zero_e_ausencia_nao_se_confundem(valor):
+    linha = precos.normalizar(registro(1, precoUnitario=valor, quantidade=valor, capacidadeUnidadeFornecimento=valor,
+                                        codigoUasg="000123", estado=None, dataCompra=None))
+    assert linha["preco"] == linha["quantidade"] == linha["capacidade"] == valor
+    assert linha["uasg"] == "000123" and linha["uf"] is None and linha["data"] is None
+
+
+@pytest.mark.parametrize("hora", ["", "T10:00", "T02:00:00.000Z", "T23:59:59.9999999-03:00"])
+def test_dia_da_compra_e_o_da_fonte(hora):
+    linha = precos.normalizar(registro(1, dataCompra="2024-02-29" + hora, estado="DF"))
+    assert linha["data"] == "2024-02-29" and linha["uf"] == "DF"
+
+
+def test_orgao_no_exterior_e_aceito():
+    """Um em 10.398 registros da medição de 27/12/2026. Recusá-lo pararia a geração inteira."""
+    assert precos.normalizar(registro(1, estado="EX"))["uf"] == "EX"
 
 
 def test_mensagem_de_erro_nao_traz_o_conteudo():
