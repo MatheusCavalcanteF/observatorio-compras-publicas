@@ -2,6 +2,7 @@
 
 // Como na tabela: arredondar o valor binário para o par em empates exatos.
 function arredondar(valor, casas) {
+  if (Math.abs(valor) >= 1e21) return String(valor);
   const texto = valor.toFixed(casas);
   const fim = +texto.slice(-1);
   const empate = /^50*$/.test(valor.toFixed(60).split(".")[1]?.slice(casas));

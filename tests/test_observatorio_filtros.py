@@ -106,6 +106,7 @@ def test_quantil_do_recorte_tem_a_mesma_precisao_da_tabela():
         pytest.skip("O teste do código do navegador exige Node")
     grupos = [[c / 100, (c + 1) / 100] for c in range(1000, 1100)]
     grupos += [[0.123456], [0.12505], [0.000023], [0.00000001], [1.125], [1e16], [1.125e15], [1.135e15], [0.0078125]]
+    grupos += [[1.234e25], [1.005e25], [1.245e25], [1.235e25], [1.234e35], [9.995e25]]
     grupos += [[c / 100, 10.11, 10.12, 10.13, 10.14, 10.15] for c in range(1000, 1011)]
     js = (site.ESTATICOS / "filtros.js").read_text(encoding="utf-8")
     js += f"\nfor (const g of {json.dumps(grupos)}) {{\n"
