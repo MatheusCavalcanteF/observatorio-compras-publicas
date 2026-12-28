@@ -2,8 +2,8 @@
 
 População: os registros da pesquisa de preços que as medições 5 e 6 deixaram no cache, um por
 `idItemCompra`. A regra só avalia compra de critério confirmado como preço unitário, com preço acima
-de zero, em grupo de mesmo código e mesma unidade com pelo menos 20 preços. É a carga da primeira
-versão, não uma amostra do acervo: as parcelas não se estendem a ele.
+de zero, sem ambiguidade de embalagem, em grupo de mesmo código e mesma unidade com pelo menos 20 preços. As parcelas só descrevem
+a carga do cache.
 
 Regra (`observatorio/precos.py`), em duas partes:
 
@@ -15,7 +15,7 @@ Outros limites: um limite muda de cada vez e os outros ficam como na regra. Most
 depende de cada escolha.
 
 Comparação com a leitura da medição 13: os 56 preços lidos no registro original já têm uma causa
-gravada. A tabela diz quantos de cada causa a regra marca. Dois cuidados. Os 56 foram sorteados entre
+gravada. A tabela separa os que saíram da avaliação e diz quantos de cada causa a regra marca. Dois cuidados. Os 56 foram sorteados entre
 os valores atípicos, então não dizem quantos dos outros preços marcados têm mesmo a unidade trocada.
 E os limites foram escolhidos com essa leitura à vista, então a comparação descreve a regra, não a
 valida: para isso é preciso ler registros marcados que ainda não foram lidos.
@@ -111,7 +111,15 @@ def comparar_com_a_leitura(lidos) -> dict:
 
 def medir(linhas: list[dict], causas: dict) -> dict:
     pares = avaliados(linhas)
-    lidos = juntar_causas(pares, causas)
+    # A fonte pode ter mudado desde a leitura. Uma duplicata não pode compensar uma ausência.
+    encontrados = Counter((linha["item"], linha["preco"]) for linha in linhas)
+    if any(encontrados[chave] != 1 for chave in causas):
+        raise RuntimeError("Preço da medição 13 ausente ou repetido na carga")
+    avaliadas = {(linha["item"], linha["preco"]) for linha, _ in pares}
+    excluidas = causas.keys() - avaliadas
+    fora = Counter(precos.motivo_de_fora(linha) or "grupo abaixo do mínimo" for linha in linhas
+                   if (linha["item"], linha["preco"]) in excluidas)
+    lidos = juntar_causas(pares, {chave: causa for chave, causa in causas.items() if chave in avaliadas})
     marcadas = [linha for linha, mediana in pares if motivo(linha, mediana, REGRA) != NAO_MARCADO]
     if len(marcadas) != sum(1 for linha in linhas if linha["unidade_a_conferir"]):
         raise RuntimeError("A contagem não bate com a marca gravada pelo tratamento")
@@ -123,7 +131,7 @@ def medir(linhas: list[dict], causas: dict) -> dict:
         "valores_atipicos": sum(1 for linha, _ in pares if linha["valor_atipico"]),
         "outros_limites": [contar(pares, lidos, {**REGRA, nome: valor})
                            for nome, valores in OUTROS_LIMITES.items() for valor in valores],
-        "leitura_da_medicao_13": comparar_com_a_leitura(lidos),
+        "leitura_da_medicao_13": {"total_original": len(causas), "fora_da_avaliacao": dict(fora), **comparar_com_a_leitura(lidos)},
     }
 
 
@@ -132,7 +140,7 @@ def main() -> None:
     linhas = precos.tratar(precos.juntar(registros for _, registros in ler_lotes(m))["registros"])
     resultado = medir(linhas, ler_causas(LEITURA.read_text(encoding="utf-8-sig")))
     gravar("m17_verificacao_de_unidade", __doc__.splitlines()[0], m,
-           {"tipo": "contagem na carga da primeira versão; comparação com a leitura da medição 13", **resultado})
+           {"tipo": "contagem na carga do cache e comparação com a leitura da medição 13", **resultado})
 
 
 if __name__ == "__main__":

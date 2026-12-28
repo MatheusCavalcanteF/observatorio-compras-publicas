@@ -349,6 +349,33 @@ de 83 MiB. Os dois passos rodaram ao mesmo tempo enquanto os sócios eram lidos,
 do passo local pode ter subido um pouco. A leitura da razão social do cadastro, só para os
 exibidos, levou 108 segundos, com pico de 90 MiB [m16].
 
+### Revisão das embalagens em 27/12/2026
+
+Repetimos as consultas das medições 5 e 6. As 112 respostas trouxeram 15.426 registros, 15.279 depois de juntar as versões.
+As primeiras páginas mudam. Para separar o efeito da regra do efeito da data, aplicamos à mesma coleta a regra de embalagem
+anterior a `903c9a4` e a atual. As porcentagens descrevem só esses registros.
+
+| Medida | Antes de excluir embalagens ambíguas | Depois |
+|---|---:|---:|
+| Preços unitários positivos nas estatísticas | 13.135 | 12.312 |
+| Grupos de código e unidade com 20 preços ou mais | 85 | 72 |
+| Preços nesses grupos | 10.597 | 10.104 |
+| Valores atípicos | 281 | 272 |
+| Avisos de unidade, peça e lote | 23 e 27 | 23 e 27 |
+| Mediana da fatia do maior fornecedor por registros | 9,09% | 8,61% |
+| Mediana da fatia do maior fornecedor por valor | 30,45% | 29,74% |
+| Grupos que também têm dez compras ou mais | 79 | 67 |
+| Terceiro quartil da razão Q3/Q1 por preço e por compra | 3,21 e 2,97 | 3,21 e 2,95 |
+
+- **Medição 17.** Os 823 preços excluídos estavam em embalagens sem capacidade. Desses, 493 participavam de grupos
+  com pelo menos 20 preços. Localizamos os 56 casos da medição 13 uma vez cada. Um ficou num grupo de cinco preços
+  pelas duas regras. Dos 55 avaliados, 12 receberam aviso, 11 por unidade e um por especificação, conforme a leitura original.
+- **Medição 21.** A fatia inclui todos os fornecedores, inclusive os sem nome. A revisão dispensou o cadastro da Receita e não
+  refez as contas de visibilidade nem o cruzamento com sanções. A regra de embalagem não filtra o cruzamento.
+- **Medição 22.** Os limites históricos de 3,12 e 2,46 aceitariam 45 dos 67 grupos de materiais. Os quartis desta coleta
+  aceitariam 47. A maior parte da diferença em relação aos limites históricos já existia antes de excluir as embalagens.
+  A revisão não substitui a amostra de serviços, nem repete as consultas ao SINAPI e à FIPE.
+
 ## O que já existe
 
 Lido nas páginas públicas em 13/11/2026, sem criar conta e sem passar por login.

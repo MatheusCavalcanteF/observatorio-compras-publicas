@@ -357,14 +357,22 @@ def resumir_grupos(codigos: list[dict]) -> dict:
 
 def medir_materiais(linhas: list[dict]) -> dict:
     """A régua: quanto variam os grupos de materiais que o site mostra. Para se os limites de `servicos.py` não forem os daqui."""
+    dados = resumir_materiais(linhas)
+    if not dados["entre_precos"] or not dados["entre_compras"]:
+        raise MedicaoParada("Nenhum grupo de materiais com preços e compras suficientes")
+    if (dados["entre_precos"]["q3"], dados["entre_compras"]["q3"]) != (s.VARIACAO_MAXIMA_ENTRE_PRECOS, s.VARIACAO_MAXIMA_ENTRE_COMPRAS):
+        raise MedicaoParada("Os limites de variação de observatorio/servicos.py não são os que os materiais dão")
+    return dados
+
+
+def resumir_materiais(linhas: list[dict]) -> dict:
+    """Mede a variação de outra carga sem alterar os limites usados para contar os grupos que passam."""
     comparaveis = [linha for linha in linhas if precos.comparavel(linha)]
     variacoes = [s.medir_variacao((linha["compra"], linha["preco"]) for linha in grupo) for grupo in precos.por_grupo(comparaveis).values()
                  if len(grupo) >= MINIMO_PARA_REGRA]
     com_minimo = [variacao for variacao in variacoes if s.tem_o_minimo(variacao)]
     entre_precos = quartis([variacao.entre_precos for variacao in com_minimo], 2)
     entre_compras = quartis([variacao.entre_compras for variacao in com_minimo], 2)
-    if (entre_precos["q3"], entre_compras["q3"]) != (s.VARIACAO_MAXIMA_ENTRE_PRECOS, s.VARIACAO_MAXIMA_ENTRE_COMPRAS):
-        raise MedicaoParada("Os limites de variação de observatorio/servicos.py não são os que os materiais dão")
     passam = sum(1 for variacao in com_minimo if s.motivo_do_grupo(variacao) is None)
     com_uma = sum(linha["quantidade"] == 1 for linha in comparaveis)
     return {"precos": len(comparaveis), "parcela_com_quantidade_1": proporcao(com_uma, len(comparaveis)),

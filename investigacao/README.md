@@ -3,6 +3,13 @@
 Scripts de medição sobre as fontes de dados de compras públicas. Cada número citado
 em `docs/plano.md` aponta para o script daqui que o gerou e para o tamanho da amostra.
 
+## Revisão das embalagens dos materiais
+
+Execute `python -m investigacao.revisao_embalagens baixar` para completar o cache das consultas das medições 5 e 6.
+O passo `python -m investigacao.revisao_embalagens medir` usa apenas o cache e imprime os agregados das medições
+17, 21 e 22 afetados pela regra de embalagem. Preserva os resultados históricos. A [comparação de 27/12](../docs/plano.md#revisão-das-embalagens-em-27122026)
+usa a mesma coleta para as duas regras. Uma coleta de outra data pode ter preços e grupos diferentes.
+
 ## Regras desta pasta
 
 - Todo sorteio usa semente fixa (`amostra.SEMENTE`), para que a medição possa ser repetida.
