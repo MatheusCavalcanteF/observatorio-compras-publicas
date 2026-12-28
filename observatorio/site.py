@@ -720,6 +720,26 @@ def _aviso_do_ipca(ipca: dict, raiz: str = "../") -> str:
             f'{quantos} correção.{resto} <a href="{raiz}metodologia.html#ipca">Como a correção é feita</a>.</p>')
 
 
+def _filtros(pdm: str) -> str:
+    return f'''<details hidden class="filtros" data-pdm="{e(pdm)}" data-pares="{orgaos.MINIMO_DE_PARES}"
+data-faixa="{orgaos.FAIXA_MAXIMA}" data-precos="{orgaos.MINIMO_DE_PRECOS_DOS_PARES}" data-quartis="{MINIMO_PARA_QUARTIS}"><summary>Filtrar preços</summary>
+<p>Preços da época. Os limites incluem as duas pontas. Ao preencher um filtro, ficam de fora as compras
+sem essa informação. As tabelas abaixo continuam com o conjunto completo.</p>
+<p>A comparação usa preços com unidade confiável. Só é possível selecionar órgãos com UASG de seis dígitos.</p>
+<form hidden>
+<label>Código e unidade<select name="grupo"></select></label>
+<label>Região da compra<select name="regiao"><option value="">Todas</option>
+<option value="AC AM AP PA RO RR TO">Norte</option><option value="AL BA CE MA PB PE PI RN SE">Nordeste</option>
+<option value="DF GO MS MT">Centro-Oeste</option><option value="ES MG RJ SP">Sudeste</option>
+<option value="PR RS SC">Sul</option><option value="EX">Exterior</option></select></label>
+<label>Compra desde<input type="date" name="de"></label><label>Até<input type="date" name="ate"></label>
+<label>Quantidade mínima<input type="number" min="0" step="any" name="minimo"></label>
+<label>Quantidade máxima<input type="number" min="0" step="any" name="maximo"></label>
+<label>Comparar órgão (UASG)<select name="orgao"></select></label>
+<button type="reset">Limpar filtros</button></form>
+<p role="status">Carregando preços…</p></details>'''
+
+
 def pagina_do_material(material: dict) -> str:
     grupos, linhas, usados = [], [], Counter()
     referencia = material["ipca"]["referencia"] if "ipca" in material else None
@@ -752,12 +772,13 @@ dentro do mesmo código de catálogo e da mesma unidade de fornecimento.</p>
 <p class="procedencia">{procedencia} Classe {int(material["classe"])}, {e(material["nome_da_classe"])}; material (PDM) {pdm}.</p>
 <p>Baixar: <a href="../dados/csv/{pdm}.csv" download>planilha CSV</a> {csv_diz}; <a href="../dados/pdm/{pdm}.json" download>resumo em
 JSON</a>.</p>
+{_filtros(pdm) if material.get("filtros") else ""}
 <h2>Preço por código e unidade</h2>
 {_aviso_do_ipca(material["ipca"]) if referencia else ""}{tabela(cabecalho, linhas, "Preço unitário mediano; o código leva ao detalhe",
                                                                   tuple(range(1, len(cabecalho))))}
 <h2>Detalhe de cada código e unidade</h2>
 {"".join(grupos)}'''
-    return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
+    return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True, procedencia=procedencia)
 
 
 # ---------- demais páginas ----------

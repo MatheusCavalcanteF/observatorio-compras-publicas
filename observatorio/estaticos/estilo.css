@@ -144,4 +144,10 @@ figcaption { color: var(--texto2); font-size: .875rem; }
   .grupo > summary { grid-template-columns: 1.25rem minmax(0, 1fr); }
   .grupo > summary .valor { grid-column: 2; text-align: left; }
 }
+.filtros { padding: 1rem; margin: 1.5rem 0; background: var(--painel); border-radius: .5rem; }
+.filtros summary { cursor: pointer; font-weight: bold; color: var(--link); }
+.filtros form:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; align-items: end; }
+.filtros select, .filtros input { display: block; width: 100%; min-width: 0; min-height: 44px; font: inherit;
+  background: var(--fundo); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: .25rem; padding: .4rem; }
+.filtros [role="status"] { font-weight: bold; font-variant-numeric: tabular-nums; }
 @media print { .topo nav, .topo button, .busca, .equivalente > summary { display: none; } }

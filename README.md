@@ -190,6 +190,13 @@ esfera, UF, classe e unidade compradora com 20 registros ou mais:
 
 O atraso de publicação não é medido: a pesquisa de preços não informa quando cada registro foi publicado.
 
+### Filtros de preços
+
+**Filtrar preços** carrega todos os preços comparáveis do material, inclusive os que não cabem no CSV.
+O recorte por código e unidade combina região, datas e quantidades com limites inclusivos. Um valor ausente
+só exclui a compra se aquele filtro estiver ativo. As medianas usam preços da época. A comparação por UASG
+aplica o mesmo recorte aos pares e exclui preços com unidade duvidosa.
+
 ### Órgãos e órgãos parecidos
 
 Cada geração grava também o índice das unidades compradoras (`orgaos.html` e `dados/orgaos.json`) e, para

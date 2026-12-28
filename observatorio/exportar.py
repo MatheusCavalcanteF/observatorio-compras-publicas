@@ -474,12 +474,33 @@ def gravar_parquet(pasta: Path, linhas: list[dict]) -> dict[Path, int]:
     return gravados
 
 
+def _filtros(linhas: list[dict], locais: dict) -> list:
+    """Só preços das estatísticas. A UASG entra apenas quando o preço também serve para comparar órgãos."""
+    def oferta(linha, anonimos):
+        uasg = linha["uasg"] if orgaos.comparavel(linha) else None
+        esfera, uf = locais.get(uasg, (None, None))
+        if uasg and not orgaos.codigo_valido(uasg):  # conta como par, sem publicar o código
+            uasg = anonimos.setdefault(uasg, -1 - len(anonimos))
+        if esfera and esfera not in ESFERAS:  # preservar igualdade sem exportar texto livre
+            esfera = anonimos.setdefault(("esfera", esfera), -1 - len(anonimos))
+        return [linha["preco"], linha["uf"], linha["data"], linha["quantidade"], uasg, esfera, uf]
+
+    grupos = precos.por_grupo([linha for linha in linhas if precos.comparavel(linha)])
+    saida = []
+    for (codigo, unidade), grupo in sorted(grupos.items()):
+        anonimos = {}
+        saida.append([codigo, unidade, [oferta(linha, anonimos) for linha in sorted(grupo, key=lambda l: l["preco"])]])
+    return saida
+
+
 def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     """Grava tudo de `dados/`, confere a conciliação e fecha com o manifesto. Devolve a conciliação."""
     por_pdm = defaultdict(list)
     for linha in tratados.linhas:
         por_pdm[linha["pdm"]].append(linha)
     registros_de = gravar_parquet(pasta, tratados.linhas)
+    locais = {u: (qualidade.mais_recente(g, "esfera"), qualidade.mais_recente(g, "uf"))
+              for u, g in qualidade.agrupar(tratados.linhas, "uasg").items() if u is not None}
     materiais = []
     for pdm, linhas in sorted(por_pdm.items(), key=lambda par: int(par[0])):
         material = resumo_do_material(pdm, linhas, tratados)
@@ -487,6 +508,7 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
         if no_json != len(linhas):
             raise ConciliacaoAberta(f"PDM {pdm}: o resumo por código e unidade não soma os registros")
         destino_json = pasta / "dados" / "pdm" / f"{pdm}.json"
+        material["filtros"] = _filtros(linhas, locais)
         gravar_json(destino_json, material)
         destino_csv = pasta / "dados" / "csv" / f"{pdm}.csv"
         destino_csv.parent.mkdir(parents=True, exist_ok=True)

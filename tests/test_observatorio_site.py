@@ -173,7 +173,7 @@ def test_politica_de_conteudo_e_nenhum_recurso_de_fora(paginas):
         politica, = [m["content"] for m in leitor.de("meta") if m.get("http-equiv") == "Content-Security-Policy"]
         assert politica.startswith("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';")
         assert "unsafe" not in politica and "http" not in politica and "*" not in politica
-        assert ("connect-src 'self'" in politica) is (nome == "index.html")
+        assert ("connect-src 'self'" in politica) is (nome == "index.html" or nome.startswith("material/"))
         for marca, atributos in leitor.marcas:
             assert "style" not in atributos and not [a for a in atributos if a.startswith("on")], (nome, marca)
             for campo in ("src", "href"):
