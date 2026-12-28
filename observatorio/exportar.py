@@ -318,6 +318,9 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
     bomba = comparar_grupo(linhas[0]["codigo"], unidade, comparaveis, anp) if anp else None
     return {
         "unidade": unidade, "registros": len(linhas), "fora_das_estatisticas": precos.fora_das_estatisticas(linhas),
+        "cobertura": {"unidades": len({l["uasg"] for l in comparaveis if orgaos.codigo_valido(l["uasg"])}),
+                      "periodo": _periodo(comparaveis), "sem_data": sum(not l["data"] for l in comparaveis),
+                      "sem_uasg": sum(not orgaos.codigo_valido(l["uasg"]) for l in comparaveis)},
         "resumo": _resumo_dos_precos(valores), **({"corrigido": _corrigido(comparaveis, serie)} if serie and comparaveis else {}),
         "faixa_da_regra": [None if limite is None else _preco(limite) for limite in limites] if limites else None,
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,

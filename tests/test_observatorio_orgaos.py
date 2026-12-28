@@ -149,6 +149,51 @@ def test_periodo_exclui_as_duas_pontas_do_proprio_orgao(data):
     assert comparacao(registros)["pares"]["periodo"] == ([data, data] if data else None)
 
 
+def test_cobertura_do_material_usa_todos_os_precos_e_so_os_comparaveis(tmp_path):
+    registros = compras(ORGAO, 1, VINTE, dataCompra="2026-04-02") + compras("200001", 50, [10.], dataCompra="2026-01-01")
+    registros += compras("300001", 51, [1000.], criterioJulgamento="D", dataCompra="2025-06-01")
+    registros.append(registro(52, codigoUasg=None, dataCompra=None))
+    rodada = publicar(tmp_path, carga(registros, A), cadastro())
+    grupo = json.loads((rodada.site / "dados/pdm/500.json").read_text(encoding="utf-8"))["codigos"][0]["unidades"][0]
+    assert grupo["cobertura"] == {"unidades": 2, "periodo": ["2026-01-01", "2026-04-02"], "sem_data": 1, "sem_uasg": 1}
+    conteudo = (rodada.site / "material/500.html").read_text(encoding="utf-8")
+    assert "2 unidades compradoras identificadas · 01/01/2026 a 02/04/2026" in conteudo
+    assert "1 preço sem código válido de unidade compradora · 1 preço sem data" in conteudo
+    for pagina in (conteudo, html_do(rodada)):
+        links = [a for a in Leitor(pagina).de("a") if DOMINIO_DA_COMPRA in a.get("href", "")]
+        assert links and all("abrir compra no Compras.gov.br" in a["aria-label"] for a in links)
+
+
+def test_datas_dos_dois_lados_e_compatibilidade_da_unidade(tmp_path):
+    registros = compras(ORGAO, 1, VINTE, dataCompra="2026-05-02") + pares_de(5, dataCompra="2026-02-01")
+    registros[-1]["dataCompra"] = "2026-03-02"
+    pagina = html_do(publicar(tmp_path, carga(registros, A), cadastro()))
+    assert "20 preços, 02/05/2026</small>" in pagina
+    assert "5 órgãos, 10 preços, 01/02/2026 a 02/03/2026" in pagina
+    assert "mesmo código de material e da mesma unidade" in pagina and "não explica a causa" in pagina
+
+
+def test_sem_esfera_nao_significa_que_ninguem_mais_comprou(tmp_path):
+    sem = compras(ORGAO, 1, VINTE, esfera=None, dataCompra=None)
+    pagina = html_do(publicar(tmp_path, carga(sem + pares_de(5), A), cadastro()))
+    assert "esfera do órgão não informada" in pagina and "nenhum outro órgão da esfera" not in pagina
+    assert "20 preços, sem data informada" in pagina
+
+
+@pytest.mark.parametrize("n,valores,minimo", [
+    (4, (10., 10., 10.), "5 órgãos"), (5, (10.,), "10 preços"), (4, (10.,), "5 órgãos e 10 preços")])
+def test_informa_so_o_minimo_que_falta(n, valores, minimo):
+    dados = comparacao(compras(ORGAO, 1, VINTE) + pares_de(n, valores))
+    assert site._linha_da_comparacao(dados, "F")[-1].endswith(f"<small>exige ao menos {minimo}</small>")
+
+
+def test_motivos_na_linha_do_material_sem_preco():
+    registros = compras(ORGAO, 1, VINTE[:10], criterioJulgamento="D") + compras(ORGAO, 11, VINTE[:10], capacidadeUnidadeFornecimento=0)
+    for c in calcular(registros)[1][ORGAO]["comparacoes"]:
+        assert site._linha_da_comparacao(c, "F")[-1] in {
+            "<small>10 registros sem preço unitário confirmado</small>", "<small>10 registros com dúvida na unidade</small>"}
+
+
 def test_pares_da_mesma_esfera_e_uf_com_as_contas_feitas_a_mao():
     registros = compras(ORGAO, 1, VINTE) + pares_de(5) + pares_de(5, (900.0,), 2000, 300000, estado="SP") \
         + pares_de(5, (900.0,), 3000, 400000, esfera="M")

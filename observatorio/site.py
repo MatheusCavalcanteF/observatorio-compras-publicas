@@ -469,7 +469,9 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
                                           if fornecedor["classe"] == p.PESSOA_JURIDICA else e(fornecedor["classe"]))
     marca = ('<a href="../metodologia.html#marca-omitida">omitida</a>' if compra["marca_omitida"]
              else e(compra["marca"]) or "não informada")
-    return {"quando": f'<a href="{e(link)}" rel="noopener noreferrer">{quando}</a>' if link else f"{quando}<small>sem link</small>",
+    rotulo = e(f"{quando} — abrir compra no Compras.gov.br")
+    return {"quando": (f'<a href="{e(link)}" rel="noopener noreferrer" aria-label="{rotulo}">{quando}</a>' if link
+                       else f"{quando}<small>sem link</small>"),
             "preco": e(preco(compra["preco"])) + "".join(f"<br>{s}" for s in selos), "quantidade": e(numero(compra["quantidade"])),
             "fornecedor": quem, "marca": marca}
 
@@ -514,6 +516,26 @@ def _fora_das_estatisticas(fora: dict) -> str:
     partes = ", ".join(f"{inteiro(quantos)} com {e(motivo)}" for motivo, quantos in fora.items())
     return (f'<p class="nota">Fora das contas acima: {partes}. Esses registros continuam na lista de compras e no CSV. '
             '<a href="../metodologia.html#criterio">Por que ficam fora</a>.</p>')
+
+
+def _datas_dos_precos(periodo: list[str] | None) -> str:
+    if not periodo:
+        return "sem data informada"
+    inicio, fim = map(data, periodo)
+    return inicio if inicio == fim else f"{inicio} a {fim}"
+
+
+def _cobertura(grupo: dict) -> str:
+    cobertura = grupo.get("cobertura")
+    if not cobertura:
+        return ""
+    partes = [plural(cobertura["unidades"], "unidade compradora identificada", "unidades compradoras identificadas")]
+    if cobertura["periodo"]:
+        partes.append(_datas_dos_precos(cobertura["periodo"]))
+    for campo, motivo in (("sem_uasg", "sem código válido de unidade compradora"), ("sem_data", "sem data")):
+        if n := cobertura[campo]:
+            partes.append(f'{plural(n, "preço", "preços")} {motivo}')
+    return f'<p class="nota">Preços da época · {e(" · ".join(partes))}</p>'
 
 
 def _numeros(grupo: dict, referencia: str | None = None) -> str:
@@ -621,6 +643,7 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, 
               f'<span class="descricao">{e(codigo["descricao"])}</span></summary><div class="dentro">']
     if resumo:
         partes.append(_numeros(grupo, referencia))
+        partes.append(_cobertura(grupo))
         if referencia:
             partes.append(_numeros_corrigidos(grupo["corrigido"], referencia))
         faixa = grupo["faixa_da_regra"]
@@ -1084,19 +1107,36 @@ def _material_na_unidade(item: dict) -> str:
     return f'<a href="{e(destino)}">{e(item["material"] or "sem nome")}</a>' + _contagem([str(int(item["codigo"])), item["unidade"]])
 
 
-def _linha_da_comparacao(comparacao: dict) -> list[str]:
+def _motivos_da_linha(comparacao: dict) -> str:
+    fora = comparacao["fora_da_comparacao"]
+    motivos = (("sem_preco_unitario", "sem preço unitário confirmado"), ("unidade_em_duvida", "com dúvida na unidade"),
+               ("sem_correcao", "sem correção pelo IPCA"))
+    return _contagem([f'{plural(n, "registro", "registros")} {texto}' for chave, texto in motivos if (n := fora.get(chave))])
+
+
+def _linha_da_comparacao(comparacao: dict, esfera: str | None) -> list[str]:
     material = _material_na_unidade(comparacao)
     pares, registros = comparacao["pares"], inteiro(comparacao["registros"])
     if not pares:
         so_falta_o_indice = comparacao["fora_da_comparacao"].get("sem_correcao")
-        return [material, registros, "sem correção pelo IPCA" if so_falta_o_indice else "sem preço comparável", "", "", "", ""]
+        return [material, registros, "sem correção pelo IPCA" if so_falta_o_indice else "sem preço comparável", "", "", "", _motivos_da_linha(comparacao)]
     atipicos, da_epoca = comparacao["valores_atipicos"], comparacao.get("mediana_da_epoca")
     do_orgao = (e(preco(comparacao["mediana"])) + (_contagem([f"{preco(da_epoca)} na época"]) if da_epoca is not None else "")
-                + _contagem([plural(comparacao["precos"], "preço", "preços"), _anos(comparacao["periodo"])])
+                + _contagem([plural(comparacao["precos"], "preço", "preços"), _datas_dos_precos(comparacao["periodo"])])
                 + (f'<br>{selo(plural(atipicos, "valor atípico", "valores atípicos"), "valor-atipico", "atipico")}' if atipicos else ""))
-    quem = _contagem([plural(pares["orgaos"], "órgão", "órgãos"), plural(pares["precos"], "preço", "preços"), _anos(pares["periodo"])]
+    periodo = _datas_dos_precos(pares["periodo"]) if pares["mediana"] is not None else ""
+    quem = _contagem([plural(pares["orgaos"], "órgão", "órgãos"), plural(pares["precos"], "preço", "preços"), periodo]
                      if pares["orgaos"] else ["nenhum outro órgão da esfera"])
     if pares["mediana"] is None:
+        if not esfera:
+            quem = _contagem(["esfera do órgão não informada"])
+        else:
+            minimos = []
+            if pares["orgaos"] < orgaos.MINIMO_DE_PARES:
+                minimos.append(f"{orgaos.MINIMO_DE_PARES} órgãos")
+            if pares["precos"] < orgaos.MINIMO_DE_PRECOS_DOS_PARES:
+                minimos.append(f"{orgaos.MINIMO_DE_PRECOS_DOS_PARES} preços")
+            quem += _contagem(["exige ao menos " + " e ".join(minimos)])
         return [material, registros, do_orgao, "", "", "", e(pares["grupo"]) + quem]
     return [material, registros, do_orgao, e(preco(pares["mediana"])), f'{e(preco(pares["q1"]))} a {e(preco(pares["q3"]))}',
             _razao(comparacao), e(pares["grupo"]) + quem]
@@ -1168,6 +1208,8 @@ def pagina_do_orgao(orgao: dict) -> str:
 <a href="../dados.html">Baixar dados</a>.</p>
 
 <h2>Preços e órgãos parecidos</h2>
+<p>Comparamos apenas preços do mesmo código de material e da mesma unidade de fornecimento.
+Uma diferença de preço, por si só, não explica a causa.</p>
 <p>Órgãos parecidos são as outras unidades compradoras da mesma esfera e da mesma UF. Se não houver {orgaos.MINIMO_DE_PARES} delas com
 {orgaos.MINIMO_DE_PRECOS_DOS_PARES} preços, valem as da mesma esfera no Brasil. A última coluna diz qual grupo foi usado. A razão é a mediana
 do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. {_valores_da_comparacao(orgao["valores"], "../")}
@@ -1176,7 +1218,7 @@ do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. {_valores_d
 suficientes.</p>
 {_fora_da_comparacao(orgao["comparacoes"])}
 {tabela(["Material", "Registros", "Mediana do órgão", "Mediana dos pares", "Metade dos pares fica entre", "Razão", "Grupo de pares"],
-        [_linha_da_comparacao(c) for c in comparacoes], legenda, (1, 2, 3, 4, 5), "medidas")}
+        [_linha_da_comparacao(c, orgao["esfera"]) for c in comparacoes], legenda, (1, 2, 3, 4, 5), "medidas")}
 
 <h2>De quem comprou</h2>
 {_fornecedores_do_orgao(orgao["fornecedores"], total)}

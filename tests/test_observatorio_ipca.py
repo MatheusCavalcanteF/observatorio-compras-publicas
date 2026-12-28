@@ -596,7 +596,7 @@ def test_pagina_do_orgao_diz_que_a_comparacao_e_corrigida(tmp_path):
     assert ler(pasta, "orgaos.json")["valores"] == ler(pasta, f"orgao/{ORGAO}.json")["valores"] == valores
     texto = " ".join(pagina(pasta, f"orgao/{ORGAO}.html").split())
     assert 'estão <a href="../metodologia.html#ipca">corrigidos pelo IPCA</a> para <strong>11/2026</strong>' in texto
-    assert "<small>R$ 30,00 na época</small><small>20 preços, 2026</small>" in texto and "sem correção pela inflação" not in texto
+    assert "<small>R$ 30,00 na época</small><small>20 preços, 15/01/2026 a 15/06/2026</small>" in texto and "sem correção pela inflação" not in texto
 
 
 # ---------- linha de comando ----------
