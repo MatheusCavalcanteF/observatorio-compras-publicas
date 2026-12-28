@@ -59,6 +59,25 @@ outros sistemas estava [m08]. A regra para não contar duas vezes é usar o núm
 do PNCP como chave da contratação e, quando houver as duas fontes, ficar com o registro do
 Compras.gov.br, que é mais rico.
 
+#### Cobertura municipal na amostra
+
+A próxima execução de `investigacao.m08_pncp` acrescenta `cobertura_municipal_na_amostra` sem novos pedidos às fontes.
+A medição original não guardou o cruzamento necessário. O bloco traz só contagens da esfera municipal, por dia e no
+conjunto dos dias sorteados. A soma dos dias pode contar o mesmo município mais de uma vez.
+
+- O número de controle identifica a contratação em toda a janela. Uma correspondência no Compras.gov.br prevalece
+  sobre a indicação do sistema de origem. Chaves inválidas ou com atribuições conflitantes ficam separadas. Se faltar
+  uma modalidade, houver erro de consulta ou o total de chaves distintas válidas não fechar com o dos registros,
+  as medidas de exclusividade ficam nulas. Origem não informada ou divergente fica inconclusiva na falta de correspondência.
+- Os códigos de município são os do órgão na amostra, com conferência de formato, sem validação na malha do IBGE.
+  `codigos_so_nos_outros_sistemas` exclui códigos também observados no grupo de referência, no inconclusivo
+  ou nas linhas municipais descartadas por chave inválida ou conflito.
+  Esse número não mede o ganho de municípios no site. A amostra de páginas não cobre toda a carteira do Compras.gov.br.
+- Nas primeiras páginas de itens sorteadas, contam-se materiais com código positivo, unidade preenchida e indicação
+  de resultado simultaneamente. A chave inclui o número do item na contratação. Repetições com campos divergentes ficam
+  de fora. Unidade preenchida não comprova equivalência entre embalagens, nem a existência de resultado comprova o preço
+  pago. A contagem não identifica fornecedores e não incorpora item à comparação de preços.
+
 ### 2. O código de catálogo sumiu de um dos módulos em abril de 2026
 
 A medição de partida deste projeto dizia que 31% dos itens tinham código de catálogo. O

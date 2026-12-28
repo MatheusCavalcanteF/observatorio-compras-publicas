@@ -9,6 +9,7 @@ Passos:
 5. cruzamento pelo número de controle do PNCP;
 6. itens de COMPRAS_COM_ITENS contratações sorteadas da amostra do passo 3, para medir o
    preenchimento do código de catálogo e dos demais campos no PNCP.
+7. na esfera municipal, cruzar a amostra com o Compras.gov.br e separar os itens por cobertura.
 
 Limitações: três dias não representam o ano; a amostra do passo 3 é por conglomerado
 (páginas); o sistema de origem vem do campo "usuarioNome" do PNCP.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 
+from investigacao import cobertura_municipal
 from investigacao.amostra import SEMENTE, dia_seguinte, gerador, sortear_paginas
 from investigacao.comum import CONTRATACOES, PASTA_RESULTADOS, PNCP_API, PNCP_CONSULTA, Medicao, gravar, proporcao
 
@@ -48,9 +50,9 @@ def pagina_pncp(m: Medicao, dia: str, modalidade: int, pagina: int, tamanho: int
     return resposta.json()
 
 
-def contratacoes_compras_gov(m: Medicao, dia: str) -> tuple[dict, dict]:
+def contratacoes_compras_gov(m: Medicao, dia: str) -> tuple[dict, dict, dict]:
     """Todas as contratações do Compras.gov.br publicadas no dia, por número de controle do PNCP."""
-    registros, por_modalidade = {}, {}
+    registros, por_modalidade, recebidas = {}, {}, dict.fromkeys(MODALIDADES, 0)
     for modalidade in MODALIDADES:
         pagina = 1
         while True:
@@ -62,13 +64,16 @@ def contratacoes_compras_gov(m: Medicao, dia: str) -> tuple[dict, dict]:
                 por_modalidade[modalidade] = f"status {resposta.status}"
                 break
             corpo = resposta.json()
-            por_modalidade[modalidade] = corpo["totalRegistros"]
+            total = corpo["totalRegistros"]
+            if por_modalidade.setdefault(modalidade, total) != total:
+                por_modalidade[modalidade] = "total mudou entre páginas"
+            recebidas[modalidade] += len(corpo["resultado"])
             for linha in corpo["resultado"]:
-                registros[linha["numeroControlePNCP"]] = linha
+                registros[linha.get("numeroControlePNCP")] = linha
             if pagina >= corpo["totalPaginas"]:
                 break
             pagina += 1
-    return registros, por_modalidade
+    return registros, por_modalidade, recebidas
 
 
 def amostra_de_contratacoes(m: Medicao, dias: list[str]) -> tuple[list[dict], list[dict], dict, dict]:
@@ -88,10 +93,10 @@ def amostra_de_contratacoes(m: Medicao, dias: list[str]) -> tuple[list[dict], li
     for chave, pagina in sortear_paginas(totais, PAGINAS, SEMENTE, "pncp"):
         dia, modalidade = chave.split("|")
         for linha in pagina_pncp(m, dia, int(modalidade), pagina, 50)["data"]:
-            amostra.append({"dia": dia, **linha})
+            amostra.append({**linha, "dia": dia})
     vistos, unicos = set(), []
     for linha in amostra:
-        if linha["numeroControlePNCP"] not in vistos:
+        if linha.get("numeroControlePNCP") and linha["numeroControlePNCP"] not in vistos:
             vistos.add(linha["numeroControlePNCP"])
             unicos.append(linha)
     return amostra, unicos, registros, nomes
@@ -120,9 +125,10 @@ def main() -> None:
     # 4 e 5. Compras.gov.br nos mesmos dias e cruzamento.
     compras_gov, compras_gov_por_dia = {}, {}
     for dia in dias:
-        do_dia, por_modalidade = contratacoes_compras_gov(m, dia)
+        do_dia, por_modalidade, recebidas = contratacoes_compras_gov(m, dia)
         compras_gov.update(do_dia)
-        compras_gov_por_dia[dia] = {"contratacoes": len(do_dia), "por_modalidade_do_compras_gov": por_modalidade}
+        compras_gov_por_dia[dia] = {"contratacoes": len(do_dia), "por_modalidade_do_compras_gov": por_modalidade,
+                                       "linhas_recebidas_por_modalidade": recebidas}
 
     def esfera(linha) -> str:
         return ESFERAS.get((linha.get("orgaoEntidade") or {}).get("esferaId"), "não informada")
@@ -185,6 +191,8 @@ def main() -> None:
                 1 for linha in de_fora if linha["numeroControlePNCP"] in compras_gov),
             "compras_gov_nos_tres_dias": len(compras_gov),
         },
+        "cobertura_municipal_na_amostra": cobertura_municipal.medir(
+            amostra, sorteadas, compras_gov, compras_gov_por_dia, ORIGEM_COMPRAS, MODALIDADES),
         "itens_no_pncp": {
             "contratacoes_sorteadas": len(sorteadas), "sem_itens_na_resposta": sem_itens,
             "todos": preenchimento(itens),
