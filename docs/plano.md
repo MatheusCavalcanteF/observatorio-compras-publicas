@@ -376,6 +376,31 @@ anterior a `903c9a4` e a atual. As porcentagens descrevem só esses registros.
   aceitariam 47. A maior parte da diferença em relação aos limites históricos já existia antes de excluir as embalagens.
   A revisão não substitui a amostra de serviços, nem repete as consultas ao SINAPI e à FIPE.
 
+### Conferência de preços em 27/12/2026
+
+A partir do cache da revisão das embalagens, rodamos `python -m investigacao.conferencia_dos_precos baixar`
+e depois `python -m investigacao.conferencia_dos_precos medir` sem rede. Foram 52 respostas, três do módulo legado.
+Excluímos os casos já lidos na medição 13. Com a semente 2712, sorteamos um código e um registro por combinação de
+região, volume e embalagem disponível, sem repetir a unidade compradora. Acrescentamos três por aviso de peça, lote
+e valor atípico sem aviso de unidade. A amostra contém 49 unidades compradoras, 31 códigos e 16 classes. As compras
+vão de 14/02/2022 a 08/12/2026. Não havia embalagem ambígua com 120 registros ou mais em nenhuma das cinco regiões.
+
+| Registros do código e unidade na carga | Conferidos | Preço igual ao resultado | Sem conclusão |
+|---|---:|---:|---:|
+| Até 19 | 15 | 15 | 0 |
+| 20 a 119 | 20 | 18 | 2 |
+| 120 ou mais | 14 | 14 | 0 |
+
+Em 27 consultas o mesmo item apareceu mais de uma vez e a primeira linha não trazia preço de resultado.
+Em 26 delas só uma linha com valor tinha quantidade compatível. Uma consulta continuou ambígua. Em outro item,
+a única resposta não tinha preço. O preço em conferência não participa da escolha. A coincidência do valor
+não confirma a unidade, pois o mesmo erro pode constar nas duas fontes.
+
+Dos 56 preços da leitura anterior, 55 ainda entram na avaliação. Dos quatro avisos de peça, os quatro tinham causa
+de unidade. Dos oito de lote, sete tinham essa causa e um era diferença de especificação. Outros dez casos de unidade
+ficaram sem aviso. Essa leitura orientou os limites da regra. A fração de um aviso indevido em 12 descreve só essa
+leitura, sem estimar o erro nos 49 itens novos ou no acervo.
+
 ## O que já existe
 
 Lido nas páginas públicas em 13/11/2026, sem criar conta e sem passar por login.

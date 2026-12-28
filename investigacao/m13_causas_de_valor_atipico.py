@@ -265,14 +265,33 @@ def identificador_da_compra(registro: dict) -> str:
     return chave[:-5]
 
 
+def _resultado_unico(itens: list[dict], registro: dict, *, legado: bool = False) -> dict | None:
+    """O mesmo item pode ter várias linhas. Não escolher pela ordem nem pelo preço que se quer conferir."""
+    if len(itens) == 1:
+        return itens[0]
+    quantidade = numero(registro.get("quantidade"))
+    if quantidade is None:
+        return None
+    campo = "quantidade_item" if legado else "quantidadeResultado"
+    valor = "valor_homologado_item" if legado else "valorUnitarioResultado"
+    codigo = registro.get("codigoItemCatalogo")
+    candidatos = [item for item in itens
+                  if numero(item.get(campo)) == quantidade and numero(item.get(valor)) is not None
+                  and (legado or codigo is None or item.get("codItemCatalogo") is None
+                       or numero(item["codItemCatalogo"]) == numero(codigo))]
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
 def registro_original(m: Medicao, registro: dict) -> dict | None:
-    """Item da compra no módulo de contratações ou, se não estiver lá, no legado. None se não achar."""
+    """Item da compra no módulo de contratações ou, se não estiver lá, no legado. None se ausente ou ambíguo."""
     chave, compra = registro["idCompraItem"], identificador_da_compra(registro)
     itens = [item for item in itens_da_resposta(m, ITEM_POR_ID, {"tipo": "idCompra", "codigo": compra,
                                                                   "idCompraItem": chave})
              if item.get("idCompraItem") == chave]
     if itens:
-        item = itens[0]
+        item = _resultado_unico(itens, registro)
+        if item is None:
+            return None
         return {"modulo": MODULO_CONTRATACOES,
                 "descricao": item.get("descricaodetalhada") or item.get("descricaoResumida"),
                 "unidade": item.get("unidadeMedida"), "quantidade": numero(item.get("quantidade")),
@@ -286,7 +305,9 @@ def registro_original(m: Medicao, registro: dict) -> dict | None:
     itens = [item for item in itens_da_resposta(m, ITENS_DE_PREGAO_LEGADO, {"id_compra": compra})
              if item.get("id_compra_item") == chave]
     if itens:
-        item = itens[0]
+        item = _resultado_unico(itens, registro, legado=True)
+        if item is None:
+            return None
         return {"modulo": MODULO_LEGADO,
                 "descricao": item.get("descricao_detalhada_item") or item.get("descricao_item"),
                 "unidade": item.get("unidade_fornecimento"), "quantidade": numero(item.get("quantidade_item")),

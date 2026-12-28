@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from investigacao import conferencia_dos_precos as conferencia
 from investigacao import m13_causas_de_valor_atipico as causas
 from investigacao.coleta import Resposta
 from tests.test_prova_de_conceito import palavras_com_prefixo
@@ -66,6 +67,52 @@ def test_registro_original_cai_no_legado_e_nao_leva_nomes():
 
 def test_registro_original_sem_item_devolve_none():
     assert causas.registro_original(MedicaoFalsa({}), registro()) is None
+
+
+def test_resultado_nao_depende_da_ordem_nem_do_preco_em_conferencia():
+    sem_resultado = {"idCompraItem": ITEM, "valorUnitarioResultado": None}
+    com_resultado = {"idCompraItem": ITEM, "quantidadeResultado": 2, "valorUnitarioResultado": 70., "codItemCatalogo": 100}
+    outro_codigo = {**com_resultado, "codItemCatalogo": 101, "valorUnitarioResultado": 50.}
+    for itens in ([sem_resultado, outro_codigo, com_resultado], [com_resultado, outro_codigo, sem_resultado]):
+        m = MedicaoFalsa({causas.ITEM_POR_ID: {"resultado": itens}})
+        original = causas.registro_original(m, registro(codigoItemCatalogo=100))
+        assert original["valor_unitario_resultado"] == 70.
+        assert len(m.pedidos) == 1
+
+
+def test_resultados_ambiguos_nao_confirmam_o_preco_nem_consultam_o_legado():
+    base = {"idCompraItem": ITEM, "quantidadeResultado": 2, "valorUnitarioResultado": 50.}
+    for itens in ([base, {**base, "valorUnitarioResultado": 55.}],
+                  [{**base, "quantidadeResultado": 3}, {**base, "quantidadeResultado": 4}]):
+        m = MedicaoFalsa({causas.ITEM_POR_ID: {"resultado": itens}})
+        assert causas.registro_original(m, registro()) is None
+        assert len(m.pedidos) == 1
+
+
+def test_legado_com_mais_de_um_resultado_confere_a_quantidade():
+    base = {"id_compra_item": ITEM, "quantidade_item": "3", "valor_homologado_item": "40"}
+    m = MedicaoFalsa({causas.ITENS_DE_PREGAO_LEGADO: {"resultado": [base, {**base, "quantidade_item": "2", "valor_homologado_item": "60"}]}})
+    assert causas.registro_original(m, registro())["valor_unitario_resultado"] == 60.
+
+
+def test_amostra_repetivel_sem_duplicar_unidade_compradora_nem_reusar_causa():
+    base = {"codigo": 100, "unidade": "CX 10 UN", "capacidade": 10., "criterio": conferencia.precos.PRECO_UNITARIO,
+            "preco": 5., "motivo_da_unidade": conferencia.precos.PECA, "valor_atipico": True, "uf": "PA"}
+    linhas = [dict(base, item=str(i), uasg=str(100000 + i // 2)) for i in range(20)]
+    causas = {(str(i), 5.) for i in range(6)}
+    amostra = conferencia.selecionar(linhas, causas)
+    assert amostra == conferencia.selecionar(linhas, causas)
+    assert len(amostra) == len({l["uasg"] for l in amostra}) == 4
+    assert all((l["item"], l["preco"]) not in causas for l in amostra)
+
+
+def test_conferencia_so_retorna_contagens():
+    m = MedicaoFalsa({causas.ITEM_POR_ID: {"resultado": [{"idCompraItem": ITEM, "valorUnitarioResultado": 50.}]}})
+    amostra = [{"registro": 1, "codigo": 100, "classe": 10, "uf": "PA", "unidade": "UN", "capacidade": 0.,
+                "motivo_da_unidade": None, "valor_atipico": False, "preco": 50.}]
+    resultado = conferencia.conferir(m, {1: registro()}, amostra)
+    assert resultado["por_motivo"]["controle"] == {"igual": 1}
+    assert not any(palavra in json.dumps(resultado) for palavra in (ITEM, "FULANA", "11222333000181"))
 
 
 def test_link_do_pncp_so_com_numero_de_controle_valido():
