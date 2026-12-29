@@ -335,10 +335,10 @@ def test_dez_vezes_exatas_levam_aviso_mesmo_com_a_conta_em_binario(do_orgao_, do
 
 
 def test_preco_quase_zero_dos_pares_nao_para_a_geracao(tmp_path):
-    """A mediana sai arredondada em seis casas, e a conta usa a que não foi."""
+    """A mediana sai com o preço, e não com o zero que seis casas dariam, e a conta usa a que não foi arredondada."""
     registros = compras(ORGAO, 1, [1.0] * 20) + pares_de(5, (1e-7, 1e-7))
     feito = comparacao(registros)
-    assert (feito["pares"]["mediana"], feito["razao"], feito["aviso"]) == (0.0, 1e7, "confira a unidade")
+    assert (feito["pares"]["mediana"], feito["razao"], feito["aviso"]) == (1e-7, 1e7, "confira a unidade")
     assert publicar(tmp_path, carga(registros, A), cadastro()).medidas["conciliacao"]["fechou"] is True
 
 

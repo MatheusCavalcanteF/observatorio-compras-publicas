@@ -191,12 +191,12 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, _Grupo], uasg: str, esf
     pares = _pares(ofertas, (primeira["codigo"], primeira["unidade"], esfera), uasg, uf) if usadas else None
     razao, aviso = _razao(mediana, pares) if pares else (None, None)
     if pares and pares["mediana"] is not None:
-        pares.update({ponto: round(pares[ponto], 6) for ponto in ("mediana", "q1", "q3")})
+        pares.update({ponto: precos.arredondar_preco(pares[ponto]) for ponto in ("mediana", "q1", "q3")})
     return {
         "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"] or nomes[primeira["pdm"]], "codigo": primeira["codigo"],
         "unidade": primeira["unidade"],
-        "registros": len(linhas), "precos": len(usadas), "mediana": round(mediana, 6) if usadas else None,
-        **({"mediana_da_epoca": round(_mediana(linha["preco"] for linha in usadas), 6) if usadas else None} if serie else {}),
+        "registros": len(linhas), "precos": len(usadas), "mediana": precos.arredondar_preco(mediana) if usadas else None,
+        **({"mediana_da_epoca": precos.arredondar_preco(_mediana(linha["preco"] for linha in usadas)) if usadas else None} if serie else {}),
         "periodo": _periodo(linha["data"] for linha in usadas),
         "valores_atipicos": sum(1 for linha in usadas if linha["valor_atipico"]),
         "fora_da_comparacao": {"sem_preco_unitario": sem_preco, "unidade_em_duvida": len(linhas) - sem_preco - len(sem_duvida),

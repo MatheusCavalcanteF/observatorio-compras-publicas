@@ -223,9 +223,7 @@ def _periodo(linhas: list[dict]) -> list[str] | None:
     return [min(datas), max(datas)] if datas else None
 
 
-def _preco(valor: float) -> float:
-    """Seis casas. O valor positivo que elas zerariam fica com sete algarismos: zero não é o preço."""
-    return round(valor, 6) or float(f"{valor:.6e}")
+_preco = precos.arredondar_preco
 
 
 # ---------- resumo por material ----------

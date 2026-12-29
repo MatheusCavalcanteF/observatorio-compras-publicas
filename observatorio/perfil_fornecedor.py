@@ -77,11 +77,12 @@ def _medianas(linhas: list[dict], serie: Serie | None) -> dict | None:
     usadas = [linha for linha in linhas if precos.comparavel(linha)]
     if not usadas:
         return None
-    medidas = {"precos": len(usadas), "mediana": round(estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5), 6),
+    medidas = {"precos": len(usadas),
+               "mediana": precos.arredondar_preco(estatistica.quantil(sorted(linha["preco"] for linha in usadas), 0.5)),
                "periodo": _periodo(linha["data"] for linha in usadas)}
     if serie:
         corrigidos = sorted(valor for linha in usadas if (valor := serie.corrigir(linha["preco"], linha["data"])) is not None)
-        medidas.update(mediana_corrigida=round(estatistica.quantil(corrigidos, 0.5), 6) if corrigidos else None,
+        medidas.update(mediana_corrigida=precos.arredondar_preco(estatistica.quantil(corrigidos, 0.5)) if corrigidos else None,
                        sem_correcao=len(usadas) - len(corrigidos))
     return medidas
 

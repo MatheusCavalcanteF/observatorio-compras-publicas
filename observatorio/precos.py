@@ -306,6 +306,11 @@ def marcar(linhas: list[dict]) -> None:
             linha["unidade_a_conferir"] = linha["motivo_da_unidade"] is not None
 
 
+def arredondar_preco(valor: float) -> float:
+    """Seis casas. O valor positivo que elas zerariam fica com sete algarismos: zero não é o preço."""
+    return round(valor, 6) or float(f"{valor:.6e}")
+
+
 def ordem(linha: dict) -> tuple:
     """A posição da linha em todos os arquivos. O registro desempata, então a ordem é uma só."""
     return linha["codigo"], linha["data"] or "", linha["item"], linha["registro"]
