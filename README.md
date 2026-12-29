@@ -534,7 +534,8 @@ coletar, e `sem_ipca` é a saída para publicar assim mesmo. A ANP vem logo depo
 desligar `incluir_anp`.
 
 Quando uma fonte falha no meio, o passo espera 1 minuto, depois 5, e continua de onde parou, até três vezes ao todo e
-dentro do mesmo teto. Bloqueio e resposta fora do formato param na primeira vez. Se a
+dentro do mesmo teto. Isso vale para as quatro fontes: cada execução recebe só o que as anteriores deixaram, e a busca dos
+sócios usa o que sobrou do download do cadastro. Bloqueio e resposta fora do formato param na primeira vez. Se a
 coleta não cabe no teto, a rodada para, e a seguinte começa do zero: a coleta bruta tem dado
 pessoal e não sai do executor, nem como artefato nem como cache.
 

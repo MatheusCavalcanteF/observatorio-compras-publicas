@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from investigacao.coleta import ErroDeColeta
+from investigacao.coleta import ErroDeColeta, carregar_catalogo
 from investigacao.comum import PASTA_DADOS
 from observatorio import coletar, exportar, gerar, precos, referencias as ref, site
 from tests import ficticio
@@ -253,9 +253,29 @@ def test_teto_que_nao_basta_para_antes_do_primeiro_arquivo(tmp_path):
     assert len(baixar(tmp_path / "outra", fonte, teto=11)) == 10
 
 
+@pytest.fixture
+def anp_na_linha_de_comando(monkeypatch) -> Anp:
+    fonte = Anp()
+    monkeypatch.setattr(coletar, "transporte_urllib", fonte.pagina)
+    monkeypatch.setattr(coletar, "transporte_em_fluxo_urllib", fonte.em_fluxo)
+    monkeypatch.setattr(coletar.time, "sleep", lambda segundos: None)
+    return fonte
+
+
+@pytest.mark.parametrize("teto", [0, -1, carregar_catalogo()["fontes"][ref.DOMINIO]["teto"] + 1])
+def test_teto_fora_da_faixa_e_recusado_antes_da_rede(tmp_path, anp_na_linha_de_comando, capsys, teto):
+    assert ref.main(["baixar-anp", "--pasta", str(tmp_path), "--saida", str(tmp_path / "anp.json"), "--teto", str(teto)]) == coletar.SAIDA_ERRO
+    assert "teto de requisições" in capsys.readouterr().err and anp_na_linha_de_comando.pedidos == []
+
+
+def test_teto_da_execucao_limita_as_novas_tentativas(tmp_path, anp_na_linha_de_comando, capsys):
+    anp_na_linha_de_comando.status = 500
+    assert ref.main(["baixar-anp", "--pasta", str(tmp_path), "--saida", str(tmp_path / "anp.json"), "--teto", "2"]) == coletar.SAIDA_RETOMAVEL
+    assert "teto de 2" in capsys.readouterr().err and len(anp_na_linha_de_comando.pedidos) == 2
+
+
 def test_o_padrao_cabe_no_teto_do_catalogo():
     """Pior caso: a página, os semestres dos dois grupos e seis meses de três grupos."""
-    from investigacao.coleta import carregar_catalogo
     assert 1 + 2 * ref.SEMESTRES + 6 * len(ref.GRUPOS) <= carregar_catalogo()["fontes"][ref.DOMINIO]["teto"]
 
 

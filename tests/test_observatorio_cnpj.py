@@ -792,6 +792,25 @@ def test_comando_diz_a_diferenca_entre_retomar_e_corrigir(linha_de_comando, tmp_
     assert "coleta" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("passo", ["baixar", "atualizar-socios"])
+@pytest.mark.parametrize("teto", [0, -1, coleta.carregar_catalogo()["fontes"][cnpj.DOMINIO]["teto"] + 1])
+def test_teto_fora_da_faixa_e_recusado_antes_da_rede(linha_de_comando, tmp_path, capsys, passo, teto):
+    assert cnpj.main([passo, "--mes", MES, "--pasta", str(tmp_path / "cadastro"), "--teto", str(teto)]) == coletar.SAIDA_ERRO
+    assert "teto de requisições" in capsys.readouterr().err and linha_de_comando.pedidos == []
+
+
+def test_teto_vale_para_o_download_e_para_os_socios(linha_de_comando, tmp_path, capsys):
+    do_mes = ["--mes", MES, "--pasta", str(tmp_path / "cadastro")]
+    da_coleta = [*do_mes, "--coleta", str(coletada(tmp_path / "coleta"))]
+    assert cnpj.main(["baixar", *do_mes, "--teto", "5"]) == coletar.SAIDA_RETOMAVEL and len(linha_de_comando.pedidos) == 5
+    assert cnpj.main(["baixar", *do_mes]) == 0
+    linha_de_comando.pedidos.clear()
+    assert cnpj.main(["atualizar-socios", *da_coleta, "--teto", "4"]) == coletar.SAIDA_RETOMAVEL and len(linha_de_comando.pedidos) == 4
+    assert cnpj.main(["atualizar-socios", *da_coleta]) == 0
+    assert cnpj.main(["atualizar-socios", *da_coleta, "--teto", "0"]) == coletar.SAIDA_ERRO  # nem com tudo coberto, sem pedido a fazer
+    assert "teto de requisições" in capsys.readouterr().err
+
+
 # ---------- com uma versão anterior ----------
 
 @pytest.fixture

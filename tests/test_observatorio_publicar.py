@@ -1,4 +1,5 @@
 """Parâmetros e passos do fluxo de publicação. As fontes são falsas e qualquer conexão é recusada."""
+import copy
 import json
 import shutil
 import socket
@@ -517,6 +518,70 @@ def test_cadastro_repete_so_o_programa_que_parou(runner, esperas, monkeypatch):
     chamados, codigos = [], [coletar.SAIDA_RETOMAVEL, 0, 0]
     monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or codigos.pop(0))
     assert publicar.main(["cadastro"], ENSAIO) == 0 and chamados == ["baixar", "baixar", "atualizar-socios"] and esperas == [60]
+
+
+@pytest.fixture
+def teto_do_catalogo(monkeypatch):
+    """Troca o teto de uma fonte no catálogo, para todos os programas."""
+    def trocar(dominio: str, teto: int) -> None:
+        catalogo = coleta.carregar_catalogo()
+        catalogo["fontes"][dominio]["teto"] = teto
+        for modulo in (coleta, publicar):
+            monkeypatch.setattr(modulo, "carregar_catalogo", lambda: copy.deepcopy(catalogo))
+    return trocar
+
+
+def _anotar_comandos(monkeypatch, modulo) -> list[list[str]]:
+    """As listas de argumentos que o módulo recebe, sem mudar o que ele faz."""
+    feitos, principal = [], modulo.main
+    monkeypatch.setattr(modulo, "main", lambda argumentos: feitos.append(argumentos) or principal(argumentos))
+    return feitos
+
+
+@pytest.mark.parametrize("passo,modulo,fonte,falha,teto,na_primeira", [
+    ("ipca", ipca, "ibge", {"status": [500] * 100}, 4, 3),
+    ("anp", referencias, "anp", {"status": 500}, 4, 3),
+    ("cadastro", cnpj, "receita", {"falhas": {"Empresas0.zip": [500] * 100}}, 20, 18)], ids=["ipca", "anp", "cadastro"])
+def test_retomar_nao_rende_um_teto_novo_em_nenhuma_fonte(runner, esperas, monkeypatch, teto_do_catalogo, passo, modulo, fonte, falha, teto,
+                                                         na_primeira):
+    """A segunda rodada recebe só o que a primeira deixou, e a terceira nem começa."""
+    fonte = getattr(runner, fonte)
+    vars(fonte).update(falha)
+    teto_do_catalogo(modulo.DOMINIO, teto)
+    feitos = _anotar_comandos(monkeypatch, modulo)
+    assert publicar.main([passo], {**ENSAIO, "INCLUIR_ANP": "true"}) == coletar.SAIDA_RETOMAVEL
+    assert len(fonte.pedidos) == teto
+    primeira, segunda = feitos
+    assert "--teto" not in primeira and segunda == [*primeira, "--teto", str(teto - na_primeira)]
+
+
+DO_DOWNLOAD, DOS_SOCIOS = 15, 10  # pedidos de cada programa do cadastro quando nada falha
+
+
+@pytest.mark.parametrize("sobra,codigo", [(DOS_SOCIOS, 0), (4, coletar.SAIDA_RETOMAVEL)], ids=["cabe", "nao-cabe"])
+def test_socios_recebem_so_o_que_o_download_deixou_do_teto(runner, esperas, monkeypatch, teto_do_catalogo, sobra, codigo):
+    ambiente = {**ENSAIO, "CLASSES": "7510"}
+    assert publicar.main(["coletar"], ambiente) == 0
+    teto_do_catalogo(cnpj.DOMINIO, DO_DOWNLOAD + sobra)
+    feitos = _anotar_comandos(monkeypatch, cnpj)
+    assert publicar.main(["cadastro"], ambiente) == codigo and len(runner.receita.pedidos) == DO_DOWNLOAD + sobra
+    assert [lista[0] for lista in feitos] == ["baixar", "atualizar-socios"] and esperas == []
+    assert "--teto" not in feitos[0] and feitos[1][-2:] == ["--teto", str(sobra)]
+
+
+def test_download_que_gasta_o_teto_inteiro_para_antes_dos_socios(runner, esperas, monkeypatch, teto_do_catalogo, capsys):
+    teto_do_catalogo(cnpj.DOMINIO, DO_DOWNLOAD)
+    feitos = _anotar_comandos(monkeypatch, cnpj)
+    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_RETOMAVEL
+    assert [lista[0] for lista in feitos] == ["baixar"] and len(runner.receita.pedidos) == DO_DOWNLOAD and esperas == []
+    assert f"{cnpj.DOMINIO}: o teto de {DO_DOWNLOAD} requisições" in capsys.readouterr().err
+
+
+def test_teto_gasto_na_coleta_nao_para_os_passos_sem_rede(runner):
+    ambiente = {**ENSAIO, "CLASSES": "7510", "SEM_CADASTRO": "true", "SEM_IPCA": "true", "TETO_REQUISICOES": "2"}
+    for passo in ("coletar", "gerar", "preparar-release"):
+        assert publicar.main([passo], ambiente) == 0, passo
+    assert len(runner.compras.pedidos) == 2
 
 
 def test_bloqueio_nao_e_retomado(runner, esperas):

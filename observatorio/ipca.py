@@ -224,11 +224,11 @@ def _conferir_saida(saida: Path) -> Path:
     return saida
 
 
-def baixar(saida: Path, coletor=None, depois_de_bloqueio: bool = False) -> dict:
+def baixar(saida: Path, coletor=None, depois_de_bloqueio: bool = False, teto: int | None = None) -> dict:
     """Baixa, confere e grava a série. Se algo falha, o arquivo que já existia continua como estava. Devolve um resumo."""
     from observatorio import coletar  # aqui dentro pelo mesmo motivo
     saida = _conferir_saida(saida)
-    coletor = coletor or coletar.cliente_da_execucao(saida.with_suffix(""), DOMINIO, depois_de_bloqueio=depois_de_bloqueio)
+    coletor = coletor or coletar.cliente_da_execucao(saida.with_suffix(""), DOMINIO, teto, depois_de_bloqueio=depois_de_bloqueio)
     resposta = coletor.obter(ENDERECO, usar_cache=False)
     if resposta.status != 200:
         raise coletar.RespostaInesperada("IPCA: " + (f"a fonte respondeu {resposta.status}" if resposta.status else "a conexão falhou"))
@@ -247,10 +247,11 @@ def main(argumentos: list[str] | None = None) -> int:
     comandos = leitor.add_subparsers(dest="comando", required=True)
     b = comandos.add_parser("baixar", help="baixa a série mensal do IBGE (usa a rede, um pedido)")
     b.add_argument("--saida", type=Path, required=True, help="arquivo .json, em dados/ ou fora do repositório")
+    b.add_argument("--teto", type=int, help="máximo de requisições nesta execução (padrão: o do catálogo de fontes)")
     b.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
     opcoes = leitor.parse_args(argumentos)
     try:
-        resumo = baixar(opcoes.saida, depois_de_bloqueio=opcoes.depois_de_bloqueio)
+        resumo = baixar(opcoes.saida, depois_de_bloqueio=opcoes.depois_de_bloqueio, teto=opcoes.teto)
     except (coletar.RespostaInesperada, coleta.TetoAtingido) as erro:
         print(f"{erro}. Rode o mesmo comando para tentar de novo.", file=sys.stderr)
         return coletar.SAIDA_RETOMAVEL

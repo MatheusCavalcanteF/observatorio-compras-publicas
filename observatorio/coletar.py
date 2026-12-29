@@ -160,17 +160,22 @@ def _contas(pasta: Path, dominio: str = DOMINIO) -> list[dict]:
             for caminho in sorted((pasta / "execucoes").glob(f"*/_orcamento/{dominio}.json"))]
 
 
+def conferir_teto(dominio: str, teto: int | None) -> None:
+    """O teto de uma execução pode ser menor que o da fonte no catálogo, nunca maior. None é o do catálogo."""
+    do_catalogo = coleta.carregar_catalogo()["fontes"][dominio]["teto"]
+    if teto is not None and (not _natural(teto) or not 0 < teto <= do_catalogo):
+        raise PedidoInvalido(f"O teto de requisições por execução vai de 1 a {do_catalogo}, o do catálogo de fontes")
+
+
 def cliente_da_execucao(pasta: Path, dominio: str, teto: int | None = None, transporte=None, transporte_em_fluxo=None,
                         dormir=None, depois_de_bloqueio: bool = False) -> Coletor:
     """Cliente de uma execução numa fonte, com contagem própria dentro de `pasta`, que quem chama já conferiu.
 
     Ele não lê nem grava o cache da investigação e não guarda cópia das respostas.
     """
+    conferir_teto(dominio, teto)
     catalogo = coleta.carregar_catalogo()
-    do_catalogo = catalogo["fontes"][dominio]["teto"]
     if teto is not None:
-        if not _natural(teto) or not 0 < teto <= do_catalogo:
-            raise PedidoInvalido(f"O teto de requisições por execução vai de 1 a {do_catalogo}, o do catálogo de fontes")
         catalogo["fontes"][dominio]["teto"] = teto
     contas = _contas(pasta, dominio)
     if contas and contas[-1]["parada"] and not depois_de_bloqueio:

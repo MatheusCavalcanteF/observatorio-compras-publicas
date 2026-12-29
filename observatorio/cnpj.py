@@ -27,8 +27,9 @@ Com --base-release, entram também os CNPJs básicos que têm nome nas classes m
 permite conferir de novo se eles ainda podem aparecer. A pasta passa por `coletar.verificar_release` antes de ser lida.
 
 O teto da Receita no catálogo de fontes vale para cada execução, contada em `execucoes/` dentro da pasta
-do mês, sem tocar o cache nem a conta da investigação. Uma execução por vez na pasta. Avisos e mensagens
-de erro trazem arquivo, linha e contagem, nunca CNPJ, CPF, razão social ou nome.
+do mês, sem tocar o cache nem a conta da investigação. Os dois passos com rede aceitam um menor em --teto. Uma
+execução por vez na pasta. Avisos e mensagens de erro trazem arquivo, linha e contagem, nunca CNPJ, CPF, razão
+social ou nome.
 
 Rodar: python -m observatorio.cnpj baixar --mes 2026-11
        python -m observatorio.cnpj cruzar --mes 2026-11 --coleta dados/coleta_fase1
@@ -97,9 +98,9 @@ def conferir_pasta(pasta: Path) -> Path:
 
 
 def novo_coletor(pasta: Path, transporte=None, transporte_em_fluxo=None, dormir=None,
-                 depois_de_bloqueio: bool = False) -> cliente.Coletor:
+                 depois_de_bloqueio: bool = False, teto: int | None = None) -> cliente.Coletor:
     """Cliente de uma execução na Receita, com a contagem dentro da pasta do mês."""
-    return coletar.cliente_da_execucao(conferir_pasta(pasta), DOMINIO, transporte=transporte, dormir=dormir,
+    return coletar.cliente_da_execucao(conferir_pasta(pasta), DOMINIO, teto, transporte=transporte, dormir=dormir,
                                        transporte_em_fluxo=transporte_em_fluxo, depois_de_bloqueio=depois_de_bloqueio)
 
 
@@ -385,7 +386,7 @@ def cruzar(pasta: Path, basicos: frozenset[str], coleta: Path | None = None, avi
 
 
 def atualizar_socios(pasta: Path, basicos: frozenset[str], coletor: cliente.Coletor | None = None, avisar: Avisar = _calado,
-                     depois_de_bloqueio: bool = False) -> dict:
+                     depois_de_bloqueio: bool = False, teto: int | None = None) -> dict:
     """Cruza os CNPJs básicos e busca na Receita só as contagens de sócios que faltam.
 
     Os 10 arquivos são lidos em fluxo, e nome e documento de sócio são descartados na leitura de cada linha.
@@ -395,7 +396,7 @@ def atualizar_socios(pasta: Path, basicos: frozenset[str], coletor: cliente.Cole
     manifesto, indice, contagens = _cruzar_em_disco(pasta, basicos, avisar)
     faltam, requisicoes = basicos.difference(indice["socios"]), 0
     if faltam:
-        coletor = coletor or novo_coletor(pasta, depois_de_bloqueio=depois_de_bloqueio)
+        coletor = coletor or novo_coletor(pasta, depois_de_bloqueio=depois_de_bloqueio, teto=teto)
         avisar(f"Lendo os arquivos de sócios em fluxo para {len(faltam)} CNPJs básicos")
         leitura = m15.ler_socios(manifesto, faltam, coletor)
         indice["socios"].update({basico: leitura["contagem"].get(basico) for basico in faltam})
@@ -452,13 +453,15 @@ def _comando(opcoes: argparse.Namespace) -> dict:
 
     if opcoes.comando == "baixar":
         pasta = conferir_pasta(opcoes.pasta or pasta_do_mes(opcoes.mes))
-        return baixar(opcoes.mes, pasta, novo_coletor(pasta, depois_de_bloqueio=opcoes.depois_de_bloqueio), avisar)
+        return baixar(opcoes.mes, pasta, novo_coletor(pasta, depois_de_bloqueio=opcoes.depois_de_bloqueio, teto=opcoes.teto), avisar)
+    if opcoes.comando == "atualizar-socios":
+        coletar.conferir_teto(DOMINIO, opcoes.teto)  # antes da leitura em disco, e mesmo que não falte sócio nenhum
     pasta = conferir_pasta(opcoes.pasta or pasta_do_mes(opcoes.mes))
     _ler_manifesto(pasta, opcoes.mes)  # antes da carga, que demora mais a ler
     basicos = basicos_da_carga(opcoes.coleta, opcoes.base_release)
     if opcoes.comando == "cruzar":
         return cruzar(pasta, basicos, opcoes.coleta, avisar, opcoes.base_release)
-    return atualizar_socios(pasta, basicos, avisar=avisar, depois_de_bloqueio=opcoes.depois_de_bloqueio)
+    return atualizar_socios(pasta, basicos, avisar=avisar, depois_de_bloqueio=opcoes.depois_de_bloqueio, teto=opcoes.teto)
 
 
 def main(argumentos: list[str] | None = None) -> int:
@@ -476,6 +479,7 @@ def main(argumentos: list[str] | None = None) -> int:
                            help="pasta com os anexos de uma versão anterior; cruza também quem tem nome nas classes que ela mantém")
     c.add_argument("--sem-rede", action="store_true", help="deixa explícito o que este passo já faz: não usar a rede")
     for passo in (b, s):
+        passo.add_argument("--teto", type=int, help="máximo de requisições nesta execução (padrão: o do catálogo de fontes)")
         passo.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
     opcoes = leitor.parse_args(argumentos)
     try:

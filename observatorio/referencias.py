@@ -880,6 +880,7 @@ def main(argumentos: list[str] | None = None) -> int:
     comandos = leitor.add_subparsers(dest="comando", required=True)
     b = comandos.add_parser("baixar-anp", help="baixa da ANP o que falta na pasta e grava os resumos (usa a rede)")
     b.add_argument("--semestres", type=int, default=SEMESTRES, help=f"quantos semestres, além dos meses depois do último (padrão: {SEMESTRES})")
+    b.add_argument("--teto", type=int, help="máximo de requisições nesta execução (padrão: o do catálogo de fontes)")
     b.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
     r = comandos.add_parser("resumir-anp", help="grava os resumos com os arquivos que já estão na pasta (sem rede)")
     r.add_argument("--so", nargs="+", metavar="ARQUIVO", help="nomes no manifesto; sem isto, todos os CSV e zip da ANP")
@@ -891,7 +892,7 @@ def main(argumentos: list[str] | None = None) -> int:
         if em_pasta_versionada(opcoes.pasta) or em_pasta_versionada(opcoes.saida) or opcoes.saida.suffix != ".json":
             raise ValueError("A pasta e o arquivo .json da ANP precisam ficar em dados/ ou fora de qualquer repositório")
         if opcoes.comando == "baixar-anp":
-            coletor = coletar.cliente_da_execucao(opcoes.pasta, DOMINIO, depois_de_bloqueio=opcoes.depois_de_bloqueio)
+            coletor = coletar.cliente_da_execucao(opcoes.pasta, DOMINIO, opcoes.teto, depois_de_bloqueio=opcoes.depois_de_bloqueio)
             nomes = baixar_da_anp(opcoes.pasta, coletor, opcoes.semestres)
         else:
             nomes = opcoes.so or [nome for nome in ler_manifesto(opcoes.pasta) if nome.startswith("anp/") and nome.endswith((".csv", ".zip"))]

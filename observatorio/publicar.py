@@ -30,8 +30,9 @@ Os preços de bomba da ANP só entram com INCLUIR_ANP. Eles vêm logo depois do 
 um arquivo não segue o contrato, a rodada para antes das outras fontes, e quem dispara pode repetir sem eles.
 
 Fonte que falha no meio não perde a rodada: o programa que saiu com `coletar.SAIDA_RETOMAVEL` roda de novo depois de uma espera, de
-onde parou, até três vezes ao todo. O teto de requisições vale para a soma delas. Bloqueio, resposta fora do contrato e entrada
-recusada param na primeira vez.
+onde parou, até três vezes ao todo. O teto de requisições de cada fonte vale para a soma de tudo o que a rodada pede a ela: cada
+execução recebe em --teto só o que as anteriores deixaram, inclusive a dos sócios depois do download do cadastro. Sem sobra, o
+passo para. Bloqueio, resposta fora do contrato e entrada recusada param na primeira vez.
 
 Passos, na ordem: validar, ipca (rede), anp (rede), coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta
 fica em `dados/coleta_workflow`, a série do IPCA em `dados/ipca_workflow.json`, os arquivos da ANP em `dados/anp_workflow` e os
@@ -194,6 +195,7 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
 
 # ---------- passos ----------
 
+COM_REDE = {"baixar", "baixar-anp", "coletar", "atualizar-socios"}  # os comandos que aceitam --teto
 PASSOS = ("ipca", "anp", "coletar", "cadastro", "gerar", "preparar-release")
 DISPENSADOS = {"ipca": "Geração sem a série do IPCA: só valores da época",
                "anp": "Geração sem os preços de bomba da ANP: nada a baixar", "cadastro": "Geração sem cadastro: nada a buscar na Receita"}
@@ -219,27 +221,47 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 
-def _requisicoes_que_restam(modulo: ModuleType, parametros: Parametros) -> int:
-    """O que sobra do teto depois de todas as execuções deste programa na rodada. Cada execução conta do zero, e retomar não pode
-    render um teto novo."""
+def _teto_e_sobra(modulo: ModuleType, parametros: Parametros) -> tuple[int, int]:
+    """O teto da fonte e o que sobra dele depois de todas as execuções contadas na pasta da rodada. Cada execução conta do zero, e
+    nem retomar nem passar ao comando seguinte pode render um teto novo."""
     pastas = {coletar: COLETA, ipca: IPCA.with_suffix(""), referencias: ANP.with_suffix("")}
     pasta = cnpj.pasta_do_mes(parametros.mes_cnpj) if modulo is cnpj else pastas[modulo]
     teto = parametros.teto if modulo is coletar else carregar_catalogo()["fontes"][modulo.DOMINIO]["teto"]
-    return teto - sum(conta["requisicoes"] for conta in coletar._contas(pasta, modulo.DOMINIO))
+    return teto, teto - sum(conta["requisicoes"] for conta in coletar._contas(pasta, modulo.DOMINIO))
+
+
+def _com_teto(lista: list[str], teto: int) -> list[str]:
+    """Os mesmos argumentos, com o teto trocado ou, se não havia, no fim."""
+    if "--teto" not in lista:
+        return [*lista, "--teto", str(teto)]
+    posicao = lista.index("--teto") + 1
+    return [*lista[:posicao], str(teto), *lista[posicao + 1:]]
+
+
+def _executar(modulo: ModuleType, lista: list[str]) -> int:
+    print(f"python -m {modulo.__name__} {shlex.join(lista)}", file=sys.stderr, flush=True)
+    return modulo.main(lista)
 
 
 def _rodar(modulo: ModuleType, lista: list[str], parametros: Parametros) -> int:
-    """Roda um programa e, se a fonte o interrompeu, espera e roda de novo de onde ele parou. Devolve o código da última vez."""
-    for pausa in PAUSAS:
-        codigo = modulo.main(lista)
-        if codigo != coletar.SAIDA_RETOMAVEL or (restam := _requisicoes_que_restam(modulo, parametros)) <= 0:
-            return codigo
-        if modulo is coletar:
-            posicao = lista.index("--teto") + 1
-            lista = [*lista[:posicao], str(restam), *lista[posicao + 1:]]
-        print(f"O programa roda de novo sozinho, de onde parou, em {pausa} segundos.", file=sys.stderr, flush=True)
-        time.sleep(pausa)
-    return modulo.main(lista)
+    """Roda um programa e, se a fonte o interrompeu, espera e roda de novo de onde ele parou. Devolve o código da última vez. Sem
+    sobra no teto da fonte, para antes de abrir o programa."""
+    if lista[0] not in COM_REDE:
+        return _executar(modulo, lista)
+    for pausa in (0, *PAUSAS):
+        teto, restam = _teto_e_sobra(modulo, parametros)
+        if restam <= 0:
+            print(f"{modulo.DOMINIO}: o teto de {teto} requisições já foi gasto pelas execuções desta rodada", file=sys.stderr)
+            return coletar.SAIDA_RETOMAVEL
+        if restam < teto:
+            lista = _com_teto(lista, restam)
+        if pausa:
+            print(f"O programa roda de novo sozinho, de onde parou, em {pausa} segundos.", file=sys.stderr, flush=True)
+            time.sleep(pausa)
+        codigo = _executar(modulo, lista)
+        if codigo != coletar.SAIDA_RETOMAVEL:
+            break
+    return codigo
 
 
 def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None = None) -> int:
@@ -267,7 +289,6 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if not da_vez:
         print(DISPENSADOS[passo], file=sys.stderr)
     for modulo, lista in da_vez:
-        print(f"python -m {modulo.__name__} {shlex.join(lista)}", file=sys.stderr, flush=True)
         if codigo := _rodar(modulo, lista, parametros):
             return codigo
     return 0

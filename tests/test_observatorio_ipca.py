@@ -239,6 +239,18 @@ def test_fonte_que_falha_nao_troca_a_serie_que_ja_existe(tmp_path, ibge, capsys,
         assert ipca.main(["baixar", "--saida", str(saida), "--depois-de-bloqueio"]) == 0
 
 
+@pytest.mark.parametrize("teto", [0, -1, coleta.carregar_catalogo()["fontes"][ipca.DOMINIO]["teto"] + 1])
+def test_teto_fora_da_faixa_e_recusado_antes_da_rede(tmp_path, ibge, capsys, teto):
+    assert ipca.main(["baixar", "--saida", str(tmp_path / "ipca.json"), "--teto", str(teto)]) == coletar.SAIDA_ERRO
+    assert "teto de requisições" in capsys.readouterr().err and ibge.pedidos == []
+
+
+def test_teto_da_execucao_limita_as_novas_tentativas(tmp_path, ibge, capsys):
+    ibge.status = [500] * 3
+    assert ipca.main(["baixar", "--saida", str(tmp_path / "ipca.json"), "--teto", "2"]) == coletar.SAIDA_RETOMAVEL
+    assert "teto de 2" in capsys.readouterr().err and len(ibge.pedidos) == 2
+
+
 def test_serie_ruim_nao_e_gravada(tmp_path, ibge, capsys):
     ibge.corpo = resposta_do_ibge(mudada(m2020_05=None))
     assert ipca.main(["baixar", "--saida", str(tmp_path / "ipca.json")]) == coletar.SAIDA_ERRO
