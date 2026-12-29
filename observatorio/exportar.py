@@ -655,10 +655,14 @@ def conciliar(tratados: Tratados, pasta: Path) -> dict:
 # ---------- varredura de dado pessoal ----------
 
 class _TextoDoHtml(HTMLParser):
-    """Textos e atributos de uma página, já sem o escape. Texto partido por marcação sai em pedaços e junto."""
+    """Textos e atributos de uma página, já sem o escape. Texto partido por marcação sai em pedaços e junto.
+
+    `small` conta como bloco porque nas tabelas ele ocupa outra linha. Emendado, "LTDA" e "CNPJ" viravam uma palavra só, e o nome da
+    empresa deixava de ser reconhecido.
+    """
 
     BLOCOS = frozenset("p td th tr li dt dd h1 h2 h3 h4 caption summary details section div table title desc text "
-                       "label option body head main header footer nav".split())
+                       "label option body head main header footer nav small".split())
 
     def __init__(self):
         super().__init__(convert_charrefs=True)

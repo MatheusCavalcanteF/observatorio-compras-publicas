@@ -584,6 +584,16 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_fornecedores(tmp_path, monkey
     assert segredo not in str(erro.value) and list(tmp_path.iterdir()) == []
 
 
+def test_empresa_com_o_nome_de_um_mascarado_no_dela_nao_para_a_geracao(tmp_path):
+    """A empresa que o cadastro confirma aparece, mesmo que o nome dela comece pelo de um MEI que também vende."""
+    empresa = f"{ficticio.NOMES_SECRETOS['mei']} COMERCIO LTDA"
+    registros = [*vendas(1, [10.0] * 2, nomeFornecedor=empresa), registro(37, **DO_MEI)]
+    gerar.gerar(carga(registros, A), cadastro(), tmp_path / "site")
+    pagina = (tmp_path / "site/fornecedores.html").read_text(encoding="utf-8")
+    assert f">{empresa}</a><small>CNPJ {site.cnpj(DISTRIBUIDORA)}</small>" in pagina
+    assert site.cnpj(ficticio.MEI) not in pagina and "66.777.888" not in pagina
+
+
 # ---------- arquivos ----------
 
 def test_arquivos_entram_no_manifesto_e_ficam_fora_dos_anexos(tudo):

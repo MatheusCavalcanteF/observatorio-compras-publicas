@@ -268,6 +268,22 @@ def test_varredura_aceita_o_que_pode_sair(tmp_path):
     assert exportar.varrer(tmp_path, GUARDA) == 2
 
 
+def test_varredura_le_a_letra_menor_da_celula_em_outra_linha(tmp_path):
+    """`td small` é um bloco na página. Emendado ao CNPJ, o nome da empresa não era reconhecido, e o de um mascarado dentro dele parava a geração."""
+    guarda = Guarda([NOME], [], [f"{NOME} COMERCIO LTDA"])
+    (tmp_path / "a.html").write_text(
+        f"<table><tr><th><a href='x.html'>{NOME} COMERCIO LTDA</a><small>CNPJ 33.444.555/0001-00</small></th></tr></table>", encoding="utf-8")
+    assert exportar.varrer(tmp_path, guarda) == 1
+
+
+@pytest.mark.parametrize("celula", [f"{NOME}<small>CNPJ 33.444.555/0001-00</small>", f"x<small>{NOME}</small>",
+                                    "<b>Fulana</b> Secreta de Exemplo<small>x</small>", "x<small><b>Fulana</b> Secreta de Exemplo</small>"])
+def test_varredura_acha_o_nome_antes_e_dentro_da_letra_menor(tmp_path, celula):
+    (tmp_path / "a.html").write_text(f"<table><tr><td>{celula}</td></tr></table>", encoding="utf-8")
+    with pytest.raises(exportar.DadoPessoalNaSaida, match="nome"):
+        exportar.varrer(tmp_path, GUARDA)
+
+
 # ---------- tamanho ----------
 
 def test_trava_de_tamanho(tmp_path):
