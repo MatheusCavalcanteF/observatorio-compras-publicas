@@ -44,6 +44,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from functools import cached_property
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
@@ -165,6 +166,14 @@ class Tratados:
     retiradas: Retiradas = NENHUMA
     ipca: Serie | None = None
     anp: SerieDaAnp | None = None
+
+    @cached_property
+    def nomes_dos_materiais(self) -> dict[str, str | None]:
+        return precos.nomes_por_codigo(self.linhas, "pdm", "nome_do_pdm")
+
+    @cached_property
+    def nomes_das_classes(self) -> dict[int, str | None]:
+        return precos.nomes_por_codigo(self.linhas, "classe", "nome_da_classe")
 
 
 def tratar(carga: Carga, cadastro: CadastroDoMes, retiradas: Retiradas = NENHUMA) -> Tratados:
@@ -340,13 +349,15 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
     codigos = []
     for codigo, do_codigo in sorted(por_codigo.items(), key=lambda par: (-len(par[1]), par[0])):
         grupos = sorted(precos.por_grupo(do_codigo).items(), key=lambda par: (-len(par[1]), par[0]))
-        codigos.append({"codigo": codigo, "descricao": do_codigo[0]["descricao"], "registros": len(do_codigo),
-                        "registros_na_fonte": origem.totais_por_codigo.get(codigo),
+        codigos.append({"codigo": codigo, "descricao": precos.nomes_por_codigo(do_codigo, "codigo", "descricao")[codigo],
+                        "registros": len(do_codigo), "registros_na_fonte": origem.totais_por_codigo.get(codigo),
                         "unidades": [resumo_da_unidade(unidade, grupo, tratados.fornecedores, tratados.ipca, tratados.anp)
                                      for (_, unidade), grupo in grupos]})
     com_a_bomba = any("anp" in unidade for codigo in codigos for unidade in codigo["unidades"])
-    return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"], "classe": linhas[0]["classe"],
-            "nome_da_classe": linhas[0]["nome_da_classe"], "fonte": origem.fonte, "coleta": origem.coleta_fim[:10],
+    classe = linhas[0]["classe"]
+    return {"versao": VERSAO, "pdm": pdm, "nome": linhas[0]["nome_do_pdm"] or tratados.nomes_dos_materiais[pdm], "classe": classe,
+            "nome_da_classe": linhas[0]["nome_da_classe"] or tratados.nomes_das_classes[classe],
+            "fonte": origem.fonte, "coleta": origem.coleta_fim[:10],
             "cadastro_do_cnpj": origem.cadastro, "periodo": _periodo(linhas), "registros": len(linhas),
             "registros_na_fonte": origem.totais_por_pdm.get(pdm), "linhas_no_csv": min(len(linhas), LINHAS_NO_CSV),
             **({"ipca": resumo_do_ipca(linhas, tratados.ipca)} if tratados.ipca else {}),
@@ -356,10 +367,11 @@ def resumo_do_material(pdm: str, linhas: list[dict], tratados: Tratados) -> dict
 
 # ---------- órgãos ----------
 
-def _compra_com_o_material(linha: dict, sem: tuple[str, ...]) -> dict:
+def _compra_com_o_material(linha: dict, sem: tuple[str, ...], nomes: dict[str, str | None]) -> dict:
     """Uma compra na página de um órgão ou de um fornecedor: no lugar do que a página já diz de quem é, o material."""
     compra = {campo: valor for campo, valor in _compra(linha).items() if campo not in sem}
-    return {"pdm": linha["pdm"], "material": linha["nome_do_pdm"], "codigo": linha["codigo"], "unidade": linha["unidade"], **compra}
+    return {"pdm": linha["pdm"], "material": linha["nome_do_pdm"] or nomes[linha["pdm"]], "codigo": linha["codigo"],
+            "unidade": linha["unidade"], **compra}
 
 
 def _procedencia_das_linhas(linhas: list[dict], tratados: Tratados) -> dict:
@@ -382,7 +394,8 @@ def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de
             raise ValueError("Há uma unidade compradora com código fora do formato")
         destino, linhas = pasta / "dados" / "orgao" / f"{uasg}.json", linhas_de[uasg]
         gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
-            _compra_com_o_material(linha, ("orgao", "municipio", "uf", "esfera")) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
+            _compra_com_o_material(linha, ("orgao", "municipio", "uf", "esfera"), tratados.nomes_dos_materiais)
+            for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
         registros_de[destino] = len(linhas)
     return registros_de
 
@@ -403,7 +416,8 @@ def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: 
     for documento, resumo in resumos.items():
         destino, linhas = pasta / "dados" / "fornecedor" / f"{documento}.json", linhas_de[documento]
         gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
-            _compra_com_o_material(linha, ("fornecedor",)) for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
+            _compra_com_o_material(linha, ("fornecedor",), tratados.nomes_dos_materiais)
+            for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
         registros_de[destino] = len(linhas)
     return registros_de
 
@@ -552,7 +566,7 @@ def _origem_das_classes(tratados: Tratados, nomes: dict[int, str]) -> list[dict]
 
 
 def gravar_manifesto(tratados: Tratados, pasta: Path, de_onde: dict, registros_de: dict[Path, int]) -> None:
-    classes = {linha["classe"]: linha["nome_da_classe"] for linha in tratados.linhas}
+    classes = {**tratados.nomes_das_classes, **{linha["classe"]: linha["nome_da_classe"] for linha in tratados.linhas if linha["nome_da_classe"]}}
     arquivos = []
     for caminho in sorted(p for p in (pasta / "dados").rglob("*") if p.is_file() and p.name != "manifesto.json"):
         relativo = caminho.relative_to(pasta).as_posix()

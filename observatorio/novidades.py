@@ -63,6 +63,7 @@ def resumir(linhas: Iterable[dict]) -> dict:
         registros += 1
         materiais[linha["classe"]].add(linha["pdm"])
         classe = classes.setdefault(linha["classe"], {"nome": linha["nome_da_classe"], "registros": 0})
+        classe["nome"] = classe["nome"] or linha["nome_da_classe"]
         classe["registros"] += 1
     return {"registros": registros, "materiais": len(set().union(*materiais.values())),
             "classes": {codigo: {**classes[codigo], "materiais": len(materiais[codigo])} for codigo in sorted(classes)}}

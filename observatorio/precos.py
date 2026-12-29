@@ -266,6 +266,14 @@ def por_grupo(linhas: list[dict]) -> dict[tuple[int, str], list[dict]]:
     return dict(grupos)
 
 
+def nomes_por_codigo(linhas: list[dict], codigo: str, nome: str) -> dict:
+    """O primeiro nome preenchido de cada código, ou None. A fonte pode trazer o nome num registro e deixar vazio em outro."""
+    nomes = {}
+    for linha in linhas:
+        nomes[linha[codigo]] = nomes.get(linha[codigo]) or linha[nome]
+    return nomes
+
+
 def motivo_da_unidade(preco: float, quantidade: float | None, capacidade: float | None, mediana: float,
                       tolerancia: float = TOLERANCIA_DA_EMBALAGEM, maximo_da_peca: float = PRECO_MAXIMO_DA_PECA,
                       vezes_do_lote: float = VEZES_DO_LOTE) -> str | None:

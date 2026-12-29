@@ -181,8 +181,8 @@ def _mediana(valores: Iterable[float]) -> float:
 
 
 def _comparacao(linhas: list[dict], ofertas: dict[tuple, _Grupo], uasg: str, esfera: str | None, uf: str | None,
-                serie: Serie | None) -> dict:
-    """Um código numa unidade de fornecimento: os preços do órgão e os dos pares."""
+                serie: Serie | None, nomes: dict[str, str | None]) -> dict:
+    """Um código numa unidade de fornecimento: os preços do órgão e os dos pares. `nomes` são os dos materiais."""
     primeira, sem_duvida = linhas[0], [linha for linha in linhas if comparavel(linha)]
     usadas = [linha for linha in sem_duvida if _valor(linha, serie) is not None]
     # A embalagem ambígua tem preço unitário: o que está em dúvida é a unidade.
@@ -193,7 +193,8 @@ def _comparacao(linhas: list[dict], ofertas: dict[tuple, _Grupo], uasg: str, esf
     if pares and pares["mediana"] is not None:
         pares.update({ponto: round(pares[ponto], 6) for ponto in ("mediana", "q1", "q3")})
     return {
-        "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
+        "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"] or nomes[primeira["pdm"]], "codigo": primeira["codigo"],
+        "unidade": primeira["unidade"],
         "registros": len(linhas), "precos": len(usadas), "mediana": round(mediana, 6) if usadas else None,
         **({"mediana_da_epoca": round(_mediana(linha["preco"] for linha in usadas), 6) if usadas else None} if serie else {}),
         "periodo": _periodo(linha["data"] for linha in usadas),
@@ -238,11 +239,11 @@ def calcular(linhas: list[dict], coleta_de: dict[int, str], serie: Serie | None 
     lugar_de = {uasg: (qualidade.mais_recente(grupo, "esfera"), qualidade.mais_recente(grupo, "uf")) for uasg, grupo in por_uasg.items()}
     suficientes = qualidade.compradoras(linhas)
     com_pagina = {uasg: grupo for uasg, grupo in suficientes.items() if codigo_valido(uasg)}
-    ofertas = _ofertas(linhas, lugar_de, serie)
+    ofertas, nomes = _ofertas(linhas, lugar_de, serie), precos.nomes_por_codigo(linhas, "pdm", "nome_do_pdm")
     resumos = {}
     for uasg, grupo in com_pagina.items():
         esfera, uf = lugar_de[uasg]
-        comparacoes = sorted((_comparacao(do_grupo, ofertas, uasg, esfera, uf, serie) for do_grupo in precos.por_grupo(grupo).values()),
+        comparacoes = sorted((_comparacao(do_grupo, ofertas, uasg, esfera, uf, serie, nomes) for do_grupo in precos.por_grupo(grupo).values()),
                              key=_ordem_da_comparacao)
         resumos[uasg] = {
             "uasg": uasg, "nome": qualidade.mais_recente(grupo, "nome_da_unidade_compradora"), "esfera": esfera, "uf": uf,

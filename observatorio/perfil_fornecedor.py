@@ -86,12 +86,13 @@ def _medianas(linhas: list[dict], serie: Serie | None) -> dict | None:
     return medidas
 
 
-def _item(linhas: list[dict], de_todos: dict | None, serie: Serie | None) -> dict:
-    """Um código numa unidade de fornecimento: os preços do fornecedor e os de todos."""
+def _item(linhas: list[dict], de_todos: dict | None, serie: Serie | None, nomes: dict[str, str | None]) -> dict:
+    """Um código numa unidade de fornecimento: os preços do fornecedor e os de todos. `nomes` são os dos materiais."""
     primeira, dele = linhas[0], _medianas(linhas, serie)
     mesma_unidade = not qualidade.sem_unidade(primeira) and not precos.embalagem_ambigua(primeira)
     return {
-        "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"], "codigo": primeira["codigo"], "unidade": primeira["unidade"],
+        "pdm": primeira["pdm"], "material": primeira["nome_do_pdm"] or nomes[primeira["pdm"]], "codigo": primeira["codigo"],
+        "unidade": primeira["unidade"],
         "registros": len(linhas), "do_fornecedor": dele,
         "de_todos": de_todos if dele and mesma_unidade else None, "unidade_informada": mesma_unidade,
         "valores_atipicos": sum(1 for linha in linhas if linha["valor_atipico"]),
@@ -134,9 +135,9 @@ def calcular(linhas: list[dict], com_pagina: Collection[str], sem_nome: dict[str
                        "uf": qualidade.mais_recente(grupo, "uf")}
                 for uasg, grupo in qualidade.agrupar(linhas, "uasg").items() if uasg is not None}
     valores = {"corrigidos_pelo_ipca": serie is not None, "referencia": serie.referencia if serie else None}
-    resumos = {}
+    resumos, nomes = {}, precos.nomes_por_codigo(linhas, "pdm", "nome_do_pdm")
     for documento, dele in grupos.items():
-        itens = [_item(do_grupo, de_todos[grupo], serie) for grupo, do_grupo in precos.por_grupo(dele).items()]
+        itens = [_item(do_grupo, de_todos[grupo], serie, nomes) for grupo, do_grupo in precos.por_grupo(dele).items()]
         compradores, ufs = _compradores(dele, com_pagina, lugar_de), _por_uf(dele)
         ultima = max(dele, key=lambda linha: (linha["data"] or "", linha["registro"]))  # o nome e a ressalva saem da mesma compra
         resumos[documento] = {

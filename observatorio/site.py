@@ -131,6 +131,19 @@ def plural(quantos: int, singular: str, varios: str) -> str:
     return f"{inteiro(quantos)} {singular if quantos == 1 else varios}"
 
 
+def nome_do_material(pdm: str, nome: str | None) -> str:
+    return nome or f"Material {pdm}"
+
+
+def nome_da_unidade_compradora(uasg: str, nome: str | None) -> str:
+    return nome or f"UASG {uasg}"
+
+
+def classe_com_nome(classe: int, nome: str | None) -> str:
+    """O código e o nome da classe, ou só o código. O nome sai escapado."""
+    return f"{int(classe)}, {e(nome)}" if nome else str(int(classe))
+
+
 def ancora(codigo: int, unidade: str) -> str:
     """Endereço do grupo dentro da página, pelo código e pela unidade, para o link valer depois de nova carga. A unidade que passa de
     UNIDADE_NO_ENDERECO é cortada e termina com um resumo dela, porque o endereço também é nome de arquivo."""
@@ -676,7 +689,8 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, 
              else '<span class="valor">sem preço comparável</span>')
     partes = [f'<details class="grupo" id="{e(identificador)}"{" open" if numero_do_grupo == 1 else ""}>'
               f'<summary><h3>{int(codigo["codigo"])}, {e(grupo["unidade"])}</h3>{valor}'
-              f'<span class="descricao">{e(codigo["descricao"])}</span></summary><div class="dentro">']
+              + (f'<span class="descricao">{e(codigo["descricao"])}</span>' if codigo["descricao"] else "")
+              + '</summary><div class="dentro">']
     if resumo:
         partes.append(_numeros(grupo, referencia))
         partes.append(_cobertura(grupo))
@@ -801,11 +815,11 @@ def paginas_das_combinacoes(material: dict) -> dict[str, str]:
     referencia, pdm, paginas = material["ipca"]["referencia"] if "ipca" in material else None, material["pdm"], {}
     procedencia = procedencia_do(material, material["coleta"])
     for codigo, grupo, identificador in combinacoes:
-        nome = f'{material["nome"] or f"Material {pdm}"}: código {int(codigo["codigo"])}, {grupo["unidade"]}'
+        nome = f'{nome_do_material(pdm, material["nome"])}: código {int(codigo["codigo"])}, {grupo["unidade"]}'
         corpo = f'''<h1>{e(nome)}</h1>
 <p class="guia">{plural(grupo["registros"], "registro de preço", "registros de preço")}. <a href="{pdm}.html#{e(identificador)}">Ver os outros
 códigos e unidades deste material</a>.</p>
-<p class="procedencia">{procedencia} Classe {int(material["classe"])}, {e(material["nome_da_classe"])}; material (PDM) {pdm}.</p>
+<p class="procedencia">{procedencia} Classe {classe_com_nome(material["classe"], material["nome_da_classe"])}; material (PDM) {pdm}.</p>
 {_grupo(codigo, grupo, 1, identificador, referencia, material.get("anp"))}'''
         paginas[f"{pdm}-{identificador}.html"] = pagina(f"{nome} | {NOME}", corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
     return paginas
@@ -813,6 +827,7 @@ códigos e unidades deste material</a>.</p>
 
 def pagina_do_material(material: dict) -> str:
     grupos, linhas, combinacoes, pdm = [], [], _combinacoes(material), material["pdm"]
+    nome_dele = nome_do_material(pdm, material["nome"])
     referencia = material["ipca"]["referencia"] if "ipca" in material else None
     maiores = sorted(range(len(combinacoes)), key=lambda numero: (-combinacoes[numero][1]["registros"], numero))[:DETALHES_NA_PAGINA]
     descritos = set()
@@ -824,7 +839,7 @@ def pagina_do_material(material: dict) -> str:
         else:  # a âncora fica na linha: as páginas de órgão e de fornecedor apontam para ela
             endereco = f'<a id="{e(identificador)}" href="{pdm}-{e(identificador)}.html">{nome}</a>'
         quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
-        linhas.append([endereco + (f'<small>{e(codigo["descricao"])}</small>' if codigo["codigo"] not in descritos else ""),
+        linhas.append([endereco + (f'<small>{e(codigo["descricao"])}</small>' if codigo["descricao"] and codigo["codigo"] not in descritos else ""),
                        inteiro(resumo["precos"]) if resumo else "0",
                        e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
         descritos.add(codigo["codigo"])
@@ -841,11 +856,11 @@ def pagina_do_material(material: dict) -> str:
         f'<p class="nota">As {len(grupos)} combinações com mais registros. As outras {inteiro(len(linhas) - len(grupos))} têm página própria, '
         "pelo código na tabela acima.</p>")
     cabecalho = ["Código e unidade", "Preços", "Mediana", "Metade fica entre", *([f"Mediana corrigida ({mes_e_ano(referencia)})"] if referencia else [])]
-    corpo = f'''<h1>{e(material["nome"])}</h1>
+    corpo = f'''<h1>{e(nome_dele)}</h1>
 <p class="guia">{plural(material["registros"], "registro de preço", "registros de preço")} em {unidades}. Preços só são comparados
 dentro do mesmo código de catálogo e da mesma unidade de fornecimento.</p>
 {_cobertura_do_material(material)}
-<p class="procedencia">{procedencia} Classe {int(material["classe"])}, {e(material["nome_da_classe"])}; material (PDM) {pdm}.</p>
+<p class="procedencia">{procedencia} Classe {classe_com_nome(material["classe"], material["nome_da_classe"])}; material (PDM) {pdm}.</p>
 <p>Baixar: <a href="../dados/csv/{pdm}.csv" download>planilha CSV</a> {csv_diz}; <a href="../dados/pdm/{pdm}.json" download>resumo em
 JSON</a>.</p>
 {_filtros(pdm) if material.get("filtros") else ""}
@@ -854,14 +869,15 @@ JSON</a>.</p>
                                                                   tuple(range(1, len(cabecalho))))}
 <h2>Detalhe de cada código e unidade</h2>
 {so_as_maiores}{"".join(grupos)}'''
-    return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True, procedencia=procedencia)
+    return pagina(f"{nome_dele}: preços pagos | {NOME}", corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True, procedencia=procedencia)
 
 
 # ---------- demais páginas ----------
 
 def _tabela_de_materiais(materiais: list[dict], legenda: str) -> str:
     return tabela(["Material", "Classe", "Códigos", "Registros"],
-                  [[f'<a href="material/{m["pdm"]}.html">{e(m["nome"])}</a>', e(m["nome_da_classe"]), inteiro(len(m["codigos"])),
+                  [[f'<a href="material/{m["pdm"]}.html">{e(nome_do_material(m["pdm"], m["nome"]))}</a>',
+                    e(m["nome_da_classe"] or f'Classe {m["classe"]}'), inteiro(len(m["codigos"])),
                     inteiro(m["registros"])] for m in materiais], legenda, (2, 3), texto=(0, 1))
 
 
@@ -894,7 +910,8 @@ Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice
 
 
 def pagina_dos_materiais(indice: dict) -> str:
-    materiais = sorted(indice["materiais"], key=lambda m: (sem_acentos(m["nome"]).lower(), int(m["pdm"])))
+    # Quem não tem nome vai para o fim.
+    materiais = sorted(indice["materiais"], key=lambda m: (*orgaos.ordem_alfabetica(m["nome"], ""), int(m["pdm"])))
     corpo = f'''<h1>Materiais</h1>
 <p class="guia">Os {inteiro(len(materiais))} materiais desta carga, em ordem alfabética. O nome é o do catálogo do governo federal.</p>
 {_tabela_de_materiais(materiais, "Materiais, classe do catálogo e registros coletados")}'''
@@ -1034,14 +1051,14 @@ def feed_de_novidades(entradas: tuple[dict, ...], url_base: str | None = None) -
 
 def pagina_dos_dados(manifesto: dict, conciliacao: dict, entradas: tuple[dict, ...]) -> str:
     parquet = [arquivo for arquivo in manifesto["arquivos"] if arquivo["arquivo"].endswith(".parquet")]
-    linhas = [[f'{int(a["classe"])}, {e(a["nome_da_classe"])}', "sem data" if a["ano"] == "sem-data" else e(a["ano"]),
+    linhas = [[classe_com_nome(a["classe"], a["nome_da_classe"]), "sem data" if a["ano"] == "sem-data" else e(a["ano"]),
                inteiro(a["registros"]), tamanho(a["bytes"]),
                f'<a href="{e(a["arquivo"])}" download="classe-{int(a["classe"])}-{e(a["ano"])}.parquet">baixar</a>'] for a in parquet]
     colunas = [[f"<code>{e(c['nome'])}</code>", e(COLUNAS_EXPLICADAS[c["nome"]]), e(c["tipo"])]
                for c in manifesto["colunas_do_parquet"]]
     classes = ""
     if _mantidas(manifesto):
-        por_classe = [[f'{int(c["classe"])}, {e(c["nome_da_classe"])}', inteiro(c["registros"]), data(c["coleta_fim"]),
+        por_classe = [[classe_com_nome(c["classe"], c["nome_da_classe"]), inteiro(c["registros"]), data(c["coleta_fim"]),
                        mes_e_ano(c["cadastro_do_cnpj"]) if c["cadastro_do_cnpj"] else "não usado"] for c in manifesto["classes"]]
         classes = f'''<h2 id="classes">Classes</h2>
 <p>Cada classe vem inteira de uma coleta só. As que não entraram na mais recente foram mantidas da publicação anterior.</p>
@@ -1107,9 +1124,10 @@ def _idade_dos_registros(idade: dict) -> str:
 
 
 def _comprador(uasg: str, nome: str | None, raiz: str = "", com_pagina: bool = True) -> str:
-    """O nome da unidade compradora com o código, e o link para a página dela, se ela tiver uma."""
-    texto = e(nome or "sem nome")
-    return (f'<a href="{raiz}orgao/{uasg}.html">{texto}</a>' if com_pagina and orgaos.codigo_valido(uasg) else texto) + f"<small>{e(uasg)}</small>"
+    """O nome da unidade compradora com o código, ou só o código, e o link para a página dela, se ela tiver uma."""
+    texto = e(nome_da_unidade_compradora(uasg, nome))
+    return (f'<a href="{raiz}orgao/{uasg}.html">{texto}</a>' if com_pagina and orgaos.codigo_valido(uasg) else texto) \
+        + (f"<small>{e(uasg)}</small>" if nome else "")
 
 
 def pagina_da_qualidade(qualidade: dict) -> str:
@@ -1201,7 +1219,7 @@ def _razao(comparacao: dict) -> str:
 def _material_na_unidade(item: dict) -> str:
     """O material com o link para o grupo de código e unidade na página dele."""
     destino = f'../material/{item["pdm"]}.html#{ancora(item["codigo"], item["unidade"])}'
-    return f'<a href="{e(destino)}">{e(item["material"] or "sem nome")}</a>' + _contagem([str(int(item["codigo"])), item["unidade"]])
+    return f'<a href="{e(destino)}">{e(nome_do_material(item["pdm"], item["material"]))}</a>' + _contagem([str(int(item["codigo"])), item["unidade"]])
 
 
 def _motivos_da_linha(comparacao: dict) -> str:
@@ -1283,7 +1301,8 @@ def _qualidade_do_orgao(medida: dict) -> str:
 
 
 def pagina_do_orgao(orgao: dict) -> str:
-    nome, uasg, total = orgao["nome"] or "Unidade compradora sem nome", orgao["uasg"], orgao["registros"]
+    uasg, total = orgao["uasg"], orgao["registros"]
+    nome = nome_da_unidade_compradora(uasg, orgao["nome"])
     onde = " / ".join(parte for parte in (orgao["municipio"], orgao["uf"]) if parte)
     esfera = ESFERAS.get(orgao["esfera"])
     comparacoes = sorted(orgao["comparacoes"], key=lambda c: -c["registros"])[:COMPARACOES_NA_PAGINA]
@@ -1293,7 +1312,7 @@ def pagina_do_orgao(orgao: dict) -> str:
                f'Os {inteiro(len(comparacoes))} com mais registros, de {inteiro(len(orgao["comparacoes"]))}; o arquivo traz todos')
     com_pares = sum(1 for c in orgao["comparacoes"] if c["pares"] and c["pares"]["mediana"] is not None)
     recentes = [(compra, _partes_da_compra(compra)) for compra in orgao["compras_recentes"]]
-    compras = [[partes["quando"], f'<a href="../material/{e(compra["pdm"])}.html">{e(compra["material"] or "sem nome")}</a>'
+    compras = [[partes["quando"], f'<a href="../material/{e(compra["pdm"])}.html">{e(nome_do_material(compra["pdm"], compra["material"]))}</a>'
                 + _contagem([str(int(compra["codigo"])), compra["unidade"]]), partes["preco"], partes["quantidade"], partes["fornecedor"],
                 partes["marca"]] for compra, partes in recentes]
     corpo = f'''<h1>{e(nome)}</h1>
@@ -1417,7 +1436,7 @@ def pagina_do_fornecedor(fornecedor: dict) -> str:
     compras = []
     for compra in fornecedor["compras_recentes"]:
         partes = _partes_da_compra(compra)
-        material = (f'<a href="../material/{e(compra["pdm"])}.html">{e(compra["material"] or "sem nome")}</a>'
+        material = (f'<a href="../material/{e(compra["pdm"])}.html">{e(nome_do_material(compra["pdm"], compra["material"]))}</a>'
                     + _contagem([str(int(compra["codigo"])), compra["unidade"]]))
         compras.append([partes["quando"], material, partes["preco"], partes["quantidade"], _quem_comprou(compra), partes["marca"]])
     if referencia:

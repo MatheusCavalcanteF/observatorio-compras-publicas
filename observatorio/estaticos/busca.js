@@ -10,12 +10,15 @@
     return String(texto || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   }
 
+  // Sem o nome na fonte, o código fica no lugar dele, como nas páginas.
   function preparar(material) {
+    var nome = String(material.nome || "Material " + material.pdm),
+      classe = String(material.nome_da_classe || "Classe " + material.classe);
     return {
-      pdm: String(material.pdm), nome: String(material.nome || ""), classe: String(material.nome_da_classe || ""),
+      pdm: String(material.pdm), nome: nome, classe: classe,
       registros: Number(material.registros) || 0,
-      nomeComparavel: comparavel(material.nome),
-      texto: comparavel(material.nome + " " + material.nome_da_classe),
+      nomeComparavel: comparavel(nome),
+      texto: comparavel(nome + " " + classe),
       codigos: (material.codigos || []).map(String)
     };
   }
