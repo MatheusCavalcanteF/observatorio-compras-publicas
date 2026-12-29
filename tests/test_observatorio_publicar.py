@@ -311,8 +311,9 @@ def test_parametro_recusado_para_qualquer_passo_e_nao_volta_para_o_log(passo, ca
 
 def test_comando_que_falha_interrompe_o_passo(capsys, monkeypatch):
     chamados = []
-    monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or coletar.SAIDA_RETOMAVEL)
-    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_RETOMAVEL and chamados == ["baixar"]
+    monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or coletar.SAIDA_ERRO)
+    monkeypatch.setattr(publicar.time, "sleep", lambda segundos: pytest.fail("esperou para repetir um erro que não passa"))
+    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_ERRO and chamados == ["baixar"]
 
 
 # ---------- os passos do job, na ordem, com as fontes falsas ----------
@@ -367,7 +368,7 @@ def test_publicacao_de_ponta_a_ponta_com_cadastro(runner, capsys):
     assert not [a.name for a in (runner.pasta / "release").iterdir() if "ipca" in a.name]
 
 
-@pytest.mark.parametrize("falha,codigo", [({"status": [500] * 3}, coletar.SAIDA_RETOMAVEL), ({"status": [403] * 3}, coletar.SAIDA_ERRO),
+@pytest.mark.parametrize("falha,codigo", [({"status": [500] * 9}, coletar.SAIDA_RETOMAVEL), ({"status": [403] * 3}, coletar.SAIDA_ERRO),
                                           ({"corpo": b"[]"}, coletar.SAIDA_ERRO)], ids=["fora-do-ar", "bloqueio", "serie-ruim"])
 def test_ibge_que_falha_para_a_rodada_antes_das_outras_fontes(runner, capsys, falha, codigo):
     """O site não perde os valores corrigidos em silêncio. Quem dispara pode dispensar a série."""
@@ -478,10 +479,55 @@ def test_versao_feita_com_retiradas_para_antes_da_rede(runner, capsys):
     assert runner.compras.pedidos == runner.anp.pedidos == [] and len(runner.ibge.pedidos) == pedidos
 
 
+# ---------- fonte que falha no meio ----------
+
+@pytest.fixture
+def esperas(runner, monkeypatch):
+    """As pausas entre as rodadas de um passo, sem as curtas dos clientes."""
+    lista = []
+    monkeypatch.setattr(publicar.time, "sleep", lambda segundos: lista.append(segundos) if segundos >= 60 else None)
+    return lista
+
+
+SEM_CADASTRO = {**ENSAIO, "CLASSES": "7510 8110", "SEM_CADASTRO": "true"}
+
+
+def test_coleta_retoma_sozinha_de_onde_parou(runner, esperas, capsys):
+    """Em 29/12/2026 a fonte respondeu 400 à lista de uma classe, 11 segundos depois do pedido, e a mesma consulta voltou a funcionar em seguida."""
+    runner.compras.falhas[("classe-8110", 1)] = [400]
+    runner.compras.falhas[("pdm-600", 1)] = [500] * 3
+    assert publicar.main(["coletar"], SEM_CADASTRO) == 0 and esperas == [60, 300]
+    assert runner.compras.pedidos.count(("pdm-500", 1)) == 1  # o que já estava na pasta não é pedido de novo
+    assert capsys.readouterr().err.count("de onde parou, em") == 2
+
+
+def test_fonte_fora_do_ar_para_depois_de_tres_rodadas(runner, esperas):
+    runner.compras.falhas[("classe-7510", 1)] = [500] * 100
+    assert publicar.main(["coletar"], SEM_CADASTRO) == coletar.SAIDA_RETOMAVEL
+    assert esperas == [60, 300] and len(runner.compras.pedidos) == 3 * 3
+
+
+def test_retomar_nao_rende_um_teto_novo(runner, esperas):
+    runner.compras.falhas[("classe-7510", 1)] = [500] * 100
+    assert publicar.main(["coletar"], {**SEM_CADASTRO, "TETO_REQUISICOES": "4"}) == coletar.SAIDA_RETOMAVEL
+    assert len(runner.compras.pedidos) == 4 and esperas == [60]
+
+
+def test_cadastro_repete_so_o_programa_que_parou(runner, esperas, monkeypatch):
+    chamados, codigos = [], [coletar.SAIDA_RETOMAVEL, 0, 0]
+    monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or codigos.pop(0))
+    assert publicar.main(["cadastro"], ENSAIO) == 0 and chamados == ["baixar", "baixar", "atualizar-socios"] and esperas == [60]
+
+
+def test_bloqueio_nao_e_retomado(runner, esperas):
+    runner.compras.falhas[("classe-7510", 1)] = [429] * 100
+    assert publicar.main(["coletar"], SEM_CADASTRO) == coletar.SAIDA_ERRO and esperas == [] and len(runner.compras.pedidos) == 3
+
+
 def test_teto_menor_que_a_coleta_para_o_job_antes_da_geracao(runner, capsys):
     ambiente = {**ENSAIO, "CLASSES": "7510", "TETO_REQUISICOES": "1", "SEM_CADASTRO": "true"}
     assert publicar.main(["coletar"], ambiente) == coletar.SAIDA_RETOMAVEL
-    assert "teto" in capsys.readouterr().err.lower()
+    assert "teto" in capsys.readouterr().err.lower() and len(runner.compras.pedidos) == 1
 
 
 def test_historico_local_para_antes_da_rede_mesmo_sem_base(runner, capsys):

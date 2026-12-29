@@ -29,6 +29,10 @@ mesmo, só com os valores da época, SEM_IPCA.
 Os preços de bomba da ANP só entram com INCLUIR_ANP. Eles vêm logo depois do IPCA, pelo mesmo motivo: se a ANP não responde ou
 um arquivo não segue o contrato, a rodada para antes das outras fontes, e quem dispara pode repetir sem eles.
 
+Fonte que falha no meio não perde a rodada: o programa que saiu com `coletar.SAIDA_RETOMAVEL` roda de novo depois de uma espera, de
+onde parou, até três vezes ao todo. O teto de requisições vale para a soma delas. Bloqueio, resposta fora do contrato e entrada
+recusada param na primeira vez.
+
 Passos, na ordem: validar, ipca (rede), anp (rede), coletar (rede), cadastro (rede), gerar e preparar-release. A coleta bruta
 fica em `dados/coleta_workflow`, a série do IPCA em `dados/ipca_workflow.json`, os arquivos da ANP em `dados/anp_workflow` e os
 resumos deles em `dados/anp_workflow.json`, o site em `build/site` e os anexos em `build/release`.
@@ -43,6 +47,7 @@ import os
 import re
 import shlex
 import sys
+import time
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from types import ModuleType
@@ -56,6 +61,7 @@ ANP = coletar.RAIZ / "dados" / "anp_workflow.json"  # os arquivos baixados ficam
 SITE = coletar.RAIZ / "build" / "site"
 RELEASE = coletar.RELEASE
 RELEASE_ANTERIOR = coletar.RAIZ / "build" / "release-anterior"
+PAUSAS = (60, 300)  # segundos antes da segunda e da terceira rodada de um programa que a fonte interrompeu
 
 # fullmatch em todas: com ^ e $, um valor terminado em quebra de linha passaria.
 _CODIGO = re.compile(r"[0-9]{1,10}")  # dez algarismos é o que cabe no nome de um Parquet
@@ -213,6 +219,29 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 
+def _requisicoes_que_restam(modulo: ModuleType, parametros: Parametros) -> int:
+    """O que sobra do teto depois de todas as execuções deste programa na rodada. Cada execução conta do zero, e retomar não pode
+    render um teto novo."""
+    pastas = {coletar: COLETA, ipca: IPCA.with_suffix(""), referencias: ANP.with_suffix("")}
+    pasta = cnpj.pasta_do_mes(parametros.mes_cnpj) if modulo is cnpj else pastas[modulo]
+    teto = parametros.teto if modulo is coletar else carregar_catalogo()["fontes"][modulo.DOMINIO]["teto"]
+    return teto - sum(conta["requisicoes"] for conta in coletar._contas(pasta, modulo.DOMINIO))
+
+
+def _rodar(modulo: ModuleType, lista: list[str], parametros: Parametros) -> int:
+    """Roda um programa e, se a fonte o interrompeu, espera e roda de novo de onde ele parou. Devolve o código da última vez."""
+    for pausa in PAUSAS:
+        codigo = modulo.main(lista)
+        if codigo != coletar.SAIDA_RETOMAVEL or (restam := _requisicoes_que_restam(modulo, parametros)) <= 0:
+            return codigo
+        if modulo is coletar:
+            posicao = lista.index("--teto") + 1
+            lista = [*lista[:posicao], str(restam), *lista[posicao + 1:]]
+        print(f"O programa roda de novo sozinho, de onde parou, em {pausa} segundos.", file=sys.stderr, flush=True)
+        time.sleep(pausa)
+    return modulo.main(lista)
+
+
 def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None = None) -> int:
     leitor = argparse.ArgumentParser(prog="python -m observatorio.publicar", description=__doc__.splitlines()[0])
     leitor.add_argument("passo", choices=("validar", *PASSOS), help="validar só confere as entradas; os outros conferem e rodam")
@@ -239,7 +268,7 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
         print(DISPENSADOS[passo], file=sys.stderr)
     for modulo, lista in da_vez:
         print(f"python -m {modulo.__name__} {shlex.join(lista)}", file=sys.stderr, flush=True)
-        if codigo := modulo.main(lista):
+        if codigo := _rodar(modulo, lista, parametros):
             return codigo
     return 0
 

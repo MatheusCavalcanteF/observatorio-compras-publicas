@@ -531,7 +531,10 @@ As outras entradas são `classes` (códigos separados por espaço), `mes_cnpj` (
 `incluir_anp` (preço de bomba nas páginas de combustível, desligada por padrão) e
 `teto_requisicoes`. A série do IPCA é o primeiro pedido da rodada: se ela não vier, a rodada para antes de
 coletar, e `sem_ipca` é a saída para publicar assim mesmo. A ANP vem logo depois e segue a mesma regra; a saída é
-desligar `incluir_anp`. Se a
+desligar `incluir_anp`.
+
+Quando uma fonte falha no meio, o passo espera 1 minuto, depois 5, e continua de onde parou, até três vezes ao todo e
+dentro do mesmo teto. Bloqueio e resposta fora do formato param na primeira vez. Se a
 coleta não cabe no teto, a rodada para, e a seguinte começa do zero: a coleta bruta tem dado
 pessoal e não sai do executor, nem como artefato nem como cache.
 
