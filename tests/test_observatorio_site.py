@@ -442,3 +442,123 @@ def test_sem_cruzamento_o_site_sai_sem_nenhum_nome(tmp_path):
         if caminho.is_file():
             texto = conteudo_de(caminho).upper()
             assert "DISTRIBUIDORA MODELO" not in texto and ficticio.DISTRIBUIDORA not in texto, caminho.name
+
+
+# ---------- gráficos ----------
+
+_TEXTO_SVG = re.compile(r'<text(?: class="(\w+)")? x="([-\d.]+)" y="([-\d.]+)"(?: text-anchor="(\w+)")?>([^<]*)</text>')
+
+
+def _largura_sans_12px(texto: str, forte: bool = False) -> float:
+    """Estimativa conservadora para fontes sem serifa em 12 px (ex.: Arial/Segoe UI), com peso 600 em `forte`."""
+    total = 0.0
+    for letra in texto:
+        if letra in " .,\xa0":
+            total += 3.4
+        elif letra == "/":
+            total += 4.5
+        elif letra in "⁻⁰¹²³⁴⁵⁶⁷⁸⁹":
+            total += 5.5
+        elif letra == "R":
+            total += 8.7
+        elif letra == "m":
+            total += 10.0
+        elif letra == "×":
+            total += 7.2
+        else:
+            total += 6.8
+    return total * (1.06 if forte else 1.0)
+
+
+def _textos_do_svg(svg: str) -> list[tuple[str, float, float, str, str]]:
+    return [(classe, float(x), float(y), ancora, texto) for classe, x, y, ancora, texto in _TEXTO_SVG.findall(svg)]
+
+
+def _limites_do_texto(classe: str, x: float, ancora: str, texto: str) -> tuple[float, float]:
+    largura = _largura_sans_12px(texto, forte=(classe == "forte"))
+    inicio = x - {"end": largura, "middle": largura / 2}.get(ancora, 0.0)
+    return inicio, inicio + largura
+
+
+def _grupo_mensal(valores: list[float], com_ipca: bool = False, acaba_antes: bool = False) -> tuple[dict, str | None]:
+    meses = [{"mes": f"2026-{indice:02d}", "precos": 10, "q1": valor * 0.95, "mediana": valor, "q3": valor * 1.05}
+             for indice, valor in enumerate(valores, 1)]
+    grupo: dict = {"por_mes": meses}
+    if not com_ipca:
+        return grupo, None
+    corrigidos = [{**mes, "q1": mes["q1"] * 1.02, "mediana": mes["mediana"] * 1.02, "q3": mes["q3"] * 1.02}
+                  for mes in (meses[:-1] if acaba_antes else meses)]
+    grupo["corrigido"] = {"por_mes": corrigidos}
+    return grupo, corrigidos[-1]["mes"]
+
+
+@pytest.mark.parametrize("valores", [
+    [10.0, 40.0, 70.0, 100.0],
+    [1_000.0, 200_000.0, 500_000.0, 800_000.0],
+])
+def test_grafico_mensal_preserva_margem_padrao_para_precos_comuns(valores):
+    grupo, referencia = _grupo_mensal(valores)
+    grafico = site.grafico_da_evolucao(grupo, 1, referencia)
+    eixo_x1 = re.search(r'<line class="eixo" x1="([-\d.]+)"', grafico)
+    assert eixo_x1 is not None and eixo_x1.group(1) == "72"
+    rotulos_y = [item for item in _textos_do_svg(grafico) if item[3] == "end" and item[2] <= site.BASE + 5]
+    assert rotulos_y and all(x == 66.0 for _, x, _, _, _ in rotulos_y)
+
+
+@pytest.mark.parametrize("valores", [
+    [10_000_000.0, 10_000_000.0, 10_000_000.0, 10_000_000.0],
+    [10_000_000.0, 25_000_000.0, 40_000_000.0, 50_000_000.0],
+    [100_000_000.0, 100_000_000.0, 100_000_000.0, 100_000_000.0],
+    [80_000_000.0, 90_000_000.0, 95_000_000.0, 100_000_000.0],
+    [100_000_000.0, 400_000_000.0, 700_000_000.0, 999_999_999.99],
+    [999_999_999.0, 999_999_999.0, 999_999_999.0, 999_999_999.0],
+    [1e15, 1e15, 1e15, 1e15],
+    [1e25, 1e25, 1e25, 1e25],
+    [0.000012, 0.000012, 0.000012, 0.000012],
+])
+@pytest.mark.parametrize("com_ipca,acaba_antes", [(False, False), (True, False), (True, True)])
+def test_grafico_mensal_acomoda_rotulos_longos_sem_cortar(valores, com_ipca, acaba_antes):
+    grupo, referencia = _grupo_mensal(valores, com_ipca=com_ipca, acaba_antes=acaba_antes)
+    grafico = site.grafico_da_evolucao(grupo, 1, referencia)
+    textos = _textos_do_svg(grafico)
+    assert textos
+    for classe, x, _, ancora, texto in textos:
+        inicio, termino = _limites_do_texto(classe, x, ancora, texto)
+        assert inicio >= 0.0, f"Rótulo cortado à esquerda: {texto!r} inicia em {inicio:.1f}"
+        assert termino <= site.LARGURA, f"Rótulo cortado à direita: {texto!r} termina em {termino:.1f}"
+
+    esquerda = float(re.search(r'<line class="eixo" x1="([-\d.]+)"', grafico).group(1))
+    mes_inicial = next(item for item in textos if item[4] == "01/2026")
+    mes_final = next(item for item in textos if item[4] == "04/2026")
+    fim = mes_final[1]
+    assert mes_inicial[1] == esquerda and fim > esquerda
+    _, fim_mes_inicial = _limites_do_texto(mes_inicial[0], mes_inicial[1], mes_inicial[3], mes_inicial[4])
+    inicio_mes_final, _ = _limites_do_texto(mes_final[0], mes_final[1], mes_final[3], mes_final[4])
+    assert inicio_mes_final - fim_mes_inicial >= 12.0, "Rótulos de mês no eixo X encostam ou se sobrepõem"
+
+    rotulo_direito = next(item for item in textos if item[0] == "forte")
+    assert rotulo_direito[1] >= fim + 8.0
+    if acaba_antes:
+        assert any(item[4] == "em 03/2026" and item[1] == rotulo_direito[1] for item in textos)
+
+    pontos_x = [float(cx) for cx in re.findall(r'<circle class="ponto" cx="([-\d.]+)"', grafico)]
+    assert pontos_x and all(esquerda - 0.1 <= cx <= fim + 0.1 for cx in pontos_x)
+
+
+@pytest.mark.parametrize("contagem,espera_padrao", [(50, True), (10_000, False), (1_000_000, False)])
+def test_grafico_da_distribuicao_acomoda_contagem_alta(contagem, espera_padrao):
+    faixas = [[0, 0] for _ in range(10)]
+    faixas[4] = [contagem, 0]
+    grupo = {
+        "resumo": {"precos": contagem, "mediana": 50.0, "q1": 25.0, "q3": 75.0, "minimo": 10.0, "maximo": 100.0},
+        "distribuicao": {"eixo": [10.0, 100.0], "faixas": faixas, "abaixo": False, "acima": False},
+        "valores_atipicos": 0,
+    }
+    grafico = site.grafico_da_distribuicao(grupo, 1)
+    esquerda = float(re.search(r'<line class="eixo" x1="([-\d.]+)"', grafico).group(1))
+    assert (esquerda == 36.0) is espera_padrao
+    assert esquerda >= 36.0
+    for classe, x, _, ancora, texto in _textos_do_svg(grafico):
+        inicio, termino = _limites_do_texto(classe, x, ancora, texto)
+        assert inicio >= 0.0, f"Rótulo cortado à esquerda na distribuição: {texto!r} inicia em {inicio:.1f}"
+        assert termino <= site.LARGURA, f"Rótulo cortado à direita na distribuição: {texto!r} termina em {termino:.1f}"

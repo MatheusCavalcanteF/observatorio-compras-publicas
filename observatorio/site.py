@@ -227,6 +227,18 @@ def _nome_da_faixa(distribuicao: dict, limites: list[str], indice: int) -> str:
     return f"{limites[indice]} a {limites[indice + 1]}"
 
 
+def _largura_do_texto(texto: str, forte: bool = False) -> float:
+    """Largura aproximada em 12 px para fontes sem serifa, com folga para Arial e Segoe UI."""
+    base = sum(3.5 if letra in " .,\xa0" else 6.0 if letra in "⁻⁰¹²³⁴⁵⁶⁷⁸⁹" else 7.2 for letra in texto)
+    return base * 1.05 if forte else base
+
+
+def _margem_esquerda(rotulos: list[str], minimo: int) -> int:
+    """Espaço à esquerda para nenhum rótulo do eixo Y cortar na borda do gráfico."""
+    maior = max((_largura_do_texto(rotulo) for rotulo in rotulos), default=0.0)
+    return max(minimo, math.ceil(maior + 7))
+
+
 def _dentro_da_borda(x: float, texto: str) -> float:
     """O centro do rótulo: a marca, ou o ponto mais perto dela em que ele cabe no gráfico. A largura das letras é aproximada."""
     metade = sum(3.4 if letra in " .," else 6.8 for letra in texto) / 2 + 0.1
@@ -269,7 +281,9 @@ def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int, referencia: str |
     faixas = distribuicao["faixas"]
     baixo, alto = distribuicao["eixo"]
     limites = rotulos_distintos(limites_das_faixas(baixo, alto, len(faixas)), preco)
-    esquerda, maior = 36, max(sum(faixa) for faixa in faixas)
+    maior = max(sum(faixa) for faixa in faixas)
+    marcas = [int(m) for m in marcas_redondas(0, maior) if m > 0 and float(m).is_integer()]
+    esquerda = _margem_esquerda([inteiro(marca) for marca in marcas], 36)
     largura = (DIREITA - esquerda) / len(faixas)
 
     def x(valor: float) -> float:
@@ -286,7 +300,7 @@ def grafico_da_distribuicao(grupo: dict, numero_do_grupo: int, referencia: str |
               f'entre {e(preco(resumo["q1"]))} e {e(preco(resumo["q3"]))}. A tabela logo abaixo traz os mesmos números.</desc>'
               f'<rect class="quartis" x="{x(resumo["q1"]):.1f}" y="{TOPO}" '
               f'width="{max(x(resumo["q3"]) - x(resumo["q1"]), 1):.1f}" height="{BASE - TOPO}"/>']
-    for marca in (int(m) for m in marcas_redondas(0, maior) if m > 0 and float(m).is_integer()):
+    for marca in marcas:
         partes.append(f'<line class="grade" x1="{esquerda}" x2="{DIREITA}" y1="{y(marca):.1f}" y2="{y(marca):.1f}"/>'
                       f'<text x="{esquerda - 6}" y="{y(marca) + 4:.1f}" text-anchor="end">{inteiro(marca)}</text>')
     for indice, (comuns, atipicos) in enumerate(faixas):
@@ -356,16 +370,19 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | Non
     corrigido = len(pontos) >= MESES_NO_GRAFICO
     if not corrigido:
         pontos = da_epoca
-    esquerda = 72
     menor, maior = min(mes["q1"] for mes in pontos), max(mes["q3"] for mes in pontos)
     if corrigido:
         menor, maior = min(menor, *(mes["mediana"] for mes in da_epoca)), max(maior, *(mes["mediana"] for mes in da_epoca))
     folga = max((maior - menor) * 0.06 or maior * 0.1, 2 * math.ulp(maior))  # nos menores floats, 10% pode ser zero
+    minimo, maximo = max(menor - folga, 0), min(maior + folga, sys.float_info.max)
+    marcas = marcas_redondas(minimo, maximo)
+    rotulos_do_eixo = [preco_no_eixo(valor) for valor in marcas]
+    esquerda = _margem_esquerda(rotulos_do_eixo, 72)
     rotulo = preco(pontos[-1]["mediana"])
     acaba_antes = pontos[-1]["mes"] != da_epoca[-1]["mes"]  # falta corrigir o fim da linha: o rótulo diz de que mês é o valor
-    letras = max(len(rotulo), len("em 00/0000") if acaba_antes else 0)
-    fim = DIREITA - 8 - 6.8 * letras  # o rótulo do último mês fica à direita da linha, sem cobri-la
-    minimo, maximo = max(menor - folga, 0), min(maior + folga, sys.float_info.max)
+    largura_direita = max(_largura_do_texto(rotulo, forte=True),
+                          _largura_do_texto(f"em {mes_e_ano(pontos[-1]['mes'])}") if acaba_antes else 0.0)
+    fim = DIREITA - 9 - largura_direita  # o rótulo do último mês fica à direita da linha, sem cobri-la
     primeiro, ultimo = _indice_do_mes(da_epoca[0]["mes"]), _indice_do_mes(da_epoca[-1]["mes"])
 
     def x(mes: str) -> float:
@@ -386,9 +403,9 @@ def grafico_da_evolucao(grupo: dict, numero_do_grupo: int, referencia: str | Non
               f'<title id="{nome}t">{titulo}</title>'
               f'<desc id="{nome}d">Linha da mediana de {mes_e_ano(pontos[0]["mes"])} a {mes_e_ano(pontos[-1]["mes"])}, com a '
               f"faixa entre os quartis.{ao_fundo} A tabela logo abaixo traz os mesmos números.</desc>"]
-    for valor in marcas_redondas(minimo, maximo):
+    for valor, texto in zip(marcas, rotulos_do_eixo):
         partes.append(f'<line class="grade" x1="{esquerda}" x2="{DIREITA}" y1="{y(valor):.1f}" y2="{y(valor):.1f}"/>'
-                      f'<text x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(preco_no_eixo(valor))}</text>')
+                      f'<text x="{esquerda - 6}" y="{y(valor) + 4:.1f}" text-anchor="end">{e(texto)}</text>')
     partes.append(f'<polygon class="quartis" points="{contorno}"/>'
                   + (f'<polyline class="linha epoca" points="{linha(da_epoca)}"/>' if corrigido else "")
                   + f'<polyline class="linha" points="{linha(pontos)}"/>')
