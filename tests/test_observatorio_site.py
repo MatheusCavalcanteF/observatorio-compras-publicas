@@ -172,19 +172,26 @@ def test_texto_hostil_nas_compras_e_na_razao_social(tmp_path):
         assert razao in "".join(Leitor(conteudo).texto) and razao not in conteudo
 
 
+def conferir_politica(nome: str, conteudo: str) -> None:
+    """HTML bem formado, política de conteúdo e nenhum recurso de fora. Só a busca e os filtros leem arquivos, e por isso a página
+    de uma combinação de código e unidade fica sem `connect-src`."""
+    leitor = Leitor(conteudo)
+    politica, = [m["content"] for m in leitor.de("meta") if m.get("http-equiv") == "Content-Security-Policy"]
+    assert politica.startswith("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';")
+    assert "unsafe" not in politica and "http" not in politica and "*" not in politica
+    com_conexao = nome == "index.html" or re.fullmatch(r"material/[0-9]+\.html", nome) is not None
+    assert ("connect-src 'self'" in politica) is com_conexao, nome
+    for marca, atributos in leitor.marcas:
+        assert "style" not in atributos and not [a for a in atributos if a.startswith("on")], (nome, marca)
+        for campo in ("src", "href"):
+            valor = atributos.get(campo)
+            if valor is not None and marca != "a":
+                assert not re.match(r"[a-z]+:|//", valor), (nome, valor)
+
+
 def test_politica_de_conteudo_e_nenhum_recurso_de_fora(paginas):
     for nome, conteudo in paginas.items():
-        leitor = Leitor(conteudo)
-        politica, = [m["content"] for m in leitor.de("meta") if m.get("http-equiv") == "Content-Security-Policy"]
-        assert politica.startswith("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';")
-        assert "unsafe" not in politica and "http" not in politica and "*" not in politica
-        assert ("connect-src 'self'" in politica) is (nome == "index.html" or nome.startswith("material/"))
-        for marca, atributos in leitor.marcas:
-            assert "style" not in atributos and not [a for a in atributos if a.startswith("on")], (nome, marca)
-            for campo in ("src", "href"):
-                valor = atributos.get(campo)
-                if valor is not None and marca != "a":
-                    assert not re.match(r"[a-z]+:|//", valor), (nome, valor)
+        conferir_politica(nome, conteudo)
 
 
 def test_estaticos_nao_escrevem_html_nem_chamam_outro_endereco():
@@ -253,6 +260,86 @@ def test_material_com_muitas_combinacoes_detalha_as_maiores_e_da_pagina_propria_
         sem_numero = [re.sub(r'g\d+-|grupo-\d+|( open)(?=>)', "", re.sub(r'(?<=id=")[^"]*|(?<=labelledby=")[^"]*', "", x)) for x in (propria, esperado)]
         assert sem_numero[1][:-20] in sem_numero[0], ancora
     assert (tmp_path / "2/dados/pdm/500.json").read_bytes() == (tmp_path / "4/dados/pdm/500.json").read_bytes()
+    for nome, conteudo in paginas[2].items():
+        conferir_politica(nome, conteudo)
+
+
+def _paginas_de_material(registros: list[dict], saida: Path) -> dict[str, str]:
+    """As páginas de `material/` de uma carga pequena, pelo nome do arquivo."""
+    gerar.gerar(exportar.Carga([registros], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z"), ficticio.cadastro(), saida)
+    return {caminho.name: caminho.read_text(encoding="utf-8") for caminho in (saida / "material").iterdir()}
+
+
+def _titulos(conteudo: str) -> tuple[str, str]:
+    return tuple(re.search(rf"<{marca}>(.*?)</{marca}>", conteudo, re.S)[1] for marca in ("title", "h1"))
+
+
+def test_unidade_igual_ao_desempate_de_outra_tem_endereco_proprio(tmp_path, monkeypatch):
+    """As unidades UN e UN/ dão a mesma âncora, e a de UN 2 é a delas com o "-2" do desempate."""
+    monkeypatch.setattr(site, "DETALHES_NA_PAGINA", 1)
+    registros = []
+    for sigla, capacidade, quantos in (("UN", 0.0, 4), ("UN/", 0.0, 3), ("UN", 2.0, 2)):
+        registros += [registro(len(registros) + n, siglaUnidadeFornecimento=sigla, capacidadeUnidadeFornecimento=capacidade,
+                               siglaUnidadeMedida=None) for n in range(1, quantos + 1)]
+    paginas = _paginas_de_material(registros, tmp_path / "s")
+    principal = paginas.pop("500.html")
+    ids = [atributos["id"] for _, atributos in Leitor(principal).marcas if (atributos.get("id") or "").startswith("codigo-")]
+    assert len(ids) == len(set(ids)) == 3
+    assert set(paginas) == {f"500-{identificador}.html" for identificador in ids}
+    for nome, conteudo in paginas.items():
+        conferir_politica(f"material/{nome}", conteudo)
+    por_titulo = {_titulos(conteudo)[1]: nome for nome, conteudo in paginas.items()}
+    do_titulo = "MATERIAL DE EXEMPLO: código 100, "
+    assert set(por_titulo) == {f"{do_titulo}{unidade}" for unidade in ("UN", "UN/", "UN 2")}
+    # Só a segunda com a mesma âncora ganha sufixo: as páginas de órgão e de fornecedor apontam para `ancora()`, sem desempate.
+    for unidade in ("UN", "UN 2"):
+        assert por_titulo[f"{do_titulo}{unidade}"] == f"500-{site.ancora(100, unidade)}.html"
+    links = re.findall(r'<a id="[^"]+" href="([^"]+)">100, ([^<]+)</a>', principal)
+    assert len(links) == 2 and all(por_titulo[f"{do_titulo}{unidade}"] == nome for nome, unidade in links)
+
+
+def test_unidade_muito_longa_cabe_no_nome_do_arquivo(pasta, monkeypatch):
+    """O sistema de arquivos aceita 255 bytes por nome, e a fonte não limita a sigla da unidade."""
+    monkeypatch.setattr(site, "DETALHES_NA_PAGINA", 1)
+    material = json.loads((pasta / "dados" / "pdm" / "500.json").read_text(encoding="utf-8"))
+    codigo, unidades = material["codigos"][0], ["A" * 240, "A" * 240 + "B", "É/" * 120]
+    material["pdm"] = "9999999999"
+    material["codigos"] = [{**codigo, "codigo": 9999999999, "unidades": [{**codigo["unidades"][0], "unidade": u} for u in unidades]}]
+    paginas = site.paginas_das_combinacoes(material)
+    assert len(paginas) == 3 and all(len(nome.encode("utf-8")) <= 200 for nome in paginas)
+    assert set(paginas) == {f"9999999999-{site.ancora(9999999999, unidade)}.html" for unidade in unidades}
+    assert [_titulos(conteudo)[1].rsplit(", ", 1)[1] for conteudo in paginas.values()] == unidades
+
+
+def test_unidade_muito_longa_nao_interrompe_a_geracao(tmp_path, monkeypatch):
+    monkeypatch.setattr(site, "DETALHES_NA_PAGINA", 1)
+    registros = [registro(chave, siglaUnidadeFornecimento=sigla, capacidadeUnidadeFornecimento=0.0, siglaUnidadeMedida=None)
+                 for chave, sigla in ((1, "A" * 240), (2, "A" * 240 + "B"))]
+    assert len(_paginas_de_material(registros, tmp_path / "s")) == 3
+
+
+@pytest.mark.parametrize("unidade,esperada", [
+    ("UN", "un"), ("CX 50 UN", "cx-50-un"), ("Galão 3,6 L", "galao-3-6-l"), ("/", "sem-unidade"), ("SEM UNIDADE", "sem-unidade"),
+    ("A" * 120, "a" * 120), ("A" * 120 + "/", "a" * 120)])
+def test_ancora_ate_o_limite_traz_a_unidade_inteira(unidade, esperada):
+    assert site.ancora(100, unidade) == f"codigo-100-{esperada}"
+
+
+def test_ancora_acima_do_limite_termina_com_o_resumo_da_unidade():
+    """É um endereço publicado: se a conta mudar, os links de fora deixam de valer."""
+    resumo = hashlib.sha256(("A" * 121).encode("utf-8")).hexdigest()[:12]
+    assert site.ancora(100, "A" * 121) == f"codigo-100-{'a' * 107}-{resumo}"
+
+
+def test_combinacao_de_material_sem_nome_usa_o_numero_dele(pasta, monkeypatch):
+    monkeypatch.setattr(site, "DETALHES_NA_PAGINA", 0)
+    material = json.loads((pasta / "dados" / "pdm" / "500.json").read_text(encoding="utf-8"))
+    material["nome"] = None
+    paginas = site.paginas_das_combinacoes(material)
+    assert paginas
+    for conteudo in paginas.values():
+        titulo, cabecalho = _titulos(conteudo)
+        assert cabecalho.startswith("Material 500: código 100, ") and titulo == f"{cabecalho} | {site.NOME}"
 
 
 @pytest.mark.parametrize("link", [

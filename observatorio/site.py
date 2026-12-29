@@ -14,11 +14,11 @@ de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -45,6 +45,7 @@ COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz tod
 ITENS_NA_PAGINA = 200  # códigos e unidades de um fornecedor, os com mais registros; o JSON dele traz todos
 COMPRADORES_NA_PAGINA = 200  # unidades que compraram de um fornecedor, as com mais registros; o JSON dele traz todas
 DETALHES_NA_PAGINA = 20  # combinações de código e unidade de um material, as com mais registros; acima disso, cada uma tem a própria página
+UNIDADE_NO_ENDERECO = 120  # caracteres; com o material, o código e o desempate, o nome do arquivo fica longe do limite de 255 bytes
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
 CLASSES_NA_NOVIDADE = 6  # na tabela da página; o feed e o JSON trazem todas
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
@@ -131,8 +132,13 @@ def plural(quantos: int, singular: str, varios: str) -> str:
 
 
 def ancora(codigo: int, unidade: str) -> str:
-    """Endereço do grupo dentro da página, pelo código e pela unidade, para o link valer depois de nova carga."""
-    return f"codigo-{int(codigo)}-" + (re.sub(r"[^a-z0-9]+", "-", sem_acentos(unidade).lower()).strip("-") or "sem-unidade")
+    """Endereço do grupo dentro da página, pelo código e pela unidade, para o link valer depois de nova carga. A unidade que passa de
+    UNIDADE_NO_ENDERECO é cortada e termina com um resumo dela, porque o endereço também é nome de arquivo."""
+    trecho = re.sub(r"[^a-z0-9]+", "-", sem_acentos(unidade).lower()).strip("-") or "sem-unidade"
+    if len(trecho) > UNIDADE_NO_ENDERECO:
+        resumo = hashlib.sha256(unidade.encode("utf-8")).hexdigest()[:12]
+        trecho = f"{trecho[:UNIDADE_NO_ENDERECO - len(resumo) - 1].rstrip('-')}-{resumo}"
+    return f"codigo-{int(codigo)}-{trecho}"
 
 
 # ---------- peças da página ----------
@@ -771,13 +777,18 @@ sem essa informação. As tabelas abaixo continuam com o conjunto completo.</p>
 
 
 def _combinacoes(material: dict) -> list[tuple[dict, dict, str]]:
-    """Cada código e unidade do material, com o endereço dele, que não se repete."""
-    usados, combinacoes = Counter(), []
-    for codigo in material["codigos"]:
-        for grupo in codigo["unidades"]:
-            base = ancora(codigo["codigo"], grupo["unidade"])
-            usados[base] += 1
-            combinacoes.append((codigo, grupo, base if usados[base] == 1 else f"{base}-{usados[base]}"))
+    """Cada código e unidade do material, com o endereço dele, que não se repete. A primeira combinação de cada âncora fica com ela, e o
+    desempate das outras pula as âncoras existentes: com UN, UN/ e UN 2, a de UN/ termina em "-3", porque "-2" é a de UN 2."""
+    pares = [(codigo, grupo, ancora(codigo["codigo"], grupo["unidade"])) for codigo in material["codigos"] for grupo in codigo["unidades"]]
+    ancoras, combinacoes = {base for _, _, base in pares}, []
+    emitidos: set[str] = set()
+    for codigo, grupo, base in pares:
+        identificador, numero = base, 1
+        while identificador in emitidos or (numero > 1 and identificador in ancoras):
+            numero += 1
+            identificador = f"{base}-{numero}"
+        emitidos.add(identificador)
+        combinacoes.append((codigo, grupo, identificador))
     return combinacoes
 
 
@@ -790,7 +801,7 @@ def paginas_das_combinacoes(material: dict) -> dict[str, str]:
     referencia, pdm, paginas = material["ipca"]["referencia"] if "ipca" in material else None, material["pdm"], {}
     procedencia = procedencia_do(material, material["coleta"])
     for codigo, grupo, identificador in combinacoes:
-        nome = f'{material["nome"]}: código {int(codigo["codigo"])}, {grupo["unidade"]}'
+        nome = f'{material["nome"] or f"Material {pdm}"}: código {int(codigo["codigo"])}, {grupo["unidade"]}'
         corpo = f'''<h1>{e(nome)}</h1>
 <p class="guia">{plural(grupo["registros"], "registro de preço", "registros de preço")}. <a href="{pdm}.html#{e(identificador)}">Ver os outros
 códigos e unidades deste material</a>.</p>

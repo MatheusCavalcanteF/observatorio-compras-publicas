@@ -704,8 +704,9 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
   de projeto do GitHub Pages não há como pedir aos buscadores que não os leiam.
 - **Material com muitas combinações de código e unidade.** Medido em 29/12/2026 com a coleta inteira de PNEU VEÍCULO AUTOMOTIVO (31.462 registros,
   380 combinações): com o detalhe de todas, a página tinha 7,0 MB, ou 723 KB com gzip. Acima de 20 combinações (`site.DETALHES_NA_PAGINA`),
-  a página detalha as 20 com mais registros, e cada combinação ganha a própria (`material/<pdm>-<âncora>.html`): 0,9 MB, ou 132 KB com
-  gzip. As âncoras continuam na página do material, para os links das páginas de órgão e de fornecedor.
+  a página do material detalha só as 20 com mais registros, e cada combinação ganha a própria (`material/<pdm>-<âncora>.html`). Com a
+  divisão, a página principal (`material/<pdm>.html`) caiu para 0,9 MB, ou 132 KB com gzip. As âncoras continuam na página do
+  material, para os links das páginas de órgão e de fornecedor.
 
 ## Avisos de novos dados
 
