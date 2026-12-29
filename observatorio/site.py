@@ -1532,6 +1532,53 @@ informa o EAN, o registro nem o código GGREM do que foi comprado. Só o nome n�
 '''
 
 
+FICHAS_DE_LICENCA = {
+    "compras": "https://dados.gov.br/dados/conjuntos-dados/compras-publicas-do-governo-federal",
+    "cnpj": "https://dados.gov.br/dados/conjuntos-dados/cadastro-nacional-da-pessoa-juridica---cnpj",
+    "ipca": "https://dados.gov.br/dados/organizacoes/visualizar/instituto-brasileiro-de-geografia-e-estatistica-ibge",
+    "anp": "https://dados.gov.br/dados/conjuntos-dados/serie-historica-de-precos-de-combustiveis-e-de-glp",
+}
+DATA_CONFERENCIA_LICENCAS = "29/12/2026"
+
+
+def _link_ficha(url: str) -> str:
+    return f'<a href="{e(url)}" rel="noopener noreferrer">ficha oficial no dados.gov.br</a>'
+
+
+def _secao_de_licencas(manifesto: dict) -> str:
+    itens = [
+        f"<li><strong>Compras.gov.br (MGI / SEGES):</strong> licença declarada como "
+        f"<code>Creative Commons Attribution</code> ({_link_ficha(FICHAS_DE_LICENCA['compras'])}).</li>"
+    ]
+    if manifesto.get("cadastro_do_cnpj") or manifesto.get("cadastros_do_cnpj"):
+        itens.append(
+            f"<li><strong>Cadastro do CNPJ (Receita Federal):</strong> licença declarada como "
+            f"<code>Creative Commons Attribution</code> ({_link_ficha(FICHAS_DE_LICENCA['cnpj'])}). "
+            f"O cadastro bruto não é redistribuído; entra apenas para classificar e mascarar fornecedores.</li>"
+        )
+    if manifesto.get("ipca"):
+        itens.append(
+            f"<li><strong>IPCA (IBGE, tabela {inflacao.AGREGADO}, variável {inflacao.VARIAVEL}):</strong> licença declarada como "
+            f'<code>Other (Public Domain)</code> no conjunto "Índice Nacional de Preços ao Consumidor Amplo - IPCA" '
+            f'(<a href="{e(FICHAS_DE_LICENCA["ipca"])}" rel="noopener noreferrer">catálogo oficial do IBGE no dados.gov.br</a>). '
+            f"A correção monetária é transformação calculada por este projeto sobre o número-índice oficial.</li>"
+        )
+    if manifesto.get("anp"):
+        itens.append(
+            f"<li><strong>Série Histórica de Preços de Combustíveis e de GLP (ANP):</strong> licença declarada como "
+            f"<code>Creative Commons Attribution</code> ({_link_ficha(FICHAS_DE_LICENCA['anp'])}). "
+            f"As medianas e os quartis por mês e UF são agregações calculadas por este projeto.</li>"
+        )
+    return (
+        '<h2 id="licencas">Fontes e licenças</h2>\n'
+        f"<p>As licenças abaixo foram conferidas em {e(DATA_CONFERENCIA_LICENCAS)} nas fichas oficiais do Portal Brasileiro de Dados Abertos "
+        "(dados.gov.br), listando apenas as fontes usadas nesta geração:</p>\n"
+        f"<ul>\n{chr(10).join(itens)}\n</ul>\n"
+        "<p>O portal dados.gov.br declara <code>Creative Commons Attribution</code> sem explicitar a versão (3.0 ou 4.0). "
+        "Os textos, as agregações e os mascaramentos deste site são processamentos próprios sobre essas fontes oficiais.</p>\n\n"
+    )
+
+
 def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None,
                           canal_retirada: str | None = None) -> str:
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
@@ -1693,7 +1740,7 @@ site não calcula razão, posição nem nota de fornecedor.</li>
 só mudaria o total inteiro.</li>
 </ul>
 
-<h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
+{_secao_de_licencas(manifesto)}<h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
 {_canal(canal, canal_retirada)}
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
 pode corrigir, e a página muda na coleta seguinte. Para pedir a retirada de um dado seu, basta apontar a página: não mande CPF nem

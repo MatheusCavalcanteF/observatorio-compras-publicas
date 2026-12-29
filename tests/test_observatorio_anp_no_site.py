@@ -453,7 +453,8 @@ def test_politica_de_conteudo_e_escape(sites):
         assert all(atributos.get("src") for tag, atributos in leitor.marcas if tag == "script")
         assert not [1 for _, atributos in leitor.marcas if "style" in atributos or any(atributo.startswith("on") for atributo in atributos)]
         fora = {atributos["href"] for tag, atributos in leitor.marcas if tag == "a" and atributos.get("href", "").startswith("http")}
-        assert all(re.match(r"https://(?:www\.gov\.br/anp/|cnetmobile\.estaleiro\.serpro\.gov\.br/)", endereco) for endereco in fora)
+        assert all(re.match(r"https://(?:www\.gov\.br/anp/|cnetmobile\.estaleiro\.serpro\.gov\.br/|dados\.gov\.br/dados/(?:conjuntos-dados|organizacoes/visualizar)/)", endereco)
+                   for endereco in fora)
     assert "&lt;script&gt;" in sites[(True, True)]["material/19737.html"].decode()
 
 

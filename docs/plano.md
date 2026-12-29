@@ -901,14 +901,14 @@ frequência conforme a página de cada fonte.
 
 | Fonte | Para quê | Acesso em 13/11/2026 | Observação |
 |---|---|---|---|
-| IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18]. O [ensaio 51683685079](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51683685079) baixou a série de dentro do GitHub Actions |
-| [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Conteúdo do portal sob Creative Commons. Arquivos por posto baixados em 25/12/2026 [m20] |
+| IPCA, IBGE (`servicodados.ibge.gov.br`) | Corrigir preços pela inflação | API respondeu com o índice de outubro de 2026 | Mensal. A série inteira vem num pedido: 564 meses até novembro de 2026, publicado 11 dias depois do fim do mês [m18]. O [ensaio 51683685079](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/actions/runs/51683685079) baixou a série de dentro do GitHub Actions. Ficha no `dados.gov.br` conferida em 29/12/2026: `Other (Public Domain)` |
+| [ANP, série de preços de combustíveis](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/precos-revenda-e-de-distribuicao-combustiveis/serie-historica-do-levantamento-de-precos) | Referência para gasolina, diesel, etanol e gás | Página respondeu, com planilhas semanais e mensais por município | Arquivos por posto baixados em 25/12/2026 [m20]. Em 29/12/2026, a ficha oficial no `dados.gov.br` declarava `Creative Commons Attribution`, enquanto o rodapé geral do `gov.br` traz `CC BY-ND 3.0`; `incluir_anp` segue `false` por padrão |
 | [CMED, Anvisa](https://www.gov.br/anvisa/pt-br/assuntos/medicamentos/cmed/precos) | Preço máximo de medicamentos | Página respondeu; lista de 09/11/2026 em planilha | Teto regulado, não preço de mercado. Lista de 24/12/2026 baixada em 25/12/2026 [m20] |
 | [Banco de Preços em Saúde](https://www.gov.br/saude/pt-br/acesso-a-informacao/banco-de-precos/bases-anuais-compiladas) | Preços de saúde | Página respondeu | Avaliado em 25/12/2026: preço unitário com código CATMAT e registro da Anvisa, em CSV diário no portal de dados abertos do SUS; sem link do registro; CC BY-ND 3.0 [m24] |
 | CEIS e CNEP, Portal da Transparência | Sanções a fornecedores | Páginas de download responderam, com arquivo do dia | A API exige chave gratuita com cadastro (resposta 401 sem ela). Os arquivos do dia não exigem: os de 24/12/2026 foram baixados em 25/12/2026 [m21] |
 | TCE-SP (`transparencia.tce.sp.gov.br`) | Despesas municipais de São Paulo | API respondeu com 644 municípios | Avaliado em 25/12/2026: despesa por credor e licitação com preço orçado, sem preço unitário pago; sem licença nas páginas lidas [m23] |
 | TCE-RS (`dados.tce.rs.gov.br`) | Dados municipais do Rio Grande do Sul | Portal respondeu | Avaliado em 25/12/2026: preço unitário homologado por item, sem código de catálogo; licença não declarada [m23] |
-| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15] |
+| CNPJ, Receita Federal (`arquivos.receitafederal.gov.br`) | Natureza jurídica e situação do fornecedor | A página inicial respondeu; o caminho antigo dos arquivos devolveu 404 | Endereço novo localizado em 26/11/2026 [m14]; arquivos de 2026-11 baixados e leiaute conferido em 28/11/2026 (seção 6) [m15]. Ficha no `dados.gov.br` conferida em 29/12/2026: `Creative Commons Attribution`, sem redistribuição do cadastro bruto |
 | SINAPI, Caixa | Referência de custos de construção | Redirecionamento em círculo | Igual em 25/12/2026, até no `robots.txt`: não acessível por programa [m22] |
 | SINAPI, IBGE (`servicodados.ibge.gov.br`) | Custo da construção por UF | Não testado nesta data | Respondeu em 25/12/2026. É custo por m² de obra, não preço de material; licença não confirmada [m22] |
 | FIPE | Referência de preço de veículos | Redireciona para endereço sem HTTPS, recusado pelo cliente | Avaliada em 25/12/2026: a consulta é por POST, não há licença aberta, e a tabela completa é por contrato [m22] |
@@ -916,6 +916,19 @@ frequência conforme a página de cada fonte.
 | Querido Diário | Diários oficiais municipais | Sem resposta no endereço da API | Avaliado em 25/12/2026 no endereço novo: texto de diários de 510 municípios, CC-BY 4.0, sem dado estruturado de compra [m23] |
 
 Todas as linhas já foram avaliadas.
+
+### Licenças das fontes da primeira versão (conferidas em 29/12/2026)
+
+As fichas oficiais no Portal Brasileiro de Dados Abertos (`dados.gov.br`) foram conferidas em
+29/12/2026 e passaram a constar em `metodologia.html#licencas`, exibindo apenas as fontes
+efetivamente usadas em cada geração:
+
+- **Compras.gov.br (MGI / SEGES):** `Creative Commons Attribution` ([ficha no dados.gov.br](https://dados.gov.br/dados/conjuntos-dados/compras-publicas-do-governo-federal)).
+- **Cadastro do CNPJ (Receita Federal):** `Creative Commons Attribution` ([ficha no dados.gov.br](https://dados.gov.br/dados/conjuntos-dados/cadastro-nacional-da-pessoa-juridica---cnpj)); o cadastro bruto não é redistribuído, entra apenas para classificar e mascarar fornecedores.
+- **IPCA (IBGE, tabela 1737, variável 2266):** `Other (Public Domain)` no conjunto "Índice Nacional de Preços ao Consumidor Amplo - IPCA" ([catálogo oficial do IBGE no dados.gov.br](https://dados.gov.br/dados/organizacoes/visualizar/instituto-brasileiro-de-geografia-e-estatistica-ibge)); os valores corrigidos pela inflação são transformações calculadas por este projeto sobre o número-índice oficial.
+- **Série Histórica de Preços de Combustíveis e de GLP (ANP):** `Creative Commons Attribution` na [ficha do dados.gov.br](https://dados.gov.br/dados/conjuntos-dados/serie-historica-de-precos-de-combustiveis-e-de-glp), enquanto o rodapé geral do `gov.br` traz `CC BY-ND 3.0`; por isso `incluir_anp` continua `false` por padrão e a fonte só entra em `metodologia.html#licencas` quando ativada.
+
+O portal `dados.gov.br` declara `Creative Commons Attribution` sem explicitar a versão (`3.0` ou `4.0`).
 
 ## Arquitetura
 

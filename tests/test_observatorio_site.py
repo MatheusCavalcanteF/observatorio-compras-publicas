@@ -198,6 +198,10 @@ def test_links_de_fora_sao_so_do_dominio_oficial_e_os_de_dentro_existem(paginas,
                 if destino == CANAL:
                     assert nome == "metodologia.html"
                     continue
+                if destino in site.FICHAS_DE_LICENCA.values():
+                    assert nome == "metodologia.html"
+                    assert atributos["rel"] == "noopener noreferrer"
+                    continue
                 assert re.fullmatch(rf"https://{re.escape(DOMINIO_DA_COMPRA)}/[^\s\"'<>]*[0-9]{{17}}", destino), (nome, destino)
                 assert atributos["rel"] == "noopener noreferrer"
                 oficiais += 1
@@ -285,8 +289,70 @@ def test_metodologia_explica_o_multiplo_e_as_causas_na_ordem_da_leitura(paginas)
     assert posicoes == sorted(posicoes)
     assert "continua nas contas e na tabela" in texto and "Não é uma conclusão" not in texto
     for ancora in ("fonte", "unidade", "criterio", "valor-atipico", "unidade-a-conferir", "fornecedores", "marca-omitida",
-                   "conferencia", "reportar"):
+                   "conferencia", "licencas", "reportar"):
         assert texto.count(f'id="{ancora}"') == 1
+
+
+def _secao_licencas(html: str) -> str:
+    inicio = html.index('<h2 id="licencas">Fontes e licenças</h2>')
+    fim = html.index('<h2 id="reportar">', inicio)
+    return html[inicio:fim]
+
+
+def test_metodologia_lista_apenas_as_licencas_das_fontes_usadas(tmp_path):
+    from observatorio.fornecedores import SEM_CADASTRO
+    from tests.test_observatorio_anp_no_site import serie as serie_da_anp
+    from tests.test_observatorio_ipca import serie as serie_do_ipca
+
+    prefixo = "https://dados.gov.br/dados/"
+
+    def gerar_e_ler(nome: str, cadastro, **opcoes) -> str:
+        gerar.gerar(ficticio.carga(), cadastro, tmp_path / nome, **opcoes)
+        return (tmp_path / nome / "metodologia.html").read_text(encoding="utf-8")
+
+    # 1) Só Compras.gov.br (--sem-cadastro, sem IPCA e sem ANP)
+    so_compras = gerar_e_ler("so-compras", SEM_CADASTRO)
+    Leitor(so_compras)
+    secao = _secao_licencas(so_compras)
+    links = Leitor(f"<section>{secao}</section>").de("a")
+    assert [a["href"] for a in links] == [site.FICHAS_DE_LICENCA["compras"]]
+    assert all(a["rel"] == "noopener noreferrer" and a["href"].startswith(prefixo) for a in links)
+    assert "Compras.gov.br" in secao and "Creative Commons Attribution" in secao
+    assert "29/12/2026" in secao and "3.0 ou 4.0" in secao and "processamentos próprios" in secao
+    for ausente in ("CNPJ", "Receita Federal", "IBGE", "IPCA", "ANP", "Combustíveis"):
+        assert ausente.lower() not in secao.lower(), ausente
+
+    # 2) Compras.gov.br + CNPJ + IPCA (sem ANP)
+    com_ipca = gerar_e_ler("com-ipca", ficticio.cadastro(), serie=serie_do_ipca())
+    Leitor(com_ipca)
+    secao = _secao_licencas(com_ipca)
+    links = Leitor(f"<section>{secao}</section>").de("a")
+    assert [a["href"] for a in links] == [site.FICHAS_DE_LICENCA["compras"], site.FICHAS_DE_LICENCA["cnpj"], site.FICHAS_DE_LICENCA["ipca"]]
+    assert all(a["rel"] == "noopener noreferrer" and a["href"].startswith(prefixo) for a in links)
+    assert "Cadastro do CNPJ (Receita Federal)" in secao and "cadastro bruto não é redistribuído" in secao
+    assert "IPCA (IBGE" in secao and "Other (Public Domain)" in secao and "transformação calculada por este projeto" in secao
+    assert "anp" not in secao.lower() and "combustíveis" not in secao.lower()
+
+    # 3) Compras.gov.br + CNPJ + IPCA + ANP
+    com_tudo = gerar_e_ler("com-tudo", ficticio.cadastro(), serie=serie_do_ipca(), anp=serie_da_anp())
+    Leitor(com_tudo)
+    secao = _secao_licencas(com_tudo)
+    links = Leitor(f"<section>{secao}</section>").de("a")
+    assert [a["href"] for a in links] == [
+        site.FICHAS_DE_LICENCA["compras"], site.FICHAS_DE_LICENCA["cnpj"],
+        site.FICHAS_DE_LICENCA["ipca"], site.FICHAS_DE_LICENCA["anp"]]
+    assert all(a["rel"] == "noopener noreferrer" and a["href"].startswith(prefixo) for a in links)
+    assert "Série Histórica de Preços de Combustíveis e de GLP (ANP)" in secao
+    assert "medianas e os quartis por mês e UF são agregações calculadas por este projeto" in secao
+
+    # 4) Múltiplas edições de cadastro (cadastro_do_cnpj=None, cadastros_do_cnpj preenchido) e casos vazios
+    secao_multiplos = site._secao_de_licencas({"cadastro_do_cnpj": None, "cadastros_do_cnpj": ["2026-11", "2026-12"]})
+    links_multiplos = Leitor(f"<section>{secao_multiplos}</section>").de("a")
+    assert [a["href"] for a in links_multiplos] == [site.FICHAS_DE_LICENCA["compras"], site.FICHAS_DE_LICENCA["cnpj"]]
+    assert all(a["rel"] == "noopener noreferrer" and a["href"].startswith(prefixo) for a in links_multiplos)
+    for vazio in ({"cadastro_do_cnpj": None, "cadastros_do_cnpj": []}, {}):
+        links_vazio = Leitor(f"<section>{site._secao_de_licencas(vazio)}</section>").de("a")
+        assert [a["href"] for a in links_vazio] == [site.FICHAS_DE_LICENCA["compras"]]
 
 
 def test_ordem_das_causas_e_a_da_medicao_13():

@@ -169,6 +169,13 @@ A página de metodologia mostra dois endereços, passados à geração. Os dois 
 - `--canal-retirada`: formulário privado para pedir a retirada de um dado pessoal. Sem ele, e com
   as issues em `--canal`, a página avisa que é uma versão de trabalho.
 
+Ela traz também a seção `metodologia.html#licencas`, listando apenas as fontes oficiais usadas na
+geração com link para a ficha de cada conjunto no `dados.gov.br` (conferência de 29/12/2026:
+Compras.gov.br e Cadastro do CNPJ sob `Creative Commons Attribution`, IPCA do IBGE sob
+`Other (Public Domain)`, e série de combustíveis da ANP sob `Creative Commons Attribution` na ficha
+do `dados.gov.br`, mantida desligada por padrão em `incluir_anp=false` por causa do rodapé
+`CC BY-ND 3.0` do portal `gov.br`).
+
 As medições estão descritas em `investigacao/README.md`.
 
 ### Filial sem razão social
