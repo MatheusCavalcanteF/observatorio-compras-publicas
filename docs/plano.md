@@ -695,8 +695,10 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
 - **Tamanho.** As páginas e os arquivos somam 14 MB, cerca de 10 kB por fornecedor. O índice tem 370 kB, porque a lista inteira está na
   página, para funcionar sem script. Com dezenas de milhares de fornecedores ela vai precisar ser dividida.
 - **O que não mudou.** O Parquet, o CSV, a conciliação e os anexos de versão são os mesmos com ou sem as páginas.
-- **Fora dos buscadores.** Decisão de 25/12/2026: as páginas individuais levam `noindex`, porque a razão social de uma limitada pode ter o
-  sobrenome dos sócios. A lista em `fornecedores.html` continua indexável e tem os mesmos nomes.
+- **Fora dos buscadores.** Decisão de 25/12/2026: as páginas individuais (`fornecedor/<cnpj>.html`) levam `<meta name="robots" content="noindex">`,
+  porque a razão social de uma limitada pode ter o sobrenome dos sócios. Em 29/12/2026 o mesmo `noindex` foi estendido para a lista
+  `fornecedores.html`, que traz as mesmas razões sociais e CNPJs, sem criar `robots.txt` com `Disallow` (que impediria os rastreadores
+  de ler o `noindex`). As outras páginas do site continuam indexáveis.
 
 ## Avisos de novos dados
 

@@ -241,9 +241,9 @@ a essas páginas.
   de todos não aparece.
 - **Sem ordem de tamanho ou de preço.** As listas seguem o alfabeto. O site não calcula razão, posição, nota nem soma de valores por
   fornecedor.
-- **Fora dos buscadores.** Cada `fornecedor/<cnpj>.html` leva `<meta name="robots" content="noindex">`, porque a razão social de uma
-  limitada pode ter o sobrenome dos sócios. As outras páginas, inclusive a lista, aparecem normalmente. É um pedido aos buscadores, não
-  um bloqueio.
+- **Fora dos buscadores.** A lista `fornecedores.html` e cada `fornecedor/<cnpj>.html` levam `<meta name="robots" content="noindex">`,
+  porque a razão social de uma limitada pode ter o sobrenome dos sócios. As outras páginas aparecem normalmente. É um pedido aos
+  buscadores, não um bloqueio.
 
 Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros. Elas somam 14 MB com os
 arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38,6 MB, com o teto em 800 MB.

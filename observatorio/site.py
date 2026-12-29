@@ -7,9 +7,9 @@ aceita estilo, script e imagem do próprio site.
 
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
 `material/<pdm>.html`, `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
-de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem), `fornecedor/<cnpj>.html` (o
-que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html` (arquivos para baixar e
-novidades) e `metodologia.html`
+de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem, fora dos buscadores),
+`fornecedor/<cnpj>.html` (o que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html`
+(arquivos para baixar e novidades) e `metodologia.html`
 (regras e canal de erro). O `feed.xml`, em Atom, avisa o que mudou em cada publicação.
 """
 from __future__ import annotations
@@ -1429,8 +1429,9 @@ def pagina_dos_fornecedores(indice: dict) -> str:
 <p>{resumo}</p>
 {_quem_nao_esta_na_lista(indice)}
 {lista}'''
+    # A lista traz as mesmas razões sociais e CNPJs das páginas individuais: fica fora dos buscadores como elas.
     return pagina(f"Fornecedores | {NOME}", corpo, atual="fornecedores.html", scripts=("fornecedores.js",) if linhas else (),
-                  procedencia=procedencia_do(indice, indice["coleta_fim"]))
+                  procedencia=procedencia_do(indice, indice["coleta_fim"]), nos_buscadores=False)
 
 
 # ---------- metodologia ----------
@@ -1662,8 +1663,8 @@ sem dizer quantos fornecedores são: quando os registros vêm de uma publicaçã
 <p>{perfil.QUEM_ENTRA} As páginas estão em <a href="fornecedores.html">Fornecedores</a>, com a contagem de quem não está na lista.</p>
 <ul>
 <li><strong>Uma página por CNPJ:</strong> cada filial tem a sua, e os registros de uma não são somados aos da outra.</li>
-<li><strong>Fora dos buscadores:</strong> as páginas de cada fornecedor pedem para não aparecer em resultados de busca, porque a razão social
-pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente.</li>
+<li><strong>Fora dos buscadores:</strong> a lista de fornecedores e as páginas de cada fornecedor pedem para não aparecer em resultados de
+busca, porque a razão social pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente.</li>
 <li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
 estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
 iguais, e a tabela diz isso.</li>

@@ -446,15 +446,43 @@ def paginas(rodada) -> dict[str, str]:
     return {a.relative_to(rodada.site).as_posix(): a.read_text(encoding="utf-8") for a in rodada.site.rglob("*.html")}
 
 
-def test_so_a_pagina_de_cada_fornecedor_fica_fora_dos_buscadores(a_mais_b):
-    fora = {nome for nome, conteudo in paginas(a_mais_b).items() if [m for m in Leitor(conteudo).de("meta") if m.get("name") == "robots"]}
-    de_fornecedor = {nome for nome in paginas(a_mais_b) if nome.startswith("fornecedor/")}
-    assert fora == de_fornecedor and len(fora) == 3
+def test_so_a_lista_e_as_paginas_de_fornecedor_ficam_fora_dos_buscadores(a_mais_b):
+    das_paginas = paginas(a_mais_b)
+    fora = {nome for nome, conteudo in das_paginas.items() if [m for m in Leitor(conteudo).de("meta") if m.get("name") == "robots"]}
+    de_fornecedor = {nome for nome in das_paginas if nome.startswith("fornecedor/")}
+    assert len(de_fornecedor) == 3 and fora == {"fornecedores.html", *de_fornecedor}
     for nome in fora:
-        assert paginas(a_mais_b)[nome].count('<meta name="robots" content="noindex">') == 1
-    assert {"index.html", "fornecedores.html", "material/500.html", "orgao/070014.html", "dados.html",
-            "metodologia.html"} <= set(paginas(a_mais_b)) - fora
-    assert "pedem para não aparecer em resultados de busca" in " ".join(paginas(a_mais_b)["metodologia.html"].split())
+        assert [m for m in Leitor(das_paginas[nome]).de("meta") if m.get("name") == "robots"] == [{"name": "robots", "content": "noindex"}]
+        assert das_paginas[nome].count('<meta name="robots" content="noindex">') == 1
+    indexaveis = set(das_paginas) - fora
+    assert {"index.html", "materiais.html", "material/500.html", "orgaos.html", "orgao/070014.html",
+            "qualidade.html", "dados.html", "metodologia.html"} <= indexaveis
+    for nome in indexaveis:
+        assert "noindex" not in das_paginas[nome]
+    metodologia = " ".join(das_paginas["metodologia.html"].split())
+    assert ("a lista de fornecedores e as páginas de cada fornecedor pedem para não aparecer em resultados de busca" in metodologia
+            and "As outras páginas do site aparecem normalmente." in metodologia)
+    raiz = Path(site.__file__).resolve().parent.parent
+    for arquivo in (*a_mais_b.site.rglob("robots.txt"), *site.ESTATICOS.rglob("robots.txt"), raiz / "robots.txt"):
+        assert not arquivo.exists() or "disallow" not in arquivo.read_text(encoding="utf-8").lower()
+    assert not (a_mais_b.site / "robots.txt").exists()
+
+
+def test_lista_de_fornecedores_leva_noindex_tambem_quando_vazia(tmp_path):
+    sem_cadastro = publicar_rodada(tmp_path / "sem-cadastro", carga(REGISTROS_DE_A, A), fornecedores.SEM_CADASTRO)
+    so_mei = [ficticio.registro(1, niFornecedor=ficticio.MEI, nomeFornecedor=f"66.777.888 {ficticio.NOMES_SECRETOS['mei']}")]
+    sem_fornecedor_com_nome = publicar_rodada(tmp_path / "sem-nome", carga(so_mei, A), cadastro())
+    for rodada, aviso in ((sem_cadastro, "foi gerada sem o cadastro do CNPJ"),
+                          (sem_fornecedor_com_nome, "nenhum fornecedor dela pode aparecer com nome")):
+        das_paginas = paginas(rodada)
+        fora = {nome for nome, conteudo in das_paginas.items() if [m for m in Leitor(conteudo).de("meta") if m.get("name") == "robots"]}
+        assert fora == {"fornecedores.html"}
+        assert [m for m in Leitor(das_paginas["fornecedores.html"]).de("meta") if m.get("name") == "robots"] == [
+            {"name": "robots", "content": "noindex"}]
+        assert das_paginas["fornecedores.html"].count('<meta name="robots" content="noindex">') == 1
+        assert aviso in " ".join(das_paginas["fornecedores.html"].split())
+        assert {"index.html", "metodologia.html", "material/500.html"} <= set(das_paginas) - fora
+        assert not (rodada.site / "robots.txt").exists()
 
 
 def test_toda_pagina_anuncia_o_feed(a_mais_b):
