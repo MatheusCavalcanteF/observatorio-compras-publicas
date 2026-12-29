@@ -38,45 +38,63 @@ Dois módulos interessam:
 **PNCP** (`pncp.gov.br`), o portal nacional que recebe as contratações de todos os sistemas.
 Aceitou o identificador do projeto sem bloqueio [m08].
 
-O Compras.gov.br é um pedaço do PNCP. Em três dias sorteados, o PNCP recebeu 4.117, 5.007 e
-5.854 contratações; o Compras.gov.br tinha 25%, 16% e 24% delas (contagem) [m08]. Numa amostra
-de 1.959 contratações do PNCP nesses dias:
+O Compras.gov.br é um pedaço do PNCP. Em três dias sorteados (execução de 29/12/2026), o PNCP
+recebeu 4.117, 5.007 e 5.837 contratações; o Compras.gov.br tinha 25%, 16% e 24% delas
+(contagem) [m08]. Numa amostra de 1.959 contratações do PNCP nesses dias:
 
 | Esfera | Parcela das contratações | Vieram do Compras.gov.br |
 |---|---|---|
-| Municipal | 69% (1.360) | 8% |
-| Estadual | 15% (295) | 41% |
-| Federal | 11% (221) | 95% |
-| Outras | 4% (83) | |
+| Municipal | 70% (1.365) | 8% |
+| Estadual | 14% (282) | 39% |
+| Federal | 11% (222) | 95% |
+| Outras | 5% (90) | |
 
-Essa amostra tem 124 sistemas de origem diferentes e 766 municípios. Três dias não
+Essa amostra tem 126 sistemas de origem diferentes e 761 municípios. Três dias não
 representam o ano, e a amostra é de páginas inteiras, então os percentuais servem como
 ordem de grandeza.
 
-**Contagem dupla.** As 467 contratações da amostra que o PNCP atribui ao Compras.gov.br
-estavam todas no Compras.gov.br com o mesmo número de controle, e nenhuma das 1.492 de
+**Contagem dupla.** As 459 contratações da amostra que o PNCP atribui ao Compras.gov.br
+estavam todas no Compras.gov.br com o mesmo número de controle, e nenhuma das 1.500 de
 outros sistemas estava [m08]. A regra para não contar duas vezes é usar o número de controle
 do PNCP como chave da contratação e, quando houver as duas fontes, ficar com o registro do
 Compras.gov.br, que é mais rico.
 
 #### Cobertura municipal na amostra
 
-A próxima execução de `investigacao.m08_pncp` acrescenta `cobertura_municipal_na_amostra` sem novos pedidos às fontes.
-A medição original não guardou o cruzamento necessário. O bloco traz só contagens da esfera municipal, por dia e no
-conjunto dos dias sorteados. A soma dos dias pode contar o mesmo município mais de uma vez.
+A execução de 29/12/2026 de `investigacao.m08_pncp` preencheu o bloco
+`cobertura_municipal_na_amostra` sem pedidos extras às fontes [m08]. O bloco traz apenas
+contagens da esfera municipal, por dia e no conjunto dos três dias sorteados (`2025-12-23`,
+`2026-02-02` e `2026-10-07`).
 
-- O número de controle identifica a contratação em toda a janela. Uma correspondência no Compras.gov.br prevalece
-  sobre a indicação do sistema de origem. Chaves inválidas ou com atribuições conflitantes ficam separadas. Se faltar
-  uma modalidade, houver erro de consulta ou o total de chaves distintas válidas não fechar com o dos registros,
-  as medidas de exclusividade ficam nulas. Origem não informada ou divergente fica inconclusiva na falta de correspondência.
-- Os códigos de município são os do órgão na amostra, com conferência de formato, sem validação na malha do IBGE.
-  `codigos_so_nos_outros_sistemas` exclui códigos também observados no grupo de referência, no inconclusivo
-  ou nas linhas municipais descartadas por chave inválida ou conflito.
-  Esse número não mede o ganho de municípios no site. A amostra de páginas não cobre toda a carteira do Compras.gov.br.
-- Nas primeiras páginas de itens sorteadas, contam-se materiais com código positivo, unidade preenchida e indicação
-  de resultado simultaneamente. A chave inclui o número do item na contratação. Repetições com campos divergentes ficam
-  de fora. Unidade preenchida não comprova equivalência entre embalagens, nem a existência de resultado comprova o preço
-  pago. A contagem não identifica fornecedores e não incorpora item à comparação de preços.
+- **Integridade do cruzamento.** A comparação fechou completa (`comparacao_completa = true`):
+  0 linhas municipais sem chave válida, 0 chaves com conflito, 0 contratações sem código
+  municipal válido e 0 inconclusivas. O número de controle identifica a contratação em toda
+  a janela, e a correspondência no Compras.gov.br prevalece sobre a indicação do sistema de
+  origem.
+- **Contratações municipais.** Das 1.365 contratações municipais nos três dias, 106 foram
+  encontradas no Compras.gov.br (8%) e 1.259 vieram de outros sistemas sem correspondência
+  (92%) — por dia, 16 contra 332 em 23/12/2025 (348 ao todo), 47 contra 399 em 02/02/2026
+  (446) e 43 contra 528 em 07/10/2026 (571).
+- **Códigos de município no formato IBGE.** Dos 761 códigos distintos observados no
+  período, 700 apareceram só nos outros sistemas, 12 nos dois grupos e 49 só no
+  Compras.gov.br. Por dia, foram 208 só nos outros sistemas e 0 comuns em 23/12/2025; 266 e
+  1 comum em 02/02/2026; e 350 e 6 comuns em 07/10/2026 (a soma dos dias repete municípios).
+  Os códigos são os do órgão na amostra, conferidos apenas por formato, sem validação na
+  malha territorial do IBGE, e `codigos_so_nos_outros_sistemas` exclui qualquer código
+  observado no grupo de referência, no inconclusivo ou em descartes. Esses 700 valem só para
+  a amostra de 40 páginas dos três dias e não medem o ganho de municípios em toda a carteira
+  do site.
+- **Itens municipais nas 80 contratações sorteadas.** Nas primeiras páginas de itens, o grupo
+  `encontradas_no_compras_gov` teve 6 itens distintos sem conflito (0 sem número, 0
+  conflitantes), sendo 2 materiais, 2 com unidade preenchida e 0 com código de catálogo
+  positivo, unidade preenchida e resultado ao mesmo tempo. Em
+  `outros_sistemas_sem_correspondencia`, foram 379 itens distintos sem conflito (0 sem
+  número, 0 conflitantes), sendo 287 materiais (287 com unidade preenchida) e 0 com código
+  de catálogo positivo, unidade preenchida e resultado simultaneamente. Pelo critério atual
+  do site, os outros sistemas acrescentam municípios e contratações na amostra, mas zero
+  itens municipais diretamente comparáveis sem classificação de texto livre e conferência de
+  embalagem e preço pago. A contagem não identifica fornecedores e não incorpora item à
+  comparação de preços.
 
 ### 2. O código de catálogo sumiu de um dos módulos em abril de 2026
 
@@ -102,8 +120,9 @@ de contratações, e 16 deles sem código [m04]. A causa do corte não foi ident
 Consequência: a fonte da primeira versão é a pesquisa de preços, não o módulo de
 contratações.
 
-No PNCP o campo equivalente quase não é preenchido: 6% de 499 itens de 80 contratações
-sorteadas tinham código de catálogo [m08]. A Transparência Brasil chegou a conclusão parecida
+No PNCP o campo equivalente quase não é preenchido: em 29/12/2026, apenas 0,2% (1 de 540
+itens de 80 contratações sorteadas; na coleta anterior de novembro de 2026 eram 6% de 499)
+trazia código de catálogo [m08]. A Transparência Brasil chegou a conclusão parecida
 para medicamentos: de 144.814 itens (R$ 36 bilhões homologados), 7% do valor tinha
 identificação completa pelo catálogo
 ([relatório de abril de 2025](https://www.transparencia.org.br/downloads/publicacoes/medicamentos_registrados_no_pncp.pdf)).
@@ -1280,7 +1299,7 @@ decisões de 25/11/2026.
   órgãos e indicador de qualidade dos dados publicados. O indicador mede a publicação
   (campos preenchidos, unidade utilizável, atraso), nunca a conduta do órgão.
 - **Fase 3: classificação de itens sem código.** Ganha peso: é o único caminho para as
-  compras municipais feitas fora do Compras.gov.br. As municipais são 69% das contratações
+  compras municipais feitas fora do Compras.gov.br. As municipais são 70% das contratações
   do PNCP na amostra, só 8% delas vieram do Compras.gov.br, e quase não trazem código. Os
   itens com código anteriores a abril de 2026 servem de base de teste. Começa com
   um método simples de semelhança de texto, prioriza precisão, usa limite de confiança e

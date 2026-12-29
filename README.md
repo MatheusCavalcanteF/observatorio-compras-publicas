@@ -58,10 +58,14 @@ serviços, porque quase nenhum preço de serviço se compara com outro do mesmo 
 
 ## O que a investigação encontrou
 
-Medições de 13 a 28 de novembro de 2026, detalhadas no plano, e decisões até 27 de novembro:
+Medições de 13 a 28 de novembro de 2026 (cobertura municipal do PNCP atualizada em 29 de dezembro), detalhadas no plano, e decisões até 27 de novembro:
 
 - O Compras.gov.br tinha de 16% a 25% das contratações que o PNCP recebeu em três dias
-  sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele.
+  sorteados. Das contratações municipais de uma amostra de 1.959, 8% vieram dele. No
+  cruzamento municipal dessa amostra (29/12/2026), 700 dos 761 códigos de município
+  observados apareceram só nos outros sistemas, 12 nos dois grupos e 0 contratações ficaram
+  inconclusivas, mas 0 de 287 materiais municipais sorteados nos outros sistemas tinham
+  código de catálogo, unidade e resultado ao mesmo tempo.
 - No módulo de contratações do Compras.gov.br, os itens incluídos depois de 17 de abril de
   2026 não trazem código de catálogo. Antes disso, 79% traziam (amostra de 18.477 itens).
 - Para o milho verde em conserva comprado por quilograma, a mediana é R$ 16,82 e metade dos
