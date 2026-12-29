@@ -500,6 +500,13 @@ def _pelo_cnpj(documento: str) -> str:
     return f'<a href="../fornecedor/{documento}.html">{texto}</a>' if perfil.codigo_valido(documento) else texto
 
 
+def _traz_a_razao_social(marca: str | None, fornecedor: dict | None) -> bool:
+    """A marca traz inteira a razão social de quem vendeu, sem contar acento, caixa e pontuação. Um nome de uma palavra só é tratado como marca."""
+    nome, texto = (" ".join(re.findall(r"[A-Z0-9]+", sem_acentos(valor or "").upper()))
+                   for valor in ((fornecedor or {}).get("nome"), marca))
+    return " " in nome and f" {nome} " in f" {texto} "
+
+
 def _partes_da_compra(compra: dict) -> dict[str, str]:
     """As células de uma compra que as páginas do material, do órgão e do fornecedor têm em comum. Na do fornecedor, ele não se repete."""
     link = origem(compra["link"])
@@ -515,7 +522,7 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
     quem = "" if fornecedor is None else (_pelo_cnpj(fornecedor["documento"]) if fornecedor["classe"] == p.PESSOA_JURIDICA
                                           else e(fornecedor["classe"]))
     marca = ('<a href="../metodologia.html#marca-omitida">omitida</a>' if compra["marca_omitida"]
-             else e(compra["marca"]) or "não informada")
+             else "nome do fornecedor" if _traz_a_razao_social(compra["marca"], fornecedor) else e(compra["marca"]) or "não informada")
     rotulo = e(f"{quando} — abrir compra no Compras.gov.br")
     return {"quando": (f'<a href="{e(link)}" rel="noopener noreferrer" aria-label="{rotulo}">{quando}</a>' if link
                        else f"{quando}<small>sem link</small>"),
@@ -1751,6 +1758,8 @@ registro original continua na fonte.</p>
 <p>Às vezes o campo da marca traz o nome ou o documento do próprio fornecedor. Quando ele traz 11 dígitos ou mais, o nome de alguém que
 fica sem nome, ou uma palavra em comum com a razão social de quem vendeu e não é identificado, a marca é omitida. Isso também esconde
 algumas marcas legítimas. Nesta carga foram {plural(manifesto["marcas_omitidas"], "marca omitida", "marcas omitidas")}.</p>
+<p>Quando a marca repete a razão social de uma empresa que aparece com nome, ela não é omitida. As páginas de material e de órgão, que trazem o
+fornecedor só pelo CNPJ, escrevem “nome do fornecedor” no lugar, e os arquivos trazem o que a fonte publicou.</p>
 
 <h2 id="conferencia">Conferência</h2>
 <p>A cada geração, os registros coletados são comparados com os gravados, material por material, em quantidade e na soma de preço vezes

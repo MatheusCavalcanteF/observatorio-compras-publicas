@@ -584,6 +584,21 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_fornecedores(tmp_path, monkey
     assert segredo not in str(erro.value) and list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("marca,na_pagina", [
+    ("DISTRIBUIDORA MODELO LTDA", "nome do fornecedor"), ("Própria - distribuidora Modêlo Ltda.", "nome do fornecedor"),
+    ("DISTRIBUIDORA MODELO", "DISTRIBUIDORA MODELO"), ("MODELO", "MODELO"), ("DISTRIBUIDORA MODELO LTDAS", "DISTRIBUIDORA MODELO LTDAS")])
+def test_marca_que_repete_a_razao_social_so_aparece_na_pagina_do_fornecedor(tmp_path, marca, na_pagina):
+    """As páginas de material e de órgão são lidas pelos buscadores e prometem o fornecedor só pelo CNPJ. Os arquivos trazem o campo da fonte."""
+    gerar.gerar(carga(vendas(1, [10.0] * 20, marca=marca), A), cadastro(), tmp_path / "site")
+    for nome in ("material/500.html", "orgao/100001.html"):
+        pagina = (tmp_path / "site" / nome).read_text(encoding="utf-8")
+        assert len(re.findall(rf"<td[^>]*>{na_pagina}</td>", pagina)) == 20 and (marca == na_pagina or marca not in pagina)
+    dele = (tmp_path / f"site/fornecedor/{DISTRIBUIDORA}.html").read_text(encoding="utf-8")
+    assert len(re.findall(rf"<td[^>]*>{re.escape(marca)}</td>", dele)) == 20
+    dados = json.loads((tmp_path / "site/dados/pdm/500.json").read_text(encoding="utf-8"))
+    assert {compra["marca"] for codigo in dados["codigos"] for unidade in codigo["unidades"] for compra in unidade["compras_recentes"]} == {marca}
+
+
 def test_empresa_com_o_nome_de_um_mascarado_no_dela_nao_para_a_geracao(tmp_path):
     """A empresa que o cadastro confirma aparece, mesmo que o nome dela comece pelo de um MEI que também vende."""
     empresa = f"{ficticio.NOMES_SECRETOS['mei']} COMERCIO LTDA"

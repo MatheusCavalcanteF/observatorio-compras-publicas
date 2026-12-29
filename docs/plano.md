@@ -700,7 +700,8 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
   `fornecedores.html`, que traz as mesmas razões sociais e CNPJs, sem criar `robots.txt` com `Disallow` (que impediria os rastreadores
   de ler o `noindex`). As outras páginas do site continuam indexáveis, e nas de
   material e de órgão quem vendeu aparece só pelo CNPJ, com o link para a página dele: até 29/12/2026 a razão social estava escrita nelas,
-  e o `noindex` tirava dos buscadores o perfil, não o nome. O limite: o CSV, o JSON e o Parquet continuam com a razão social, e num site
+  e o `noindex` tirava dos buscadores o perfil, não o nome. A marca que repete a razão social inteira de quem vendeu (42 de 14.429 registros com
+  marca no cache) vira "nome do fornecedor" nessas páginas. O limite: o CSV, o JSON e o Parquet continuam com a razão social, e num site
   de projeto do GitHub Pages não há como pedir aos buscadores que não os leiam.
 - **Material com muitas combinações de código e unidade.** Medido em 29/12/2026 com a coleta inteira de PNEU VEÍCULO AUTOMOTIVO (31.462 registros,
   380 combinações): com o detalhe de todas, a página tinha 7,0 MB, ou 723 KB com gzip. Acima de 20 combinações (`site.DETALHES_NA_PAGINA`),
