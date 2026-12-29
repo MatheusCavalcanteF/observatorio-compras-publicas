@@ -464,15 +464,19 @@ def test_limite_pequeno_da_cmed_por_comprimido_nao_vira_zero(tmp_path, limite, p
     assert (resultado.razao, resultado.motivo) == (1.0, None)
 
 
+def gravar_e_ler(resumos, caminho) -> ref.SerieDaAnp:
+    procedencia = {"arquivo": "mes.csv", "url": URL, "bytes": 10, "sha256": "0" * 64, "coletado_em": "2026-12-25T05:00:00Z"}
+    ref.salvar_anp(ref.montar_anp(resumos.values(), [procedencia]), caminho)
+    return ref.carregar_anp(caminho)
+
+
 @pytest.mark.parametrize("texto,valor", [("0,00004", 0.00004), ("0,00005", 0.00005)])
 def test_quartis_pequenos_da_anp_nao_viram_zero_e_passam_no_contrato(tmp_path, texto, valor):
     linhas = [linha_da_anp(preco=texto, posto=posto(n)) for n in range(ref.MINIMO_DE_POSTOS)]
     resumos = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path, linhas)]))
     resumo, = resumos.values()
     assert (resumo.q1, resumo.mediana, resumo.q3) == (valor, valor, valor)
-    procedencia = {"arquivo": "mes.csv", "url": URL, "bytes": 10, "sha256": "0" * 64, "coletado_em": "2026-12-25T05:00:00Z"}
-    ref.salvar_anp(ref.montar_anp(resumos.values(), [procedencia]), tmp_path / "anp.json")
-    lida = ref.carregar_anp(tmp_path / "anp.json")
+    lida = gravar_e_ler(resumos, tmp_path / "anp.json")
     assert lida.resumos == resumos
     resultado = ref.comparar_com_referencia(COMPRA._replace(preco=valor), ref.referencia_da_anp(lida.resumos, "2026-11", "PA", "GASOLINA"))
     assert (resultado.razao, resultado.motivo) == (1.0, None)
@@ -495,6 +499,37 @@ def test_preco_normal_continua_com_quatro_casas(preco):
     coletas = [ref.Coleta("GASOLINA", "PA", "BELEM", date(2026, 11, 10), preco, "litro", n) for n in range(3)]
     resumo, = ref.agregar_anp(coletas).values()
     assert [repr(valor) for valor in (resumo.q1, resumo.mediana, resumo.q3)] == [repr(round(preco, 4))] * 3
+
+
+def resumir(precos) -> dict[tuple[str, str, str], ref.ResumoDaAnp]:
+    return ref.agregar_anp(ref.Coleta("GASOLINA", "PA", "BELEM", date(2026, 11, 10), preco, "litro", n) for n, preco in enumerate(precos))
+
+
+@pytest.mark.parametrize("precos,esperado", [
+    ([0.0000500001] * 5, [0.0001] * 5), ([0.000051] * 4 + [0.00006], [0.0001] * 5), ([0.000011111119] * 5, [0.00001111112] * 5),
+    ([0.000011111111] * 5, [0.00001111111] * 5), ([6.49996] * 5, [6.5] * 5),
+    ([0.00004, 0.00005, 0.0000500001, 0.00006, 6.49996], [0.00004, 0.00005, 0.0001, 0.0001, 6.5])])
+def test_minimo_e_maximo_seguem_o_arredondamento_dos_quartis(tmp_path, precos, esperado):
+    """Com o mínimo ou o máximo sem arredondar, um quartil arredondado passava deles e o arquivo gravado não abria mais."""
+    resumos = resumir(precos)
+    resumo, = gravar_e_ler(resumos, tmp_path / "anp.json").resumos.values()
+    assert [resumo.minimo, resumo.q1, resumo.mediana, resumo.q3, resumo.maximo] == esperado == sorted(esperado)
+    assert resumos == {("2026-11", "PA", "GASOLINA"): resumo}
+
+
+@pytest.mark.parametrize("precos", [(5.99, 6.09, 6.19, 6.29, 6.49), (3.899, 4.05, 4.199, 4.2, 4.999), (89.9, 100.0, 119.99, 125.5, 1234.56),
+                                    (0.0001, 0.0002, 1.2345, 2.3456, 9.9999)])
+def test_preco_com_ate_quatro_casas_e_gravado_como_veio(tmp_path, precos):
+    resumo, = gravar_e_ler(resumir(precos), tmp_path / "anp.json").resumos.values()
+    assert [repr(valor) for valor in (resumo.minimo, resumo.q1, resumo.mediana, resumo.q3, resumo.maximo)] == [repr(preco) for preco in precos]
+
+
+def test_arredondamento_nunca_inverte_a_ordem():
+    divisa = [math.nextafter(0.00005, 0), 0.00005, math.nextafter(0.00005, 1)]
+    valores = sorted([5e-324, 1e-300, 1e308, *divisa, *(passo * 10.0 ** expoente for expoente in range(-9, 4) for passo in range(1, 1000))])
+    arredondados = [ref._arredondar(valor) for valor in valores]
+    assert arredondados == sorted(arredondados) and arredondados[0] > 0
+    assert [ref._arredondar(valor) for valor in divisa] == [0.00005, 0.00005, 0.0001]
 
 
 @pytest.mark.parametrize("limite,por_comprimido", [(0.1, 0.0001), (0.06, 0.0001), (1234.56, 1.2346), (6500.0, 6.5)])

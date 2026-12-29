@@ -371,8 +371,8 @@ def agregar_anp(coletas: Iterable[Coleta]) -> dict[tuple[str, str, str], ResumoD
     for chave in sorted(precos):
         ordenados = sorted(precos[chave])
         q1, mediana, q3 = (_arredondar(estatistica.quantil(ordenados, fracao)) for fracao in (0.25, 0.5, 0.75))
-        resumos[chave] = ResumoDaAnp(*chave, UNIDADE_DO_PRODUTO[chave[2]], mediana, q1, q3, ordenados[0], ordenados[-1], len(ordenados),
-                                     len(postos[chave]))
+        resumos[chave] = ResumoDaAnp(*chave, UNIDADE_DO_PRODUTO[chave[2]], mediana, q1, q3, _arredondar(ordenados[0]), _arredondar(ordenados[-1]),
+                                     len(ordenados), len(postos[chave]))
     return resumos
 
 
