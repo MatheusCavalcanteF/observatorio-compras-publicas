@@ -461,7 +461,9 @@ def test_so_a_lista_e_as_paginas_de_fornecedor_ficam_fora_dos_buscadores(a_mais_
         assert "noindex" not in das_paginas[nome]
     metodologia = " ".join(das_paginas["metodologia.html"].split())
     assert ("a lista de fornecedores e as páginas de cada fornecedor pedem para não aparecer em resultados de busca" in metodologia
-            and "As outras páginas do site aparecem normalmente." in metodologia)
+            and "nas de material e de órgão a razão social de quem vendeu também está escrita" in metodologia)
+    # O texto diz a verdade: é só nessas duas que um nome de fornecedor aparece numa página que os buscadores leem.
+    assert {nome.split("/")[0] for nome in indexaveis if "DISTRIBUIDORA MODELO LTDA" in das_paginas[nome]} == {"material", "orgao"}
     raiz = Path(site.__file__).resolve().parent.parent
     for arquivo in (*a_mais_b.site.rglob("robots.txt"), *site.ESTATICOS.rglob("robots.txt"), raiz / "robots.txt"):
         assert not arquivo.exists() or "disallow" not in arquivo.read_text(encoding="utf-8").lower()

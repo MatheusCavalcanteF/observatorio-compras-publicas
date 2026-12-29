@@ -215,6 +215,41 @@ def test_links_de_fora_sao_so_do_dominio_oficial_e_os_de_dentro_existem(paginas,
     assert oficiais == exportar.COMPRAS_RECENTES + 3 + exportar.COMPRAS_RECENTES + (exportar.COMPRAS_RECENTES + 5 + 1)
 
 
+def test_material_com_muitas_combinacoes_detalha_as_maiores_e_da_pagina_propria_a_todas(tmp_path, monkeypatch):
+    """PNEU VEÍCULO AUTOMOTIVO tem 380 combinações em 31 mil registros, e com o detalhe de todas a página tinha 7 MB. As páginas de órgão e
+    de fornecedor apontam para as âncoras, que precisam existir com ou sem o detalhe."""
+    linhas = [registro(chave, codigoItemCatalogo=100 + chave % 4, quantidade=2.0) for chave in range(1, 40)]  # 9, 10, 10 e 10 registros
+    linhas += [registro(chave, codigoItemCatalogo=102) for chave in range(40, 45)]
+    carga = exportar.Carga(lotes=[linhas], coleta_inicio="2026-11-13T04:06:22Z", coleta_fim="2026-11-13T04:14:12Z",
+                           totais_por_pdm={"500": 44}, totais_por_codigo={})
+    paginas = {}
+    for limite in (4, 2):  # no limite, a página é a de sempre
+        monkeypatch.setattr(site, "DETALHES_NA_PAGINA", limite)
+        saida = tmp_path / str(limite)
+        gerar.gerar(carga, ficticio.cadastro(), saida, canal=CANAL)
+        paginas[limite] = {a.relative_to(saida).as_posix(): a.read_text(encoding="utf-8") for a in saida.rglob("*.html")}
+        for nome, conteudo in paginas[limite].items():
+            for atributos in Leitor(conteudo).de("a"):
+                arquivo, _, parte = atributos["href"].partition("#")
+                if not re.match(r"[a-z]+:", arquivo):
+                    alvo = ((saida / nome).parent / arquivo).resolve() if arquivo else saida / nome
+                    assert alvo.is_file(), (nome, atributos["href"])
+                    assert not parte or alvo.read_text(encoding="utf-8").count(f'id="{parte}"') == 1, (nome, atributos["href"])
+    inteira, curta = (paginas[limite]["material/500.html"] for limite in (4, 2))
+    todas, algumas = (re.findall(r'<details class="grupo" id="([^"]+)"', pagina) for pagina in (inteira, curta))
+    assert len(todas) == 4 and "combinações com mais registros" not in inteira and not [n for n in paginas[4] if n.startswith("material/500-")]
+    assert algumas == ["codigo-102-cx-50-un", "codigo-101-cx-50-un"]  # o maior e, no empate em 10, o que vem primeiro na página
+    assert "As outras 2 têm página própria" in curta and "em 4 combinações de código e unidade" in " ".join(curta.split())
+    # Todas têm página, também as que estão na principal: as maiores mudam a cada carga, e o endereço continua valendo.
+    assert sorted(n for n in paginas[2] if n.startswith("material/500-")) == sorted(f"material/500-{a}.html" for a in todas)
+    detalhe = {a: re.search(rf'<details class="grupo" id="{a}".*?</div></details>', inteira, re.S)[0] for a in todas}
+    for ancora, esperado in detalhe.items():
+        propria = paginas[2][f"material/500-{ancora}.html"]
+        sem_numero = [re.sub(r'g\d+-|grupo-\d+|( open)(?=>)', "", re.sub(r'(?<=id=")[^"]*|(?<=labelledby=")[^"]*', "", x)) for x in (propria, esperado)]
+        assert sem_numero[1][:-20] in sem_numero[0], ancora
+    assert (tmp_path / "2/dados/pdm/500.json").read_bytes() == (tmp_path / "4/dados/pdm/500.json").read_bytes()
+
+
 @pytest.mark.parametrize("link", [
     "javascript:alert(1)", "https://exemplo.com/?compra=07001405900422025", f"http://{DOMINIO_DA_COMPRA}/x",
     f"https://{DOMINIO_DA_COMPRA}.exemplo.com/x", f"https://{DOMINIO_DA_COMPRA}@exemplo.com/x", f"//{DOMINIO_DA_COMPRA}/x",

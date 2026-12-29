@@ -6,7 +6,7 @@ conferido de novo contra o domínio oficial, e as páginas saem com uma polític
 aceita estilo, script e imagem do próprio site.
 
 Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, funciona sem script),
-`material/<pdm>.html`, `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
+`material/<pdm>.html` (e uma por código e unidade, se forem mais de DETALHES_NA_PAGINA), `orgaos.html` (unidades compradoras com página), `orgao/<uasg>.html` (o que cada uma comprou, ao lado
 de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem, fora dos buscadores),
 `fornecedor/<cnpj>.html` (o que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html`
 (arquivos para baixar e novidades) e `metodologia.html`
@@ -44,6 +44,7 @@ COMPRADORAS_NA_PAGINA = 100  # as com mais registros; o JSON traz todas as que t
 COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz todas
 ITENS_NA_PAGINA = 200  # códigos e unidades de um fornecedor, os com mais registros; o JSON dele traz todos
 COMPRADORES_NA_PAGINA = 200  # unidades que compraram de um fornecedor, as com mais registros; o JSON dele traz todas
+DETALHES_NA_PAGINA = 20  # combinações de código e unidade de um material, as com mais registros; acima disso, cada uma tem a própria página
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
 CLASSES_NA_NOVIDADE = 6  # na tabela da página; o feed e o JSON trazem todas
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
@@ -757,30 +758,65 @@ sem essa informação. As tabelas abaixo continuam com o conjunto completo.</p>
 <p role="status">Carregando preços…</p></details>'''
 
 
-def pagina_do_material(material: dict) -> str:
-    grupos, linhas, usados = [], [], Counter()
-    referencia = material["ipca"]["referencia"] if "ipca" in material else None
+def _combinacoes(material: dict) -> list[tuple[dict, dict, str]]:
+    """Cada código e unidade do material, com o endereço dele, que não se repete."""
+    usados, combinacoes = Counter(), []
     for codigo in material["codigos"]:
-        for posicao, grupo in enumerate(codigo["unidades"]):
+        for grupo in codigo["unidades"]:
             base = ancora(codigo["codigo"], grupo["unidade"])
             usados[base] += 1
-            identificador = base if usados[base] == 1 else f"{base}-{usados[base]}"
-            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador, referencia, material.get("anp")))
-            resumo = grupo["resumo"]
-            quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
-            linhas.append([f'<a href="#{e(identificador)}">{int(codigo["codigo"])}, {e(grupo["unidade"])}</a>'
-                           + (f'<small>{e(codigo["descricao"])}</small>' if posicao == 0 else ""),
-                           inteiro(resumo["precos"]) if resumo else "0",
-                           e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
-            if referencia:
-                corrigido = grupo["corrigido"]["resumo"] if resumo else None
-                linhas[-1].append(e(preco(corrigido["mediana"])) if corrigido else "sem correção" if resumo else "")
+            combinacoes.append((codigo, grupo, base if usados[base] == 1 else f"{base}-{usados[base]}"))
+    return combinacoes
+
+
+def paginas_das_combinacoes(material: dict) -> dict[str, str]:
+    """Uma página por código e unidade, só do material que passa de DETALHES_NA_PAGINA. São de todas, e não só das que ficaram fora da
+    página do material: as com mais registros mudam de uma carga para outra, e o endereço de cada uma precisa continuar valendo."""
+    combinacoes = _combinacoes(material)
+    if len(combinacoes) <= DETALHES_NA_PAGINA:
+        return {}
+    referencia, pdm, paginas = material["ipca"]["referencia"] if "ipca" in material else None, material["pdm"], {}
     procedencia = procedencia_do(material, material["coleta"])
-    pdm, no_csv = material["pdm"], material["linhas_no_csv"]
+    for codigo, grupo, identificador in combinacoes:
+        nome = f'{material["nome"]}: código {int(codigo["codigo"])}, {grupo["unidade"]}'
+        corpo = f'''<h1>{e(nome)}</h1>
+<p class="guia">{plural(grupo["registros"], "registro de preço", "registros de preço")}. <a href="{pdm}.html#{e(identificador)}">Ver os outros
+códigos e unidades deste material</a>.</p>
+<p class="procedencia">{procedencia} Classe {int(material["classe"])}, {e(material["nome_da_classe"])}; material (PDM) {pdm}.</p>
+{_grupo(codigo, grupo, 1, identificador, referencia, material.get("anp"))}'''
+        paginas[f"{pdm}-{identificador}.html"] = pagina(f"{nome} | {NOME}", corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
+    return paginas
+
+
+def pagina_do_material(material: dict) -> str:
+    grupos, linhas, combinacoes, pdm = [], [], _combinacoes(material), material["pdm"]
+    referencia = material["ipca"]["referencia"] if "ipca" in material else None
+    maiores = sorted(range(len(combinacoes)), key=lambda numero: (-combinacoes[numero][1]["registros"], numero))[:DETALHES_NA_PAGINA]
+    descritos = set()
+    for numero, (codigo, grupo, identificador) in enumerate(combinacoes):
+        nome, resumo = f'{int(codigo["codigo"])}, {e(grupo["unidade"])}', grupo["resumo"]
+        if numero in maiores:
+            grupos.append(_grupo(codigo, grupo, len(grupos) + 1, identificador, referencia, material.get("anp")))
+            endereco = f'<a href="#{e(identificador)}">{nome}</a>'
+        else:  # a âncora fica na linha: as páginas de órgão e de fornecedor apontam para ela
+            endereco = f'<a id="{e(identificador)}" href="{pdm}-{e(identificador)}.html">{nome}</a>'
+        quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
+        linhas.append([endereco + (f'<small>{e(codigo["descricao"])}</small>' if codigo["codigo"] not in descritos else ""),
+                       inteiro(resumo["precos"]) if resumo else "0",
+                       e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
+        descritos.add(codigo["codigo"])
+        if referencia:
+            corrigido = grupo["corrigido"]["resumo"] if resumo else None
+            linhas[-1].append(e(preco(corrigido["mediana"])) if corrigido else "sem correção" if resumo else "")
+    procedencia = procedencia_do(material, material["coleta"])
+    no_csv = material["linhas_no_csv"]
     csv_diz = ("com todos os registros" if no_csv == material["registros"] else
                f"com os {inteiro(no_csv)} registros mais recentes; todos estão no Parquet da classe, em "
                '<a href="../dados.html">Baixar dados</a>')
-    unidades = plural(len(grupos), "combinação de código e unidade", "combinações de código e unidade")
+    unidades = plural(len(linhas), "combinação de código e unidade", "combinações de código e unidade")
+    so_as_maiores = "" if len(grupos) == len(linhas) else (
+        f'<p class="nota">As {len(grupos)} combinações com mais registros. As outras {inteiro(len(linhas) - len(grupos))} têm página própria, '
+        "pelo código na tabela acima.</p>")
     cabecalho = ["Código e unidade", "Preços", "Mediana", "Metade fica entre", *([f"Mediana corrigida ({mes_e_ano(referencia)})"] if referencia else [])]
     corpo = f'''<h1>{e(material["nome"])}</h1>
 <p class="guia">{plural(material["registros"], "registro de preço", "registros de preço")} em {unidades}. Preços só são comparados
@@ -794,7 +830,7 @@ JSON</a>.</p>
 {_aviso_do_ipca(material["ipca"]) if referencia else ""}{tabela(cabecalho, linhas, "Preço unitário mediano; o código leva ao detalhe",
                                                                   tuple(range(1, len(cabecalho))))}
 <h2>Detalhe de cada código e unidade</h2>
-{"".join(grupos)}'''
+{so_as_maiores}{"".join(grupos)}'''
     return pagina(f'{material["nome"]}: preços pagos | {NOME}', corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True, procedencia=procedencia)
 
 
@@ -1728,7 +1764,8 @@ sem dizer quantos fornecedores são: quando os registros vêm de uma publicaçã
 <ul>
 <li><strong>Uma página por CNPJ:</strong> cada filial tem a sua, e os registros de uma não são somados aos da outra.</li>
 <li><strong>Fora dos buscadores:</strong> a lista de fornecedores e as páginas de cada fornecedor pedem para não aparecer em resultados de
-busca, porque a razão social pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente.</li>
+busca, porque a razão social pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente, e nas de material e de órgão
+a razão social de quem vendeu também está escrita.</li>
 <li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
 estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
 iguais, e a tabela diz isso.</li>
@@ -1780,7 +1817,9 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
     for material in indice["materiais"]:
         if not _PDM.fullmatch(material["pdm"]):
             raise ValueError("O índice traz um PDM que não é numérico")
-        paginas[f'material/{material["pdm"]}.html'] = pagina_do_material(_ler(dados / "pdm" / f'{material["pdm"]}.json'))
+        conteudo = _ler(dados / "pdm" / f'{material["pdm"]}.json')
+        paginas[f'material/{material["pdm"]}.html'] = pagina_do_material(conteudo)
+        paginas.update({f"material/{nome}": pronta for nome, pronta in paginas_das_combinacoes(conteudo).items()})
     for orgao in dos_orgaos["orgaos"]:
         if not orgaos.codigo_valido(orgao["uasg"]):
             raise ValueError("O índice traz uma unidade compradora com código fora do formato")

@@ -698,7 +698,13 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
 - **Fora dos buscadores.** Decisão de 25/12/2026: as páginas individuais (`fornecedor/<cnpj>.html`) levam `<meta name="robots" content="noindex">`,
   porque a razão social de uma limitada pode ter o sobrenome dos sócios. Em 29/12/2026 o mesmo `noindex` foi estendido para a lista
   `fornecedores.html`, que traz as mesmas razões sociais e CNPJs, sem criar `robots.txt` com `Disallow` (que impediria os rastreadores
-  de ler o `noindex`). As outras páginas do site continuam indexáveis.
+  de ler o `noindex`). As outras páginas do site continuam indexáveis, e nas de
+  material e de órgão a razão social de quem vendeu também está escrita: o `noindex` tira dos buscadores o perfil, não o nome. A metodologia
+  diz isso. Tirar o nome dessas duas, ou deixá-las fora dos buscadores, é decisão em aberto.
+- **Material com muitas combinações de código e unidade.** Medido em 29/12/2026 com a coleta inteira de PNEU VEÍCULO AUTOMOTIVO (31.462 registros,
+  380 combinações): com o detalhe de todas, a página tinha 7,0 MB, ou 723 KB com gzip. Acima de 20 combinações (`site.DETALHES_NA_PAGINA`),
+  a página detalha as 20 com mais registros, e cada combinação ganha a própria (`material/<pdm>-<âncora>.html`): 0,9 MB, ou 132 KB com
+  gzip. As âncoras continuam na página do material, para os links das páginas de órgão e de fornecedor.
 
 ## Avisos de novos dados
 
