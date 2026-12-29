@@ -12,7 +12,7 @@ from investigacao import arquivos_cnpj as arq
 from investigacao import coleta
 
 CATALOGO = {"intervalo": 1.0, "bloqueios": 3,
-            "fontes": {"arquivos.exemplo.gov.br": {"nome": "Arquivos de teste", "teto": 10}}}
+            "fontes": {"arquivos.exemplo.gov.br": {"nome": "Arquivos de teste", "teto": 20}}}
 URL = "https://arquivos.exemplo.gov.br/dav/Empresas0.zip"
 CSV = b'"11222333";"EMPRESA EXEMPLO LTDA";"2062";"49";"1000,00";"01";""\r\n' * 50
 
@@ -144,11 +144,38 @@ def test_resposta_maior_que_a_listagem_para_sem_deixar_arquivo(tmp_path):
 
 def test_resposta_cortada_tem_novas_tentativas_e_todas_contam(tmp_path):
     cortada = (200, {}, em_blocos(ZIP[:len(ZIP) // 2]))
-    coletor, falso = novo(tmp_path, [cortada, cortada, cortada])
+    coletor, falso = novo(tmp_path, [cortada] * 5)
     with pytest.raises(arq.DownloadIncompleto):
         arq.baixar_arquivo(coletor, URL, entrada(), tmp_path / "cnpj")
-    assert falso.chamadas == 3 and pasta_vazia(tmp_path / "cnpj") == []
-    assert coletor.orcamento()["arquivos.exemplo.gov.br"]["requisicoes"] == 3
+    assert falso.chamadas == 5 and pasta_vazia(tmp_path / "cnpj") == []
+    assert coletor.orcamento()["arquivos.exemplo.gov.br"]["requisicoes"] == 5
+
+
+CAIU = (200, {}, em_blocos(ZIP[:100]) + [ConnectionResetError("caiu")])
+
+
+@pytest.mark.parametrize("ler", [lambda coletor, pasta: arq.baixar_arquivo(coletor, URL, entrada(), pasta),
+                                 lambda coletor, pasta: arq.ler_sem_gravar(coletor, URL, entrada(), _contar_linhas)[1]])
+def test_a_espera_cresce_para_atravessar_uma_queda_de_minutos(tmp_path, ler):
+    """Em 29/12/2026 a Receita cortou o mesmo arquivo três vezes em quatro minutos, e as pausas de 10 e 20 segundos não bastaram."""
+    coletor, falso = novo(tmp_path, [CAIU] * 4 + [ok()])
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 5
+    assert [espera for espera in falso.esperas if espera >= 10] == [10, 30, 120, 300]
+
+
+@pytest.mark.parametrize("status", [0, 500, 503])
+@pytest.mark.parametrize("ler", [lambda coletor, pasta: arq.baixar_arquivo(coletor, URL, entrada(), pasta),
+                                 lambda coletor, pasta: arq.ler_sem_gravar(coletor, URL, entrada(), _contar_linhas)[1]])
+def test_receita_fora_do_ar_tambem_espera_e_tenta_de_novo(tmp_path, ler, status):
+    coletor, falso = novo(tmp_path, [(status, {}, [])] * 3 + [ok()])  # as três são do cliente, com pausas curtas
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 2 and falso.chamadas == 4
+
+
+def test_receita_fora_do_ar_ate_o_fim_e_retomavel(tmp_path):
+    coletor, falso = novo(tmp_path, [(503, {}, [])] * 15)
+    with pytest.raises(arq.DownloadIncompleto, match="Empresas0.zip: a Receita respondeu 503"):
+        arq.baixar_arquivo(coletor, URL, entrada(), tmp_path / "cnpj")
+    assert falso.chamadas == 15 and pasta_vazia(tmp_path / "cnpj") == []
 
 
 def test_queda_de_conexao_e_depois_sucesso(tmp_path):
@@ -161,7 +188,7 @@ def test_queda_de_conexao_e_depois_sucesso(tmp_path):
 
 def test_zip_cortado_no_fim_que_fecha_o_arquivo_tambem_e_incompleto(tmp_path):
     # Corta só o diretório central: o CRC confere, mas faltam bytes da listagem.
-    coletor, falso = novo(tmp_path, [(200, {}, em_blocos(ZIP[:-10]))] * 3)
+    coletor, falso = novo(tmp_path, [(200, {}, em_blocos(ZIP[:-10]))] * 5)
     with pytest.raises(arq.DownloadIncompleto):
         arq.baixar_arquivo(coletor, URL, entrada(), tmp_path / "cnpj")
     assert pasta_vazia(tmp_path / "cnpj") == []
@@ -216,9 +243,10 @@ def test_cabecalho_que_contradiz_a_listagem_para_antes_de_gravar(tmp_path, cabec
 
 
 def test_status_diferente_de_200_para(tmp_path):
-    coletor, _ = novo(tmp_path, [(404, {}, [])])
-    with pytest.raises(arq.DownloadInvalido, match="404"):
+    coletor, falso = novo(tmp_path, [(404, {}, [])])
+    with pytest.raises(arq.DownloadInvalido, match="404") as erro:
         arq.baixar_arquivo(coletor, URL, entrada(), tmp_path / "cnpj")
+    assert falso.chamadas == 1 and not isinstance(erro.value, arq.DownloadIncompleto)
 
 
 def test_listagem_sem_etag_ou_tamanho_e_recusada_sem_rede(tmp_path):

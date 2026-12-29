@@ -28,7 +28,10 @@ from investigacao.coleta import Coletor, ErroDeColeta, FalhaDeRede
 # Folga exigida além do que falta baixar. O cruzamento grava só os zips (1,7 GB em 2026-11): a
 # descompactação é em fluxo e não vai para o disco.
 FOLGA_EM_DISCO = 5 * 1024 ** 3
-MAX_TENTATIVAS = 3
+# Segundos entre as tentativas de um arquivo. Crescem até 5 minutos porque as quedas da Receita vêm juntas: em 29/12/2026 foram três em
+# quatro minutos no mesmo arquivo, depois de 44 downloads sem nenhuma no mesmo dia.
+PAUSAS = (10, 30, 120, 300)
+MAX_TENTATIVAS = len(PAUSAS) + 1
 GIB = 1024 ** 3
 TAMANHO_DO_BLOCO = 1024 * 1024
 
@@ -42,7 +45,7 @@ class DownloadInvalido(ErroDeColeta):
 
 
 class DownloadIncompleto(DownloadInvalido):
-    """A conexão terminou antes do tamanho da listagem. Pode ser tentado de novo."""
+    """A conexão terminou antes do tamanho da listagem, ou a Receita estava fora do ar. Pode ser tentado de novo."""
 
 
 def _gib(quantidade: int) -> str:
@@ -124,6 +127,10 @@ def _sem_aspas(etag: str | None) -> str | None:
 def conferir_cabecalhos(resposta, entrada: dict) -> None:
     """Status 200 e, quando vêm na resposta, Content-Length e etag iguais aos da listagem."""
     nome = entrada["nome"]
+    if resposta.status == 0:
+        raise DownloadIncompleto(f"{nome}: a conexão com a Receita falhou")
+    if resposta.status >= 500:
+        raise DownloadIncompleto(f"{nome}: a Receita respondeu {resposta.status}")
     if resposta.status != 200:
         raise DownloadInvalido(f"{nome}: a Receita respondeu {resposta.status}")
     declarado = resposta.cabecalho("content-length")
@@ -211,9 +218,9 @@ def _baixar_uma_vez(coletor: Coletor, url: str, entrada: dict, parcial: Path, re
 def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relogio=time.perf_counter) -> dict:
     """Baixa um zip da listagem para `pasta`, passando por `<nome>.parcial`, e devolve o registro do manifesto.
 
-    `entrada` é uma linha da listagem da pasta (nome, bytes, etag, modificado_em). Queda de conexão
-    ou resposta mais curta que a listagem tem até MAX_TENTATIVAS, todas contadas no teto. Qualquer
-    outra divergência para na hora. O nome final só aparece depois das conferências.
+    `entrada` é uma linha da listagem da pasta (nome, bytes, etag, modificado_em). Queda de conexão,
+    resposta mais curta que a listagem e erro 5xx têm até MAX_TENTATIVAS, com as PAUSAS entre elas e
+    todas contadas no teto. Qualquer outra divergência para na hora. O nome final só aparece depois das conferências.
     """
     nome = entrada["nome"]
     destino = destino_seguro(pasta, nome)
@@ -229,7 +236,7 @@ def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relog
             parcial.unlink(missing_ok=True)
             if tentativa == MAX_TENTATIVAS:
                 raise
-            coletor.dormir(10 * tentativa)
+            coletor.dormir(PAUSAS[tentativa - 1])
             continue
         except BaseException:
             parcial.unlink(missing_ok=True)
@@ -244,8 +251,8 @@ def ler_sem_gravar(coletor: Coletor, url: str, entrada: dict, leitor, relogio=ti
 
     `leitor` recebe os blocos do zip e devolve o resultado da leitura (por exemplo,
     `contar_socios`). Valem as conferências do download: status, Content-Length, etag, tamanho da
-    listagem e CRC. Queda de conexão ou resposta cortada tem até MAX_TENTATIVAS, e o leitor
-    recomeça do zero a cada uma. Devolve (resultado, registro com nome, bytes, segundos e tentativas).
+    listagem e CRC. Queda de conexão, resposta cortada e erro 5xx têm até MAX_TENTATIVAS,
+    e o leitor recomeça do zero a cada uma. Devolve (resultado, registro com nome, bytes, segundos e tentativas).
     """
     if not entrada.get("bytes") or not entrada.get("etag"):
         raise DownloadInvalido(f"{entrada['nome']}: a listagem não traz tamanho e etag")
@@ -259,7 +266,7 @@ def ler_sem_gravar(coletor: Coletor, url: str, entrada: dict, leitor, relogio=ti
         except (FalhaDeRede, DownloadIncompleto):
             if tentativa == MAX_TENTATIVAS:
                 raise
-            coletor.dormir(10 * tentativa)
+            coletor.dormir(PAUSAS[tentativa - 1])
             continue
         return resultado, {"nome": entrada["nome"], "bytes": entrada["bytes"], "etag": entrada["etag"],
                            "lido_em": lido_em, "segundos": round(relogio() - inicio, 1), "tentativas": tentativa}
