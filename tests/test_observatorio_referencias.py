@@ -4,6 +4,7 @@ import io
 import json
 import math
 import zipfile
+from dataclasses import replace
 from datetime import date
 from xml.sax.saxutils import escape
 
@@ -446,6 +447,61 @@ def test_sem_referencia_e_sem_nota():
     assert ref.comparar_com_referencia(COMPRA, None) == ref.Comparacao(None, ref.SEM_REFERENCIA)
     # A comparação traz números e contexto. Nenhum campo classifica o preço, a compra ou o órgão.
     assert ref.Comparacao._fields == ("razao", "motivo", "valor_de_referencia", "faixa", "unidade", "ressalva")
+
+
+# ---------- referência de valor muito pequeno ----------
+
+def cmed_hospitalar(pasta, pf: float) -> ref.ListaDaCmed:
+    return ref.ler_cmed(lista_da_cmed(pasta / "hospitalar.xlsx", [remedio(pf=pf, **{"APRESENTAÇÃO": "10 MG COM X 1000 (EMB HOSP)"})]))
+
+
+@pytest.mark.parametrize("limite,por_comprimido", [(0.04, 0.00004), (0.05, 0.00005)])
+def test_limite_pequeno_da_cmed_por_comprimido_nao_vira_zero(tmp_path, limite, por_comprimido):
+    lista, dia = cmed_hospitalar(tmp_path, limite), date(2026, 12, 26)
+    referencia = ref.referencia_da_cmed(lista, lista.apresentacoes[0], "sem impostos", "comprimido", dia)
+    assert (referencia.valor, referencia.faixa) == (por_comprimido, (None, por_comprimido))
+    resultado = ref.comparar_com_referencia(ref.Compra(por_comprimido, "comprimido", dia, aliquota="sem impostos"), referencia)
+    assert (resultado.razao, resultado.motivo) == (1.0, None)
+
+
+@pytest.mark.parametrize("texto,valor", [("0,00004", 0.00004), ("0,00005", 0.00005)])
+def test_quartis_pequenos_da_anp_nao_viram_zero_e_passam_no_contrato(tmp_path, texto, valor):
+    linhas = [linha_da_anp(preco=texto, posto=posto(n)) for n in range(ref.MINIMO_DE_POSTOS)]
+    resumos = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path, linhas)]))
+    resumo, = resumos.values()
+    assert (resumo.q1, resumo.mediana, resumo.q3) == (valor, valor, valor)
+    procedencia = {"arquivo": "mes.csv", "url": URL, "bytes": 10, "sha256": "0" * 64, "coletado_em": "2026-12-25T05:00:00Z"}
+    ref.salvar_anp(ref.montar_anp(resumos.values(), [procedencia]), tmp_path / "anp.json")
+    lida = ref.carregar_anp(tmp_path / "anp.json")
+    assert lida.resumos == resumos
+    resultado = ref.comparar_com_referencia(COMPRA._replace(preco=valor), ref.referencia_da_anp(lida.resumos, "2026-11", "PA", "GASOLINA"))
+    assert (resultado.razao, resultado.motivo) == (1.0, None)
+
+
+@pytest.mark.parametrize("valor", [0, 0.0, -6.5, math.nan, math.inf, -math.inf, None])
+def test_referencia_sem_valor_positivo_conta_como_falta_de_referencia(valor):
+    referencia = replace(ref.referencia_da_anp(RESUMOS, "2026-11", "PA", "GASOLINA"), valor=valor)
+    assert ref.comparar_com_referencia(COMPRA, referencia) == ref.Comparacao(None, ref.SEM_REFERENCIA)
+
+
+def test_razao_que_nao_cabe_num_numero_nao_vira_infinito():
+    referencia = replace(ref.referencia_da_anp(RESUMOS, "2026-11", "PA", "GASOLINA"), valor=0.00004)
+    resultado = ref.comparar_com_referencia(COMPRA._replace(preco=1e308), referencia)
+    assert (resultado.razao, resultado.motivo) == (None, ref.PRECO_INVALIDO)
+
+
+@pytest.mark.parametrize("preco", [0.0000500001, 0.00006, 0.0001, 0.00014, 1.2345, 1.23456, 6.5, 119.99, 1234.56])
+def test_preco_normal_continua_com_quatro_casas(preco):
+    coletas = [ref.Coleta("GASOLINA", "PA", "BELEM", date(2026, 11, 10), preco, "litro", n) for n in range(3)]
+    resumo, = ref.agregar_anp(coletas).values()
+    assert [repr(valor) for valor in (resumo.q1, resumo.mediana, resumo.q3)] == [repr(round(preco, 4))] * 3
+
+
+@pytest.mark.parametrize("limite,por_comprimido", [(0.1, 0.0001), (0.06, 0.0001), (1234.56, 1.2346), (6500.0, 6.5)])
+def test_limite_normal_da_cmed_continua_com_quatro_casas(tmp_path, limite, por_comprimido):
+    lista = cmed_hospitalar(tmp_path, limite)
+    referencia = ref.referencia_da_cmed(lista, lista.apresentacoes[0], "sem impostos", "comprimido", date(2026, 12, 26))
+    assert repr(referencia.valor) == repr(por_comprimido)
 
 
 @pytest.mark.parametrize("texto,esperado", [

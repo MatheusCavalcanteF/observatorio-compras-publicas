@@ -103,6 +103,15 @@ def _preco(texto: str, onde: str) -> float:
     return valor
 
 
+def _arredondar(valor: float) -> float:
+    """Quatro casas. Até 0,00005 elas zerariam ou dobrariam o valor, que fica com sete algarismos."""
+    return round(valor, 4) if valor > 0.00005 else float(f"{valor:.6e}")
+
+
+def _preco_valido(preco) -> bool:
+    return isinstance(preco, (int, float)) and not isinstance(preco, bool) and 0 < preco < math.inf
+
+
 # ---------- download ----------
 
 def conferir_destino(caminho: Path) -> Path:
@@ -361,7 +370,7 @@ def agregar_anp(coletas: Iterable[Coleta]) -> dict[tuple[str, str, str], ResumoD
     resumos = {}
     for chave in sorted(precos):
         ordenados = sorted(precos[chave])
-        q1, mediana, q3 = (round(estatistica.quantil(ordenados, fracao), 4) for fracao in (0.25, 0.5, 0.75))
+        q1, mediana, q3 = (_arredondar(estatistica.quantil(ordenados, fracao)) for fracao in (0.25, 0.5, 0.75))
         resumos[chave] = ResumoDaAnp(*chave, UNIDADE_DO_PRODUTO[chave[2]], mediana, q1, q3, ordenados[0], ordenados[-1], len(ordenados),
                                      len(postos[chave]))
     return resumos
@@ -838,7 +847,7 @@ def referencia_da_cmed(lista: ListaDaCmed, item: Apresentacao, aliquota: str, un
         return None
     if ate < lista.publicada_em:
         raise ValueError("O fim da vigência é anterior à publicação da lista")
-    valor = round(limite[0] / conteudo[1], 4)
+    valor = _arredondar(limite[0] / conteudo[1])
     ressalva = f"{limite[1]} da CMED com ICMS {aliquota}: limite regulatório de venda ao governo, não preço de mercado"
     if item.icms_zero or item.confaz_87:
         ressalva += "; a lista marca a apresentação como isenta de ICMS, e a alíquota depende do estado"
@@ -849,16 +858,17 @@ def referencia_da_cmed(lista: ListaDaCmed, item: Apresentacao, aliquota: str, un
 
 def comparar_com_referencia(compra: Compra, referencia: Referencia | None) -> Comparacao:
     """Razão entre os dois preços, se eles medem a mesma coisa. A ressalva acompanha também a recusa."""
-    if referencia is None:
+    if referencia is None or not _preco_valido(referencia.valor):
         return Comparacao(None, SEM_REFERENCIA)
-    preco_valido = isinstance(compra.preco, (int, float)) and not isinstance(compra.preco, bool) and 0 < compra.preco < math.inf
-    recusas = ((not preco_valido, PRECO_INVALIDO), (compra.unidade is None, UNIDADE_DESCONHECIDA),
+    recusas = ((not _preco_valido(compra.preco), PRECO_INVALIDO), (compra.unidade is None, UNIDADE_DESCONHECIDA),
                (compra.unidade != referencia.unidade, OUTRA_UNIDADE),
                (compra.dia is None or not referencia.de <= compra.dia <= referencia.ate, OUTRA_DATA),
                (referencia.uf is not None and compra.uf != referencia.uf, OUTRA_UF),
                (referencia.aliquota is not None and compra.aliquota != referencia.aliquota, OUTRA_ALIQUOTA))
     motivo = next((texto for recusa, texto in recusas if recusa), None)
     razao = None if motivo else round(compra.preco / referencia.valor, 4)
+    if razao == math.inf:  # o preço é tão grande que a divisão não cabe num número
+        razao, motivo = None, PRECO_INVALIDO
     return Comparacao(razao, motivo, referencia.valor, referencia.faixa, referencia.unidade, referencia.ressalva)
 
 
