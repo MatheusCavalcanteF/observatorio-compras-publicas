@@ -135,9 +135,9 @@ def test_quem_fornece_na_pagina_traz_fornecedores_distintos_e_parcela(paginas):
     lista = texto[texto.index("<h4>Quem fornece</h4>"):texto.index("<h4>Por estado</h4>")]
     linhas = re.findall(r'<th scope="row">(.*?)</th><td class="num">(.*?)</td><td class="num">(.*?)</td>', lista)
     # 54 preços: 3 pessoas jurídicas com nome e 13 fornecedores mascarados.
-    assert linhas[0] == (f'<a href="../fornecedor/{ficticio.DISTRIBUIDORA}.html">DISTRIBUIDORA MODELO LTDA</a>'
-                         f"<small>CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</small>", "34", "63,0%")
-    assert "INDUSTRIA EXEMPLO S.A.</a>" in linhas[1][0] and linhas[1][1] == "5"
+    assert linhas[0] == (f'<a href="../fornecedor/{ficticio.DISTRIBUIDORA}.html">CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</a>', "34", "63,0%")
+    assert linhas[1][0].startswith(f'<a href="../fornecedor/{ficticio.INDUSTRIA}.html">CNPJ ') and linhas[1][1] == "5"
+    assert "O nome de cada empresa está na página dela" in lista
     assert linhas[3:] == [
         (f"{p.PESSOA_FISICA} (2)", "3", "5,6%"), (f"{p.MEI} (3)", "3", "5,6%"), (f"{p.UMA_PESSOA} (1)", "1", "1,9%"),
         (f"{p.SEM_CONFIRMACAO} (1)", "1", "1,9%"), (f"{p.ESTRANGEIRO} (3)", "3", "5,6%"),
@@ -163,8 +163,13 @@ def test_texto_hostil_nas_compras_e_na_razao_social(tmp_path):
     gerar.gerar(exportar.Carga([registros], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z"), ficticio.cadastro(), tmp_path / "s")
     conteudo = (tmp_path / "s" / "material" / "500.html").read_text(encoding="utf-8")
     texto = "".join(Leitor(conteudo).texto)
-    for original in (f"FABRICA {ficticio.ATAQUE} S.A.", f"ORGAO {ficticio.ATAQUE_EM_ATRIBUTO}", ficticio.FORMULA):
+    for original in (f"ORGAO {ficticio.ATAQUE_EM_ATRIBUTO}", ficticio.FORMULA):
         assert original in texto and original not in conteudo
+    razao = f"FABRICA {ficticio.ATAQUE} S.A."  # só na página do fornecedor e na lista
+    assert razao not in texto
+    for nome in (f"fornecedor/{ficticio.HOSTIL}.html", "fornecedores.html"):
+        conteudo = (tmp_path / "s" / nome).read_text(encoding="utf-8")
+        assert razao in "".join(Leitor(conteudo).texto) and razao not in conteudo
 
 
 def test_politica_de_conteudo_e_nenhum_recurso_de_fora(paginas):

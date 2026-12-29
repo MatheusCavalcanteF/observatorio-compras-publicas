@@ -464,11 +464,21 @@ def selo(texto: str, destino: str = "", classe: str = "") -> str:
             else f'<span class="{classes}">{e(texto)}</span>')
 
 
-def _fornecedor(nome: str, documento: str, raiz: str = "../") -> str:
-    """Razão social com o CNPJ e o link para a página. Só recebe quem tem nome, e todos eles têm página."""
+def _fornecedor(nome: str, documento: str) -> str:
+    """Razão social com o CNPJ e o link para a página, na lista de fornecedores. Só recebe quem tem nome, e todos eles têm página."""
     texto = e(nome)
-    return (f'<a href="{raiz}fornecedor/{documento}.html">{texto}</a>' if perfil.codigo_valido(documento) else texto) \
+    return (f'<a href="fornecedor/{documento}.html">{texto}</a>' if perfil.codigo_valido(documento) else texto) \
         + f"<small>CNPJ {e(cnpj(documento))}</small>"
+
+
+O_NOME_ESTA_NA_PAGINA_DELE = '<p class="nota">O nome de cada empresa está na página dela, pelo CNPJ.</p>'
+
+
+def _pelo_cnpj(documento: str) -> str:
+    """Nas páginas de material e de órgão, que os buscadores leem, o fornecedor aparece só pelo CNPJ: a razão social pode ter o sobrenome
+    dos sócios, e fica na página dele, que é `noindex`."""
+    texto = f"CNPJ {e(cnpj(documento))}"
+    return f'<a href="../fornecedor/{documento}.html">{texto}</a>' if perfil.codigo_valido(documento) else texto
 
 
 def _partes_da_compra(compra: dict) -> dict[str, str]:
@@ -483,8 +493,8 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
     if compra["criterio"] != precos.PRECO_UNITARIO:
         selos.append(selo(compra["criterio"], "criterio"))
     fornecedor = compra.get("fornecedor")
-    quem = "" if fornecedor is None else (f'{e(fornecedor["nome"])}<small>CNPJ {e(cnpj(fornecedor["documento"]))}</small>'
-                                          if fornecedor["classe"] == p.PESSOA_JURIDICA else e(fornecedor["classe"]))
+    quem = "" if fornecedor is None else (_pelo_cnpj(fornecedor["documento"]) if fornecedor["classe"] == p.PESSOA_JURIDICA
+                                          else e(fornecedor["classe"]))
     marca = ('<a href="../metodologia.html#marca-omitida">omitida</a>' if compra["marca_omitida"]
              else e(compra["marca"]) or "não informada")
     rotulo = e(f"{quando} — abrir compra no Compras.gov.br")
@@ -511,7 +521,7 @@ def _quem_fornece(lista: dict) -> str:
     def parte(item: dict) -> str:
         return parcela(item["precos"] / total if total else item["parcela"])
 
-    linhas = [[_fornecedor(f["nome"], f["documento"])
+    linhas = [[_pelo_cnpj(f["documento"])
                + (f'<small>{e(f["ressalva"])}</small>' if f.get("ressalva") else ""),
                inteiro(f["precos"]), parte(f)] for f in lista["com_nome"]]
     demais = lista["demais_com_nome"]
@@ -520,8 +530,10 @@ def _quem_fornece(lista: dict) -> str:
                        parte(demais)])
     linhas += [[f'{e(f["classe"])} ({inteiro(f["fornecedores"])})', inteiro(f["precos"]), parte(f)]
                for f in lista["sem_nome"]]
-    nota = ('<p class="nota">Entre parênteses, quantos fornecedores diferentes a linha soma. '
-            '<a href="../metodologia.html#fornecedores">Por que alguns não têm nome</a>.</p>' if demais or lista["sem_nome"] else "")
+    nota = O_NOME_ESTA_NA_PAGINA_DELE if lista["com_nome"] else ""
+    if demais or lista["sem_nome"]:
+        nota += ('<p class="nota">Entre parênteses, quantos fornecedores diferentes a linha soma. '
+                 '<a href="../metodologia.html#fornecedores">Por que alguns não têm CNPJ</a>.</p>')
     return (f'<div><h4>Quem fornece</h4>{nota}'
             + tabela(["Fornecedor", "Preços", "Parcela dos preços"], linhas,
                      f'{plural(lista["fornecedores"], "fornecedor diferente", "fornecedores diferentes")} em '
@@ -1235,14 +1247,16 @@ def _valores_da_comparacao(valores: dict, raiz: str) -> str:
 
 
 def _fornecedores_do_orgao(fornecedores: dict, total: int) -> str:
-    linhas = [[_fornecedor(f["nome"], f["documento"]), inteiro(f["registros"]), parcela(f["registros"] / total)]
+    linhas = [[_pelo_cnpj(f["documento"]), inteiro(f["registros"]), parcela(f["registros"] / total)]
               for f in fornecedores["com_nome"]]
     if demais := fornecedores["demais_com_nome"]:
         linhas.append([f'outras pessoas jurídicas ({inteiro(demais["fornecedores"])})', inteiro(demais["registros"]),
                        parcela(demais["registros"] / total)])
     linhas += [[e(f["classe"]), inteiro(f["registros"]), parcela(f["registros"] / total)] for f in fornecedores["sem_nome"]]
-    nota = ('<p class="nota">Quem fica sem nome aparece pela classe, com o número de registros. O de fornecedores diferentes não é '
-            'informado. <a href="../metodologia.html#fornecedores">Por que alguns não têm nome</a>.</p>' if fornecedores["sem_nome"] else "")
+    nota = O_NOME_ESTA_NA_PAGINA_DELE if fornecedores["com_nome"] else ""
+    if fornecedores["sem_nome"]:
+        nota += ('<p class="nota">Quem não é identificado aparece pela classe, com o número de registros. O de fornecedores diferentes não é '
+                 'informado. <a href="../metodologia.html#fornecedores">Por que alguns não têm CNPJ</a>.</p>')
     return nota + tabela(["Fornecedor", "Registros", "Parcela dos registros"], linhas, "Registros por fornecedor", (1, 2))
 
 
@@ -1465,7 +1479,7 @@ def pagina_dos_fornecedores(indice: dict) -> str:
                   "confirmado como pessoa jurídica, e por isso nenhum aparece com nome nem tem página.")
     else:
         resumo = f'Esta carga tem {plural(total, "registro", "registros")}, e nenhum fornecedor dela pode aparecer com nome.'
-    linhas = [[_fornecedor(f["nome"], f["cnpj"], ""), inteiro(f["registros"]), inteiro(f["materiais"]), inteiro(f["orgaos"]), inteiro(f["ufs"]),
+    linhas = [[_fornecedor(f["nome"], f["cnpj"]), inteiro(f["registros"]), inteiro(f["materiais"]), inteiro(f["orgaos"]), inteiro(f["ufs"]),
                _anos(f["periodo"]) or "sem data"] for f in fornecedores]
     lista = f'''<h2>Fornecedores com nome</h2>
 <p>{perfil.O_QUE_MOSTRA} A lista segue o alfabeto, nunca o número de registros nem o preço.</p>
@@ -1685,7 +1699,8 @@ uma unidade.</li>
 quando a quantidade é maior que 1.</p>
 
 <h2 id="fornecedores">Quem fornece, e quem fica sem nome</h2>
-<p>Só aparece com nome e CNPJ a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{edicao}.
+<p>Só é identificada a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{edicao}: pelo CNPJ nas páginas de material e
+de órgão, e com a razão social na <a href="#paginas-de-fornecedor">página dela</a>, na lista de fornecedores e nos arquivos para baixar.
 Os demais aparecem pela classe, com o número de fornecedores diferentes e a parcela dos preços:</p>
 <ul>
 <li><strong>pessoa física</strong>;</li>
@@ -1754,7 +1769,7 @@ um par com mais compras pesa mais.</li>
 já não informam a mesma coisa, como quando uns lançam a peça e outros a caixa. A razão não é calculada.</li>
 <li><strong>Confira a unidade:</strong> a razão é de {numero(orgaos.DIFERENCA_A_CONFERIR)} vezes ou mais, para cima ou para baixo. Uma diferença
 desse tamanho costuma ser de unidade ou de produto. Abra o registro original antes de tirar qualquer conclusão.</li>
-<li><strong>Fornecedores:</strong> quem tem nome aparece com o número de registros. Quem fica sem nome aparece só pela classe e pelos registros,
+<li><strong>Fornecedores:</strong> quem é identificado aparece pelo CNPJ, com o número de registros. Os outros aparecem só pela classe e pelos registros,
 sem dizer quantos fornecedores são: quando os registros vêm de uma publicação anterior, não há como saber.</li>
 </ul>
 <p>Mesma esfera e mesma UF não querem dizer mesmo porte, mesma distância nem mesmo volume. {datas_diferentes}, e a página mostra os anos de cada lado. Uma razão longe de 1 é um motivo para abrir o registro original, não uma conclusão.</p>
@@ -1764,8 +1779,8 @@ sem dizer quantos fornecedores são: quando os registros vêm de uma publicaçã
 <ul>
 <li><strong>Uma página por CNPJ:</strong> cada filial tem a sua, e os registros de uma não são somados aos da outra.</li>
 <li><strong>Fora dos buscadores:</strong> a lista de fornecedores e as páginas de cada fornecedor pedem para não aparecer em resultados de
-busca, porque a razão social pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente, e nas de material e de órgão
-a razão social de quem vendeu também está escrita.</li>
+busca, porque a razão social pode ter o sobrenome dos sócios. As outras páginas do site aparecem normalmente. Por isso, nas de material e de
+órgão quem vendeu aparece só pelo CNPJ, com o link para a página dele. Os arquivos para baixar trazem a razão social.</li>
 <li><strong>Mediana deste fornecedor e mediana de todos:</strong> os preços do mesmo código e da mesma unidade de fornecimento que entram nas
 estatísticas. A de todos é a da página do material e inclui os preços do próprio fornecedor. Quando ele é o único do grupo, as duas são
 iguais, e a tabela diz isso.</li>

@@ -452,8 +452,8 @@ def test_tabelas_de_fornecedores_levam_a_pagina_so_de_quem_tem_nome(tmp_path):
                               ("orgao/100001.html", "<h2>De quem comprou</h2>", "<h2>Qualidade")):
         pagina = html(rodada, nome)
         parte = pagina[pagina.index(comeco):pagina.index(fim)]
-        assert re.findall(r'<a href="../fornecedor/(\w+)\.html">(.*?)</a><small>CNPJ ', parte) == [
-            (DISTRIBUIDORA, "DISTRIBUIDORA MODELO LTDA"), (INDUSTRIA, "INDUSTRIA EXEMPLO S/A")]
+        assert re.findall(r'<a href="../fornecedor/(\w+)\.html">CNPJ (.*?)</a>', parte) == [
+            (DISTRIBUIDORA, site.cnpj(DISTRIBUIDORA)), (INDUSTRIA, site.cnpj(INDUSTRIA))]
         for classe in (p.MEI, p.PESSOA_FISICA):
             assert re.search(rf'<th scope="row">{classe}(?: \(1\))?</th>', parte)
 

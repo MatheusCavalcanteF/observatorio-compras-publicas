@@ -16,7 +16,7 @@ from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
 from investigacao.m05_precos import CriterioDesconhecido
-from observatorio import coletar, exportar, fornecedores, gerar, precos, publicar
+from observatorio import coletar, exportar, fornecedores, gerar, precos, publicar, site
 from tests import ficticio
 from tests.ficticio import registro
 
@@ -504,7 +504,7 @@ def test_geracao_completa_a_partir_da_coleta(pronta, tmp_path):
     assert (medidas["registros"], medidas["pdms_conciliados"], medidas["conciliacao"]["fechou"]) == (61, 2, True)
     assert medidas["coleta_fim"] == carga.coleta_fim
     pagina = (tmp_path / "site" / "material" / "500.html").read_text(encoding="utf-8")
-    assert "Carga parcial" not in pagina and "DISTRIBUIDORA MODELO LTDA" in pagina
+    assert "Carga parcial" not in pagina and f"CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</a>" in pagina
 
 
 def test_consultas_que_se_cruzam_contam_cada_registro_uma_vez(tmp_path):
