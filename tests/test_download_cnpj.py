@@ -93,6 +93,26 @@ def test_etag_fraco_ou_sem_aspas_e_aceito(tmp_path):
     arq.baixar_arquivo(coletor, URL, entrada(), tmp_path / "b")
 
 
+FRACO = 'W/"abc123"'
+
+
+@pytest.mark.parametrize("da_resposta,da_listagem", [(FRACO, FRACO), ('"abc123"', FRACO), (FRACO, "abc123"), ('"abc123"', "abc123")])
+def test_arquivo_inteiro_aceita_o_mesmo_etag_forte_ou_fraco(tmp_path, da_resposta, da_listagem):
+    """O arquivo que vem inteiro numa resposta só não emenda bytes: basta a etiqueta ser a mesma."""
+    coletor, _ = novo(tmp_path, [ok(etag=da_resposta)])
+    da_lista, pasta = entrada(etag=da_listagem), tmp_path / "cnpj"
+    registro = arq.baixar_arquivo(coletor, URL, da_lista, pasta)
+    assert registro["etag"] == da_listagem and arq.ja_baixado(da_lista, registro, pasta)
+
+
+@pytest.mark.parametrize("da_resposta,da_listagem", [('W/"outro"', FRACO), ('"outro"', FRACO), ('W/"outro"', "abc123")])
+def test_etag_fraco_de_outra_versao_e_recusado(tmp_path, da_resposta, da_listagem):
+    coletor, falso = novo(tmp_path, [ok(etag=da_resposta)])
+    with pytest.raises(arq.DownloadInvalido, match="mudou depois da listagem"):
+        arq.baixar_arquivo(coletor, URL, entrada(etag=da_listagem), tmp_path / "cnpj")
+    assert falso.chamadas == 1 and pasta_vazia(tmp_path / "cnpj") == []
+
+
 def test_ja_baixado_exige_mesmo_tamanho_em_disco_e_mesmo_etag_no_manifesto(tmp_path):
     coletor, _ = novo(tmp_path, [ok()])
     pasta = tmp_path / "cnpj"
@@ -505,9 +525,9 @@ def continuacao(status=206, corpo=ZIP[100:], **trocas):
 
 @DOS_DOIS_JEITOS
 @pytest.mark.parametrize("resposta", [
-    continuacao(), continuacao(Content_Length=None), continuacao(ETag='W/"abc123"'),
+    continuacao(), continuacao(Content_Length=None),
     continuacao(Content_Range=f" Bytes 100-{ULTIMO}/{TOTAL} "),
-], ids=["completa", "sem-tamanho", "etag-fraco", "content-range-com-espaco"])
+], ids=["completa", "sem-tamanho", "content-range-com-espaco"])
 def test_continuacao_que_confere_e_aceita(tmp_path, ler, resposta):
     coletor, falso = novo(tmp_path, [COMECO, resposta])
     assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, "bytes=100-"]
@@ -516,6 +536,7 @@ def test_continuacao_que_confere_e_aceita(tmp_path, ler, resposta):
 @DOS_DOIS_JEITOS
 @pytest.mark.parametrize("resposta,motivo", [
     (continuacao(ETag=None), "sem etag"), (continuacao(ETag='"outro"'), "mudou depois da listagem"),
+    (continuacao(ETag=FRACO), "etag fraco"),
     (continuacao(Content_Range=None), "Content-Range"), (continuacao(Content_Range=f"bytes 99-{ULTIMO}/{TOTAL}"), "Content-Range"),
     (continuacao(Content_Range=f"bytes 100-{ULTIMO - 1}/{TOTAL}"), "Content-Range"),
     (continuacao(Content_Range=f"bytes 100-{ULTIMO}/{TOTAL + 1}"), "Content-Range"),
@@ -526,7 +547,7 @@ def test_continuacao_que_confere_e_aceita(tmp_path, ler, resposta):
     (continuacao(status=404), "404"), (continuacao(status=416, corpo=b""), "416"),
     ((200, {"ETag": '"outro"'}, em_blocos(ZIP)), "mudou depois da listagem"),
     ((200, {"Content-Length": str(TOTAL - 100)}, em_blocos(ZIP)), "Content-Length"),
-], ids=["sem-etag", "outro-etag", "sem-trecho", "outro-comeco", "outro-fim", "outro-total", "total-aberto", "outra-unidade",
+], ids=["sem-etag", "outro-etag", "etag-fraco", "sem-trecho", "outro-comeco", "outro-fim", "outro-total", "total-aberto", "outra-unidade",
         "tamanho-do-arquivo", "outro-tamanho", "maior", "404", "416", "200-de-outra-versao", "200-de-outro-tamanho"])
 def test_continuacao_que_contradiz_a_listagem_para_na_hora(tmp_path, ler, resposta, motivo):
     coletor, falso = novo(tmp_path, [COMECO, resposta])
@@ -549,6 +570,38 @@ def test_bytes_sem_etag_nao_sao_emendados_com_outros(tmp_path, ler):
     """Sem o etag na primeira resposta, não há como saber de que versão são os bytes já lidos."""
     coletor, falso = novo(tmp_path, [CAIU, ok()])
     assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, None]
+
+
+COMECO_FRACO = (200, {**COMECO[1], "ETag": FRACO}, COMECO[2])
+
+
+@pytest.mark.parametrize("da_listagem,comeco", [("abc123", COMECO_FRACO), (FRACO, COMECO_FRACO), (FRACO, COMECO)],
+                         ids=["resposta-fraca", "tudo-fraco", "listagem-fraca"])
+@pytest.mark.parametrize("ler", [lambda *a: arq.baixar_arquivo(*a[:3], a[3]), lambda *a: arq.ler_sem_gravar(*a[:3], _contar_linhas)[1]],
+                         ids=["baixar", "sem-gravar"])
+def test_bytes_de_etag_fraco_nao_sao_continuados(tmp_path, ler, da_listagem, comeco):
+    """O etag fraco não garante os mesmos bytes: depois da queda, o pedido volta ao byte 0, sem Range."""
+    coletor, falso = novo(tmp_path, [comeco, ok(etag=comeco[1]["ETag"])])
+    assert ler(coletor, URL, entrada(etag=da_listagem), tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, None]
+
+
+def test_parcial_de_etag_fraco_nao_e_aproveitado_nem_deixado(tmp_path):
+    pasta, da_lista = tmp_path / "cnpj", entrada(etag=FRACO)
+    pasta.mkdir()
+    (pasta / PARCIAL).write_bytes(ZIP[:100])
+    (pasta / MARCA).write_text(json.dumps({"etag": FRACO, "bytes": TOTAL}), encoding="utf-8")
+    coletor, falso = novo(tmp_path, [COMECO_FRACO] * 5)
+    with pytest.raises(coleta.FalhaDeRede):
+        arq.baixar_arquivo(coletor, URL, da_lista, pasta)
+    assert falso.pedidos == [None] * 5 and pasta_vazia(pasta) == []
+
+
+def test_continuacao_de_listagem_com_etag_fraco_e_recusada():
+    status, cabecalhos, _ = continuacao()
+    resposta = coleta.RespostaEmFluxo(URL, status, {nome.lower(): valor for nome, valor in cabecalhos.items()}, "", iter(()))
+    arq.conferir_cabecalhos(resposta, entrada(), 100)
+    with pytest.raises(arq.DownloadInvalido, match="etag fraco"):
+        arq.conferir_cabecalhos(resposta, entrada(etag=FRACO), 100)
 
 
 @DOS_DOIS_JEITOS
@@ -597,6 +650,66 @@ def test_servidor_que_ignora_o_range_e_sempre_cai_gasta_as_tentativas(tmp_path, 
     with pytest.raises((coleta.FalhaDeRede, arq.DownloadIncompleto)):
         ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
     assert len(servidor.inicios) == 6 and servidor.pausas == [2, 10, 30, 120, 300]
+
+
+class ServidorInstavel(Servidor):
+    """Ignora o Range só nas chamadas de `ignora`, contadas do zero, e corta cada chamada depois dos bytes de `limites` (o último se repete)."""
+
+    def __init__(self, limites, ignora=()):
+        super().__init__()
+        self.limites, self.ignora = limites, ignora
+
+    def transporte(self, *pedido):
+        chamada = len(self.inicios)
+        self.aceita_range, self.limite = chamada not in self.ignora, self.limites[min(chamada, len(self.limites) - 1)]
+        return super().transporte(*pedido)
+
+
+DECIMO = len(ZIP) // 10 + 1
+
+
+@DOS_DOIS_JEITOS
+def test_range_ignorado_uma_vez_nao_estraga_a_conta_do_progresso(tmp_path, ler):
+    """A resposta inteira passou do ponto de antes e as seguintes continuam dela: cada queda é progresso, com a pausa curta."""
+    servidor = ServidorInstavel([DECIMO, 2 * DECIMO, DECIMO], ignora={1})
+    registro = ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert servidor.inicios == [0, DECIMO, *(DECIMO * i for i in range(2, 10))]
+    assert registro["tentativas"] == 10 and servidor.pausas == [2] * 9
+
+
+@DOS_DOIS_JEITOS
+def test_continuacao_aceita_depois_do_range_ignorado_e_progresso_mesmo_antes_do_ponto_perdido(tmp_path, ler):
+    """O recomeço cai antes do ponto perdido, e isso não é progresso. As continuações dele são, embora ainda não o alcancem."""
+    servidor = ServidorInstavel([8 * DECIMO, DECIMO], ignora={1})
+    registro = ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert servidor.inicios == [0, 8 * DECIMO, *(DECIMO * i for i in range(1, 10))]
+    assert registro["tentativas"] == 11 and servidor.pausas == [2, 10] + [2] * 8
+
+
+def test_parcial_de_outra_execucao_e_o_ponto_que_o_recomeco_precisa_passar(tmp_path):
+    for limite, pausas in ((TERCO - 1, [10, 30, 120, 300]), (TERCO, [10, 30, 120, 300]), (TERCO + 1, [2, 10, 30, 120, 300])):
+        pasta, servidor = tmp_path / str(limite) / "cnpj", Servidor(limite=limite, aceita_range=False)
+        _parar_no_primeiro_pedaco(tmp_path / str(limite), pasta)
+        with pytest.raises(coleta.FalhaDeRede):
+            _baixar(servidor.coletor(tmp_path / str(limite) / "segunda"), pasta)
+        assert servidor.pausas == pausas and servidor.inicios[0] == TERCO
+
+
+@DOS_DOIS_JEITOS
+def test_range_sempre_ignorado_com_corte_que_oscila_gasta_as_tentativas(tmp_path, ler):
+    """Voltar ao ponto mais longe depois de um corte mais cedo não é progresso: sem isso, a conta zeraria a cada duas quedas."""
+    servidor = ServidorInstavel([DECIMO * n for n in (3, 2, 3, 2, 3, 2, 3, 2, 3)], ignora=range(1000))
+    with pytest.raises(coleta.FalhaDeRede):
+        ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert len(servidor.inicios) == 6 and servidor.pausas == [2, 10, 30, 120, 300]
+
+
+@DOS_DOIS_JEITOS
+def test_range_sempre_ignorado_com_corte_que_avanca_para_no_teto_de_quedas(tmp_path, ler):
+    servidor = ServidorInstavel(range(50, 50 + 100), ignora=range(1000))
+    with pytest.raises(arq.DownloadIncompleto, match="caiu 30 vezes"):
+        ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert len(servidor.inicios) == 30
 
 
 @DOS_DOIS_JEITOS

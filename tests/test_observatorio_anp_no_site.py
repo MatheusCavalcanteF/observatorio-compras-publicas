@@ -301,6 +301,76 @@ def test_resumir_nao_usa_a_rede_e_confere_a_pasta(tmp_path, capsys):
     assert set(ref.carregar_anp(saida).meses) == {"GLP"}  # o arquivo de antes continua
 
 
+MENSAIS_DO_SEGUNDO = [f"anp/2026-{mes:02d}-{grupo}.csv" for mes in range(7, 13) for grupo in ref.GRUPOS]
+
+
+def pasta_com(pasta, nomes) -> None:
+    """Uma pasta em que `baixar-anp` já juntou esses arquivos. O semestre traz uma coleta por mês e produto; o mensal, só as do mês dele."""
+    manifesto = {}
+    for nome in nomes:
+        curto = nome.removeprefix("anp/")
+        do_semestre = re.fullmatch(r"(ca|glp)-([0-9]{4})-0([12])\.csv", curto)
+        do_mes = re.fullmatch(r"([0-9]{4})-([0-9]{2})-(.+)\.csv", curto)
+        if do_semestre:
+            ano, fim, grupo = do_semestre[2], 6 * int(do_semestre[3]), do_semestre[1]
+            meses = range(fim - 5, fim + 1)
+        else:
+            ano, meses, grupo = (do_mes[1], [int(do_mes[2])], do_mes[3]) if do_mes else ("2020", [1], "gasolina-etanol")
+        produtos = {"ca": ("GASOLINA", "DIESEL"), "gasolina-etanol": ("GASOLINA",), "diesel-gnv": ("DIESEL",), "glp": ("GLP",)}[grupo]
+        corpo = csv_da_anp([linha_da_anp(produto, dia=f"10/{mes:02d}/{ano}", posto=posto(n), unidade="R$ / 13 kg" if grupo == "glp" else "R$ / litro")
+                            for produto in produtos for mes in meses for n in range(6)])
+        (pasta / nome).parent.mkdir(parents=True, exist_ok=True)
+        (pasta / nome).write_bytes(corpo)
+        manifesto[nome] = {"url": f"https://www.gov.br/{nome}", "bytes": len(corpo), "sha256": hashlib.sha256(corpo).hexdigest(),
+                           "coletado_em": "2027-02-10T05:00:00Z"}
+    (pasta / ref.MANIFESTO).write_text(json.dumps(manifesto), encoding="utf-8")
+
+
+def resumir(pasta, *so) -> tuple[int, list[str], dict]:
+    saida = pasta / "anp.json"
+    codigo = ref.main(["resumir-anp", "--pasta", str(pasta), "--saida", str(saida), *(["--so", *so] if so else [])])
+    lida = ref.carregar_anp(saida) if codigo == 0 else None
+    return codigo, [arquivo["arquivo"] for arquivo in lida.arquivos] if lida else [], lida.meses if lida else {}
+
+
+def test_resumir_depois_da_virada_troca_os_meses_pelo_semestre(tmp_path):
+    semestrais = ["anp/ca-2026-01.csv", "anp/ca-2026-02.csv", "anp/glp-2026-01.csv", "anp/glp-2026-02.csv"]
+    janeiro = [f"anp/2027-01-{grupo}.csv" for grupo in ref.GRUPOS]
+    pasta_com(tmp_path, [*MENSAIS_DO_SEGUNDO, *semestrais, *janeiro])
+    codigo, arquivos, meses = resumir(tmp_path)
+    assert codigo == 0 and arquivos == sorted(nome.removeprefix("anp/") for nome in semestrais + janeiro)
+    assert meses["GASOLINA"] == meses["DIESEL"] == meses["GLP"] == {*(f"2026-{mes:02d}" for mes in range(1, 13)), "2027-01"}
+
+
+def test_resumir_so_troca_os_meses_do_grupo_que_ja_tem_o_semestre(tmp_path):
+    """O semestre de automotivos vale para dois grupos de meses; o de GLP pode sair depois, e até lá valem os meses dele."""
+    pasta_com(tmp_path, [*MENSAIS_DO_SEGUNDO, "anp/ca-2026-02.csv", "anp/glp-2026-01.csv"])
+    codigo, arquivos, meses = resumir(tmp_path)
+    assert codigo == 0 and arquivos == [*(f"2026-{mes:02d}-glp.csv" for mes in range(7, 13)), "ca-2026-02.csv", "glp-2026-01.csv"]
+    assert len(meses["GLP"]) == 12 and len(meses["GASOLINA"]) == 6
+
+
+def test_resumir_sem_semestre_na_pasta_usa_todos_os_meses(tmp_path):
+    pasta_com(tmp_path, MENSAIS_DO_SEGUNDO)
+    assert len(resumir(tmp_path)[1]) == 18
+
+
+def test_resumir_mantem_arquivo_de_nome_fora_do_padrao(tmp_path):
+    outros = ["anp/coletas.csv", "anp/2026-13-glp.csv.zip"]
+    pasta_com(tmp_path, [outros[0], "anp/2026-07-glp.csv", "anp/glp-2026-02.csv"])
+    assert resumir(tmp_path)[:2] == (0, ["coletas.csv", "glp-2026-02.csv"])
+    nomes = dict.fromkeys([*outros, "anp/metadados.pdf", "cmed/lista.csv", "anp/glp-2026-02.zip", "anp/2026-12-glp.csv"], {})
+    assert ref.escolher_da_pasta(nomes) == [*outros, "anp/glp-2026-02.zip"]
+
+
+def test_resumir_com_so_usa_exatamente_os_arquivos_pedidos(tmp_path, capsys):
+    """Quem pede o mês e o semestre dele recebe o erro de coleta repetida, e não uma escolha calada."""
+    pasta_com(tmp_path, ["anp/2026-07-glp.csv", "anp/glp-2026-02.csv"])
+    assert resumir(tmp_path, "anp/2026-07-glp.csv")[:2] == (0, ["2026-07-glp.csv"])
+    assert resumir(tmp_path, "anp/2026-07-glp.csv", "anp/glp-2026-02.csv")[0] == coletar.SAIDA_ERRO
+    assert "outro arquivo já trouxe esse produto nesse mês" in capsys.readouterr().err
+
+
 # ---------- unidade ----------
 
 @pytest.mark.parametrize("produto,unidade,serve", [

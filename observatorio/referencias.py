@@ -15,8 +15,9 @@ vira referência.
 
 `baixar-anp` acha os arquivos pela página da ANP, porque o nome dos mensais não segue regra, e traz os últimos semestres e os meses que vieram
 depois deles. O que já está na pasta e bate com o manifesto não é pedido de novo. O resultado é um JSON só com os resumos, por mês, UF e produto,
-que é o que a geração lê e o site publica. `resumir-anp` refaz esse JSON com os arquivos da pasta, sem rede. A pasta e o JSON ficam em `dados/` ou
-fora de qualquer repositório.
+que é o que a geração lê e o site publica. `resumir-anp` refaz esse JSON com os arquivos da pasta, sem rede. A pasta
+guarda os mensais mesmo depois que sai o semestre deles; sem `--so`, vale o semestre. A pasta e o JSON ficam em `dados/` ou fora de qualquer
+repositório.
 
 CMED: preços máximos de medicamentos
 ------------------------------------
@@ -222,6 +223,11 @@ def semestrais_da_anp(pagina: str, grupo: str) -> dict[str, str]:
     return dict(sorted(lista.items(), reverse=True))
 
 
+def _ultimo_mes(semestre: str) -> str:
+    """O mês em que o semestre termina: "2026-1" vai até "2026-06"."""
+    return f"{semestre[:4]}-{6 * int(semestre[5:]):02d}"
+
+
 def escolher_da_anp(pagina: str, semestres: int = SEMESTRES) -> dict[str, str]:
     """Nome local e endereço dos últimos `semestres` de cada grupo e dos meses que vieram depois deles, sem mês repetido."""
     mensais, escolhidos = mensais_da_anp(pagina), {}
@@ -234,10 +240,30 @@ def escolher_da_anp(pagina: str, semestres: int = SEMESTRES) -> dict[str, str]:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|zip)", nome):
                 _recusar("Um arquivo semestral da ANP tem nome fora do esperado")
             escolhidos[f"anp/{nome}"] = por_semestre[semestre]
-        ultimo = max(por_semestre)
-        fim = f"{ultimo[:4]}-{6 * int(ultimo[5:]):02d}"
+        fim = _ultimo_mes(max(por_semestre))
         escolhidos |= {f"anp/{mes}-{grupo}.csv": endereco for (mes, de), endereco in sorted(mensais.items()) if de == grupo and mes > fim}
     return escolhidos
+
+
+_SEMESTRAL = re.compile(r"anp/(ca|glp)-([0-9]{4})-0([12])\.(?:csv|zip)")
+_MENSAL = re.compile(rf"anp/([0-9]{{4}}-(?:0[1-9]|1[0-2]))-({'|'.join(GRUPOS)})\.csv")
+
+
+def escolher_da_pasta(manifesto: Iterable[str]) -> list[str]:
+    """Os CSV e zip da ANP que estão no manifesto, sem os mensais que o último semestre do grupo já cobre.
+
+    É a regra de `escolher_da_anp`, pelo nome dos arquivos. O que tem outro nome fica: se repetir um mês, a leitura para e diz qual é.
+    """
+    nomes = [nome for nome in manifesto if nome.startswith("anp/") and nome.endswith((".csv", ".zip"))]
+    fins: dict[str, str] = {}
+    for achado in filter(None, map(_SEMESTRAL.fullmatch, nomes)):
+        fins[achado[1]] = max(fins.get(achado[1], ""), _ultimo_mes(f"{achado[2]}-{achado[3]}"))
+
+    def coberto(nome: str) -> bool:
+        achado = _MENSAL.fullmatch(nome)
+        return achado is not None and achado[1] <= fins.get(_DO_SEMESTRE[achado[2]], "")
+
+    return [nome for nome in nomes if not coberto(nome)]
 
 
 def baixar_da_anp(pasta: Path, coletor: Coletor, semestres: int = SEMESTRES) -> list[str]:
@@ -883,7 +909,7 @@ def main(argumentos: list[str] | None = None) -> int:
     b.add_argument("--teto", type=int, help="máximo de requisições nesta execução (padrão: o do catálogo de fontes)")
     b.add_argument("--depois-de-bloqueio", action="store_true", help="volta a pedir depois de a fonte ter bloqueado")
     r = comandos.add_parser("resumir-anp", help="grava os resumos com os arquivos que já estão na pasta (sem rede)")
-    r.add_argument("--so", nargs="+", metavar="ARQUIVO", help="nomes no manifesto; sem isto, todos os CSV e zip da ANP")
+    r.add_argument("--so", nargs="+", metavar="ARQUIVO", help="nomes no manifesto; sem isto, os CSV e zip da ANP, menos os meses que um semestre já cobre")
     for comando in (b, r):
         comando.add_argument("--pasta", type=Path, required=True, help="pasta dos arquivos, em dados/ ou fora do repositório")
         comando.add_argument("--saida", type=Path, required=True, help="arquivo .json, em dados/ ou fora do repositório")
@@ -895,7 +921,7 @@ def main(argumentos: list[str] | None = None) -> int:
             coletor = coletar.cliente_da_execucao(opcoes.pasta, DOMINIO, opcoes.teto, depois_de_bloqueio=opcoes.depois_de_bloqueio)
             nomes = baixar_da_anp(opcoes.pasta, coletor, opcoes.semestres)
         else:
-            nomes = opcoes.so or [nome for nome in ler_manifesto(opcoes.pasta) if nome.startswith("anp/") and nome.endswith((".csv", ".zip"))]
+            nomes = opcoes.so or escolher_da_pasta(ler_manifesto(opcoes.pasta))
         serie = resumir_da_anp(opcoes.pasta, nomes)
         salvar_anp(serie, opcoes.saida)
     except (FonteNaoEntregou, coleta.TetoAtingido, coleta.FalhaDeRede) as erro:

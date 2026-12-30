@@ -26,6 +26,7 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from xml.parsers import expat
 
+from investigacao.arquivos_cnpj import normalizar_etag
 from investigacao.coleta import ErroDeColeta
 from investigacao.comum import Medicao, gravar
 from investigacao.texto import sem_acentos
@@ -113,6 +114,7 @@ def ler_listagem(corpo: bytes, pasta: str) -> list[dict]:
 
     `pasta` é o caminho da pasta pedida, como em `endereco_webdav`. Cada entrada traz nome,
     se é pasta, tamanho em bytes, data de modificação em UTC, etag e soma de verificação.
+    O etag forte sai sem aspas; o fraco, como `W/"..."`.
     """
     _recusar_declaracoes(corpo)
     try:
@@ -148,7 +150,7 @@ def ler_listagem(corpo: bytes, pasta: str) -> list[dict]:
             "pasta": any(prop.find("d:resourcetype/d:collection", NS) is not None for prop in props),
             "bytes": int(tamanho) if tamanho and tamanho.isdigit() else None,
             "modificado_em": _data_utc(propriedade("d:getlastmodified"), resto),
-            "etag": (propriedade("d:getetag") or "").strip('"') or None,
+            "etag": normalizar_etag(propriedade("d:getetag")),
             "soma": propriedade("oc:checksums/oc:checksum"),
         })
     return sorted(entradas, key=lambda entrada: entrada["nome"])

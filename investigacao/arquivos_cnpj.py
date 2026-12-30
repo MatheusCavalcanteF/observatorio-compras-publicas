@@ -8,8 +8,10 @@ dela o arquivo `.parcial` ganha o nome final.
 
 Conexão que cai no meio continua do byte em que parou, com Range: a Receita às vezes corta todas as
 respostas no mesmo ponto, e recomeçar do zero nunca passaria dele. A continuação só vale com o etag
-da listagem e com o trecho exato no Content-Range. Ao lado do `.parcial` fica um `.parcial.etag`, com
-o etag e o tamanho da versão, para uma execução seguinte saber se pode continuar o que a anterior deixou.
+da listagem, que precisa ser forte, e com o trecho exato no Content-Range. Etag fraco (`W/"..."`) diz que o
+conteúdo equivale, não que os bytes são os mesmos: com ele, o arquivo que cai recomeça do byte 0. Ao lado do
+`.parcial` fica um `.parcial.etag`, com o etag e o tamanho da versão, para uma execução seguinte saber se pode
+continuar o que a anterior deixou.
 A leitura sem gravar continua do mesmo jeito, só na memória.
 
 O download é idempotente: um arquivo que já está na pasta com o tamanho da listagem, e cujo
@@ -128,22 +130,31 @@ def ja_baixado(entrada: dict, registro: dict | None, pasta: Path) -> bool:
     return sha256_do_arquivo(destino) == registro["sha256"]
 
 
-def _sem_aspas(etag: str | None) -> str | None:
-    if etag is None:
+def etag_fraco(etag: str | None) -> bool:
+    return etag is not None and etag.strip()[:2].upper() == "W/"
+
+
+def _etiqueta(etag: str | None) -> str:
+    """O texto do etag, sem as aspas e sem a marca de fraco."""
+    etag = (etag or "").strip()
+    return (etag[2:] if etag_fraco(etag) else etag).strip('"')
+
+
+def normalizar_etag(etag: str | None) -> str | None:
+    """`abc` para o etag forte e `W/"abc"` para o fraco. As aspas do fraco o separam de um forte cujo texto comece com W/."""
+    etiqueta = _etiqueta(etag)
+    if not etiqueta:
         return None
-    etag = etag.strip()
-    if etag.startswith("W/"):
-        etag = etag[2:]
-    return etag.strip('"') or None
+    return f'W/"{etiqueta}"' if etag_fraco(etag) else etiqueta
 
 
 def conferir_cabecalhos(resposta, entrada: dict, inicio: int = 0) -> None:
     """Confere status e cabeçalhos com a listagem. `inicio` é o byte a partir do qual o arquivo foi pedido.
 
     O arquivo inteiro vem com 200 e, quando estão na resposta, Content-Length e etag iguais aos da
-    listagem. A continuação vem com 206, e nela o etag e o Content-Range são obrigatórios: sem eles, os
-    bytes novos podem não ser a sequência dos que já chegaram. O 200 também serve de resposta a um pedido
-    de continuação, e quem lê recomeça do zero.
+    listagem; aí não importa se o etag é forte ou fraco, porque nada é emendado. A continuação vem com 206, e
+    nela o etag forte e o Content-Range são obrigatórios: sem eles, os bytes novos podem não ser a sequência
+    dos que já chegaram. O 200 também serve de resposta a um pedido de continuação, e quem lê recomeça do zero.
     """
     nome, total = entrada["nome"], entrada["bytes"]
     if resposta.status == 0:
@@ -158,12 +169,14 @@ def conferir_cabecalhos(resposta, entrada: dict, inicio: int = 0) -> None:
     if declarado is not None and declarado.strip() != str(esperado):
         raise DownloadInvalido(f"{nome}: Content-Length {declarado.strip()[:20]} difere dos {esperado} bytes "
                                + ("que faltam" if continuacao else "da listagem"))
-    etag = _sem_aspas(resposta.cabecalho("etag"))
-    if etag is not None and etag != entrada["etag"]:
+    etag = normalizar_etag(resposta.cabecalho("etag"))
+    if etag is not None and _etiqueta(etag) != _etiqueta(entrada["etag"]):
         raise DownloadInvalido(f"{nome}: o etag da resposta difere do da listagem; o arquivo mudou depois da listagem")
     if continuacao:
         if etag is None:
             raise DownloadInvalido(f"{nome}: a continuação veio sem etag; não dá para saber se é da mesma versão")
+        if etag_fraco(etag) or etag_fraco(entrada["etag"]):
+            raise DownloadInvalido(f"{nome}: a continuação tem etag fraco, que não garante os mesmos bytes")
         trecho = (resposta.cabecalho("content-range") or "").strip()
         if trecho.lower() != f"bytes {inicio}-{total - 1}/{total}":
             raise DownloadInvalido(f"{nome}: Content-Range {trecho[:60]!r} não é o trecho pedido, do byte {inicio} ao fim de {total}")
@@ -199,19 +212,19 @@ class _Recomecar(Exception):
 class _Leitura:
     """Os bytes de um zip da listagem, em ordem, com a conexão reaberta no ponto em que ela caiu.
 
-    Só há continuação para bytes que vieram com o etag da listagem. Resposta sem etag que cai no meio volta ao começo, porque
-    não dá para saber de que versão são os bytes já lidos. Também volta quando o servidor ignora o Range e manda o arquivo
-    inteiro: a resposta que chegou fica aberta, e os `blocos` seguintes saem dela.
+    Só há continuação para bytes que vieram com o etag da listagem, e forte. Resposta sem etag, ou com etag fraco, que cai no meio
+    volta ao começo, porque não dá para saber de que versão são os bytes já lidos. Também volta quando o servidor ignora o Range e
+    manda o arquivo inteiro: a resposta que chegou fica aberta, e os `blocos` seguintes saem dela.
     """
 
     def __init__(self, coletor: Coletor, url: str, entrada: dict, relogio) -> None:
         self._coletor, self._url, self._entrada, self._relogio = coletor, url, entrada, relogio
         self._conexao = contextlib.ExitStack()
         self._resposta: RespostaEmFluxo | None = None
-        self._ignorou_o_range = False
         self._sem_avanco = self._segmentos = 0
+        self._mais_longe = 0  # o maior ponto confirmado a que a leitura já chegou, mesmo que ele tenha se perdido
         self.tentativas = 0
-        self.confirmada = False  # os bytes lidos até aqui vieram com o etag da listagem
+        self.confirmada = False  # os bytes lidos até aqui vieram com o etag da listagem, e ele é forte
         self.lido_em: str | None = None
         self.desde: float | None = None  # começo da resposta que trouxe o primeiro byte aproveitado nesta execução
 
@@ -226,6 +239,7 @@ class _Leitura:
         self._conexao.close()
 
     def _abrir(self, inicio: int) -> None:
+        """Pede o arquivo a partir de `inicio`. Se vier inteiro no lugar da continuação, a resposta fica aberta e sai _Recomecar."""
         self.tentativas += 1
         agora = self._relogio()
         resposta = self._conexao.enter_context(self._coletor.fluxo(self._url, inicio))
@@ -233,10 +247,12 @@ class _Leitura:
         do_comeco = resposta.status == 200
         if do_comeco or self.desde is None:
             self.desde = agora
-        self._ignorou_o_range = do_comeco and inicio > 0
-        self.confirmada = _sem_aspas(resposta.cabecalho("etag")) is not None
+        etag = normalizar_etag(resposta.cabecalho("etag"))
+        self.confirmada = etag is not None and not etag_fraco(etag) and not etag_fraco(self._entrada["etag"])
         self.lido_em = resposta.coletado_em
         self._resposta = resposta
+        if do_comeco and inicio:
+            raise _Recomecar
 
     def blocos(self, posicao: int = 0) -> Iterator[bytes]:
         """Os blocos a partir de `posicao` até o último byte da listagem. Quem já tem os anteriores garante que são da mesma versão.
@@ -245,14 +261,12 @@ class _Leitura:
         """
         nome, total = self._entrada["nome"], self._entrada["bytes"]
         if posicao:
-            self.confirmada = True
+            self.confirmada, self._mais_longe = True, max(self._mais_longe, posicao)
         while posicao < total:
             antes, queda = posicao, None
             try:
                 if self._resposta is None:
                     self._abrir(posicao)
-                    if self._ignorou_o_range:
-                        raise _Recomecar
                 for bloco in self._resposta.blocos:
                     posicao += len(bloco)
                     if posicao > total:
@@ -262,8 +276,12 @@ class _Leitura:
                 queda = erro
             self._fechar()
             if posicao < total:
-                # Reler do zero o que já tinha vindo não é avanço, e o que veio sem etag se perde.
-                avancou = posicao > antes and self.confirmada and not self._ignorou_o_range
+                # A continuação avança com qualquer byte novo. A leitura do zero, só se passar do ponto mais longe de antes: reler o
+                # que já tinha vindo não é avanço, senão o servidor que sempre ignora o Range zeraria a conta a cada queda. O que
+                # veio sem etag forte se perde.
+                avancou = self.confirmada and posicao > (antes or self._mais_longe)
+                if self.confirmada:
+                    self._mais_longe = max(self._mais_longe, posicao)
                 self._esperar(queda or DownloadIncompleto(f"{nome}: a conexão terminou em {posicao} de {total} bytes"), avancou, posicao)
                 if posicao and not self.confirmada:
                     raise _Recomecar
@@ -306,7 +324,7 @@ def _aproveitar_parcial(parcial: Path, entrada: dict) -> int:
         marca, tamanho = json.loads(_marca(parcial).read_text(encoding="utf-8")), parcial.stat().st_size
     except (OSError, ValueError):
         marca, tamanho = None, 0
-    if marca == _versao(entrada) and 0 < tamanho < entrada["bytes"]:
+    if marca == _versao(entrada) and not etag_fraco(entrada["etag"]) and 0 < tamanho < entrada["bytes"]:
         return tamanho
     _apagar_parcial(parcial)
     return 0

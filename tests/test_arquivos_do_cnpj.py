@@ -11,11 +11,12 @@ TOKEN = "Ab12Cd34Ef56Gh7"
 PASTA = m14.endereco_webdav(TOKEN, "Dados/Cadastros/CNPJ")
 
 
-def resposta(href, pasta=False, tamanho=None, data="Sun, 16 Nov 2026 10:01:04 GMT", status="HTTP/1.1 200 OK"):
+def resposta(href, pasta=False, tamanho=None, data="Sun, 16 Nov 2026 10:01:04 GMT", status="HTTP/1.1 200 OK",
+             etag="&quot;abc123&quot;"):
     tipo = "<d:resourcetype><d:collection/></d:resourcetype>" if pasta else "<d:resourcetype/>"
     tam = f"<d:getcontentlength>{tamanho}</d:getcontentlength>" if tamanho is not None else ""
     return (f"<d:response><d:href>{href}</d:href><d:propstat><d:prop>{tipo}{tam}"
-            f"<d:getlastmodified>{data}</d:getlastmodified><d:getetag>&quot;abc123&quot;</d:getetag></d:prop>"
+            f"<d:getlastmodified>{data}</d:getlastmodified><d:getetag>{etag}</d:getetag></d:prop>"
             f"<d:status>{status}</d:status></d:propstat>"
             f"<d:propstat><d:prop><oc:checksums/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>"
             f"</d:response>")
@@ -38,6 +39,15 @@ def test_listagem_le_pastas_e_arquivos_sem_a_propria_pasta():
     assert entradas[1]["bytes"] == 580989288
     assert entradas[1]["modificado_em"] == "2026-11-16T10:01:04Z"
     assert entradas[1]["etag"] == "abc123" and entradas[1]["soma"] is None
+
+
+@pytest.mark.parametrize("na_listagem,lido", [
+    ("&quot;abc123&quot;", "abc123"), ("abc123", "abc123"), ("W/&quot;abc123&quot;", 'W/"abc123"'), (" W/&quot;abc123&quot; ", 'W/"abc123"'),
+    ("&quot;&quot;", None), ("W/&quot;&quot;", None), ("", None),
+], ids=["forte", "sem-aspas", "fraco", "fraco-com-espaco", "vazio", "fraco-vazio", "ausente"])
+def test_etag_da_listagem_fica_sem_aspa_solta_e_o_fraco_continua_marcado(na_listagem, lido):
+    corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, etag=na_listagem))
+    assert m14.ler_listagem(corpo, PASTA)[0]["etag"] == lido
 
 
 def test_pasta_com_acento_codificada_na_url_e_aceita():
