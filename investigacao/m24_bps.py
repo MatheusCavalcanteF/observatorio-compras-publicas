@@ -38,7 +38,7 @@ import sys
 import time
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -185,10 +185,6 @@ class Linha(NamedTuple):
     judicial: bool
 
 
-def _dia(texto: str) -> date | None:
-    return date(int(texto[6:]), int(texto[3:5]), int(texto[:2])) if texto else None
-
-
 class Contas:
     """As contagens de um ano, sobre todas as linhas, inclusive as que o leitor deixa de fora."""
 
@@ -200,11 +196,16 @@ class Contas:
 
 
 def ler_brutos(caminhos: dict[int, Path], pessoas: Pessoas) -> tuple[list[Linha], dict[int, Contas], dict[int, tuple[str, str]]]:
-    """As linhas, as contagens por ano e a descrição e o PDM de cada código. Nome e documento só vão para `pessoas`."""
+    """As linhas, as contagens por ano e a descrição e o PDM de cada código. Nome e documento só vão para `pessoas`.
+
+    Os números e as datas são conferidos também nas linhas que `bps.ler_precos` deixa de fora antes de ler, como as judiciais. O erro diz a
+    linha e o campo, nunca o conteúdo.
+    """
     saida, contas, codigos, nomes = [], {}, {}, set()
     for ano, caminho in caminhos.items():
         conta = contas[ano] = Contas()
-        for _, campos in bps.linhas(caminho):
+        for onde, campos in bps.linhas(caminho):
+            linha = bps._Leitor(onde, campos)
             c = dict(zip(bps.COLUNAS, campos))
             c |= {coluna: normalizar_documento(c[coluna]) for coluna in ("cnpj_instituicao", "cnpj_fornecedor", "cnpj_fabricante")}
             conta.linhas += 1
@@ -217,19 +218,20 @@ def ler_brutos(caminhos: dict[int, Path], pessoas: Pessoas) -> tuple[list[Linha]
             processo = " ".join(c["nu_processo_compra"].split()) or f'registro {c["co_seq_bps"]}'
             conta.distintos["compras"].add((c["cnpj_instituicao"], processo))
             conta.distintos["codigos"].add(c["co_catmat"])
-            compra, insercao = _dia(c["dt_compra"]), _dia(c["dt_insercao"])
+            compra = date.fromisoformat(linha.dia("dt_compra"))
+            insercao = date.fromisoformat(linha.dia("dt_insercao")) if linha.texto("dt_insercao") else None
             if insercao:
                 conta.atrasos.append((insercao - compra).days)
                 conta.contagem["ultima_insercao"] = max(conta.contagem["ultima_insercao"], insercao.toordinal())
             contar_pessoas(c, conta.contagem)
             nomes |= {(c["cnpj_fornecedor"], c["no_fornecedor"]), (c["cnpj_fabricante"], c["no_fabricante"]), (c["cnpj_instituicao"], "")}
-            codigo, pdm = int(c["co_catmat"]), c["co_pdm"].strip()
+            codigo, pdm = int(linha.casar("co_catmat", bps._CATMAT, "um código de material")), linha.texto("co_pdm")
             # Fica o primeiro valor preenchido de cada campo: uma linha pode vir sem o PDM que outra do mesmo código traz.
             do_codigo = c["ds_item"].strip(), pdm, c["no_pdm"].strip()
             codigos[codigo] = tuple(antes or agora for antes, agora in zip(codigos.get(codigo, do_codigo), do_codigo))
-            saida.append(Linha(ano, sys.intern(c["cnpj_instituicao"]), sys.intern(c["cnpj_fornecedor"]), codigo, int(pdm) if pdm else None,
-                               float(c["vl_preco_unitario"]), int(c["qt_medicamento"]), compra, insercao, sys.intern(c["sg_uf"]),
-                               c["tp_compra"] == bps.JUDICIAL))
+            saida.append(Linha(ano, sys.intern(c["cnpj_instituicao"]), sys.intern(c["cnpj_fornecedor"]), codigo,
+                               linha.inteiro("co_pdm") if pdm else None, linha.decimal("vl_preco_unitario"), linha.inteiro("qt_medicamento"),
+                               compra, insercao, sys.intern(c["sg_uf"]), c["tp_compra"] == bps.JUDICIAL))
     for documento, nome in nomes:
         pessoas.anotar(documento, nome)
     return saida, contas, codigos
@@ -283,21 +285,32 @@ def descrever_arquivos(pasta: Path, caminhos: dict[int, Path]) -> dict:
 
 # ---------- planilhas da página do gov.br ----------
 
+def _da_celula(onde: str, campo: str, texto: str, converter: Callable):
+    try:
+        return converter(texto)
+    except (ValueError, OverflowError):
+        raise MedicaoParada(f"{onde}: {campo} não é um número válido") from None
+
+
 def ler_planilha(caminho: Path) -> Iterator[tuple[int, tuple]]:
     """Ano e chave de cada linha: comprador, código, fornecedor, dia, quantidade e preço. O cabeçalho pode vir depois de um aviso."""
     campos = ("CNPJ Instituição", "Código BR", "CNPJ Fornecedor", "Compra", "Qtd Itens Comprados", "Preço Unitário")
     with ref.abrir_planilha(caminho) as planilha:
         for folha in planilha.folhas:
             letras = None
-            for _, celulas in planilha.linhas(folha):
+            for numero, celulas in planilha.linhas(folha):
                 if letras is None:
                     titulos = {" ".join(texto.split()): letra for letra, texto in celulas.items()}
                     letras = [titulos[campo] for campo in campos] if set(campos) <= set(titulos) else None
                     continue
                 comprador, codigo, fornecedor, dia, quantidade, preco = (celulas.get(letra, "") for letra in letras)
-                compra = date(1899, 12, 30) + timedelta(days=int(float(dia)))
-                yield compra.year, (normalizar_documento(comprador).zfill(14), int(codigo.removeprefix("BR")), normalizar_documento(fornecedor).zfill(14),
-                                    compra, round(float(quantidade)), round(float(preco), 2))
+                onde = f"{caminho.name}, linha {numero}"
+                compra = _da_celula(onde, "Compra", dia, lambda texto: date(1899, 12, 30) + timedelta(days=int(float(texto))))
+                yield compra.year, (
+                    normalizar_documento(comprador).zfill(14), _da_celula(onde, "Código BR", codigo.removeprefix("BR"), int),
+                    normalizar_documento(fornecedor).zfill(14), compra,
+                    _da_celula(onde, "Qtd Itens Comprados", quantidade, lambda texto: round(float(texto))),
+                    _da_celula(onde, "Preço Unitário", preco, lambda texto: round(float(texto), 2)))
             if letras is None:
                 raise MedicaoParada("Uma aba da planilha do BPS não tem as colunas esperadas")
 

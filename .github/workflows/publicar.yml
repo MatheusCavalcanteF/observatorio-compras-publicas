@@ -210,12 +210,20 @@ jobs:
         run: python -m observatorio.coletar verificar-release build/release
 
       # O token só existe neste passo. A tag já passou pela conferência do job construir e aponta para o commit
-      # que gerou os dados.
+      # que gerou os dados. Se a tag já existir no repositório, o gh ignora o --target e prende os anexos ao commit antigo:
+      # por isso o passo para. Só a resposta 404 diz que ela está livre; qualquer outra falha também para.
       - name: Criar a versão
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_RELEASE: ${{ inputs.tag_release }}
         run: |
+          if resposta=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_RELEASE" 2>&1); then
+            echo "A tag $TAG_RELEASE já existe no repositório: apague a tag ou escolha outra. Nenhuma versão foi criada." >&2
+            exit 1
+          elif [[ "$resposta" != *"HTTP 404"* ]]; then
+            echo "Não deu para conferir se a tag $TAG_RELEASE já existe. Nenhuma versão foi criada." >&2
+            exit 1
+          fi
           gh release create "$TAG_RELEASE" build/release/* \
             --target "$GITHUB_SHA" \
             --title "$TAG_RELEASE" \

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 import zipfile
 import zlib
@@ -37,12 +38,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TextIO
 
 from investigacao.comum import em_pasta_versionada
+from investigacao.privacidade import FORMA_DE_CPF
 
 LICITACAO, LOTE, ITEM = "licitacao.csv", "lote.csv", "item.csv"
 LIMITE_ABERTO = 5_000_000_000  # bytes por tabela, já descompactada
+LIMITE_DA_LINHA = 1_000_000  # caracteres de uma linha do CSV, contadas as quebras entre aspas
 
 # As colunas de cada tabela, na ordem do arquivo. O cabeçalho de lote e item repete TP_DOCUMENTO e NR_DOCUMENTO: o primeiro par é do vencedor
 # e o segundo, do fornecedor, na ordem do manual.
@@ -90,7 +93,7 @@ _DECIMAL = re.compile(r"-?[0-9]*\.?[0-9]+")
 _DIA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _SIGLA = re.compile(r"[A-Z0-9]{1,5}|%")
 _LINK = re.compile(r"https://portal\.tce\.rs\.gov\.br/aplicprod/f\?p=[A-Za-z0-9:,_&=-]+")
-_CPF = re.compile(r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})(?![0-9])")
+_CPF = FORMA_DE_CPF
 
 
 class LicitaconInvalido(ValueError):
@@ -149,11 +152,7 @@ def abrir(caminho: Path) -> Iterator[zipfile.ZipFile]:
     try:
         with zipfile.ZipFile(caminho) as pacote:
             for tabela in COLUNAS:
-                if tabela not in pacote.namelist():
-                    _recusar(f"O zip do LicitaCon não tem {tabela}")
-                membro = pacote.getinfo(tabela)
-                if membro.file_size > LIMITE_ABERTO or membro.flag_bits & 1:
-                    _recusar(f"{tabela}: tem senha ou é grande demais")
+                conferir_membro(pacote, tabela)
             yield pacote
     except OSError:
         _recusar("O zip do LicitaCon não pôde ser lido")
@@ -161,17 +160,44 @@ def abrir(caminho: Path) -> Iterator[zipfile.ZipFile]:
         _recusar("O arquivo do LicitaCon não é um zip íntegro")
 
 
+def conferir_membro(pacote: zipfile.ZipFile, tabela: str) -> None:
+    if tabela not in pacote.namelist():
+        _recusar(f"O zip do LicitaCon não tem {tabela}")
+    membro = pacote.getinfo(tabela)
+    if membro.file_size > LIMITE_ABERTO or membro.flag_bits & 1:
+        _recusar(f"{tabela}: tem senha ou é grande demais")
+
+
+def com_teto(texto: TextIO, nome: str, separador: str = ",") -> Iterator[tuple[int, list[str]]]:
+    """Número da linha e campos de um CSV. A linha acima de LIMITE_DA_LINHA para durante a leitura, sem chegar inteira à memória."""
+    lido, inicio = 0, 1
+
+    def pedacos() -> Iterator[str]:
+        nonlocal lido
+        while pedaco := texto.readline(LIMITE_DA_LINHA + 1):
+            lido += len(pedaco)
+            if lido > LIMITE_DA_LINHA:
+                _recusar(f"{nome}, linha {inicio}: passa de {LIMITE_DA_LINHA} caracteres")
+            yield pedaco
+
+    leitor = csv.reader(pedacos(), delimiter=separador, strict=True)
+    for campos in leitor:
+        lido, inicio = 0, leitor.line_num + 1
+        yield leitor.line_num, campos
+
+
 def linhas(pacote: zipfile.ZipFile, tabela: str) -> Iterator[tuple[int, list[str]]]:
     """Número da linha e campos de uma tabela, já depois do cabeçalho, conferido inteiro."""
     try:
         with pacote.open(tabela) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
-            leitor = csv.reader(texto, strict=True)
-            if tuple(next(leitor, ())) != COLUNAS[tabela]:
+            leitor = com_teto(texto, tabela)
+            _, cabecalho = next(leitor, (0, ()))
+            if tuple(cabecalho) != COLUNAS[tabela]:
                 _recusar(f"{tabela}: o cabeçalho não é o esperado")
-            for campos in leitor:
+            for numero, campos in leitor:
                 if len(campos) != len(COLUNAS[tabela]):
-                    _recusar(f"{tabela}, linha {leitor.line_num}: número de colunas diferente do cabeçalho")
-                yield leitor.line_num, campos
+                    _recusar(f"{tabela}, linha {numero}: número de colunas diferente do cabeçalho")
+                yield numero, campos
     except (UnicodeDecodeError, csv.Error):
         _recusar(f"{tabela}: não é um CSV em UTF-8")
 
@@ -199,7 +225,10 @@ class _Leitor:
         return self._casar(coluna, _NUMERO, "um número de licitação")
 
     def decimal(self, coluna: str) -> float:
-        return float(self._casar(coluna, _DECIMAL, "um decimal"))
+        valor = float(self._casar(coluna, _DECIMAL, "um decimal"))
+        if not math.isfinite(valor):  # algarismos demais viram infinito
+            _recusar(f"{self.onde}: {coluna} é grande demais")
+        return valor
 
     def sigla(self, coluna: str) -> str:
         return self._casar(coluna, _SIGLA, "uma sigla")
@@ -254,7 +283,8 @@ def _ler_lotes(pacote: zipfile.ZipFile) -> dict[tuple[Chave, int], _Lote]:
 
 def _fecha(preco: float, quantidade: float, total: float) -> bool:
     """Se preço vezes quantidade dá o total, com folga de um centavo ou de 1%, pelo arredondamento do preço."""
-    return abs(preco * quantidade - total) <= max(0.01, 0.01 * total)
+    calculado = preco * quantidade
+    return math.isfinite(calculado) and math.isfinite(total) and abs(calculado - total) <= max(0.01, 0.01 * total)
 
 
 def ler_precos(caminho: Path, contagem: Counter | None = None) -> Iterator[PrecoHomologado]:

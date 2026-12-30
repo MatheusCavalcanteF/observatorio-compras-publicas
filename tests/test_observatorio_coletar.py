@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 from collections import Counter
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -1265,11 +1266,48 @@ def test_release_baixa_so_os_anexos_e_verifica_de_novo_antes_de_criar(jobs):
     assert _blocos_run("      - " + verificar) == ["python -m observatorio.coletar verificar-release build/release"]
     assert _bloco(criar, "env", 8) == {"GH_TOKEN": "${{ github.token }}", "TAG_RELEASE": "${{ inputs.tag_release }}"}
     comando, = _blocos_run("      - " + criar)
-    assert comando.startswith('gh release create "$TAG_RELEASE" build/release/* \\\n--target "$GITHUB_SHA" \\\n')
+    conferencia, criacao = comando.split("\nfi\n")  # antes da criação só vem a conferência da tag
+    assert conferencia.startswith('if resposta=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_RELEASE" 2>&1); then\n')
+    assert "release create" not in conferencia
+    assert criacao.startswith('gh release create "$TAG_RELEASE" build/release/* \\\n--target "$GITHUB_SHA" \\\n')
     assert jobs["publicar_release"].count("github.token") == jobs["publicar_release"].count("GH_TOKEN") == 1
     texto = _sem_comentarios(_ler_fluxo(PUBLICACAO))
     assert re.findall(r"\bgh +(\w+ \w+)", texto) == ["release download", "release create"]
     assert texto.count("github.token") == texto.count("GH_TOKEN") == 2
+
+
+def _rodar_no_bash(script: str) -> subprocess.CompletedProcess:
+    return subprocess.run([shutil.which("bash"), "-e"], input=script.encode("utf-8"), capture_output=True, timeout=60)
+
+
+@pytest.fixture(scope="module")
+def com_bash():
+    """No Windows, o `bash` achado pode ser o do WSL sem nenhuma distribuição instalada."""
+    if shutil.which("bash") is None or _rodar_no_bash("echo certo\n").stdout.strip() != b"certo":
+        pytest.skip("sem um bash que rode")
+
+
+@pytest.mark.parametrize("resposta, saida_do_gh, cria, aviso", [
+    ('{"message":"Not Found","status":"404"}gh: Not Found (HTTP 404)', 1, True, ""),
+    ('{"ref":"refs/tags/dados-1","object":{"type":"commit"}}', 0, False, "já existe no repositório"),
+    ("gh: Server Error (HTTP 500)", 1, False, "Não deu para conferir"), ("error connecting to api.github.com", 1, False, "Não deu para conferir"),
+    ("", 4, False, "Não deu para conferir")])
+def test_release_so_e_criada_se_a_tag_ainda_nao_existe(jobs, com_bash, resposta, saida_do_gh, cria, aviso):
+    """O comando do fluxo, com um `gh` falso: com a tag no repositório, o de verdade ignoraria o --target."""
+    comando, = _blocos_run("      - " + _passos(jobs["publicar_release"])[-1])
+    falso = f"""TAG_RELEASE=dados-1 GITHUB_REPOSITORY=exemplo/dados GITHUB_SHA=abc
+gh() {{
+  if [ "$1" = api ]; then
+    [ "$2" = repos/exemplo/dados/git/ref/tags/dados-1 ] || exit 9
+    echo '{resposta}' >&2
+    return {saida_do_gh}
+  fi
+  echo "CHAMOU $1 $2 $3"
+}}
+"""
+    feito = _rodar_no_bash(falso + comando + "\n")
+    assert (feito.returncode == 0) == cria and (b"CHAMOU release create dados-1" in feito.stdout) == cria
+    assert aviso in feito.stderr.decode("utf-8")
 
 
 def test_anexo_de_cada_versao_tem_o_que_o_comando_da_release_envia(anexos):

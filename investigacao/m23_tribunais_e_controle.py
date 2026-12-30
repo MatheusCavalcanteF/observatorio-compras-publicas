@@ -39,10 +39,12 @@ import argparse
 import csv
 import io
 import json
+import math
 import re
 import sys
 import time
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -53,6 +55,7 @@ from investigacao.coleta import Coletor
 from investigacao.comum import PASTA_DADOS, Medicao, gravar, proporcao
 from investigacao.m20_referencias import quartis
 from investigacao.m21_sancoes_fornecedores import chamadas, documentos_em
+from investigacao.privacidade import FORMA_DE_CPF
 from investigacao.texto import normalizar_unidade, sem_acentos
 from observatorio import classificar, licitacon
 from observatorio import referencias as ref
@@ -203,16 +206,39 @@ def descrever_despesas(respostas: dict[str, list[dict]], pessoas: Pessoas) -> di
         "pessoa_fisica_com_nome": sum(1 for linha in de_pessoa if linha["nm_fornecedor"].strip())}
 
 
-def _csv_do_zip(caminho: Path, separador: str) -> Iterator[list[str]]:
-    with zipfile.ZipFile(caminho) as pacote:
-        membro, = pacote.infolist()
-        with pacote.open(membro) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
-            yield from csv.reader(texto, delimiter=separador, strict=True)
+def _csv_do_zip(caminho: Path, separador: str) -> Iterator[tuple[str, list[str]]]:
+    """Onde a linha está e os campos dela, a começar pelo cabeçalho. Os limites de tamanho são os do leitor do LicitaCon."""
+    try:
+        with zipfile.ZipFile(caminho) as pacote:
+            membros = pacote.infolist()
+            if len(membros) != 1:
+                raise MedicaoParada(f"{caminho.name}: não tem um arquivo só")
+            if membros[0].file_size > licitacon.LIMITE_ABERTO or membros[0].flag_bits & 1:
+                raise MedicaoParada(f"{caminho.name}: tem senha ou é grande demais")
+            with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
+                for numero, campos in licitacon.com_teto(texto, caminho.name, separador):
+                    yield f"{caminho.name}, linha {numero}", campos
+    except licitacon.LicitaconInvalido as erro:
+        raise MedicaoParada(str(erro)) from None
+    except (UnicodeDecodeError, csv.Error):
+        raise MedicaoParada(f"{caminho.name}: não é um CSV em UTF-8") from None
+    except (OSError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+        raise MedicaoParada(f"{caminho.name}: não é um zip íntegro") from None
 
 
-def _valor(texto: str) -> float | None:
-    """Número com vírgula decimal, ou None se estiver vazio."""
-    return float(texto.replace(".", "").replace(",", ".")) if texto.strip() else None
+_NUMERO_BRASILEIRO = re.compile(r"-?(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
+
+
+def _valor(texto: str, onde: str = "valor") -> float | None:
+    """Número com vírgula decimal e ponto só de milhar, ou None se estiver vazio. O erro diz `onde`, nunca o conteúdo."""
+    texto = texto.strip()
+    if not texto:
+        return None
+    if _NUMERO_BRASILEIRO.fullmatch(texto) and not FORMA_DE_CPF.fullmatch(texto):
+        valor = float(texto.replace(".", "").replace(",", "."))
+        if math.isfinite(valor):
+            return valor
+    raise MedicaoParada(f"{onde}: não é um número com vírgula decimal")
 
 
 SP_ITEM = ("Código da Licitação", "Descrição do objeto contratado", "Produto (item)", "Quantidade do objeto contratado (item)",
@@ -223,12 +249,12 @@ VENCEDOR = "Classificado - Vencedor"
 def descrever_licitacoes(caminho: Path, pessoas: Pessoas) -> dict:
     """O arquivo mensal de licitações: tamanho, repetição de linhas e a que se refere o valor da proposta."""
     linhas = _csv_do_zip(caminho, ";")
-    colunas = next(linhas)
+    _, colunas = next(linhas)
     onde = {coluna: posicao for posicao, coluna in enumerate(colunas)}
     vazias, participantes, resultados = Counter(), Counter(), Counter()
     licitacoes, municipios, itens = set(), set(), set()
     total = vencedoras = comparaveis = perto_do_unitario = perto_do_total = 0
-    for linha in linhas:
+    for lugar, linha in linhas:
         total += 1
         vazias.update(coluna for coluna, posicao in onde.items() if not linha[posicao].strip())
         licitacoes.add(linha[onde["Código da Licitação"]])
@@ -241,8 +267,8 @@ def descrever_licitacoes(caminho: Path, pessoas: Pessoas) -> dict:
         if linha[onde["Resultado da Habilitação"]] != VENCEDOR:
             continue
         vencedoras += 1
-        proposta, unitario = _valor(linha[onde["Valor da Proposta"]]), _valor(linha[onde["Valor unitário orçamento estimativo item"]])
-        quantidade = _valor(linha[onde["Quantidade orçamento estimativo item"]])
+        proposta, unitario, quantidade = (_valor(linha[onde[coluna]], f"{lugar}, {coluna}") for coluna in (
+            "Valor da Proposta", "Valor unitário orçamento estimativo item", "Quantidade orçamento estimativo item"))
         if proposta and unitario and quantidade and quantidade >= 5:  # com menos, o unitário e o total se confundem
             comparaveis += 1
             perto_do_unitario += PERTO[0] <= proposta / unitario <= PERTO[1]
@@ -263,10 +289,10 @@ def descrever_licitacoes(caminho: Path, pessoas: Pessoas) -> dict:
 def descrever_ajustes(caminho: Path, pessoas: Pessoas) -> dict:
     """O arquivo de contratos: só o que diz se há preço por item."""
     linhas = _csv_do_zip(caminho, ";")
-    colunas = next(linhas)
+    _, colunas = next(linhas)
     onde = {coluna: posicao for posicao, coluna in enumerate(colunas)}
     total, contratos, formas = 0, set(), Counter()
-    for linha in linhas:
+    for _, linha in linhas:
         total += 1
         contratos.add(linha[onde["Código do Ajuste"]])
         documento = linha[onde["CNPJ da empresa contratada"]]
@@ -381,9 +407,17 @@ def descrever_tabelas(pacote: zipfile.ZipFile, pessoas: Pessoas) -> dict:
 
 
 def _tabela(pacote: zipfile.ZipFile, nome: str) -> Iterator[dict]:
-    """Uma tabela que o leitor não abre. Nela nenhum nome de coluna se repete."""
-    with pacote.open(nome) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
-        yield from csv.DictReader(texto, strict=True)
+    """Uma tabela que o leitor não abre, com os mesmos limites de tamanho. Nela nenhum nome de coluna se repete."""
+    licitacon.conferir_membro(pacote, nome)
+    try:
+        with pacote.open(nome) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
+            leitor = licitacon.com_teto(texto, nome)
+            _, colunas = next(leitor, (0, []))
+            for _, campos in leitor:
+                if campos:
+                    yield dict(zip(colunas, campos))
+    except (UnicodeDecodeError, csv.Error):
+        raise MedicaoParada(f"{nome}: não é um CSV em UTF-8") from None
 
 
 def medir_tce_rs(caminho: Path, catalogo: dict, pessoas: Pessoas) -> dict:

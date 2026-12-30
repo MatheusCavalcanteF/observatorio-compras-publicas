@@ -5,6 +5,7 @@ import io
 import json
 import re
 import socket
+import traceback
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -113,6 +114,70 @@ def test_ajustes(tmp_path):
     assert (dados["linhas"], dados["contratos"]) == (3, 2) and limpo(dados)
 
 
+@pytest.mark.parametrize("texto, valor", [
+    ("12,50", 12.5), ("1.234,56", 1234.56), ("1.234.567", 1234567.0), ("1234,5", 1234.5), ("12", 12.0), (" 0,00 ", 0.0), ("-5,00", -5.0), ("", None),
+    ("  ", None)])
+def test_valor_no_padrao_brasileiro(texto, valor):
+    assert m23._valor(texto) == valor
+
+
+@pytest.mark.parametrize("texto", [
+    "12.50", "1.23,4", "1234.567,00", "1,234.56", "12,", ",5", "nan", "inf", "-inf", "1e5", "1_000", "٣", "R$ 12,50", "9" * 400, CPF, "111.222.333" + "-44",
+    f"12,50 {NOMES_SECRETOS['pf']}"])
+def test_valor_fora_do_padrao_para_sem_mostrar_o_conteudo(texto):
+    with pytest.raises(m23.MedicaoParada) as erro:
+        m23._valor(texto, "sp.zip, linha 2, Valor da Proposta")
+    assert str(erro.value) == "sp.zip, linha 2, Valor da Proposta: não é um número com vírgula decimal"
+    assert texto not in "".join(traceback.format_exception(erro.value))
+
+
+def test_valor_invalido_diz_a_linha_e_a_coluna(tmp_path):
+    linha = ["Exemplo", "PREFEITURA", "1", "x", "ARROZ", "10,0", "1.000,00", "10,0", DISTRIBUIDORA, "x", m23.VENCEDOR, "900,00"]
+    trocada = [*linha[:-1], f"{CPF} {NOMES_SECRETOS['pf']}"]
+    with pytest.raises(m23.MedicaoParada, match="^sp.zip, linha 3, Valor da Proposta: ") as erro:
+        m23.descrever_licitacoes(zip_de_sp(tmp_path, COLUNAS_DE_SP, [linha, trocada]), m23.Pessoas())
+    assert limpo("".join(traceback.format_exception(erro.value)))
+
+
+def _com_senha(caminho: Path) -> Path:
+    """Liga, no cabeçalho de cada membro, o bit que diz que ele tem senha."""
+    corpo = bytearray(caminho.read_bytes())
+    for assinatura, posicao in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        inicio = -1
+        while (inicio := corpo.find(assinatura, inicio + 1)) >= 0:
+            corpo[inicio + posicao] |= 1
+    caminho.write_bytes(corpo)
+    return caminho
+
+
+def test_zip_de_sp_com_senha_grande_demais_ou_estragado(tmp_path, monkeypatch):
+    colunas = ["Código do Ajuste", "CNPJ da empresa contratada", "Nome da empresa contratada"]
+    ler = lambda caminho: m23.descrever_ajustes(caminho, m23.Pessoas())
+    with pytest.raises(m23.MedicaoParada, match="tem senha"):
+        ler(_com_senha(zip_de_sp(tmp_path, colunas, [])))
+    caminho = zip_de_sp(tmp_path, colunas, [["1", DISTRIBUIDORA, "x"]])
+    with monkeypatch.context() as troca:
+        troca.setattr(licitacon, "LIMITE_ABERTO", 10)
+        with pytest.raises(m23.MedicaoParada, match="grande demais"):
+            ler(caminho)
+    with zipfile.ZipFile(caminho, "a") as pacote:
+        pacote.writestr("outro.csv", "")
+    with pytest.raises(m23.MedicaoParada, match="um arquivo só"):
+        ler(caminho)
+    caminho.write_bytes(b"nada")
+    with pytest.raises(m23.MedicaoParada, match="zip íntegro"):
+        ler(caminho)
+
+
+@pytest.mark.parametrize("linha", ["x" * (licitacon.LIMITE_DA_LINHA + 1), '"\n";' * (licitacon.LIMITE_DA_LINHA // 2)], ids=["sem quebra", "entre aspas"])
+def test_linha_gigante_do_zip_de_sp(tmp_path, linha):
+    caminho = tmp_path / "sp.zip"
+    with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as pacote:
+        pacote.writestr("sp.csv", "Código do Ajuste;CNPJ da empresa contratada;Nome da empresa contratada\r\n" + linha)
+    with pytest.raises(m23.MedicaoParada, match="^sp.zip, linha 2: passa de"):
+        m23.descrever_ajustes(caminho, m23.Pessoas())
+
+
 # ---------- TCE-RS ----------
 
 def preco(numero, valor, descricao="ARROZ BRANCO", unidade="KG", data="2026-03-10") -> licitacon.PrecoHomologado:
@@ -183,6 +248,31 @@ def test_medicao_do_rs_nao_identifica_ninguem(tmp_path, monkeypatch):
     assert dados["classe_inferida"]["parcela"] == 1.0 and limpo(dados)
     pessoas.conferir(json.dumps(dados, ensure_ascii=False))
     assert {CPF, DISTRIBUIDORA} <= pessoas.documentos
+
+
+@pytest.mark.parametrize("nome", ["pessoas.csv", "evento_lic.csv"])
+def test_tabela_extra_do_rs_tem_os_mesmos_limites(tmp_path, monkeypatch, nome):
+    def ler(corpo: bytes | None) -> list[dict]:
+        with licitacon.abrir(zipar(tmp_path, [item()], **{"evento_lic": b"A,B\n", nome.removesuffix(".csv"): corpo})) as pacote:
+            return list(m23._tabela(pacote, nome))
+
+    assert ler(b"\xef\xbb\xbfA,B\n1,2\n\n3,4\n") == [{"A": "1", "B": "2"}, {"A": "3", "B": "4"}]
+    for linha in (b"x" * (licitacon.LIMITE_DA_LINHA + 1), b'"\n",' * (licitacon.LIMITE_DA_LINHA // 2)):
+        with pytest.raises(licitacon.LicitaconInvalido, match=f"^{nome}, linha 2: passa de"):
+            ler(b"A,B\n" + linha)
+    with pytest.raises(m23.MedicaoParada, match=f"^{nome}: não é um CSV"):
+        ler(b"A,B\n\xff\xfe")
+    with pytest.raises(licitacon.LicitaconInvalido, match=f"não tem {nome}"):
+        ler(None)
+    # As tabelas do leitor passam do limite baixo antes; aqui só interessa a que ele não abre.
+    with licitacon.abrir(zipar(tmp_path, [item()], **{nome.removesuffix(".csv"): b"A,B\n1,2\n"})) as pacote:
+        monkeypatch.setattr(licitacon, "LIMITE_ABERTO", 3)
+        with pytest.raises(licitacon.LicitaconInvalido, match=f"^{nome}: tem senha ou é grande demais"):
+            list(m23._tabela(pacote, nome))
+        monkeypatch.undo()
+        pacote.getinfo(nome).flag_bits |= 1
+        with pytest.raises(licitacon.LicitaconInvalido, match=f"^{nome}: tem senha ou é grande demais"):
+            list(m23._tabela(pacote, nome))
 
 
 # ---------- TCU ----------

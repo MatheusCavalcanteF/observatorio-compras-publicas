@@ -3,6 +3,7 @@ import csv
 import io
 import socket
 import traceback
+import tracemalloc
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -120,6 +121,19 @@ def test_motivo_de_ficar_de_fora(tmp_path, campos, da_licitacao, motivo):
     assert precos == [] and contagem == {l.ITENS: 1, motivo: 1}
 
 
+@pytest.mark.parametrize("numero", ["111222333-44", "111 222 333 44", "111.222.333/44", "111.222.333 - 44", "111.222.333–44", "111.222.333.44",
+                                    "111.222.333" + "-44", "11122233344"])
+def test_cpf_com_qualquer_separador_na_descricao_tira_o_item(tmp_path, numero):
+    precos, contagem = ler(zipar(tmp_path, [item(DS_ITEM=f"Entrega a {numero}, em casa")]))
+    assert precos == [] and contagem == {l.ITENS: 1, l.CPF_NO_TEXTO: 1}
+
+
+@pytest.mark.parametrize("texto", ["LOTE DE R$ 123.456.789,09", "MOTOR 220/380/440 60 HZ", "PNEU 175/70 R13", "CNPJ 33.444.555/0001-81"])
+def test_numero_que_nao_e_cpf_na_descricao_nao_tira_o_item(tmp_path, texto):
+    (preco,), _ = ler(zipar(tmp_path, [item(DS_ITEM=texto)]))
+    assert preco.descricao == texto
+
+
 @pytest.mark.parametrize("modalidade", sorted(l.SEM_HOMOLOGACAO))
 def test_modalidade_sem_valor_homologado(tmp_path, modalidade):
     _, contagem = ler(zipar(tmp_path, [item(CD_TIPO_MODALIDADE=modalidade)], [licitacao(CD_TIPO_MODALIDADE=modalidade)]))
@@ -169,6 +183,20 @@ def test_vale_o_primeiro_motivo_e_a_conta_fecha(tmp_path):
 def test_folga_do_total(tmp_path, preco, quantidade, total, fecha):
     precos, _ = ler(zipar(tmp_path, [item(VL_UNITARIO_HOMOLOGADO=preco, QT_ITENS=quantidade, VL_TOTAL_HOMOLOGADO=total)]))
     assert len(precos) == fecha
+
+
+@pytest.mark.parametrize("campo", ["VL_UNITARIO_HOMOLOGADO", "QT_ITENS", "VL_TOTAL_HOMOLOGADO"])
+def test_numero_que_vira_infinito_para_a_leitura(tmp_path, campo):
+    with pytest.raises(l.LicitaconInvalido, match=f"^item.csv, linha 2: {campo} é grande demais$"):
+        ler(zipar(tmp_path, [item(**{campo: "9" * 400})]))
+
+
+def test_conta_que_nao_e_finita_nao_fecha(tmp_path):
+    infinito = float("inf")
+    assert l._fecha(5.25, 10.0, 52.5)
+    assert not any(l._fecha(*valores) for valores in ((5.25, 10.0, infinito), (infinito, 1.0, infinito), (1e200, 1e200, 1e300), (1.0, 1.0, float("nan"))))
+    _, contagem = ler(zipar(tmp_path, [item(VL_UNITARIO_HOMOLOGADO="9" * 200, QT_ITENS="9" * 200, VL_TOTAL_HOMOLOGADO="9" * 300)]))
+    assert contagem == {l.ITENS: 1, l.NAO_FECHA: 1}
 
 
 # ---------- contrato ----------
@@ -235,6 +263,41 @@ def test_zip_ruim(tmp_path, monkeypatch):
     monkeypatch.setattr(l, "LIMITE_ABERTO", 10)
     with pytest.raises(l.LicitaconInvalido, match="grande demais"):
         ler(certo)
+
+
+def _corpo_do_item(linha: bytes) -> bytes:
+    return ",".join(l.COLUNAS[l.ITEM]).encode() + b"\r\n" + linha
+
+
+def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(tmp_path):
+    gigante = 30_000_000
+    caminho = zipar(tmp_path, item=_corpo_do_item(b"x" * gigante))
+    assert caminho.stat().st_size < 100_000
+    tracemalloc.start()
+    try:
+        with pytest.raises(l.LicitaconInvalido, match=f"^item.csv, linha 2: passa de {l.LIMITE_DA_LINHA} caracteres$"):
+            ler(caminho)
+        assert tracemalloc.get_traced_memory()[1] < gigante // 3
+    finally:
+        tracemalloc.stop()
+
+
+def test_teto_conta_as_quebras_entre_aspas(tmp_path):
+    """Cada campo é pequeno e cada quebra está entre aspas: para o CSV, tudo é uma linha só."""
+    corpo = _corpo_do_item(b'"\n",' * (l.LIMITE_DA_LINHA // 2))
+    with pytest.raises(l.LicitaconInvalido, match="^item.csv, linha 2: passa de"):
+        ler(zipar(tmp_path, item=corpo))
+
+
+def test_teto_e_por_linha_e_nao_pela_tabela(tmp_path, monkeypatch):
+    itens = [item(numero, DS_ITEM="ARROZ\nBRANCO") for numero in range(1, 6)]
+    caminho = zipar(tmp_path, itens)
+    maior = max(len(_csv([linha]).decode("utf-8-sig")) for linha in (*l.COLUNAS.values(), licitacao(), lote(), *itens))
+    monkeypatch.setattr(l, "LIMITE_DA_LINHA", maior)
+    assert len(ler(caminho)[0]) == 5
+    monkeypatch.setattr(l, "LIMITE_DA_LINHA", maior - 1)
+    with pytest.raises(l.LicitaconInvalido, match="passa de"):
+        ler(caminho)
 
 
 def test_o_zip_nao_pode_estar_em_pasta_versionada():

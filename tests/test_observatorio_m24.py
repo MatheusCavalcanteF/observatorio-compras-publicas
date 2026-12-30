@@ -3,6 +3,7 @@ import json
 import math
 import re
 import socket
+import traceback
 import zipfile
 from collections import Counter
 from datetime import date
@@ -137,6 +138,22 @@ def test_a_trava_conhece_todos_os_documentos_e_nomes_do_arquivo(tmp_path, vazame
     assert limpo(str(erro.value))
 
 
+@pytest.mark.parametrize("campo", ["co_catmat", "co_pdm", "vl_preco_unitario", "qt_medicamento", "dt_compra", "dt_insercao"])
+@pytest.mark.parametrize("valor", ["111.222.333" + "-44", f"{CPF} {NOMES_SECRETOS['pf']}"])
+def test_campo_invalido_em_compra_judicial_para_sem_mostrar_o_conteudo(tmp_path, campo, valor):
+    caminho = zipar(tmp_path, [registro(1), registro(2, tp_compra="JUDICIAL", **{campo: valor})])
+    with pytest.raises(bps.BpsInvalido, match=f"^2026.csv, linha 3: {campo} não é ") as erro:
+        m24.ler_brutos({2026: caminho}, Pessoas())
+    rastro = "".join(traceback.format_exception(erro.value))
+    assert valor not in rastro and limpo(rastro)
+
+
+def test_cpf_sem_pontuacao_nao_passa_por_codigo_de_material(tmp_path):
+    with pytest.raises(bps.BpsInvalido, match="co_catmat não é um código de material") as erro:
+        m24.ler_brutos({2026: zipar(tmp_path, [registro(tp_compra="JUDICIAL", co_catmat=CPF)])}, Pessoas())
+    assert limpo(str(erro.value))
+
+
 # ---------- planilhas ----------
 
 TITULOS = ["CNPJ Instituição", "Código BR", "CNPJ\xa0Fornecedor", "Compra", "Qtd Itens Comprados", " Preço Unitário"]
@@ -167,6 +184,17 @@ def test_planilha_repete_linhas_que_o_csv_nao_tem(tmp_path):
         "distintas_nas_duas": 1, "parcela_das_distintas_da_planilha_no_csv": 0.5, "distintas_so_no_csv": 1}}
     with pytest.raises(MedicaoParada, match="colunas esperadas"):
         list(m24.ler_planilha(_planilha(tmp_path, [["ATENÇÃO"]])))
+
+
+@pytest.mark.parametrize("coluna, campo", [(1, "Código BR"), (3, "Compra"), (4, "Qtd Itens Comprados"), (5, "Preço Unitário")])
+@pytest.mark.parametrize("valor", ["111.222.333" + "-44", f"{CPF} {NOMES_SECRETOS['pf']}"])
+def test_numero_invalido_na_planilha_para_sem_mostrar_o_conteudo(tmp_path, coluna, campo, valor):
+    linha = [INDUSTRIA, "BR0268856", DISTRIBUIDORA, "46000", "7500", "0.06"]
+    linha[coluna] = valor
+    with pytest.raises(MedicaoParada, match=f"^planilha.xlsx, linha 2: {campo} não é") as erro:
+        list(m24.ler_planilha(_planilha(tmp_path, [TITULOS, linha])))
+    rastro = "".join(traceback.format_exception(erro.value))
+    assert valor not in rastro and limpo(rastro)
 
 
 # ---------- catálogo, CMED e Compras.gov.br ----------
