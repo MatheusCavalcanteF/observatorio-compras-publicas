@@ -14,6 +14,9 @@ Ele traz nome e documento de cada sócio, e o projeto não guarda nenhum dos doi
   nem no cache;
 - de cada linha só saem o CNPJ básico, o tipo do sócio e a qualificação, e só para os CNPJs de
   interesse (os dos fornecedores). As outras colunas são descartadas na mesma volta do laço;
+- a mesma pessoa em mais de uma linha da mesma empresa conta uma vez. Para isso, o nome e o
+  documento viram um resumo de 8 bytes com chave sorteada (`SociosVistos`), que só existe na
+  memória e só enquanto os arquivos são lidos;
 - só conta a linha cuja qualificação é de sócio ou titular. Administrador, diretor, procurador e
   as demais qualificações da tabela são descartados. Qualificação fora da tabela deixa o CNPJ
   indeterminado, e ele é mascarado;
@@ -37,6 +40,7 @@ import csv
 import hashlib
 import io
 import re
+import secrets
 import struct
 import zlib
 from collections import Counter
@@ -46,6 +50,7 @@ from dataclasses import dataclass, field
 from investigacao.coleta import ErroDeColeta
 from investigacao.comum import PASTA_DADOS
 from investigacao.documento import cnpj_valido, normalizar_documento
+from investigacao.texto import sem_acentos
 
 # Destino dos arquivos baixados (Empresas, Simples e Naturezas), fora do Git pelo .gitignore.
 # Os arquivos de sócios nunca vão para lá: são lidos direto da resposta.
@@ -55,6 +60,8 @@ PASTA_DESTINO = PASTA_DADOS / "cnpj"
 # 3 estrangeiro), nome, documento, qualificação, data de entrada, país, documento, nome e
 # qualificação do representante legal, faixa etária.
 COLUNAS_SOCIOS = 11
+COLUNA_NOME_DO_SOCIO = 2
+COLUNA_DOCUMENTO_DO_SOCIO = 3
 COLUNA_QUALIFICACAO = 4
 TIPOS_DE_SOCIO = frozenset({"1", "2", "3"})
 TIPO_MISTO = "misto"
@@ -63,6 +70,8 @@ SEM_SOCIO = "nenhum"
 # CNPJ com uma linha de qualificação fora da tabela. Não é um tipo de sócio, e o CNPJ é mascarado.
 TIPO_INDETERMINADO = "indeterminado"
 LIMITE_DESCOMPACTADO = 16 * 1024 ** 3
+# Teto de uma linha do CSV, contadas as quebras entre aspas. Uma linha normal tem centenas de bytes.
+LIMITE_DA_LINHA = 1_000_000
 TAMANHO_DO_BLOCO = 1024 * 1024
 _CNPJ_BASICO = re.compile(r"[0-9A-Z]{8}")
 _QUALIFICACAO = re.compile(r"[0-9]{1,2}")
@@ -225,14 +234,27 @@ def _linhas(blocos: Iterable[bytes], rotulo: str, colunas: int, limite: int,
     """Linhas não vazias do CSV dentro do zip, com o número de cada uma.
 
     `rotulo` completa as mensagens ("do arquivo de sócios", "de Empresas3.zip"). Linha com outro
-    número de colunas ou CSV ilegível vira ArquivoInvalido com o número da linha, nunca com o texto.
+    número de colunas, CSV ilegível ou linha acima de LIMITE_DA_LINHA vira ArquivoInvalido com o
+    número da linha, nunca com o texto. O teto vale durante a leitura: a linha não chega inteira à memória.
     """
     conteudo = membro_unico(blocos, limite)
     medido = _medir_bytes(conteudo, perfil) if perfil is not None else conteudo
     texto = io.TextIOWrapper(io.BufferedReader(_Fluxo(medido)), encoding="latin-1", newline="")
-    numero = 0
+    numero = lido = 0  # `lido` é o tamanho da linha do CSV em leitura; em latin-1, um caractere é um byte
+
+    def com_teto() -> Iterator[str]:
+        nonlocal lido
+        teto = LIMITE_DA_LINHA
+        while pedaco := texto.readline(teto + 1):
+            lido += len(pedaco)
+            if lido > teto:
+                pedaco = None
+                raise ArquivoInvalido(f"Linha {numero + 1} {rotulo} passa de {teto} bytes")
+            yield pedaco
+
     try:
-        for numero, celulas in enumerate(csv.reader(texto, delimiter=";", quotechar='"'), 1):
+        for numero, celulas in enumerate(csv.reader(com_teto(), delimiter=";", quotechar='"'), 1):
+            lido = 0
             quantidade = len(celulas)
             if quantidade == 0:
                 continue
@@ -579,8 +601,49 @@ def _contagem_da_linha(tipo: str, qualificacao: str) -> tuple[int, str]:
     return 0, TIPO_INDETERMINADO
 
 
+_SEPARADORES = re.compile(r"[\W_]+")
+
+
+def _comparavel(valor: str) -> str:
+    """Só letras e algarismos, sem acento e em maiúsculas: a fonte varia caixa, espaço e pontuação."""
+    return _SEPARADORES.sub("", sem_acentos(valor).upper())
+
+
+class SociosVistos:
+    """Sócios já contados de cada empresa, para a mesma pessoa não contar duas vezes.
+
+    Guarda só um resumo de 8 bytes por sócio, com uma chave sorteada que some junto com o objeto:
+    sem ela, o resumo não serve para procurar nome nem documento. Nada disso é gravado nem impresso. São a mesma pessoa as linhas da mesma empresa com o mesmo tipo, nome e documento, sem
+    contar acento, caixa, espaço e pontuação. Linhas sem nome e sem documento contam uma vez só por
+    empresa e tipo: não provam que há dois sócios, e contagem menor mascara mais.
+    """
+
+    def __init__(self):
+        self._chave = secrets.token_bytes(16)
+        self._resumos: set[bytes] = set()
+
+    def copia(self) -> SociosVistos:
+        """Outro conjunto com a mesma chave. Uma leitura que pode recomeçar do zero marca a cópia, e
+        quem chama só fica com ela quando o arquivo termina."""
+        nova = SociosVistos()
+        nova._chave, nova._resumos = self._chave, set(self._resumos)
+        return nova
+
+    def resumo(self, cnpj: str, tipo: str, nome: str, documento: str) -> bytes:
+        texto = "\0".join((cnpj, tipo, _comparavel(nome), _comparavel(documento)))
+        return hashlib.blake2b(texto.encode("utf-8"), digest_size=8, key=self._chave).digest()
+
+    def marcar(self, resumo: bytes) -> bool:
+        """Marca o sócio como contado; devolve True se ele já tinha aparecido."""
+        if resumo in self._resumos:
+            return True
+        self._resumos.add(resumo)
+        return False
+
+
 def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
-                  limite: int = LIMITE_DESCOMPACTADO, perfil: Perfil | None = None) -> dict[str, tuple[int, str]]:
+                  limite: int = LIMITE_DESCOMPACTADO, perfil: Perfil | None = None,
+                  vistos: SociosVistos | None = None) -> dict[str, tuple[int, str]]:
     """Número de sócios e tipo do sócio, por CNPJ básico de interesse.
 
     `blocos` é o zip de um arquivo de sócios, em blocos de bytes na ordem em que chegam.
@@ -591,14 +654,21 @@ def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
     resultado. A contagem só é devolvida se o arquivo inteiro for lido, o CRC conferir e houver
     pelo menos uma linha. `perfil` recebe a forma do arquivo inteiro: tipos, qualificações fora da
     tabela e CNPJs básicos com letra, em contagens.
+
+    A mesma pessoa em mais de uma linha da empresa conta um sócio, ainda que com outra qualificação.
+    `vistos` leva essa conta de um arquivo para o outro: o sócio já contado num arquivo anterior não
+    entra de novo, e a soma de `juntar_contagens` continua certa. Sem ele, vale só este arquivo.
     """
     _conferir_interesse(interesse)
+    vistos = SociosVistos() if vistos is None else vistos
     contagem: dict[str, tuple[int, str]] = {}
     rotulo = "do arquivo de sócios"
     linhas = 0
     with contextlib.closing(_linhas(blocos, rotulo, COLUNAS_SOCIOS, limite, perfil)) as leitor:
         for numero, celulas in leitor:
             cnpj, tipo, qualificacao = celulas[0], celulas[1], celulas[COLUNA_QUALIFICACAO]
+            resumo = (vistos.resumo(cnpj, tipo, celulas[COLUNA_NOME_DO_SOCIO], celulas[COLUNA_DOCUMENTO_DO_SOCIO])
+                      if cnpj in interesse else None)
             celulas = None  # nome e documento do sócio não passam desta linha
             _conferir_cnpj(cnpj, numero, rotulo, COLUNAS_SOCIOS, perfil)
             if tipo not in TIPOS_DE_SOCIO:
@@ -614,14 +684,19 @@ def contar_socios(blocos: Iterable[bytes], interesse: set[str] | frozenset[str],
                 perfil.contar("qualificacao", codigo if codigo in QUALIFICACOES_CONHECIDAS else "fora da tabela")
                 if codigo not in QUALIFICACOES_CONHECIDAS:
                     perfil.contar("qualificacao_fora_da_tabela", codigo)
-            if cnpj in interesse:
-                contagem[cnpj] = _somar(contagem.get(cnpj, (0, SEM_SOCIO)), _contagem_da_linha(tipo, qualificacao))
+            if resumo is not None:
+                da_linha = _contagem_da_linha(tipo, qualificacao)
+                if da_linha[0] and vistos.marcar(resumo):
+                    da_linha = (0, SEM_SOCIO)
+                contagem[cnpj] = _somar(contagem.get(cnpj, (0, SEM_SOCIO)), da_linha)
     if not linhas:
         raise ArquivoInvalido("Arquivo de sócios sem nenhuma linha")
     return contagem
 
 
 def juntar_contagens(total: dict[str, tuple[int, str]], parte: dict[str, tuple[int, str]]) -> None:
-    """Soma em `total` a contagem de mais um arquivo de sócios (a Receita reparte em dez)."""
+    """Soma em `total` a contagem de mais um arquivo de sócios (a Receita reparte em dez).
+
+    Para a mesma pessoa em dois arquivos contar uma vez, as contagens vêm de `contar_socios` com o mesmo `vistos`."""
     for cnpj, contagem in parte.items():
         total[cnpj] = _somar(total[cnpj], contagem) if cnpj in total else contagem

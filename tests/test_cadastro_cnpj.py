@@ -5,6 +5,7 @@ Os nomes e documentos abaixo são inventados; o teste confere que nenhum deles s
 import io
 import json
 import struct
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -218,6 +219,145 @@ def test_quadro_sem_administrador_decide_o_mascaramento(cnpj, classe):
     contagem = cad.contar_socios([zip_com(("s.csv", QUADROS))], {cnpj})
     cadastro = p.Cadastro(natureza="2062", socios=contagem[cnpj])
     assert p.classificar_fornecedor("11222333000181", "MERCADO EXEMPLO LTDA", cadastro=cadastro) == classe
+
+
+# --- A mesma pessoa em mais de uma linha é um sócio só ---
+
+def _contar(*linhas, vistos=None, cnpj="11222333"):
+    dados = zip_com(("s.csv", "".join(linhas).encode("latin-1")))
+    return cad.contar_socios([dados], {cnpj}, vistos=vistos)[cnpj]
+
+
+@pytest.mark.parametrize("segunda", [
+    linha("11222333", "2"),
+    linha("11222333", "2", qualificacao="22"),
+    linha("11222333", "2", nome="  Fulana  de Exemplo ", documento="***.111.222-**", qualificacao="22"),
+    linha("11222333", "2", nome="FULÂNA DE EXEMPLO."),
+], ids=["linha-identica", "outra-qualificacao", "espaco-caixa-e-pontuacao", "acento"])
+def test_mesma_pessoa_em_duas_linhas_conta_um_socio(segunda):
+    assert _contar(linha("11222333", "2"), segunda) == (1, "2")
+
+
+@pytest.mark.parametrize("nome,documento", [
+    ("BELTRANO DE EXEMPLO", "***333444**"),
+    ("BELTRANO DE EXEMPLO", "***111222**"),   # os seis algarismos à mostra coincidem, o nome não
+    ("FULANA DE EXEMPLO", "***333444**"),     # homônimas
+    ("BELTRANO DE EXEMPLO", ""),
+])
+def test_duas_pessoas_do_mesmo_tipo_contam_dois_socios(nome, documento):
+    assert _contar(linha("11222333", "2"), linha("11222333", "2", nome, documento)) == (2, "2")
+
+
+def test_socio_sem_documento_se_distingue_pelo_nome():
+    estrangeiras = [linha("11222333", "3", nome, "") for nome in NOMES[:2]]
+    assert _contar(*estrangeiras, *estrangeiras) == (2, "3")
+
+
+def test_linhas_sem_nome_nem_documento_nao_provam_dois_socios():
+    vazia = linha("11222333", "2", "", "")
+    assert _contar(vazia) == _contar(vazia, vazia) == (1, "2")
+
+
+def test_repeticao_com_tipos_diferentes_continua_misto():
+    empresa = linha("11222333", "1", "EMPRESA EXEMPLO LTDA", "11222333000181")
+    assert _contar(empresa, linha("11222333", "2"), empresa, linha("11222333", "2")) == (2, "misto")
+
+
+def test_linha_de_administrador_nao_apaga_a_de_socio_da_mesma_pessoa():
+    administradora, socia = linha("11222333", "2", qualificacao=ADMINISTRADOR), linha("11222333", "2")
+    assert _contar(administradora, socia) == _contar(socia, administradora) == (1, "2")
+
+
+def test_a_mesma_pessoa_em_duas_empresas_conta_nas_duas():
+    dados = zip_com(("s.csv", (linha("11222333", "2") + linha("44555666", "2")).encode("latin-1")))
+    assert cad.contar_socios([dados], INTERESSE) == {"11222333": (1, "2"), "44555666": (1, "2")}
+
+
+def test_mesma_pessoa_em_dois_arquivos_de_socios_conta_uma_vez():
+    vistos, total = cad.SociosVistos(), {}
+    for unica in (linha("11222333", "2"), linha("11222333", "2", documento="***.111.222-**", qualificacao="22")):
+        cad.juntar_contagens(total, {"11222333": _contar(unica, vistos=vistos)})
+    assert total == {"11222333": (1, "2")}
+    cad.juntar_contagens(total, {"11222333": _contar(linha("11222333", "2", "BELTRANO DE EXEMPLO"), vistos=vistos)})
+    assert total == {"11222333": (2, "2")}
+
+
+def test_copia_dos_vistos_nao_muda_o_original():
+    vistos = cad.SociosVistos()
+    assert _contar(linha("11222333", "2"), vistos=vistos.copia()) == (1, "2")
+    assert _contar(linha("11222333", "2"), vistos=vistos) == (1, "2")
+    assert _contar(linha("11222333", "2"), vistos=vistos.copia()) == (0, cad.SEM_SOCIO)
+
+
+def test_vistos_guardam_so_resumos_curtos_que_mudam_a_cada_leitura():
+    guardados = []
+    for _ in range(2):
+        vistos = cad.SociosVistos()
+        _contar(linha("11222333", "2"), vistos=vistos)
+        guardados.append(vistos._resumos)
+    assert all(len(resumos) == 1 and all(isinstance(r, bytes) and len(r) == 8 for r in resumos) for resumos in guardados)
+    assert guardados[0].isdisjoint(guardados[1])
+
+
+@pytest.mark.parametrize("repetida", [linha("11222333", "2"), linha("11222333", "2", qualificacao="22")])
+def test_limitada_com_o_unico_socio_repetido_sai_sem_nome(repetida):
+    cadastro = p.Cadastro(natureza="2062", socios=_contar(linha("11222333", "2"), repetida))
+    assert p.fornecedor_publico("11222333000181", "MERCADO EXEMPLO LTDA", cadastro=cadastro) == {
+        "classe": "CNPJ de uma pessoa", "documento": None, "nome": None}
+
+
+# --- Teto por linha ---
+
+GIGANTE = 40 * 1024 * 1024
+LEITORES = {
+    "Socios": lambda dados: cad.contar_socios([dados], INTERESSE),
+    "Empresas": lambda dados: cad.ler_empresas([dados], INTERESSE),
+    "Simples": lambda dados: cad.ler_simples([dados], INTERESSE),
+    "razoes": lambda dados: cad.razoes_sociais([dados], INTERESSE),
+    "repetidos": lambda dados: cad.linhas_dos_cnpjs([dados], INTERESSE, "Empresas", cad.COLUNAS_EMPRESAS),
+}
+
+
+def _pico_ao_recusar(dados: bytes, ler) -> tuple[str, int]:
+    tracemalloc.start()
+    try:
+        with pytest.raises(cad.ArquivoInvalido) as erro:
+            ler(dados)
+        return str(erro.value), tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("leitor", LEITORES)
+def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(leitor):
+    dados = zip_com(("s.csv", b"x" * GIGANTE))
+    assert len(dados) < 100_000
+    mensagem, pico = _pico_ao_recusar(dados, LEITORES[leitor])
+    assert "Linha 1 " in mensagem and f"passa de {cad.LIMITE_DA_LINHA} bytes" in mensagem and "xx" not in mensagem
+    assert pico < GIGANTE // 4
+
+
+def test_teto_vale_para_a_linha_do_csv_com_quebras_entre_aspas():
+    """Cada campo é pequeno e cada quebra está entre aspas: para o CSV, tudo é uma linha só."""
+    dados = zip_com(("s.csv", linha("11222333", "2").encode() + b'"\n";' * (2 * cad.LIMITE_DA_LINHA // 4)))
+    mensagem, _ = _pico_ao_recusar(dados, LEITORES["Socios"])
+    assert "Linha 2 " in mensagem and "passa de" in mensagem
+
+
+def test_teto_e_por_linha_e_nao_pelo_arquivo(monkeypatch):
+    maior = max(len(pedaco) for pedaco in CSV.splitlines(keepends=True))
+    monkeypatch.setattr(cad, "LIMITE_DA_LINHA", maior)
+    assert len(CSV) > maior and cad.contar_socios([zip_com(("s.csv", CSV))], INTERESSE) == ESPERADO
+    monkeypatch.setattr(cad, "LIMITE_DA_LINHA", maior - 1)
+    with pytest.raises(cad.ArquivoInvalido, match="passa de"):
+        cad.contar_socios([zip_com(("s.csv", CSV))], INTERESSE)
+
+
+def test_campo_com_aspas_quebra_e_separador_continua_lido():
+    razao = 'EXEMPLO ""MODELO""; COMERCIO\r\nDE TESTE ' + "Á" * 100_000
+    empresas = f'"11222333";"{razao}";"2054";"10";"1,00";"05";""\r\n"44555666";"OUTRA";"2054";"10";"1,00";"05";""\r\n'
+    lidos = cad.razoes_sociais(em_blocos(zip_com(("e.csv", empresas.encode("latin-1"))), 4096), {"11222333", "44555666"})
+    assert lidos == {"11222333": razao.replace('""', '"'), "44555666": "OUTRA"}
 
 
 def test_listas_de_qualificacao_batem_com_a_tabela_da_receita():

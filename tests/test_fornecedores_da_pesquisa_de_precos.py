@@ -404,6 +404,30 @@ def test_conferir_sem_identificadores_para_no_vazamento(vazamento):
     assert vazamento not in str(erro.value)
 
 
+@pytest.mark.parametrize("ensure_ascii", [False, True])
+@pytest.mark.parametrize("nome", ['EMPRESA "EXEMPLO" LTDA', "EMPRESA \\ EXEMPLO LTDA", "COMÉRCIO DE AÇÚCAR FICTÍCIO",
+                                  "EMPRESA\tEXEMPLO LTDA"], ids=["aspas", "barra-invertida", "acento", "tabulacao"])
+@pytest.mark.parametrize("montar", [
+    lambda texto: {"x": [{"y": texto}]}, lambda texto: {"x": {texto: 1}}, lambda texto: [f"antes {texto.lower()} depois"],
+], ids=["valor", "chave", "no-meio-em-minuscula"])
+def test_conferir_acha_o_nome_que_o_json_escreve_com_escape(nome, montar, ensure_ascii):
+    fornecedores = m16.agrupar_fornecedores({1: _registro(1, A, nome)})
+    with pytest.raises(m16.MedicaoInterrompida, match="nada foi gravado") as erro:
+        m16.conferir_sem_identificadores(json.dumps(montar(nome), ensure_ascii=ensure_ascii), fornecedores)
+    assert "EXEMPLO" not in str(erro.value) and "FICT" not in str(erro.value)
+
+
+def test_conferir_acha_o_documento_gravado_como_numero():
+    fornecedores = m16.agrupar_fornecedores({1: _registro(1, A, "EMPRESA EXEMPLO LTDA")})
+    with pytest.raises(m16.MedicaoInterrompida, match="nada foi gravado"):
+        m16.conferir_sem_identificadores(json.dumps({"x": int(A)}), fornecedores)
+
+
+def test_conferir_nao_junta_pedacos_de_valores_vizinhos():
+    fornecedores = m16.agrupar_fornecedores({1: _registro(1, A, 'EMPRESA "EXEMPLO" LTDA')})
+    m16.conferir_sem_identificadores(json.dumps({"x": ['EMPRESA "', 'EXEMPLO" LTDA'], "y": [None, True, 1.5]}), fornecedores)
+
+
 def test_formas_escritas_do_cnpj_e_do_cpf():
     raiz = f"{D[:2]}.{D[2:5]}.{D[5:8]}"
     assert m16.formas_escritas(D, m16.CNPJ_NUMERICO) == {D, D[:8], raiz, f"{raiz}/{D[8:12]}-{D[12:]}"}

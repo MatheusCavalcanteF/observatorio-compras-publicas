@@ -72,8 +72,9 @@ def empresa(basico: str, natureza: str, razao_social: str) -> tuple:
     return (basico, razao_social, natureza, "49", "1000,00", "01", "")
 
 
-def socio(basico: str, tipo: str = "2", qualificacao: str = "49") -> tuple:
-    return (basico, tipo, NOME_DE_SOCIO, CPF_DE_SOCIO, qualificacao, "20200101", "", CPF_DE_SOCIO, NOME_DE_SOCIO, "05", "4")
+def socio(basico: str, tipo: str = "2", qualificacao: str = "49", numero: int = 0) -> tuple:
+    """`numero` separa as pessoas: linhas com o mesmo número são da mesma."""
+    return (basico, tipo, f"{NOME_DE_SOCIO} {'I' * numero}".strip(), CPF_DE_SOCIO, qualificacao, "20200101", "", CPF_DE_SOCIO, NOME_DE_SOCIO, "05", "4")
 
 
 RAZOES = {**ficticio.RAZOES_SOCIAIS, "77888999": "FABRICA EXEMPLO S.A.",
@@ -88,7 +89,7 @@ def arquivos_da_receita() -> dict[str, bytes]:
         arquivos[f"Empresas{i}.zip"] = zipado([empresa(f"0{i}000000", "2054", "EMPRESA DE EXEMPLO S.A.")] + [
             empresa(basico, ficticio.NATUREZA[basico], RAZOES[basico]) for basico in de_exemplo])
         arquivos[f"Socios{i}.zip"] = zipado([socio(f"0{i}000000", qualificacao="10")] + [
-            socio(basico) for basico in de_exemplo for _ in range(ficticio.SOCIOS.get(basico, [0])[0])]
+            socio(basico, numero=n) for basico in de_exemplo for n in range(ficticio.SOCIOS.get(basico, [0])[0])]
             # administrador não é sócio: a limitada de um sócio continua de um sócio só
             + [socio(basico, qualificacao="05") for basico in de_exemplo if ficticio.NATUREZA[basico] != "2135"])
     arquivos["Simples.zip"] = zipado([("01000000", "N", "00000000", "00000000", "N", "00000000", "00000000")] + [
@@ -409,6 +410,34 @@ def test_atualizar_socios_conta_e_completa_o_indice(pasta, receita):
                                         if nome != "Naturezas.zip"}
     assert (resumo["cnpjs_basicos"], resumo["em_empresas"], resumo["no_simples"], resumo["com_quadro_de_socios"]) == (7, 6, 2, 5)
     assert cnpj.cruzar(pasta, basicos())["socios_que_faltavam"] == 0
+
+
+class ReceitaSemContinuacao(Receita):
+    """A primeira conexão de cada arquivo de sócios cai no fim do zip, e a continuação volta com o arquivo inteiro."""
+
+    def em_fluxo(self, url, cabecalhos, tempo_limite):
+        nome = url.removeprefix(self.pasta)
+        cai = nome.startswith("Socios") and "Range" not in cabecalhos
+        status, resposta, _, fechar = super().em_fluxo(url, {}, tempo_limite)
+
+        def corpo():
+            yield self.arquivos[nome][:-10] if cai else self.arquivos[nome]
+            if cai:
+                raise ConnectionResetError("caiu")
+        return status, resposta, corpo(), fechar
+
+
+@pytest.mark.parametrize("tipo_de_receita", [Receita, ReceitaSemContinuacao], ids=["de-uma-vez", "com-recomeco"])
+def test_socio_repetido_em_outro_arquivo_deixa_a_limitada_sem_nome(tmp_path, tipo_de_receita):
+    receita, destino = tipo_de_receita(), tmp_path / "cadastro" / MES
+    receita.arquivos["Socios5.zip"] = zipado([socio("11222333", qualificacao="22"), socio("33444555", qualificacao="22")])
+    cnpj.baixar(MES, destino, receita.cliente(destino))
+    cnpj.atualizar_socios(destino, basicos(), receita.cliente(destino))
+    quadros = indice(destino)["socios"]
+    assert quadros == SOCIOS_ESPERADOS and quadros["11222333"] == [1, "2"]
+    publico = p.fornecedor_publico(ficticio.cnpj("112223330001"), "MERCADO EXEMPLO LTDA",
+                                   cadastro=p.Cadastro(natureza="2062", socios=tuple(quadros["11222333"])))
+    assert publico == {"classe": "CNPJ de uma pessoa", "documento": None, "nome": None}
 
 
 def test_nada_de_socio_fica_em_disco(pasta, receita):

@@ -35,8 +35,8 @@ from investigacao import privacidade as p
 from investigacao.arquivos_cnpj import (FOLGA_EM_DISCO, baixar_arquivo, conferir_espaco, destino_seguro,
                                         gravar_manifesto, ja_baixado, ler_manifesto, ler_sem_gravar)
 from investigacao.cadastro_cnpj import (COLUNAS_EMPRESAS, PASTA_DESTINO, TETO_DE_REPETIDOS, TIPO_INDETERMINADO,
-                                        ArquivoInvalido, Perfil, Vistos, cnpj_basico, contar_socios, juntar_contagens,
-                                        ler_empresas, ler_simples, linhas_dos_cnpjs)
+                                        ArquivoInvalido, Perfil, SociosVistos, Vistos, cnpj_basico, contar_socios,
+                                        juntar_contagens, ler_empresas, ler_simples, linhas_dos_cnpjs)
 from investigacao.coleta import Coletor, ErroDeColeta
 from investigacao.comum import PASTA_RESULTADOS, Medicao, gravar
 from investigacao.documento import cnpj_valido, normalizar_documento
@@ -383,14 +383,15 @@ def ler_socios(manifesto: dict, interesse: frozenset[str], coletor: Coletor | No
     coletor = coletor or Coletor()
     antes = requisicoes_a_receita(coletor)
     memoria_antes = memoria()
-    total, perfil, arquivos = {}, Perfil(), []
+    total, perfil, arquivos, vistos = {}, Perfil(), [], SociosVistos()
     inicio = time.perf_counter()
     for entrada in entradas:
         def leitor(blocos):
-            parcial = Perfil()  # um por tentativa: uma nova tentativa não conta em dobro
-            return contar_socios(blocos, interesse, perfil=parcial), parcial
+            # Um perfil e uma cópia dos vistos por tentativa: a que recomeça do zero não conta em dobro nem deixa sócio de fora.
+            parcial, da_tentativa = Perfil(), vistos.copia()
+            return contar_socios(blocos, interesse, perfil=parcial, vistos=da_tentativa), parcial, da_tentativa
 
-        (contagem, parcial), registro = ler_sem_gravar(
+        (contagem, parcial, vistos), registro = ler_sem_gravar(
             coletor, manifesto["pasta_webdav"] + urllib.parse.quote(entrada["nome"]), entrada, leitor)
         juntar_contagens(total, contagem)
         perfil.somar(parcial)

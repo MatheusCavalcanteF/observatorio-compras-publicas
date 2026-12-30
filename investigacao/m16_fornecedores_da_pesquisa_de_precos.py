@@ -593,14 +593,35 @@ def formas_escritas(documento: str, forma: str) -> set[str]:
     return escritas
 
 
+def _textos_do_json(valor):
+    """As chaves e os valores de um JSON já lido, em texto e sem o escape."""
+    if isinstance(valor, dict):
+        for chave, dentro in valor.items():
+            yield chave
+            yield from _textos_do_json(dentro)
+    elif isinstance(valor, list):
+        for dentro in valor:
+            yield from _textos_do_json(dentro)
+    elif isinstance(valor, str):
+        yield valor
+
+
 def conferir_sem_identificadores(texto: str, fornecedores: dict) -> None:
     """Para se o texto trouxer o documento, a raiz do CNPJ ou a razão social de algum fornecedor.
 
     O documento é procurado sem pontuação e com a de costume (`formas_escritas`); a razão social,
     sem diferenciar maiúsculas. Pedaços com menos de TAMANHO_MINIMO_PARA_VARRER caracteres e os
     marcadores fixos da fonte ficam de fora. A mensagem não diz qual pedaço apareceu.
+
+    A busca vale para o texto como está, que cobre os números, e, se ele for um JSON, para cada chave
+    e valor já lidos: no texto, aspas, barra invertida e acento podem estar com escape, e a razão
+    social com um deles não seria achada.
     """
-    maiusculo = texto.upper()
+    try:
+        lidos = _textos_do_json(json.loads(texto))
+    except ValueError:  # não é JSON: não há escape para desfazer
+        lidos = ()
+    maiusculo = "\n".join((texto, *lidos)).upper()
     for dados in fornecedores.values():
         pedacos = {nome.upper() for nome in dados["nomes"]}
         if dados["documento"] not in MARCADORES:
