@@ -146,6 +146,22 @@ def test_linha_de_comando_troca_a_geracao_anterior_com_a_entrada_ao_lado(pronto,
     assert sorted(caminho.name for caminho in tmp_path.iterdir()) == ["coleta", "site", "site-medidas.json"]
 
 
+def test_linha_de_comando_aceita_responsavel_e_recusa_invalido(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(gerar, "entrada", lambda *_: (ficticio.carga(), ficticio.cadastro(), None))
+    saida = tmp_path / "site"
+    assert gerar.main(["--saida", str(saida), "--responsavel", "Projeto Exemplo (contato)"]) == 0
+    html = (saida / "metodologia.html").read_text(encoding="utf-8")
+    assert "<p>Este site é mantido por Projeto Exemplo (contato).</p>" in html[html.index('<h2 id="reportar">'):]
+
+
+@pytest.mark.parametrize("valor", ["   ", "linha1\nlinha2", "com\ttab", "a\x00b", "x" * 201])
+def test_linha_de_comando_recusa_responsavel_invalido_antes_de_ler_entradas(tmp_path, sem_tratar, capsys, valor):
+    with pytest.raises(SystemExit) as saida:
+        gerar.main(["--saida", str(tmp_path / "site"), "--responsavel", valor])
+    assert saida.value.code == 2
+    assert not (tmp_path / "site").exists()
+
+
 # ---------- pasta que não é só um site gerado ----------
 
 def test_raiz_do_repositorio_com_o_manifesto_da_anp_nao_e_apagada(tmp_path, monkeypatch, sem_tratar):

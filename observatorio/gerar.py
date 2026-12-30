@@ -35,7 +35,7 @@ As medidas da geração vão para um arquivo fora da pasta do site, só com cont
 
 Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
                                     [--base-release pasta] [--retiradas arquivo] [--ipca arquivo] [--anp arquivo]
-                                    [--url-base https://...]
+                                    [--url-base https://...] [--responsavel texto]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -301,7 +301,7 @@ def _trocar(nova: Path, saida: Path) -> None:
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
           canal: str | None = None, canal_retirada: str | None = None, anterior: exportar.Anterior | None = None,
           pedidos: Retiradas = NENHUMA, serie: ipca.Serie | None = None, anp: referencias.SerieDaAnp | None = None,
-          url_base: str | None = None, entradas: Iterable[Path] = ()) -> dict:
+          url_base: str | None = None, entradas: Iterable[Path] = (), responsavel: str | None = None) -> dict:
     """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas.
 
     `entradas` são os arquivos e pastas de onde vieram os dados: a saída não pode conter nenhum deles nem ficar dentro de um.
@@ -309,7 +309,8 @@ def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Pa
     saida = _conferir_saida(saida, entradas)
     canal = site.canal_valido(canal)
     canal_retirada = site.canal_valido(canal_retirada)
-    opcionais = {"canal_retirada": canal_retirada, "url_base": novidades.url_base_valida(url_base)}
+    opcionais = {"canal_retirada": canal_retirada, "url_base": novidades.url_base_valida(url_base),
+                 "responsavel": site.responsavel_valido(responsavel)}
     tratados = replace(tratar(carga, cadastro, anterior, pedidos), ipca=serie, anp=anp)
     nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
@@ -338,10 +339,15 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--ipca", type=Path, help="série baixada por observatorio.ipca; sem ela, só valores da época")
     leitor.add_argument("--anp", type=Path, help="preços de bomba gravados por observatorio.referencias; sem eles, nenhuma referência aparece")
     leitor.add_argument("--url-base", help="endereço https do site publicado, para os links do feed; sem ele, os links são relativos")
+    leitor.add_argument("--responsavel", help="quem mantém o site, exibido na seção de contato da metodologia; opcional")
     opcoes = leitor.parse_args(argumentos)
     entradas = [caminho for caminho in (opcoes.coleta, opcoes.cnpj, opcoes.base_release, opcoes.retiradas, opcoes.ipca, opcoes.anp)
                 if caminho]
     saida = _conferir_saida(opcoes.saida, entradas)  # antes de ler qualquer entrada; `gerar` confere de novo
+    try:
+        responsavel = site.responsavel_valido(opcoes.responsavel)
+    except ValueError as erro:
+        leitor.error(str(erro))
     try:
         url_base = novidades.url_base_valida(opcoes.url_base)
         serie = ipca.carregar(opcoes.ipca) if opcoes.ipca else None
@@ -351,8 +357,9 @@ def main(argumentos: list[str] | None = None) -> int:
     except (coletar.PedidoInvalido, retiradas.RetiradasInvalidas, ipca.IpcaInvalido, referencias.ReferenciaInvalida,
             novidades.UrlInvalida) as erro:
         leitor.error(str(erro))
+    extra = {"responsavel": responsavel} if responsavel is not None else {}
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior, pedidos,
-                    serie, anp, url_base, entradas)
+                    serie, anp, url_base, entradas, **extra)
     if medidas.pop("retiradas", {}).get("registros_fora_do_acervo"):  # as contagens não vão para o terminal nem para o arquivo
         print("Aviso: há registro pedido em --retiradas que não está neste acervo. Confira os números no arquivo.", file=sys.stderr)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)

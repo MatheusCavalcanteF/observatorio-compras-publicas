@@ -629,3 +629,32 @@ def test_teto_do_site_conta_as_paginas_dos_orgaos(tmp_path):
     assert das_paginas > 10_000
     with pytest.raises(exportar.SiteGrandeDemais):
         gerar.gerar(carga(MISTOS, A), cadastro(), tmp_path / "b", teto=medidas["bytes_do_site"] - das_paginas)
+
+
+def test_pagina_do_orgao_desambigua_ancoras_colidentes_e_material_dividido(tmp_path, monkeypatch):
+    comum = {"capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None}
+    registros = (
+        compras(ORGAO, 1, [10.0] * 8, siglaUnidadeFornecimento="CX/10", **comum)
+        + compras(ORGAO, 50, [20.0] * 6, siglaUnidadeFornecimento="CX-10", **comum)
+        + compras(ORGAO, 100, [30.0] * 10, codigoItemCatalogo=101, siglaUnidadeFornecimento="UN", **comum)
+    )
+    for limite, pasta in ((site.DETALHES_NA_PAGINA, tmp_path / "inteiro"), (1, tmp_path / "dividido")):
+        monkeypatch.setattr(site, "DETALHES_NA_PAGINA", limite)
+        rodada = publicar(pasta, carga(registros, A), cadastro())
+        pagina = html_do(rodada)
+        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small></th>', pagina)
+        por_unidade = {unidade: destino for destino, unidade in links}
+        assert por_unidade == {
+            "CX/10": "../material/500.html#codigo-100-cx-10",
+            "CX-10": "../material/500.html#codigo-100-cx-10-2",
+        }
+        for destino in por_unidade.values():
+            arquivo, _, parte = destino.partition("#")
+            alvo = ((rodada.site / "orgao" / f"{ORGAO}.html").parent / arquivo).resolve()
+            assert alvo.is_file() and alvo.read_text(encoding="utf-8").count(f'id="{parte}"') == 1
+        if limite == 1:
+            assert (rodada.site / "material" / "500-codigo-100-cx-10.html").is_file()
+            assert (rodada.site / "material" / "500-codigo-100-cx-10-2.html").is_file()
+    # Chamada direta sem `destinos` mantém o fallback por `ancora()`.
+    direto = site.pagina_do_orgao(do_orgao(rodada))
+    assert "../material/500.html#codigo-100-cx-10" in direto

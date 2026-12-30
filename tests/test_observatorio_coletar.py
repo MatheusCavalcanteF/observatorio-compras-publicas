@@ -1085,7 +1085,7 @@ def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
     entradas = ("classes", "mes_cnpj", "sem_cadastro", "sem_ipca", "incluir_anp", "teto_requisicoes", "publicar_site", "publicar_release",
                 "tag_release", "release_anterior")
     esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
-        nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL", "URL_BASE")}
+        nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL", "URL_BASE", "RESPONSAVEL")}
     assert _bloco(jobs["construir"], "env", 4) == esperadas
     assert sorted(linhas) == sorted([*(f"{nome}: {valor}" for nome, valor in esperadas.items()),
                                      "url: ${{ steps.deploy.outputs.page_url }}", *["GH_TOKEN: ${{ github.token }}"] * 2,

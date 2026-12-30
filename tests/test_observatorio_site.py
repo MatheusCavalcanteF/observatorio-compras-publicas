@@ -530,6 +530,46 @@ def test_canal_hibrido_separa_erro_publico_de_retirada_privada(pasta, tmp_path):
     assert f'href="{issues}"' in html and f'href="{formulario}"' in html and "ainda não publicada" not in html
 
 
+def test_responsavel_opcional_aparece_escapado_na_metodologia(pasta, tmp_path):
+    manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
+                              for n in ("manifesto", "conciliacao"))
+    sem = site.pagina_da_metodologia(manifesto, conciliacao, CANAL)
+    vazio = site.pagina_da_metodologia(manifesto, conciliacao, CANAL, responsavel="")
+    assert sem == vazio and "Este site é mantido por" not in sem
+
+    com = site.pagina_da_metodologia(manifesto, conciliacao, CANAL, responsavel="  Projeto Exemplo (contato)  ")
+    Leitor(com)
+    secao = com[com.index('<h2 id="reportar">'):]
+    assert "<p>Este site é mantido por Projeto Exemplo (contato).</p>" in secao
+
+    hostil = 'Equipe <script>alert(1)</script> & "Transparência"'
+    escapado = site.pagina_da_metodologia(manifesto, conciliacao, CANAL, responsavel=hostil)
+    Leitor(escapado)
+    assert "<script>alert(1)</script>" not in escapado
+    assert f"Este site é mantido por {hostil}." in "".join(Leitor(escapado).texto)
+
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "r", canal=CANAL, responsavel="Projeto Exemplo (contato)")
+    html = (tmp_path / "r" / "metodologia.html").read_text(encoding="utf-8")
+    assert "<p>Este site é mantido por Projeto Exemplo (contato).</p>" in html[html.index('<h2 id="reportar">'):]
+
+
+@pytest.mark.parametrize("invalido", ["   ", "a\nb", "a\rb", "a\tb", "a\x00b", "a\x7fb", "x" * (site.MAXIMO_RESPONSAVEL + 1)])
+def test_responsavel_invalido_e_recusado(invalido, tmp_path):
+    with pytest.raises(ValueError) as erro:
+        site.responsavel_valido(invalido)
+    assert invalido not in str(erro.value)
+    with pytest.raises(ValueError):
+        gerar.gerar(ficticio.carga(), ficticio.cadastro(), tmp_path / "s", responsavel=invalido)
+    assert not (tmp_path / "s").exists()
+
+
+def test_responsavel_aceita_ate_o_limite_de_caracteres():
+    limite = "a" * site.MAXIMO_RESPONSAVEL
+    assert site.responsavel_valido(None) is None
+    assert site.responsavel_valido("") is None
+    assert site.responsavel_valido(f"  {limite}  ") == limite
+
+
 def test_nenhuma_palavra_de_juizo_no_site_nem_no_codigo(paginas):
     fontes = {caminho.name: caminho.read_text(encoding="utf-8")
               for caminho in Path(site.__file__).parent.rglob("*") if caminho.suffix in {".py", ".js", ".css", ".svg"}}

@@ -268,6 +268,39 @@ def test_endereco_do_site_errado_para_a_rodada_sem_mostrar_o_valor(endereco, cap
     assert "URL_BASE" in erro and endereco.strip() not in erro and "::" not in erro
 
 
+def test_responsavel_e_opcional_e_so_vai_para_a_geracao():
+    sem, vazio = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RESPONSAVEL": ""})
+    com = _argumentos({**PUBLICACAO, "RESPONSAVEL": "  Projeto Exemplo (contato)  "})
+    assert sem == vazio and "--responsavel" not in str(sem)
+    (_, da_geracao), = com["gerar"]
+    inicio = da_geracao.index("--responsavel")
+    assert da_geracao[inicio + 1] == "Projeto Exemplo (contato)"
+    assert da_geracao[:inicio] + da_geracao[inicio + 2:] == sem["gerar"][0][1]
+    assert {passo: com[passo] for passo in com if passo != "gerar"} == {passo: sem[passo] for passo in sem if passo != "gerar"}
+
+
+@pytest.mark.parametrize("valor", ["   ", "Projeto\n::error::injetado", "Projeto\rOutro", "Projeto\tOutro", "a\x00b", "a\x7fb", "x" * 201])
+def test_responsavel_invalido_para_a_rodada_sem_mostrar_o_valor(valor, capsys):
+    with pytest.raises(publicar.ParametroInvalido, match="RESPONSAVEL") as exc:
+        publicar.conferir({**PUBLICACAO, "RESPONSAVEL": valor})
+    assert valor not in str(exc.value)
+    assert publicar.main(["validar"], {**PUBLICACAO, "RESPONSAVEL": valor}) == coletar.SAIDA_ERRO
+    saida = capsys.readouterr()
+    assert "RESPONSAVEL" in saida.err and "injetado" not in saida.err + saida.out and "::" not in saida.err + saida.out
+    if valor.strip():
+        assert valor.strip() not in saida.err + saida.out
+
+
+def test_workflow_publicar_passa_responsavel_e_mantem_travas_desligadas():
+    import re
+
+    workflow = (coletar.RAIZ / ".github" / "workflows" / "publicar.yml").read_text(encoding="utf-8")
+    assert "RESPONSAVEL: ${{ vars.RESPONSAVEL }}" in workflow
+    for trava in ("publicar_site", "publicar_release", "incluir_anp"):
+        bloco = re.split(r"\n      (?=\S)", workflow.split(f"\n      {trava}:\n", 1)[1], maxsplit=1)[0]
+        assert "default: false" in bloco
+
+
 def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
     base = ["--base-release", str(publicar.RELEASE_ANTERIOR)]
     sem, com = _argumentos(PUBLICACAO), _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"})
@@ -298,7 +331,7 @@ def test_validar_mostra_os_parametros_aceitos(capsys):
     assert json.loads(capsys.readouterr().out) == {
         "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
         "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True,
-        "com_anp": False, "url_base": None}
+        "com_anp": False, "url_base": None, "responsavel": None}
 
 
 @pytest.mark.parametrize("passo", ["validar", *publicar.PASSOS])

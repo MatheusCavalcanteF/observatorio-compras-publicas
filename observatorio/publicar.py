@@ -6,7 +6,7 @@ terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
 Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE,
-TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE e GITHUB_REPOSITORY, que o runner já define.
+TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE, RESPONSAVEL e GITHUB_REPOSITORY, que o runner já define.
 
 Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
 público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
@@ -94,6 +94,7 @@ class Parametros:
     com_ipca: bool = True
     com_anp: bool = False
     url_base: str | None = None
+    responsavel: str | None = None
 
 
 # ---------- conferência ----------
@@ -167,6 +168,14 @@ def _url_base(ambiente: Mapping[str, str]) -> str | None:
         raise ParametroInvalido("URL_BASE precisa ser o endereço https do site, com o domínio e as pastas") from None
 
 
+def _responsavel(ambiente: Mapping[str, str]) -> str | None:
+    try:
+        return site.responsavel_valido(ambiente.get("RESPONSAVEL") or None)
+    except ValueError:
+        raise ParametroInvalido(f"RESPONSAVEL precisa ser uma linha simples de até {site.MAXIMO_RESPONSAVEL} caracteres, "
+                                "sem quebra de linha nem caractere de controle") from None
+
+
 def _issues_do_repositorio(ambiente: Mapping[str, str]) -> str:
     repositorio = ambiente.get("GITHUB_REPOSITORY", "")
     if not _REPOSITORIO.fullmatch(repositorio):
@@ -190,7 +199,8 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
         classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
         publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
         canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior,
-        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente))
+        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente),
+        responsavel=_responsavel(ambiente))
 
 
 # ---------- passos ----------
@@ -217,7 +227,8 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
         "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *das_classes])] if mes else [],
         "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []),
                            *(["--anp", str(ANP)] if parametros.com_anp else []),
-                           *(["--url-base", parametros.url_base] if parametros.url_base else []), "--saida", str(SITE), *canais])],
+                           *(["--url-base", parametros.url_base] if parametros.url_base else []),
+                           *(["--responsavel", parametros.responsavel] if parametros.responsavel else []), "--saida", str(SITE), *canais])],
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 

@@ -19,6 +19,7 @@ import json
 import math
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -49,6 +50,7 @@ DETALHES_NA_PAGINA = 20  # combinações de código e unidade de um material, as
 UNIDADE_NO_ENDERECO = 120  # caracteres; com o material, o código e o desempate, o nome do arquivo fica longe do limite de 255 bytes
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
 CLASSES_NA_NOVIDADE = 6  # na tabela da página; o feed e o JSON trazem todas
+MAXIMO_RESPONSAVEL = 200  # caracteres da identificação opcional de quem mantém o site
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
 
 _PDM = re.compile(r"[0-9]{1,10}")
@@ -834,6 +836,15 @@ def _combinacoes(material: dict) -> list[tuple[dict, dict, str]]:
     return combinacoes
 
 
+def _destinos_do_material(material: dict) -> dict[tuple[str, int, str], str]:
+    """Endereço real de cada (pdm, código, unidade) do material, preservando o desempate de `_combinacoes`."""
+    pdm = str(material["pdm"])
+    return {
+        (pdm, int(codigo["codigo"]), grupo["unidade"]): f"../material/{pdm}.html#{identificador}"
+        for codigo, grupo, identificador in _combinacoes(material)
+    }
+
+
 def paginas_das_combinacoes(material: dict) -> dict[str, str]:
     """Uma página por código e unidade, só do material que passa de DETALHES_NA_PAGINA. São de todas, e não só das que ficaram fora da
     página do material: as com mais registros mudam de uma carga para outra, e o endereço de cada uma precisa continuar valendo."""
@@ -1244,9 +1255,11 @@ def _razao(comparacao: dict) -> str:
     return texto + (f'<br>{selo(comparacao["aviso"], "orgaos")}' if comparacao["aviso"] else "")
 
 
-def _material_na_unidade(item: dict) -> str:
+def _material_na_unidade(item: dict, destinos: Mapping[tuple[str, int, str], str] | None = None) -> str:
     """O material com o link para o grupo de código e unidade na página dele."""
-    destino = f'../material/{item["pdm"]}.html#{ancora(item["codigo"], item["unidade"])}'
+    chave = (str(item["pdm"]), int(item["codigo"]), item["unidade"])
+    padrao = f'../material/{item["pdm"]}.html#{ancora(item["codigo"], item["unidade"])}'
+    destino = destinos.get(chave, padrao) if destinos is not None else padrao
     return f'<a href="{e(destino)}">{e(nome_do_material(item["pdm"], item["material"]))}</a>' + _contagem([str(int(item["codigo"])), item["unidade"]])
 
 
@@ -1257,8 +1270,9 @@ def _motivos_da_linha(comparacao: dict) -> str:
     return _contagem([f'{plural(n, "registro", "registros")} {texto}' for chave, texto in motivos if (n := fora.get(chave))])
 
 
-def _linha_da_comparacao(comparacao: dict, esfera: str | None) -> list[str]:
-    material = _material_na_unidade(comparacao)
+def _linha_da_comparacao(comparacao: dict, esfera: str | None,
+                         destinos: Mapping[tuple[str, int, str], str] | None = None) -> list[str]:
+    material = _material_na_unidade(comparacao, destinos)
     pares, registros = comparacao["pares"], inteiro(comparacao["registros"])
     if not pares:
         so_falta_o_indice = comparacao["fora_da_comparacao"].get("sem_correcao")
@@ -1328,7 +1342,7 @@ def _qualidade_do_orgao(medida: dict) -> str:
             + _idade_dos_registros(medida["idade"]))
 
 
-def pagina_do_orgao(orgao: dict) -> str:
+def pagina_do_orgao(orgao: dict, destinos: Mapping[tuple[str, int, str], str] | None = None) -> str:
     uasg, total = orgao["uasg"], orgao["registros"]
     nome = nome_da_unidade_compradora(uasg, orgao["nome"])
     onde = " / ".join(parte for parte in (orgao["municipio"], orgao["uf"]) if parte)
@@ -1364,7 +1378,7 @@ do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. {_valores_d
 suficientes.</p>
 {_fora_da_comparacao(orgao["comparacoes"])}
 {tabela(["Material", "Registros", "Mediana do órgão", "Mediana dos pares", "Metade dos pares fica entre", "Razão", "Grupo de pares"],
-        [_linha_da_comparacao(c, orgao["esfera"]) for c in comparacoes], legenda, (1, 2, 3, 4, 5), "medidas")}
+        [_linha_da_comparacao(c, orgao["esfera"], destinos) for c in comparacoes], legenda, (1, 2, 3, 4, 5), "medidas")}
 
 <h2>De quem comprou</h2>
 {_fornecedores_do_orgao(orgao["fornecedores"], total)}
@@ -1423,10 +1437,11 @@ def _esfera(codigo: str | None) -> str:
     return e(ESFERAS.get(codigo, codigo or "não informada"))
 
 
-def _linha_do_item(item: dict, referencia: str | None) -> list[str]:
+def _linha_do_item(item: dict, referencia: str | None,
+                   destinos: Mapping[tuple[str, int, str], str] | None = None) -> list[str]:
     dele, de_todos = item["do_fornecedor"], item["de_todos"]
     if not dele:
-        return [_material_na_unidade(item), inteiro(item["registros"]), "<small>sem preço comparável</small>", ""]
+        return [_material_na_unidade(item, destinos), inteiro(item["registros"]), "<small>sem preço comparável</small>", ""]
     atipicos, a_conferir, selos = item["valores_atipicos"], item["unidades_a_conferir"], []
     if atipicos:
         selos.append(selo(plural(atipicos, "valor atípico", "valores atípicos"), "valor-atipico", "atipico"))
@@ -1436,7 +1451,7 @@ def _linha_do_item(item: dict, referencia: str | None) -> list[str]:
         geral = _mediana_e_quantos(de_todos, referencia, "todos deste fornecedor" if de_todos["precos"] == dele["precos"] else "")
     else:
         geral = "<small>não comparada: a unidade não está completa</small>"
-    return [_material_na_unidade(item), inteiro(item["registros"]),
+    return [_material_na_unidade(item, destinos), inteiro(item["registros"]),
             _mediana_e_quantos(dele, referencia) + " ".join(selos), geral]
 
 
@@ -1451,7 +1466,7 @@ def _legenda_da_lista(mostrados: list, todos: list, inteira: str) -> str:
         f"{inteiro(len(mostrados))} com mais registros, de {inteiro(len(todos))}, em ordem alfabética; o arquivo traz todos"
 
 
-def pagina_do_fornecedor(fornecedor: dict) -> str:
+def pagina_do_fornecedor(fornecedor: dict, destinos: Mapping[tuple[str, int, str], str] | None = None) -> str:
     nome, total, referencia = fornecedor["nome"], fornecedor["registros"], fornecedor["valores"]["referencia"]
     numeros = [("Registros", inteiro(total)), ("Preços usados nas contas", inteiro(fornecedor["precos"])),
                ("Materiais", inteiro(fornecedor["materiais"])), ("Unidades compradoras", inteiro(fornecedor["orgaos"])),
@@ -1485,7 +1500,7 @@ cada classe, em <a href="../dados.html">Baixar dados</a>.</p>
 <h2>O que forneceu</h2>
 <p>A mediana de todos é a da página do material: o mesmo código e a mesma unidade, com os preços de todos os fornecedores, incluídos os
 deste. {valores} <a href="../metodologia.html#paginas-de-fornecedor">O que a tabela diz e o que não diz</a>.</p>
-{tabela(["Material", "Registros", "Mediana deste fornecedor", "Mediana de todos"], [_linha_do_item(item, referencia) for item in itens],
+{tabela(["Material", "Registros", "Mediana deste fornecedor", "Mediana de todos"], [_linha_do_item(item, referencia, destinos) for item in itens],
         _legenda_da_lista(itens, fornecedor["itens"], "Por código e unidade, em ordem alfabética do material"), (1, 2, 3), "compacta")}
 
 <h2>Quem comprou</h2>
@@ -1688,7 +1703,9 @@ def _secao_de_licencas(manifesto: dict) -> str:
 
 
 def pagina_da_metodologia(manifesto: dict, conciliacao: dict, canal: str | None = None,
-                          canal_retirada: str | None = None) -> str:
+                          canal_retirada: str | None = None, responsavel: str | None = None) -> str:
+    responsavel = responsavel_valido(responsavel)
+    mantenedor = f"\n<p>Este site é mantido por {e(responsavel)}.</p>" if responsavel is not None else ""
     causas = "".join(f"<li>{e(causa)}{'.' if causa is CAUSAS[-1] else ';'}</li>" for causa in CAUSAS)
     multiplo = numero(float(precos.MULTIPLO))
     cadastro, mantidas = manifesto["cadastro_do_cnpj"], _mantidas(manifesto)
@@ -1853,7 +1870,7 @@ só mudaria o total inteiro.</li>
 </ul>
 
 {_secao_de_licencas(manifesto)}<h2 id="reportar">Reportar um erro ou pedir a retirada de um dado</h2>
-{_canal(canal, canal_retirada)}
+{_canal(canal, canal_retirada)}{mantenedor}
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
 pode corrigir, e a página muda na coleta seguinte. Para pedir a retirada de um dado seu, basta apontar a página: não mande CPF nem
 outro documento.</p>'''
@@ -1872,14 +1889,32 @@ def canal_valido(canal: str | None) -> str | None:
     return canal
 
 
+def responsavel_valido(texto: str | None) -> str | None:
+    """Identificação opcional de quem mantém o site: uma linha simples, até MAXIMO_RESPONSAVEL caracteres, ou nada."""
+    if texto is None or texto == "":
+        return None
+    if not isinstance(texto, str):
+        raise ValueError("A identificação de quem mantém o site precisa ser texto")
+    if any(ord(caractere) < 32 or ord(caractere) == 127 for caractere in texto):
+        raise ValueError("A identificação de quem mantém o site não pode ter quebra de linha nem caractere de controle")
+    limpo = texto.strip()
+    if not limpo:
+        raise ValueError("A identificação de quem mantém o site não pode ficar só com espaços")
+    if len(limpo) > MAXIMO_RESPONSAVEL:
+        raise ValueError(f"A identificação de quem mantém o site pode ter até {MAXIMO_RESPONSAVEL} caracteres")
+    return limpo
+
+
 def _ler(caminho: Path):
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
-def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None) -> int:
+def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None,
+               responsavel: str | None = None) -> int:
     """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas."""
     canal = canal_valido(canal)
     canal_retirada = canal_valido(canal_retirada)
+    responsavel = responsavel_valido(responsavel)
     url_base, dados = novidades.url_base_valida(url_base), pasta / "dados"
     entradas = novidades.conferir(_ler(dados / "novidades.json"))
     indice, manifesto, conciliacao, qualidade, dos_orgaos, dos_fornecedores = (
@@ -1888,21 +1923,29 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
                "orgaos.html": pagina_dos_orgaos(dos_orgaos), "fornecedores.html": pagina_dos_fornecedores(dos_fornecedores),
                "qualidade.html": pagina_da_qualidade(qualidade),
                "dados.html": pagina_dos_dados(manifesto, conciliacao, entradas), "feed.xml": feed_de_novidades(entradas, url_base),
-               "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada)}
+               "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada, responsavel)}
+    destinos: dict[tuple[str, int, str], str] = {}
+    tem_desempate = False
     for material in indice["materiais"]:
         if not _PDM.fullmatch(material["pdm"]):
             raise ValueError("O índice traz um PDM que não é numérico")
         conteudo = _ler(dados / "pdm" / f'{material["pdm"]}.json')
+        for chave, destino in _destinos_do_material(conteudo).items():
+            destinos[chave] = destino
+            if destino != f"../material/{chave[0]}.html#{ancora(chave[1], chave[2])}":
+                tem_desempate = True
         paginas[f'material/{material["pdm"]}.html'] = pagina_do_material(conteudo)
         paginas.update({f"material/{nome}": pronta for nome, pronta in paginas_das_combinacoes(conteudo).items()})
+    opcoes_de_destino = {"destinos": destinos} if tem_desempate else {}
     for orgao in dos_orgaos["orgaos"]:
         if not orgaos.codigo_valido(orgao["uasg"]):
             raise ValueError("O índice traz uma unidade compradora com código fora do formato")
-        paginas[f'orgao/{orgao["uasg"]}.html'] = pagina_do_orgao(_ler(dados / "orgao" / f'{orgao["uasg"]}.json'))
+        paginas[f'orgao/{orgao["uasg"]}.html'] = pagina_do_orgao(_ler(dados / "orgao" / f'{orgao["uasg"]}.json'), **opcoes_de_destino)
     for fornecedor in dos_fornecedores["fornecedores"]:
         if not perfil.codigo_valido(fornecedor["cnpj"]):
             raise ValueError("O índice traz um fornecedor sem CNPJ válido")
-        paginas[f'fornecedor/{fornecedor["cnpj"]}.html'] = pagina_do_fornecedor(_ler(dados / "fornecedor" / f'{fornecedor["cnpj"]}.json'))
+        paginas[f'fornecedor/{fornecedor["cnpj"]}.html'] = pagina_do_fornecedor(
+            _ler(dados / "fornecedor" / f'{fornecedor["cnpj"]}.json'), **opcoes_de_destino)
     for estatico in sorted(ESTATICOS.iterdir()):
         paginas[estatico.name] = estatico.read_text(encoding="utf-8")
     for subpasta in ("material", "orgao", *(["fornecedor"] if dos_fornecedores["fornecedores"] else [])):

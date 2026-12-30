@@ -644,3 +644,109 @@ def test_teto_do_site_conta_as_paginas_dos_fornecedores(tmp_path):
     assert das_paginas > 5_000
     with pytest.raises(exportar.SiteGrandeDemais):
         gerar.gerar(carga(vendas(1, [10.0] * 5), A), cadastro(), tmp_path / "b", teto=medidas["bytes_do_site"] - das_paginas)
+
+
+# ---------- filtro de fornecedores no navegador (CNPJ alfanumérico e nome) ----------
+
+_DOM_FORNECEDORES = """
+const linhas = LINHAS.map(([nome, doc]) => {
+  const pequeno = {textContent: "CNPJ " + doc};
+  const celula = {textContent: nome + "CNPJ " + doc, querySelector: sel => sel === "small" ? pequeno : null};
+  return {hidden: false, cells: [celula], nome};
+});
+const ouvintes = {};
+const pecas = {
+  busca: {value: "", addEventListener(ev, fn) { ouvintes[ev] = fn; }},
+  situacao: {textContent: ""},
+  "caixa-de-busca": {hidden: true},
+  "lista-de-fornecedores": {querySelectorAll: () => linhas},
+};
+globalThis.document = {getElementById: id => pecas[id]};
+globalThis.location = {search: "?q=" + encodeURIComponent(CONSULTA), pathname: "/fornecedores.html"};
+globalThis.history = {replaceState() {}};
+globalThis.setTimeout = fn => { fn(); return 1; };
+globalThis.clearTimeout = () => {};
+"""
+
+
+def _filtrar_fornecedores(consulta: str, linhas: list[tuple[str, str]]) -> dict:
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("O teste do código do navegador exige Node")
+    script = (f"const CONSULTA = {json.dumps(consulta)}, LINHAS = {json.dumps(linhas)};\n{_DOM_FORNECEDORES}\n"
+              + (site.ESTATICOS / "fornecedores.js").read_text(encoding="utf-8")
+              + "\nconsole.log(JSON.stringify({visiveis: linhas.filter(l => !l.hidden).map(l => l.nome), situacao: pecas.situacao.textContent}));\n")
+    saida = subprocess.run([node, "-"], input=script, encoding="utf-8", capture_output=True, check=True)
+    return json.loads(saida.stdout)
+
+
+_FORNECEDORES_EXEMPLO = [
+    ("DISTRIBUIDORA MODELO LTDA.", "33.444.555/0001-81"),
+    ("ALFA PRODUTOS S/A", "AB.CDE.FGH/IJKL-12"),
+    ("AUTO PEÇAS CENTRAL LTDA", "12.ABC.DEF/0001-34"),
+    ("COMERCIO DELTA LTDA", "AB.12C.DEF/0001-56"),
+]
+
+
+@pytest.mark.parametrize("consulta,esperados", [
+    ("AB.CDE.FGH/IJKL-12", ["ALFA PRODUTOS S/A"]),
+    ("ABCDEFGHIJKL12", ["ALFA PRODUTOS S/A"]),
+    ("abcdefghijkl12", ["ALFA PRODUTOS S/A"]),
+    ("AB.CD", ["ALFA PRODUTOS S/A"]),
+    ("CNPJ ABC", ["ALFA PRODUTOS S/A"]),
+    ("CNPJ: AB.CD", ["ALFA PRODUTOS S/A"]),
+    ("12.ABC", ["AUTO PEÇAS CENTRAL LTDA"]),
+    ("12ABC", ["AUTO PEÇAS CENTRAL LTDA"]),
+    ("CNPJ-12.ABC", ["AUTO PEÇAS CENTRAL LTDA"]),
+    ("AB12", ["COMERCIO DELTA LTDA"]),
+    ("CNPJ AB12", ["COMERCIO DELTA LTDA"]),
+    ("334", ["DISTRIBUIDORA MODELO LTDA."]),
+    ("33.444.555/0001-81", ["DISTRIBUIDORA MODELO LTDA."]),
+    ("LTDA.", ["DISTRIBUIDORA MODELO LTDA.", "AUTO PEÇAS CENTRAL LTDA", "COMERCIO DELTA LTDA"]),
+    ("AUTO", ["AUTO PEÇAS CENTRAL LTDA"]),
+    ("auto pecas", ["AUTO PEÇAS CENTRAL LTDA"]),
+    ("distribuidora modelo", ["DISTRIBUIDORA MODELO LTDA."]),
+    ("", [nome for nome, _ in _FORNECEDORES_EXEMPLO]),
+    ("ZZ.999", []),
+])
+def test_filtro_de_fornecedores_aceita_cnpj_alfanumerico_e_mantem_busca_por_nome(consulta, esperados):
+    resultado = _filtrar_fornecedores(consulta, _FORNECEDORES_EXEMPLO)
+    assert resultado["visiveis"] == esperados
+    if not consulta:
+        assert resultado["situacao"] == ""
+    elif not esperados:
+        assert "Nenhum fornecedor" in resultado["situacao"]
+
+
+def test_pagina_do_fornecedor_desambigua_ancoras_colidentes_e_material_dividido(tmp_path, monkeypatch):
+    comum = {"capacidadeUnidadeFornecimento": 0.0, "siglaUnidadeMedida": None}
+    registros = (
+        vendas(1, [10.0, 12.0, 14.0], siglaUnidadeFornecimento="CX/10", **comum)
+        + vendas(20, [20.0, 22.0], siglaUnidadeFornecimento="CX-10", **comum)
+        + vendas(40, [30.0] * 4, codigoItemCatalogo=101, siglaUnidadeFornecimento="UN", **comum)
+    )
+    for limite, pasta in ((site.DETALHES_NA_PAGINA, tmp_path / "inteiro"), (1, tmp_path / "dividido")):
+        monkeypatch.setattr(site, "DETALHES_NA_PAGINA", limite)
+        rodada = publicar(pasta, carga(registros, A), cadastro())
+        pagina = (rodada.site / "fornecedor" / f"{DISTRIBUIDORA}.html").read_text(encoding="utf-8")
+        material = (rodada.site / "material" / "500.html").read_text(encoding="utf-8")
+        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small></th>', pagina)
+        por_unidade = {unidade: destino for destino, unidade in links}
+        assert por_unidade == {
+            "CX/10": "../material/500.html#codigo-100-cx-10",
+            "CX-10": "../material/500.html#codigo-100-cx-10-2",
+        }
+        for destino in por_unidade.values():
+            arquivo, _, parte = destino.partition("#")
+            alvo = ((rodada.site / "fornecedor" / f"{DISTRIBUIDORA}.html").parent / arquivo).resolve()
+            assert alvo.is_file() and alvo.read_text(encoding="utf-8").count(f'id="{parte}"') == 1
+        assert material.count('id="codigo-100-cx-10"') == 1 and material.count('id="codigo-100-cx-10-2"') == 1
+        if limite == 1:
+            assert (rodada.site / "material" / "500-codigo-100-cx-10.html").is_file()
+            assert (rodada.site / "material" / "500-codigo-100-cx-10-2.html").is_file()
+    # Chamada direta sem `destinos` mantém o fallback por `ancora()`.
+    direto = site.pagina_do_fornecedor(arquivo_de(rodada))
+    assert "../material/500.html#codigo-100-cx-10" in direto
