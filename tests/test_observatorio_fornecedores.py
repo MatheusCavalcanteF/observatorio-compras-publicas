@@ -144,6 +144,86 @@ def test_marca_igual_ao_nome_de_empresa_exibida_continua():
     assert linhas[1]["marca"] == "MODELO" and linhas[1]["marca_omitida"] is False
 
 
+CPF_DA_FONTE = "***.456.789-**"                  # a fonte já entrega assim
+COM_LETRAS = ficticio.cnpj("12ABC3450001")       # limitada de um sócio só
+FILIAL_COM_LETRAS = ficticio.cnpj("12ABC3450002")
+EXIBIDA_COM_LETRAS = ficticio.cnpj("98XYZ7650001")
+RAIZ_DE_PALAVRA = ficticio.cnpj("COMERCIO0001")  # a raiz de um CNPJ com letras pode ser uma palavra
+CADASTRO_COM_LETRAS = f.CadastroDoMes(
+    natureza={**ficticio.NATUREZA, "12ABC345": "2062", "98XYZ765": "2062", "COMERCIO": "2062"}, opcao_mei=ficticio.OPCAO_MEI,
+    socios={**ficticio.SOCIOS, "12ABC345": [1, "2"], "98XYZ765": [2, "2"], "COMERCIO": [1, "2"]},
+    ler_razoes_sociais=lambda basicos: ficticio.razoes(
+        {b: nome for b, nome in {**ficticio.RAZOES_SOCIAIS, "98XYZ765": "EMPRESA VISIVEL LTDA"}.items() if b in basicos}))
+
+
+def pontuado(documento: str) -> str:
+    return f"{documento[:2]}.{documento[2:5]}.{documento[5:8]}/{documento[8:12]}-{documento[12:]}"
+
+
+def marca_que_sai(marca: str, **do_fornecedor) -> str | None:
+    """A marca publicada do registro 1. Na mesma carga há mascarados com CNPJ de números, com letras e de raiz igual a uma palavra."""
+    outros = [registro(2, niFornecedor=COM_LETRAS, nomeFornecedor="FULANO DE TAL"),
+              registro(3, niFornecedor=RAIZ_DE_PALAVRA, nomeFornecedor="SICRANO DE TAL"),
+              registro(4, niFornecedor=ficticio.SLU, nomeFornecedor=ficticio.NOMES_SECRETOS["slu"])]
+    linhas, fornecedores = tratar([registro(1, marca=marca, **do_fornecedor), *outros], CADASTRO_COM_LETRAS)
+    assert linhas[1]["marca_omitida"] is (linhas[1]["marca"] is None)
+    # O que a marca ainda traz não pode parar a geração.
+    assert linhas[1]["marca"] is None or fornecedores.guarda.achado(linhas[1]["marca"]) is None
+    return linhas[1]["marca"]
+
+
+@pytest.mark.parametrize("documento", [CPF_DA_FONTE, "***456789**"])
+@pytest.mark.parametrize("marca", [CPF_DA_FONTE, "***456789**", f"CPF {CPF_DA_FONTE}", f"CPF:{CPF_DA_FONTE}/FULANO", "*** 456 789 **"])
+def test_marca_com_o_documento_que_a_fonte_ja_mascarou_e_omitida(documento, marca):
+    assert marca_que_sai(marca, niFornecedor=documento, nomeFornecedor="BELTRANO") is None
+
+
+@pytest.mark.parametrize("marca", ["***", "MARCA *** NOVA", "***********", "**EXTRA**"])
+def test_asterisco_sozinho_na_marca_nao_e_documento(marca):
+    for documento in (CPF_DA_FONTE, "***********"):  # o segundo, todo encoberto, não aponta ninguém
+        assert marca_que_sai(marca, niFornecedor=documento, nomeFornecedor="BELTRANO") == marca
+
+
+@pytest.mark.parametrize("documento,marca", [
+    *((COM_LETRAS, marca) for marca in (COM_LETRAS, pontuado(COM_LETRAS), pontuado(COM_LETRAS).lower(), f"cnpj {COM_LETRAS}", "12ABC345",
+                                        "12abc345", "12.ABC.345", "marca 12.ABC.345.", "12 ABC 345", "CNPJ12ABC345",
+                                        FILIAL_COM_LETRAS, pontuado(FILIAL_COM_LETRAS))),
+    *((ficticio.SLU, marca) for marca in ("11222333", "11.222.333", "11 222 333", "cnpj 11222333", "raiz 11.222.333."))])
+def test_marca_com_o_cnpj_ou_a_raiz_do_proprio_mascarado_e_omitida(documento, marca):
+    assert marca_que_sai(marca, niFornecedor=documento, nomeFornecedor="FULANO DE TAL") is None
+
+
+@pytest.mark.parametrize("marca", [COM_LETRAS, pontuado(COM_LETRAS), "12ABC345", "ref 12abc345", "12.ABC.345", FILIAL_COM_LETRAS, "11.222.333."])
+def test_marca_com_o_cnpj_ou_a_raiz_de_outro_mascarado_e_omitida(marca):
+    assert marca_que_sai(marca) is None
+
+
+@pytest.mark.parametrize("marca", [
+    "11222333",                                # em outro registro, oito algarismos são também um número qualquer
+    "33444555", "33.444.555", "98.765.432",    # a raiz de quem aparece com nome e a de ninguém
+    "COMERCIO", "ALIMENTO", "Comercio Exemplo", "12ABC346", "12ABC3456", "MODELO", "2026-01-15", "12.345,67"])
+def test_marca_que_nao_aponta_mascarado_continua(marca):
+    assert marca_que_sai(marca) == marca
+
+
+@pytest.mark.parametrize("marca", [EXIBIDA_COM_LETRAS, pontuado(EXIBIDA_COM_LETRAS), "98XYZ765", "98.XYZ.765", "EMPRESA VISIVEL LTDA"])
+def test_marca_com_o_cnpj_com_letras_de_quem_aparece_continua(marca):
+    assert marca_que_sai(marca, niFornecedor=EXIBIDA_COM_LETRAS, nomeFornecedor="EMPRESA VISIVEL LTDA") == marca
+
+
+def test_marca_com_a_raiz_sai_da_linha_mantida_de_quem_perde_o_nome():
+    """Na versão anterior a empresa aparecia, e a marca com a raiz dela também."""
+    da_industria = {"niFornecedor": ficticio.INDUSTRIA, "nomeFornecedor": "INDUSTRIA EXEMPLO S.A."}
+    linhas, _ = tratar([registro(1, marca="33444555"), registro(2, marca="OUTRA"), registro(3, marca="33444555", **da_industria)])
+    mantidas = list(linhas.values())
+    assert [linha["marca"] for linha in mantidas] == ["33444555", "OUTRA", "33444555"]
+    novas, fornecedores = tratar([registro(4, **da_industria)])
+    _, perdas = f.mascarar_mantidas(mantidas, {}, list(novas.values()), fornecedores, precos.comparavel,
+                                    {"33444555": (p.UMA_PESSOA, frozenset({"DISTRIBUIDORA MODELO LTDA"}))})
+    assert [(linha["marca"], linha["marca_omitida"]) for linha in mantidas] == [(None, True), ("OUTRA", False), ("33444555", False)]
+    assert perdas == {"fornecedores": 1, "registros": 2, "marcas": 1}
+
+
 # ---------- guarda ----------
 
 GUARDA = f.Guarda(
@@ -170,9 +250,47 @@ GUARDA = f.Guarda(
     ("1,12345678901", "documento"),
     ("11.222.333", "raiz de CNPJ"),
     ("07001405900422025", None), (ficticio.DISTRIBUIDORA, None),
+    ("123 456 789 01", "documento"), ("CPF: 123 456 789 01.", "documento"),
+    ("1123 456 789 01", None), ("123 456 789 012", None), ("123 456 789", None), ("33 444 555 0001 00", None),
+    ("a raiz é 11.222.333.", "raiz de CNPJ"), (".11.222.333", "raiz de CNPJ"), ("CNPJ n.11.222.333", "raiz de CNPJ"),
+    ("(11.222.333)", "raiz de CNPJ"), ("11.222.333.Fim", "raiz de CNPJ"),
+    ("1.11.222.333", None), ("11.222.333.9", None), ("111.222.333", None), ("11.222.3334", None), ("33.444.555.", None),
+    ("11222333", None),                                     # oito algarismos são também um número de registro
 ])
 def test_guarda_reconhece_nome_e_documento_mascarados(texto, achado):
-    assert GUARDA.achado(texto) == achado
+    assert GUARDA.achado(texto) == GUARDA.com().achado(texto) == achado
+
+
+DE_VARIAS_FORMAS = [("***456789**", m16.MASCARADO_NA_FONTE), ("***********", m16.MASCARADO_NA_FONTE), (ficticio.PASSAPORTE, m16.OUTRO),
+                    (COM_LETRAS, m16.CNPJ_ALFANUMERICO), (RAIZ_DE_PALAVRA, m16.CNPJ_ALFANUMERICO)]
+
+
+@pytest.mark.parametrize("texto,achado", [
+    (CPF_DA_FONTE, "documento"), ("***456789**", "documento"), (f"doc {CPF_DA_FONTE}, de alguém", "documento"),
+    (f"CPF{CPF_DA_FONTE}", "documento"), (f"{CPF_DA_FONTE}/FULANO", "documento"),
+    ("***.456.788-**", None), ("456.789", None), ("***", None), ("***********", None), ("/* 456.789 */", None),
+    (f"**{ficticio.PASSAPORTE}**", "documento"),            # o asterisco em volta não esconde os outros documentos
+    (COM_LETRAS, "documento"), (pontuado(COM_LETRAS).lower(), "documento"),
+    ("12ABC345", "raiz de CNPJ"), ("raiz 12abc345.", "raiz de CNPJ"), (FILIAL_COM_LETRAS, "raiz de CNPJ"),
+    ("12ABC3456", None), ("A12ABC345", None), ("12ABD345", None),
+    ("COMERCIO", None), ("comercio de alimento original", None), ("CO.MER.CIO", "raiz de CNPJ"), (RAIZ_DE_PALAVRA, "documento"),
+])
+def test_guarda_com_documento_mascarado_na_fonte_e_cnpj_com_letras(texto, achado):
+    guarda = f.Guarda(documentos_mascarados=DE_VARIAS_FORMAS)
+    assert guarda.achado(texto) == guarda.com().achado(texto) == achado
+    assert f.Guarda().com(documentos_mascarados=DE_VARIAS_FORMAS).achado(texto) == achado
+
+
+@pytest.mark.parametrize("exibidos,mascarado,texto,achado", [
+    (["SUPERMERCADO CENTRAL"], "CENTRAL DISTRIBUIDORA", "SUPERMERCADO CENTRAL DISTRIBUIDORA", "nome"),  # começa no exibido e passa dele
+    (["AUTO POSTO"], "AUTO POSTO CENTRAL", "AUTO POSTO CENTRAL LTDA", "nome"),
+    (["AUTO POSTO CENTRAL LTDA"], "POSTO CENTRAL", "AUTO POSTO CENTRAL LTDA", None),                    # inteiro dentro do exibido
+    (["AUTO POSTO CENTRAL LTDA"], "POSTO CENTRAL", "AUTO POSTO CENTRAL LTDA E POSTO CENTRAL", "nome"),  # e de novo, fora dele
+    (["AUTO POSTO", "POSTO CENTRAL LTDA"], "CENTRAL LTDA", "AUTO POSTO CENTRAL LTDA", None),            # dentro do segundo exibido
+    (["AUTO POSTO"], "CENTRAL LTDA", "AUTO POSTO CENTRAL LTDA", "nome"),                                # logo depois do exibido
+])
+def test_nome_mascarado_so_passa_se_estiver_inteiro_dentro_de_um_exibido(exibidos, mascarado, texto, achado):
+    assert f.Guarda(nomes_mascarados=[mascarado], nomes_exibidos=exibidos).achado(texto) == achado
 
 
 # ---------- quem fornece ----------

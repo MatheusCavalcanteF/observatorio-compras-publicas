@@ -10,9 +10,10 @@ import pyarrow.parquet as pq
 import pytest
 
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
+from investigacao import privacidade as p
 from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA
-from observatorio import exportar, precos
-from observatorio.fornecedores import Guarda
+from observatorio import exportar, gerar, precos
+from observatorio.fornecedores import CadastroDoMes, Guarda
 from tests import ficticio
 from tests.ficticio import registro
 
@@ -209,7 +210,10 @@ def test_soma_da_conciliacao_e_exata():
 
 # ---------- varredura ----------
 
-GUARDA = Guarda([ficticio.NOMES_SECRETOS["pf"]], [(ficticio.MEI, m16.CNPJ_NUMERICO), (ficticio.CPF, m16.CPF)], [])
+CPF_DA_FONTE = "***.456.789-**"  # a fonte já entrega assim
+COM_LETRAS = ficticio.cnpj("12ABC3450001")
+GUARDA = Guarda([ficticio.NOMES_SECRETOS["pf"]], [(ficticio.MEI, m16.CNPJ_NUMERICO), (ficticio.CPF, m16.CPF),
+                                                  ("***456789**", m16.MASCARADO_NA_FONTE), (COM_LETRAS, m16.CNPJ_ALFANUMERICO)], [])
 NOME = ficticio.NOMES_SECRETOS["pf"]
 MEI_PONTUADO = f"{ficticio.MEI[:2]}.{ficticio.MEI[2:5]}.{ficticio.MEI[5:8]}/{ficticio.MEI[8:12]}-{ficticio.MEI[12:]}"
 CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{ficticio.CPF[9:]}"
@@ -245,6 +249,12 @@ CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{fic
     ("a.js", f"const a = '{ficticio.MEI}';"),
     ("a.svg", f"<svg><title>{NOME}</title></svg>"),
     ("a.css", f"/* {CPF_PONTUADO} */"),
+    ("a.csv", "marca\r\n123 456 789 01\r\n"),
+    ("a.csv", "marca\r\n***456789**\r\n"),
+    ("a.json", json.dumps({"marca": CPF_DA_FONTE})),
+    ("a.json", json.dumps({"marca": "12abc345"})),
+    ("a.html", f"<p>CPF {CPF_DA_FONTE}</p>"),
+    ("a.html", "<p>A raiz é 66.777.888.</p>"),
 ])
 def test_varredura_para_no_vazamento_e_nao_o_repete_na_mensagem(tmp_path, arquivo, conteudo):
     (tmp_path / arquivo).write_text(conteudo, encoding="utf-8")
@@ -296,6 +306,50 @@ def test_varredura_acha_o_nome_antes_e_dentro_da_letra_menor(tmp_path, celula):
     (tmp_path / "a.html").write_text(f"<table><tr><td>{celula}</td></tr></table>", encoding="utf-8")
     with pytest.raises(exportar.DadoPessoalNaSaida, match="nome"):
         exportar.varrer(tmp_path, GUARDA)
+
+
+def test_varredura_nao_para_em_numero_nem_em_palavra_comum(tmp_path):
+    """Entre os mascarados há um CNPJ de raiz igual a uma palavra e outro de raiz igual ao número de um registro."""
+    guarda = Guarda([], [(ficticio.cnpj("COMERCIO0001"), m16.CNPJ_ALFANUMERICO), (ficticio.MEI, m16.CNPJ_NUMERICO),
+                         ("***********", m16.MASCARADO_NA_FONTE)], ["INDUSTRIA EXEMPLO SA"], raizes_exibidas=["22333444"])
+    (tmp_path / "a.html").write_text(
+        f"<p>Comercio de alimento</p><p>registro 66777888</p><p>{ficticio.INDUSTRIA}</p><p>CNPJ 22.333.444/0001-00.</p>"
+        "<table><tr><td>123</td><td>456</td><td>789</td><td>01</td></tr></table>", encoding="utf-8")
+    (tmp_path / "a.json").write_text(
+        json.dumps({"compra": "07001405900422025", "registro": 66777888, "data": "2026-01-15", "preco": 66777.888}), encoding="utf-8")
+    (tmp_path / "a.csv").write_text("marca;preco_unitario\r\nCOMERCIO;1234567,89\r\n***********;0,24\r\n", encoding="utf-8-sig")
+    (tmp_path / "a.css").write_text("/***********/ p { margin: 0 }", encoding="utf-8")
+    assert exportar.varrer(tmp_path, guarda) == 4
+
+
+def test_geracao_omite_a_marca_que_traz_o_documento_de_um_mascarado(tmp_path):
+    """A geração inteira termina, e nenhum arquivo traz o documento nem a raiz. A marca de quem aparece e a palavra comum ficam."""
+    visivel, palavra = ficticio.cnpj("98XYZ7650001"), ficticio.cnpj("COMERCIO0001")
+    pontuado = f"{COM_LETRAS[:2]}.{COM_LETRAS[2:5]}.{COM_LETRAS[5:8]}/{COM_LETRAS[8:12]}-{COM_LETRAS[12:]}"
+    da_fonte = {"niFornecedor": CPF_DA_FONTE, "nomeFornecedor": "BELTRANO"}
+    com_letras = {"niFornecedor": COM_LETRAS, "nomeFornecedor": "FULANO DE TAL"}
+    so_numeros = {"niFornecedor": ficticio.SLU, "nomeFornecedor": ficticio.NOMES_SECRETOS["slu"]}
+    omitidas = [(da_fonte, CPF_DA_FONTE), (da_fonte, "***456789**"), (com_letras, COM_LETRAS), (com_letras, pontuado), (com_letras, "12ABC345"),
+                (com_letras, "12.ABC.345"), (so_numeros, "11222333"), (so_numeros, "11.222.333."), ({}, pontuado), ({}, "123 456 789 01")]
+    mantidas = [({}, "COMERCIO"), ({}, "ALIMENTO"), ({"niFornecedor": visivel, "nomeFornecedor": "EMPRESA VISIVEL LTDA"}, visivel),
+                ({"niFornecedor": palavra, "nomeFornecedor": "SICRANO DE TAL"}, "MARCA EXEMPLO")]
+    registros = [registro(chave, marca=marca, **campos) for chave, (campos, marca) in enumerate(omitidas + mantidas, 1)]
+    cadastro = CadastroDoMes(
+        mes="2026-11", natureza={**ficticio.NATUREZA, "12ABC345": "2062", "98XYZ765": "2062", "COMERCIO": "2062"},
+        socios={**ficticio.SOCIOS, "12ABC345": [1, "2"], "98XYZ765": [2, "2"], "COMERCIO": [1, "2"]},
+        ler_razoes_sociais=lambda basicos: ficticio.razoes(
+            {b: nome for b, nome in {**ficticio.RAZOES_SOCIAIS, "98XYZ765": "EMPRESA VISIVEL LTDA"}.items() if b in basicos}))
+    site = tmp_path / "site"
+    medidas = gerar.gerar(exportar.Carga([registros], "2026-11-13T04:06:22Z", "2026-11-13T04:14:12Z"), cadastro, site)
+    assert medidas["marcas_omitidas"] == len(omitidas)
+
+    linhas = {linha["registro"]: linha for arquivo in site.rglob("*.parquet") for linha in pq.ParquetFile(arquivo).read().to_pylist()}
+    assert [linhas[chave]["marca"] for chave in sorted(linhas)] == [None] * len(omitidas) + [marca for _, marca in mantidas]
+    assert {linhas[chave]["fornecedor_classe"] for chave in (1, 2)} == {p.PESSOA_FISICA}
+    textos = [texto.upper() for arquivo in site.rglob("*") if arquivo.is_file() for texto in exportar.textos_do_arquivo(arquivo)]
+    for segredo in (CPF_DA_FONTE, "***456789**", COM_LETRAS, "12ABC345", "12.ABC.345", ficticio.SLU, "11222333", "11.222.333", "123 456 789 01"):
+        assert not any(segredo in texto for texto in textos), segredo
+    assert any(visivel in texto for texto in textos) and "COMERCIO" in textos
 
 
 # ---------- tamanho ----------

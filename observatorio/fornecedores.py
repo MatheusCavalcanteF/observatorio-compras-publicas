@@ -10,6 +10,7 @@ Duas proteções são deste módulo, porque só aparecem na montagem dos arquivo
 - filial: se um CNPJ é mascarado por ser de uma pessoa, os outros CNPJs com a mesma raiz também são;
 - marca: o texto livre da marca às vezes traz o nome ou o documento do próprio fornecedor. Quando
   isso acontece com fornecedor mascarado, ou quando o texto tem 11 dígitos ou mais, a marca é omitida.
+  O mesmo vale para tudo o que a `Guarda` acusaria no arquivo pronto, que pararia a geração.
 
 O identificador e a razão social de quem é mascarado ficam só na memória, na `Guarda`, que confere os
 arquivos prontos. Nenhuma mensagem de erro deste módulo traz nome, CPF ou CNPJ.
@@ -33,6 +34,7 @@ from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
 from investigacao.cadastro_cnpj import razoes_sociais
+from investigacao.documento import normalizar_documento
 from observatorio.retiradas import NENHUMA, Retiradas
 
 COM_NOME_NA_LISTA = 20
@@ -45,9 +47,14 @@ MENOR_PALAVRA = 3
 
 _ONZE_DIGITOS = re.compile(r"(?:[0-9][ ./-]?){10}[0-9]")
 _DOCUMENTO = re.compile(r"[0-9A-Z][0-9A-Z./-]*[0-9A-Z]")
-# Onze dígitos soltos ou no desenho do CPF: nenhum campo publicado tem esse tamanho, então param a geração.
-_FORMA_DE_CPF = re.compile(r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})(?![0-9])")
-_RAIZ_PONTUADA = re.compile(r"(?<![0-9.])[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}(?![0-9.])")
+# Onze dígitos soltos ou no desenho do CPF, com pontos ou com espaços: nenhum campo publicado tem esse tamanho, então param a geração.
+_FORMA_DE_CPF = re.compile(
+    r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9]{3} [0-9]{3} [0-9]{3} [0-9]{2})(?![0-9])")
+# O ponto de fim de frase e a palavra colada não escondem a raiz. Com mais algarismos de um dos lados, o número é outro.
+_RAIZ_PONTUADA = re.compile(r"(?<![0-9])(?<![0-9]\.)[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}(?!\.?[0-9])")
+# Sem pontos, só a raiz que mistura letra e algarismo, sozinha ou no começo de um CNPJ. A de oito algarismos é também um número
+# de registro, e a de oito letras pode ser uma palavra comum.
+_RAIZ_MISTA = re.compile(r"(?<![0-9A-Z])(?=[A-Z]{0,7}[0-9])(?=[0-9]{0,7}[A-Z])([0-9A-Z]{8})(?:[0-9A-Z]{4}[0-9]{2})?(?![0-9A-Z])")
 _CNPJ_NO_TEXTO = re.compile(r"(?<![0-9A-Z])([0-9A-Z]{2})\.?([0-9A-Z]{3})\.?([0-9A-Z]{3})/?[0-9A-Z]{4}-?[0-9]{2}(?![0-9A-Z])")
 
 
@@ -180,6 +187,13 @@ class _Nomes:
                     and tuple(palavras[inicio:inicio + len(nome)]) == nome), default=0)
 
 
+def _aponta_alguem(documento: str) -> bool:
+    """O documento normalizado serve para achar um fornecedor num texto. Não servem o marcador fixo da fonte, o que é curto
+    demais e o que está todo encoberto por asteriscos."""
+    return (documento not in m16.MARCADORES and len(documento) >= m16.TAMANHO_MINIMO_PARA_VARRER
+            and any(caractere.isalnum() for caractere in documento))
+
+
 class Guarda:
     """Nomes e documentos dos fornecedores mascarados, para conferir marcas e arquivos prontos.
 
@@ -189,6 +203,9 @@ class Guarda:
     `filiais_sem_nome` são os CNPJs mascarados só porque a compra não trouxe a razão social. O CNPJ completo deles não
     pode sair; a raiz é a da empresa e só é segredo enquanto nenhuma filial dela aparece com nome (`raizes_exibidas`).
     Quem monta a guarda aplica o mesmo aos nomes (`_segredos_da_filial`).
+
+    O documento que a fonte já entrega com asteriscos fica à parte (`_com_asteriscos`): o asterisco faz parte dele, e nos outros
+    é só o que está em volta.
     """
 
     def __init__(self, nomes_mascarados=(), documentos_mascarados=(), nomes_exibidos=(), raizes_retiradas=(),
@@ -196,12 +213,12 @@ class Guarda:
         self._mascarados = _Nomes(nomes_mascarados, sem_digitos_nas_pontas=True)
         self._exibidos = _Nomes(nomes_exibidos)
         self._retiradas = set(raizes_retiradas)
-        self._documentos, self._raizes = set(filiais_sem_nome), set(raizes_retiradas)
+        self._documentos, self._raizes, self._com_asteriscos = set(filiais_sem_nome), set(raizes_retiradas), set()
         self._raizes_das_filiais, self._raizes_exibidas = {documento[:8] for documento in filiais_sem_nome}, set(raizes_exibidas)
         for documento, forma in documentos_mascarados:
-            if documento in m16.MARCADORES or len(documento) < m16.TAMANHO_MINIMO_PARA_VARRER:
+            if not _aponta_alguem(documento):
                 continue
-            self._documentos.add(documento)
+            (self._com_asteriscos if "*" in documento else self._documentos).add(documento)
             if forma in m16.FORMAS_DE_CNPJ:
                 self._raizes.add(documento[:8])
 
@@ -215,6 +232,7 @@ class Guarda:
             for primeira, nomes in meus.por_primeira.items():
                 dela.por_primeira[primeira] |= nomes
         outra._documentos |= self._documentos
+        outra._com_asteriscos |= self._com_asteriscos
         outra._raizes |= self._raizes
         outra._retiradas |= self._retiradas
         outra._raizes_das_filiais |= self._raizes_das_filiais
@@ -232,23 +250,27 @@ class Guarda:
     def achado(self, texto: str) -> str | None:
         """O que vazou num texto pronto ("nome", "documento" ou "raiz de CNPJ"), ou None.
 
-        Um nome mascarado que faz parte do nome de um fornecedor exibido não conta: o texto ali é o
-        nome de quem pode aparecer.
+        Um nome mascarado que está inteiro dentro do nome de um fornecedor exibido não conta: o texto ali é o
+        nome de quem pode aparecer. Se passa do fim dele, conta.
         """
         maiusculo = texto.upper()
         if _FORMA_DE_CPF.search(maiusculo) or any(
                 re.sub(r"[./-]", "", trecho) in self._documentos for trecho in _DOCUMENTO.findall(maiusculo)):
             return "documento"
+        if self._com_asteriscos and "*" in maiusculo:
+            sem_pontuacao = normalizar_documento(maiusculo)
+            if any(documento in sem_pontuacao for documento in self._com_asteriscos):
+                return "documento"
         if self._retiradas and any("".join(raiz) in self._retiradas for raiz in _CNPJ_NO_TEXTO.findall(maiusculo)):
             return "documento"
-        if any(self._raiz_secreta(raiz.replace(".", "")) for raiz in _RAIZ_PONTUADA.findall(maiusculo)):
+        if any(self._raiz_secreta(raiz.replace(".", "")) for raiz in _RAIZ_PONTUADA.findall(maiusculo)) \
+                or any(self._raiz_secreta(raiz) for raiz in _RAIZ_MISTA.findall(maiusculo)):
             return "raiz de CNPJ"
-        palavras, i = _palavras(texto), 0
-        while i < len(palavras):
-            exibido = self._exibidos.tamanho_em(palavras, i)
-            if self._mascarados.tamanho_em(palavras, i) > exibido:
+        palavras, fim_do_exibido = _palavras(texto), 0
+        for i in range(len(palavras)):
+            fim_do_exibido = max(fim_do_exibido, i + self._exibidos.tamanho_em(palavras, i))
+            if i + self._mascarados.tamanho_em(palavras, i) > max(fim_do_exibido, i):
                 return "nome"
-            i += max(exibido, 1)
         return None
 
 
@@ -416,16 +438,26 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
     return Fornecedores(publicos, de_registro, nomes_mascarados, guarda, mascarados_por_raiz, filiais)
 
 
-def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | None, guarda: Guarda) -> bool:
+def _traz_o_documento(marca: str, documento) -> bool:
+    """A marca traz o documento do próprio fornecedor ou, se for um CNPJ, só a raiz dele, com qualquer pontuação."""
+    procurado = normalizar_documento(documento)
+    if m16.forma_do_identificador(procurado) in m16.FORMAS_DE_CNPJ:
+        procurado = procurado[:8]
+    return _aponta_alguem(procurado) and procurado in normalizar_documento(marca)
+
+
+def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | None, guarda: Guarda, documento: str | None = None) -> bool:
     """A marca pode identificar um fornecedor mascarado.
 
-    Vale para 11 dígitos ou mais (CPF, CNPJ), para o nome inteiro de qualquer mascarado e, no
-    registro de um mascarado, para uma palavra em comum com a razão social dele. O custo é omitir
-    também marcas legítimas, como a do fabricante que vende direto.
+    Vale para 11 dígitos ou mais (CPF, CNPJ), para o nome inteiro de qualquer mascarado, para o que a
+    guarda acusaria no arquivo pronto e, no registro de um mascarado, para o `documento` dele, para a
+    raiz do CNPJ dele e para uma palavra em comum com a razão social. A raiz sem pontos só com
+    algarismos vale só ali: em outro registro é também um número qualquer. O custo é omitir também
+    marcas legítimas, como a do fabricante que vende direto.
     """
     if not marca:
         return False
-    if _ONZE_DIGITOS.search(marca) or guarda.traz_nome(marca):
+    if _ONZE_DIGITOS.search(marca) or guarda.traz_nome(marca) or guarda.achado(marca) or _traz_o_documento(marca, documento):
         return True
     if nomes_do_fornecedor is None:
         return False
@@ -445,7 +477,8 @@ def aplicar(linhas: list[dict], registros: dict[int, dict], cadastro: CadastroDo
         linha["fornecedor_documento"] = publico["documento"]
         linha["fornecedor_nome"] = publico["nome"]
         linha["fornecedor_ressalva"] = publico["ressalva"]
-        linha["marca_omitida"] = marca_identifica(linha["marca"], fornecedores.nomes_mascarados.get(numero), fornecedores.guarda) \
+        documento = None if publico["documento"] else registros[linha["registro"]].get("niFornecedor")
+        linha["marca_omitida"] = marca_identifica(linha["marca"], fornecedores.nomes_mascarados.get(numero), fornecedores.guarda, documento) \
             or (bool(linha["marca"]) and linha["registro"] in retiradas.registros)
         if linha["marca_omitida"]:
             linha["marca"] = None
@@ -499,7 +532,7 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
         por_raiz[raiz] = (m16._mais_mascarada({classe, outra}), nomes | mais_nomes)
     distintos = {grupo: dict(classes) for grupo, classes in distintos.items()}
     perderam: dict[str, set[str]] = defaultdict(set)  # documento: nomes que a versão anterior mostrava
-    nomes_da_linha, por_grupo, mudaram = {}, defaultdict(set), 0
+    nomes_da_linha, documento_da_linha, por_grupo, mudaram = {}, {}, defaultdict(set), 0
     for linha in mantidas:
         documento, registro = linha["fornecedor_documento"], linha["registro"]
         mascara = documento and (por_raiz.get(documento[:8]) or fornecedores.filiais_sem_nome.get(documento))
@@ -508,7 +541,7 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
         if mascara:
             classe, nomes = mascara
             perderam[documento].add(linha["fornecedor_nome"])
-            nomes_da_linha[registro] = nomes | {linha["fornecedor_nome"]}
+            nomes_da_linha[registro], documento_da_linha[registro] = nomes | {linha["fornecedor_nome"]}, documento
             quem = documento
         else:
             classe, quem = CLASSE_DOS_RETIRADOS, registro
@@ -534,7 +567,7 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
     guarda = fornecedores.guarda.com(segredos, documentos, nomes_exibidos, filiais, exibidas)
     marcas = 0
     for linha in [*mantidas, *novas]:
-        if marca_identifica(linha["marca"], nomes_da_linha.get(linha["registro"]), guarda) \
+        if marca_identifica(linha["marca"], nomes_da_linha.get(linha["registro"]), guarda, documento_da_linha.get(linha["registro"])) \
                 or (linha["marca"] and linha["registro"] in registros_retirados):
             linha.update(marca=None, marca_omitida=True)
             marcas += 1
