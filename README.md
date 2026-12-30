@@ -124,7 +124,8 @@ rodam de novo; o terceiro guarda o que leu em disco, mas recomeça a leitura dos
 sócios. O que eles trazem fica em `dados/`, fora do Git:
 
 - `coletar` guarda cada página aceita da pesquisa de preços;
-- `cnpj baixar` traz Empresas, Simples e Naturezas do mês pedido e pula o que já está conferido;
+- `cnpj baixar` traz Empresas, Simples e Naturezas do mês pedido e pula o que já está conferido. O
+  arquivo que parou no meio continua do ponto em que estava, se a Receita não o trocou;
 - `cnpj atualizar-socios` lê Empresas e Simples em disco e só vai à Receita se faltar o número de
   sócios de algum fornecedor da coleta. Nesse caso, lê os 10 arquivos de sócios em fluxo, sem
   gravar nome nem documento. O resultado fica num índice do mês, que as coletas seguintes

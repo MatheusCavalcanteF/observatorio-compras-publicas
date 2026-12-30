@@ -101,6 +101,6 @@ Eles captam a variação entre páginas, não a variação entre dias que ficara
   memória do passo que a usa.
 - `arquivos_cnpj.py`: download dos arquivos do CNPJ por arquivo `.parcial`, conferido pelo
   tamanho da listagem e pelo CRC do zip, com manifesto e SHA-256; e leitura sem gravar, para os
-  sócios.
+  sócios. Conexão que cai no meio continua do byte em que parou, com o etag da listagem conferido.
 - `texto.py`: escape de HTML, neutralização de células de CSV e padronização de unidade.
 - `estatistica.py`: quartis e regra de valor atípico.

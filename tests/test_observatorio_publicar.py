@@ -555,6 +555,13 @@ def test_retomar_nao_rende_um_teto_novo_em_nenhuma_fonte(runner, esperas, monkey
     assert "--teto" not in primeira and segunda == [*primeira, "--teto", str(teto - na_primeira)]
 
 
+def test_rodada_seguinte_continua_o_arquivo_que_a_receita_cortou(runner, esperas):
+    """Um byte por conexão: a primeira rodada para no limite de pedaços, e a segunda, no teto de 60. Nenhum byte é pedido de novo."""
+    runner.receita.corte = 1
+    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_RETOMAVEL and esperas == [60]
+    assert len(runner.receita.pedidos) == 60 and runner.receita.inicios == [("Empresas0.zip", i) for i in range(54)]
+
+
 DO_DOWNLOAD, DOS_SOCIOS = 15, 10  # pedidos de cada programa do cadastro quando nada falha
 
 

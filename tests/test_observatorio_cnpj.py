@@ -114,6 +114,8 @@ class Receita:
         self.pedidos: list[str] = []
         self.falhas: dict[str, list[int]] = {}  # nome do arquivo ou "listagem": status, na ordem
         self.sem_etag: set[str] = set()
+        self.corte: int | None = None  # bytes que cada conexão entrega antes de cair
+        self.inicios: list[tuple[str, int]] = []  # o arquivo e o primeiro byte de cada download pedido
 
     def etag(self, nome: str) -> str:
         return hashlib.sha256(self.arquivos[nome]).hexdigest()[:32]
@@ -147,11 +149,20 @@ class Receita:
         assert url.startswith(self.pasta)
         nome = url.removeprefix(self.pasta)
         self.pedidos.append(nome)
+        inicio = int(cabecalhos["Range"].removeprefix("bytes=").removesuffix("-")) if "Range" in cabecalhos else 0
+        self.inicios.append((nome, inicio))
         if self.falhas.get(nome):
             return self.falhas[nome].pop(0), {}, iter(()), lambda: None
         dados = self.arquivos[nome]
-        return (200, {"Content-Length": str(len(dados)), "ETag": f'"{self.etag(nome)}"'},
-                iter([dados[i:i + 97] for i in range(0, len(dados), 97)]), lambda: None)
+        trecho = {"Content-Range": f"bytes {inicio}-{len(dados) - 1}/{len(dados)}"} if inicio else {}
+        return (206 if inicio else 200, {"Content-Length": str(len(dados) - inicio), "ETag": f'"{self.etag(nome)}"', **trecho},
+                self._corpo(dados[inicio:]), lambda: None)
+
+    def _corpo(self, dados: bytes):
+        ate = len(dados) if self.corte is None else self.corte
+        yield from (dados[i:min(i + 97, ate)] for i in range(0, min(len(dados), ate), 97))
+        if ate < len(dados):
+            raise ConnectionResetError("caiu")
 
     def cliente(self, pasta: Path, **opcoes):
         return cnpj.novo_coletor(pasta, transporte=self.transporte, transporte_em_fluxo=self.em_fluxo,
@@ -245,6 +256,32 @@ def test_baixar_interrompido_retoma_do_arquivo_que_faltou(tmp_path, receita):
     receita.pedidos.clear()
     assert cnpj.baixar(MES, destino, receita.cliente(destino))["ja_estavam"] == 4
     assert receita.pedidos[3:] == BAIXADOS[4:]
+
+
+def test_receita_que_corta_toda_conexao_da_o_mesmo_cadastro(tmp_path, pasta, receita):
+    """Em 29/12/2026 ela cortou o mesmo arquivo em cerca de 53,5 MB, 15 vezes seguidas."""
+    receita.corte, receita.inicios, destino = 150, [], tmp_path / "cortado"
+    assert cnpj.baixar(MES, destino, receita.cliente(destino))["baixados"] == 12
+    assert len(receita.inicios) > 12 and {inicio % 150 for _, inicio in receita.inicios} == {0}
+    assert sorted(a.name for a in destino.iterdir()) == sorted([*BAIXADOS, "manifesto.json", "execucoes"])
+    esperado, feito = ler(pasta / "manifesto.json")["arquivos"], ler(destino / "manifesto.json")["arquivos"]
+    assert {nome: (r["sha256"], r["etag"], r["bytes_descompactados"]) for nome, r in feito.items()} == {
+        nome: (r["sha256"], r["etag"], r["bytes_descompactados"]) for nome, r in esperado.items()}
+    receita.inicios.clear()
+    cnpj.atualizar_socios(destino, basicos(), receita.cliente(destino))
+    assert len(receita.inicios) > 10 and indice(destino)["socios"] == SOCIOS_ESPERADOS
+    assert not [a for a in destino.rglob("*") if a.name.startswith("Socios") or ".parcial" in a.name]
+
+
+def test_teto_no_meio_de_um_arquivo_deixa_o_parcial_para_a_execucao_seguinte(tmp_path, receita):
+    destino, receita.corte = tmp_path / "cadastro", 150
+    with pytest.raises(coleta.TetoAtingido):
+        cnpj.baixar(MES, destino, receita.cliente(destino, teto=4))  # três da listagem e o primeiro pedaço
+    assert sorted(a.name for a in destino.iterdir()) == ["Empresas0.zip.parcial", "Empresas0.zip.parcial.etag", "execucoes",
+                                                         "manifesto.json"]
+    receita.inicios.clear()
+    assert cnpj.baixar(MES, destino, receita.cliente(destino))["baixados"] == 12
+    assert receita.inicios[0] == ("Empresas0.zip", 150) and not list(destino.glob("*.parcial*"))
 
 
 def test_arquivo_adulterado_em_disco_e_baixado_de_novo(pasta, receita):

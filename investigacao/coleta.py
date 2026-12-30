@@ -11,7 +11,7 @@ Garante, para todos os scripts de medição:
 
 Arquivos grandes, como os do CNPJ da Receita, usam `Coletor.fluxo`: um GET com as mesmas regras de
 domínio, teto, intervalo e User-Agent, mas sem cache e com o corpo entregue em blocos, sem ficar
-inteiro na memória.
+inteiro na memória. Com `inicio`, o pedido é só do que falta do arquivo, a partir daquele byte.
 
 Uso pela linha de comando, para explorar uma URL já dentro dessas regras:
 
@@ -50,8 +50,8 @@ MAX_TENTATIVAS_ERRO = 3
 MAX_REDIRECIONAMENTOS = 3
 STATUS_DE_REDIRECIONAMENTO = (301, 302, 303, 307, 308)
 # Cabeçalhos da resposta que ficam no registro e no cache. O etag serve para conferir um download
-# contra a listagem da pasta.
-CABECALHOS_GUARDADOS = ("content-type", "location", "retry-after", "last-modified", "content-length", "etag")
+# contra a listagem da pasta, e o content-range, para conferir a continuação dele.
+CABECALHOS_GUARDADOS = ("content-type", "location", "retry-after", "last-modified", "content-length", "content-range", "etag")
 TAMANHO_DO_BLOCO = 1024 * 1024
 
 
@@ -393,11 +393,13 @@ class Coletor:
         except (OSError, http.client.HTTPException) as erro:
             raise FalhaDeRede(f"{type(erro).__name__} depois de {resposta.bytes_lidos} bytes em {resposta.url}") from None
 
-    def _abrir_em_fluxo(self, dominio: str, url: str):
+    def _abrir_em_fluxo(self, dominio: str, url: str, inicio_do_corpo: int = 0):
         """Uma chamada GET em fluxo. Devolve a resposta e a função que a encerra e registra."""
         conta = self._reservar(dominio)
         inicio = self.relogio()
         enviados = {"Accept": "*/*", "User-Agent": USER_AGENT}
+        if inicio_do_corpo:
+            enviados["Range"] = f"bytes={inicio_do_corpo}-"
         status, cabecalhos, blocos, fechar = self.transporte_em_fluxo(url, enviados, TEMPO_LIMITE)
         self._ultima_chamada = self.relogio()
         self._anotar_status(dominio, conta, status)
@@ -420,7 +422,7 @@ class Coletor:
         return resposta, encerrar
 
     @contextlib.contextmanager
-    def fluxo(self, url: str) -> Iterator[RespostaEmFluxo]:
+    def fluxo(self, url: str, inicio: int = 0) -> Iterator[RespostaEmFluxo]:
         """GET de arquivo grande: o corpo sai em blocos, sem passar pelo cache e sem ficar inteiro na memória.
 
         Valem as regras de `obter`: só HTTPS e domínios do catálogo, inclusive no destino de um
@@ -431,13 +433,18 @@ class Coletor:
 
             with coletor.fluxo(url) as resposta:
                 for bloco in resposta.blocos: ...
+
+        Com `inicio` maior que zero, pede com Range só do byte `inicio` até o fim. O servidor pode ignorar
+        o pedido e mandar o arquivo inteiro com 200: só 206 e o Content-Range dizem que veio o trecho.
         """
+        if isinstance(inicio, bool) or not isinstance(inicio, int) or inicio < 0:
+            raise ValueError(f"O início precisa ser um número inteiro de bytes, a partir de zero: {inicio!r}")
         visitados = set()
         for _ in range(MAX_REDIRECIONAMENTOS + 1):
             visitados.add(url)
             dominio = self.dominio_de(url)
             for tentativa in range(1, MAX_TENTATIVAS_ERRO + 1):
-                resposta, encerrar = self._abrir_em_fluxo(dominio, url)
+                resposta, encerrar = self._abrir_em_fluxo(dominio, url, inicio)
                 repetir = resposta.status in STATUS_DE_BLOQUEIO or resposta.status == 0 or resposta.status >= 500
                 if not repetir or tentativa == MAX_TENTATIVAS_ERRO:
                     break

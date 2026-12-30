@@ -2,9 +2,15 @@
 
 A Receita não publica soma de verificação. O download se confere de três jeitos: o tamanho
 contra a listagem da pasta (e contra o Content-Length e o etag da resposta, quando vêm), o CRC
-que o próprio zip guarda, lido em fluxo enquanto os bytes chegam, e o diretório central do zip,
-que precisa ter um único arquivo, comprimido em deflate. Só depois disso o arquivo `.parcial`
-ganha o nome final.
+que o próprio zip guarda, e o diretório central do zip, que precisa ter um único arquivo,
+comprimido em deflate. A conferência é do arquivo inteiro, do primeiro ao último byte, e só depois
+dela o arquivo `.parcial` ganha o nome final.
+
+Conexão que cai no meio continua do byte em que parou, com Range: a Receita às vezes corta todas as
+respostas no mesmo ponto, e recomeçar do zero nunca passaria dele. A continuação só vale com o etag
+da listagem e com o trecho exato no Content-Range. Ao lado do `.parcial` fica um `.parcial.etag`, com
+o etag e o tamanho da versão, para uma execução seguinte saber se pode continuar o que a anterior deixou.
+A leitura sem gravar continua do mesmo jeito, só na memória.
 
 O download é idempotente: um arquivo que já está na pasta com o tamanho da listagem, e cujo
 manifesto registra o mesmo etag e o mesmo tamanho, não é baixado de novo. O manifesto guarda,
@@ -13,6 +19,7 @@ download.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -20,18 +27,24 @@ import re
 import shutil
 import time
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 from investigacao.cadastro_cnpj import ArquivoInvalido, membro_unico
-from investigacao.coleta import Coletor, ErroDeColeta, FalhaDeRede
+from investigacao.coleta import Coletor, ErroDeColeta, FalhaDeRede, RespostaEmFluxo
 
 # Folga exigida além do que falta baixar. O cruzamento grava só os zips (1,7 GB em 2026-11): a
 # descompactação é em fluxo e não vai para o disco.
 FOLGA_EM_DISCO = 5 * 1024 ** 3
-# Segundos entre as tentativas de um arquivo. Crescem até 5 minutos porque as quedas da Receita vêm juntas: em 29/12/2026 foram três em
-# quatro minutos no mesmo arquivo, depois de 44 downloads sem nenhuma no mesmo dia.
+# Segundos entre as tentativas seguidas que não avançam no arquivo. Crescem até 5 minutos porque as quedas da Receita vêm juntas: em
+# 29/12/2026 foram três em quatro minutos no mesmo arquivo, depois de 44 downloads sem nenhuma no mesmo dia.
 PAUSAS = (10, 30, 120, 300)
 MAX_TENTATIVAS = len(PAUSAS) + 1
+# Segundos até continuar um arquivo que avançou antes de a conexão cair. No mesmo dia, a Receita cortou Empresas0.zip, de 554 MiB, em
+# cerca de 53,5 MB em 15 respostas seguidas: nesse passo ele vem em 11 pedaços.
+PAUSA_CONTINUACAO = 2
+# Quedas com avanço que um arquivo aguenta numa execução. É o que para um servidor que mande um byte por conexão.
+MAX_SEGMENTOS = 30
 GIB = 1024 ** 3
 TAMANHO_DO_BLOCO = 1024 * 1024
 
@@ -124,21 +137,36 @@ def _sem_aspas(etag: str | None) -> str | None:
     return etag.strip('"') or None
 
 
-def conferir_cabecalhos(resposta, entrada: dict) -> None:
-    """Status 200 e, quando vêm na resposta, Content-Length e etag iguais aos da listagem."""
-    nome = entrada["nome"]
+def conferir_cabecalhos(resposta, entrada: dict, inicio: int = 0) -> None:
+    """Confere status e cabeçalhos com a listagem. `inicio` é o byte a partir do qual o arquivo foi pedido.
+
+    O arquivo inteiro vem com 200 e, quando estão na resposta, Content-Length e etag iguais aos da
+    listagem. A continuação vem com 206, e nela o etag e o Content-Range são obrigatórios: sem eles, os
+    bytes novos podem não ser a sequência dos que já chegaram. O 200 também serve de resposta a um pedido
+    de continuação, e quem lê recomeça do zero.
+    """
+    nome, total = entrada["nome"], entrada["bytes"]
     if resposta.status == 0:
         raise DownloadIncompleto(f"{nome}: a conexão com a Receita falhou")
     if resposta.status >= 500:
         raise DownloadIncompleto(f"{nome}: a Receita respondeu {resposta.status}")
-    if resposta.status != 200:
+    continuacao = inicio > 0 and resposta.status == 206
+    if resposta.status != 200 and not continuacao:
         raise DownloadInvalido(f"{nome}: a Receita respondeu {resposta.status}")
+    esperado = total - inicio if continuacao else total
     declarado = resposta.cabecalho("content-length")
-    if declarado is not None and declarado.strip() != str(entrada["bytes"]):
-        raise DownloadInvalido(f"{nome}: Content-Length {declarado.strip()[:20]} difere dos {entrada['bytes']} bytes da listagem")
+    if declarado is not None and declarado.strip() != str(esperado):
+        raise DownloadInvalido(f"{nome}: Content-Length {declarado.strip()[:20]} difere dos {esperado} bytes "
+                               + ("que faltam" if continuacao else "da listagem"))
     etag = _sem_aspas(resposta.cabecalho("etag"))
     if etag is not None and etag != entrada["etag"]:
         raise DownloadInvalido(f"{nome}: o etag da resposta difere do da listagem; o arquivo mudou depois da listagem")
+    if continuacao:
+        if etag is None:
+            raise DownloadInvalido(f"{nome}: a continuação veio sem etag; não dá para saber se é da mesma versão")
+        trecho = (resposta.cabecalho("content-range") or "").strip()
+        if trecho.lower() != f"bytes {inicio}-{total - 1}/{total}":
+            raise DownloadInvalido(f"{nome}: Content-Range {trecho[:60]!r} não é o trecho pedido, do byte {inicio} ao fim de {total}")
 
 
 def _conferir_diretorio_central(caminho: Path, nome: str, descompactados: int) -> None:
@@ -157,70 +185,184 @@ def _conferir_diretorio_central(caminho: Path, nome: str, descompactados: int) -
                                f"a leitura deu {descompactados}")
 
 
-def _ate_o_tamanho(resposta, entrada: dict, ao_passar=None):
-    """Os blocos da resposta, parando se ela passar do tamanho da listagem."""
-    gravados = 0
-    for bloco in resposta.blocos:
-        gravados += len(bloco)
-        if gravados > entrada["bytes"]:
-            raise DownloadInvalido(f"{entrada['nome']}: a resposta passa dos {entrada['bytes']} bytes da listagem")
-        if ao_passar is not None:
-            ao_passar(bloco)
-        yield bloco
-
-
-def _consumir(resposta, entrada: dict, fonte, leitor):
-    """Passa o zip ao leitor e lê o resto da resposta. Separa resposta cortada de zip errado.
-
-    O CRC é conferido antes do diretório central chegar, e um erro de leiaute pode vir antes do
-    fim: só depois de ler o resto dá para saber se a resposta veio cortada.
-    """
-    try:
-        resultado = leitor(fonte)
-    except ArquivoInvalido as erro:
-        for _ in fonte:
-            pass
-        if resposta.bytes_lidos < entrada["bytes"]:
-            raise DownloadIncompleto(f"{entrada['nome']}: a conexão terminou em {resposta.bytes_lidos} "
-                                     f"de {entrada['bytes']} bytes") from None
-        raise DownloadInvalido(f"{entrada['nome']}: {erro}") from None
-    for _ in fonte:  # o resto do zip: o diretório central
-        pass
-    if resposta.bytes_lidos != entrada["bytes"]:
-        raise DownloadIncompleto(f"{entrada['nome']}: chegaram {resposta.bytes_lidos} de {entrada['bytes']} bytes")
-    return resultado
-
-
 def _descompactar(blocos) -> int:
     """Bytes descompactados do único arquivo do zip; deflate, tamanho e CRC conferidos no caminho."""
     return sum(len(parte) for parte in membro_unico(blocos))
 
 
-def _baixar_uma_vez(coletor: Coletor, url: str, entrada: dict, parcial: Path, relogio) -> dict:
-    nome = entrada["nome"]
+# ---------- leitura que atravessa as quedas ----------
+
+class _Recomecar(Exception):
+    """O que já foi lido não tem continuação: quem lê volta ao byte 0, com novos `blocos`."""
+
+
+class _Leitura:
+    """Os bytes de um zip da listagem, em ordem, com a conexão reaberta no ponto em que ela caiu.
+
+    Só há continuação para bytes que vieram com o etag da listagem. Resposta sem etag que cai no meio volta ao começo, porque
+    não dá para saber de que versão são os bytes já lidos. Também volta quando o servidor ignora o Range e manda o arquivo
+    inteiro: a resposta que chegou fica aberta, e os `blocos` seguintes saem dela.
+    """
+
+    def __init__(self, coletor: Coletor, url: str, entrada: dict, relogio) -> None:
+        self._coletor, self._url, self._entrada, self._relogio = coletor, url, entrada, relogio
+        self._conexao = contextlib.ExitStack()
+        self._resposta: RespostaEmFluxo | None = None
+        self._ignorou_o_range = False
+        self._sem_avanco = self._segmentos = 0
+        self.tentativas = 0
+        self.confirmada = False  # os bytes lidos até aqui vieram com o etag da listagem
+        self.lido_em: str | None = None
+        self.desde: float | None = None  # começo da resposta que trouxe o primeiro byte aproveitado nesta execução
+
+    def __enter__(self) -> _Leitura:
+        return self
+
+    def __exit__(self, *_) -> None:
+        self._fechar()
+
+    def _fechar(self) -> None:
+        self._resposta = None
+        self._conexao.close()
+
+    def _abrir(self, inicio: int) -> None:
+        self.tentativas += 1
+        agora = self._relogio()
+        resposta = self._conexao.enter_context(self._coletor.fluxo(self._url, inicio))
+        conferir_cabecalhos(resposta, self._entrada, inicio)
+        do_comeco = resposta.status == 200
+        if do_comeco or self.desde is None:
+            self.desde = agora
+        self._ignorou_o_range = do_comeco and inicio > 0
+        self.confirmada = _sem_aspas(resposta.cabecalho("etag")) is not None
+        self.lido_em = resposta.coletado_em
+        self._resposta = resposta
+
+    def blocos(self, posicao: int = 0) -> Iterator[bytes]:
+        """Os blocos a partir de `posicao` até o último byte da listagem. Quem já tem os anteriores garante que são da mesma versão.
+
+        Termina só com o arquivo inteiro; antes disso, sai com erro ou com _Recomecar.
+        """
+        nome, total = self._entrada["nome"], self._entrada["bytes"]
+        if posicao:
+            self.confirmada = True
+        while posicao < total:
+            antes, queda = posicao, None
+            try:
+                if self._resposta is None:
+                    self._abrir(posicao)
+                    if self._ignorou_o_range:
+                        raise _Recomecar
+                for bloco in self._resposta.blocos:
+                    posicao += len(bloco)
+                    if posicao > total:
+                        raise DownloadInvalido(f"{nome}: a resposta passa dos {total} bytes da listagem")
+                    yield bloco
+            except (FalhaDeRede, DownloadIncompleto) as erro:
+                queda = erro
+            self._fechar()
+            if posicao < total:
+                # Reler do zero o que já tinha vindo não é avanço, e o que veio sem etag se perde.
+                avancou = posicao > antes and self.confirmada and not self._ignorou_o_range
+                self._esperar(queda or DownloadIncompleto(f"{nome}: a conexão terminou em {posicao} de {total} bytes"), avancou, posicao)
+                if posicao and not self.confirmada:
+                    raise _Recomecar
+
+    def _esperar(self, queda: ErroDeColeta, avancou: bool, posicao: int) -> None:
+        """A pausa antes da tentativa seguinte, ou o erro quando não há mais tentativa."""
+        if avancou:
+            self._sem_avanco = 0
+            self._segmentos += 1
+            if self._segmentos == MAX_SEGMENTOS:
+                raise DownloadIncompleto(f"{self._entrada['nome']}: a conexão caiu {MAX_SEGMENTOS} vezes e só chegaram {posicao} de "
+                                         f"{self._entrada['bytes']} bytes")
+            self._coletor.dormir(PAUSA_CONTINUACAO)
+            return
+        self._sem_avanco += 1
+        if self._sem_avanco == MAX_TENTATIVAS:
+            raise queda
+        self._coletor.dormir(PAUSAS[self._sem_avanco - 1])
+
+
+# ---------- arquivo parcial ----------
+
+def _marca(parcial: Path) -> Path:
+    """O arquivo ao lado do `.parcial` que diz de que versão ele é."""
+    return parcial.with_name(parcial.name + ".etag")
+
+
+def _versao(entrada: dict) -> dict:
+    return {"etag": entrada["etag"], "bytes": entrada["bytes"]}
+
+
+def _apagar_parcial(parcial: Path) -> None:
+    _marca(parcial).unlink(missing_ok=True)  # antes do parcial: sem a marca, ele não é aproveitado
+    parcial.unlink(missing_ok=True)
+
+
+def _aproveitar_parcial(parcial: Path, entrada: dict) -> int:
+    """Quantos bytes do `.parcial` valem para continuar. O que não é desta versão da listagem é apagado."""
+    try:
+        marca, tamanho = json.loads(_marca(parcial).read_text(encoding="utf-8")), parcial.stat().st_size
+    except (OSError, ValueError):
+        marca, tamanho = None, 0
+    if marca == _versao(entrada) and 0 < tamanho < entrada["bytes"]:
+        return tamanho
+    _apagar_parcial(parcial)
+    return 0
+
+
+def _completar_parcial(leitura: _Leitura, entrada: dict, parcial: Path) -> None:
+    """Leva o `.parcial` até o tamanho da listagem, continuando o que já estava em disco."""
+    posicao = _aproveitar_parcial(parcial, entrada)
+    while True:
+        marcado = posicao > 0
+        try:
+            with parcial.open("ab" if posicao else "wb") as saida:
+                for bloco in leitura.blocos(posicao):
+                    if leitura.confirmada and not marcado:
+                        _marca(parcial).write_text(json.dumps(_versao(entrada)) + "\n", encoding="utf-8", newline="\n")
+                        marcado = True
+                    saida.write(bloco)
+            return
+        except _Recomecar:
+            _apagar_parcial(parcial)
+            posicao = 0
+
+
+def _conferir_inteiro(parcial: Path, entrada: dict) -> tuple[str, int]:
+    """SHA-256 e bytes descompactados do arquivo em disco, com deflate, tamanho, CRC e diretório central conferidos."""
     soma = hashlib.sha256()
-    inicio = relogio()
-    with coletor.fluxo(url) as resposta:
-        conferir_cabecalhos(resposta, entrada)
-        with parcial.open("wb") as saida:
-            def gravar(bloco):
-                saida.write(bloco)
+    with parcial.open("rb") as arquivo:
+        def blocos():
+            while bloco := arquivo.read(TAMANHO_DO_BLOCO):
                 soma.update(bloco)
+                yield bloco
 
-            descompactados = _consumir(resposta, entrada, _ate_o_tamanho(resposta, entrada, gravar), _descompactar)
-        baixado_em = resposta.coletado_em
-    _conferir_diretorio_central(parcial, nome, descompactados)
-    return {"nome": nome, "bytes": entrada["bytes"], "etag": entrada["etag"], "modificado_em": entrada.get("modificado_em"),
-            "sha256": soma.hexdigest(), "bytes_descompactados": descompactados, "baixado_em": baixado_em,
-            "segundos": round(relogio() - inicio, 1)}
+        fonte = blocos()
+        try:
+            descompactados = _descompactar(fonte)
+        except ArquivoInvalido as erro:
+            raise DownloadInvalido(f"{entrada['nome']}: {erro}") from None
+        for _ in fonte:  # o resto do zip, o diretório central, também entra na soma
+            pass
+    _conferir_diretorio_central(parcial, entrada["nome"], descompactados)
+    return soma.hexdigest(), descompactados
 
+
+# ---------- as duas entradas ----------
 
 def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relogio=time.perf_counter) -> dict:
     """Baixa um zip da listagem para `pasta`, passando por `<nome>.parcial`, e devolve o registro do manifesto.
 
-    `entrada` é uma linha da listagem da pasta (nome, bytes, etag, modificado_em). Queda de conexão,
-    resposta mais curta que a listagem e erro 5xx têm até MAX_TENTATIVAS, com as PAUSAS entre elas e
-    todas contadas no teto. Qualquer outra divergência para na hora. O nome final só aparece depois das conferências.
+    `entrada` é uma linha da listagem da pasta (nome, bytes, etag, modificado_em). Queda de conexão e
+    resposta mais curta que a listagem continuam do byte em que pararam, até MAX_SEGMENTOS vezes. Tentativa
+    que não avança, como a de um erro 5xx, tem até MAX_TENTATIVAS seguidas, com as PAUSAS entre elas. Todas contam no
+    teto. Qualquer outra divergência para na hora e apaga o que veio. O nome final só aparece depois das conferências.
+
+    Quando as tentativas ou o teto acabam, o `.parcial` fica para a execução seguinte. No registro,
+    `tentativas` conta todos os pedidos do arquivo, e `segundos` vai do primeiro pedaço aproveitado
+    nesta execução ao fim da conferência.
     """
     nome = entrada["nome"]
     destino = destino_seguro(pasta, nome)
@@ -228,22 +370,21 @@ def baixar_arquivo(coletor: Coletor, url: str, entrada: dict, pasta: Path, relog
         raise DownloadInvalido(f"{nome}: a listagem não traz tamanho e etag")
     pasta.mkdir(parents=True, exist_ok=True)
     parcial = pasta / f"{nome}.parcial"
-    for tentativa in range(1, MAX_TENTATIVAS + 1):
-        parcial.unlink(missing_ok=True)
-        try:
-            registro = _baixar_uma_vez(coletor, url, entrada, parcial, relogio)
-        except (FalhaDeRede, DownloadIncompleto):
-            parcial.unlink(missing_ok=True)
-            if tentativa == MAX_TENTATIVAS:
-                raise
-            coletor.dormir(PAUSAS[tentativa - 1])
-            continue
-        except BaseException:
-            parcial.unlink(missing_ok=True)
-            raise
+    try:
+        with _Leitura(coletor, url, entrada, relogio) as leitura:
+            _completar_parcial(leitura, entrada, parcial)
+        sha256, descompactados = _conferir_inteiro(parcial, entrada)
         os.replace(parcial, destino)
-        return {**registro, "tentativas": tentativa}
-    raise AssertionError("inalcançável")
+    except BaseException as erro:
+        if isinstance(erro, DownloadInvalido) and not isinstance(erro, DownloadIncompleto):
+            _apagar_parcial(parcial)
+        else:
+            _aproveitar_parcial(parcial, entrada)  # só fica em disco o que a próxima execução pode continuar
+        raise
+    _marca(parcial).unlink(missing_ok=True)
+    return {"nome": nome, "bytes": entrada["bytes"], "etag": entrada["etag"], "modificado_em": entrada.get("modificado_em"),
+            "sha256": sha256, "bytes_descompactados": descompactados, "baixado_em": leitura.lido_em,
+            "segundos": round(relogio() - leitura.desde, 1), "tentativas": leitura.tentativas}
 
 
 def ler_sem_gravar(coletor: Coletor, url: str, entrada: dict, leitor, relogio=time.perf_counter):
@@ -251,23 +392,25 @@ def ler_sem_gravar(coletor: Coletor, url: str, entrada: dict, leitor, relogio=ti
 
     `leitor` recebe os blocos do zip e devolve o resultado da leitura (por exemplo,
     `contar_socios`). Valem as conferências do download: status, Content-Length, etag, tamanho da
-    listagem e CRC. Queda de conexão, resposta cortada e erro 5xx têm até MAX_TENTATIVAS,
-    e o leitor recomeça do zero a cada uma. Devolve (resultado, registro com nome, bytes, segundos e tentativas).
+    listagem e CRC. Valem também a continuação e os limites dele: depois de uma queda, o mesmo leitor
+    segue do byte em que parou, e só recomeça do zero, com o leitor chamado de novo, se a resposta não
+    puder ser continuada. Devolve (resultado, registro com nome, bytes, segundos e tentativas).
     """
+    nome = entrada["nome"]
     if not entrada.get("bytes") or not entrada.get("etag"):
-        raise DownloadInvalido(f"{entrada['nome']}: a listagem não traz tamanho e etag")
-    for tentativa in range(1, MAX_TENTATIVAS + 1):
-        inicio = relogio()
-        try:
-            with coletor.fluxo(url) as resposta:
-                conferir_cabecalhos(resposta, entrada)
-                resultado = _consumir(resposta, entrada, _ate_o_tamanho(resposta, entrada), leitor)
-                lido_em = resposta.coletado_em
-        except (FalhaDeRede, DownloadIncompleto):
-            if tentativa == MAX_TENTATIVAS:
-                raise
-            coletor.dormir(PAUSAS[tentativa - 1])
-            continue
-        return resultado, {"nome": entrada["nome"], "bytes": entrada["bytes"], "etag": entrada["etag"],
-                           "lido_em": lido_em, "segundos": round(relogio() - inicio, 1), "tentativas": tentativa}
-    raise AssertionError("inalcançável")
+        raise DownloadInvalido(f"{nome}: a listagem não traz tamanho e etag")
+    with _Leitura(coletor, url, entrada, relogio) as leitura:
+        while True:
+            fonte = leitura.blocos()
+            try:
+                resultado = leitor(fonte)
+                for _ in fonte:  # o resto do zip: o diretório central
+                    pass
+                break
+            except _Recomecar:
+                continue
+            except ArquivoInvalido as erro:
+                # Resposta cortada não chega aqui: `blocos` só termina com o arquivo inteiro.
+                raise DownloadInvalido(f"{nome}: {erro}") from None
+    return resultado, {"nome": nome, "bytes": entrada["bytes"], "etag": entrada["etag"], "lido_em": leitura.lido_em,
+                       "segundos": round(relogio() - leitura.desde, 1), "tentativas": leitura.tentativas}

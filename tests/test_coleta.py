@@ -469,6 +469,45 @@ def test_erro_de_status_sai_sem_corpo_e_quem_le_confere(tmp_path):
         assert resposta.status == 404 and list(resposta.blocos) == []
 
 
+def test_fluxo_com_inicio_pede_so_o_que_falta_e_registra_o_trecho(tmp_path):
+    trecho = {"Content-Length": "3", "Content-Range": "bytes 4-6/7", "ETag": '"abc"'}
+    coletor, falso = novo_fluxo(tmp_path, [(200, {}, [b"ok"]), (206, trecho, [b"efg"])])
+    with coletor.fluxo(URL) as resposta:
+        list(resposta.blocos)
+    with coletor.fluxo(URL, inicio=4) as resposta:
+        assert resposta.status == 206 and b"".join(resposta.blocos) == b"efg"
+        assert resposta.cabecalho("content-range") == "bytes 4-6/7"
+    base, (url, enviados) = falso.chamadas[0][1], falso.chamadas[1]
+    assert url == URL and enviados == {**base, "Range": "bytes=4-"}
+    linha = _registro(tmp_path)[1]
+    assert (linha["status"], linha["bytes"], linha["cabecalhos"]) == (206, 3, trecho)
+
+
+def test_fluxo_do_byte_zero_nao_envia_range(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(200, {}, [b"ok"]), (200, {}, [b"ok"])])
+    with coletor.fluxo(URL) as resposta:
+        list(resposta.blocos)
+    with coletor.fluxo(URL, inicio=0) as resposta:
+        list(resposta.blocos)
+    assert falso.chamadas[1][1] == falso.chamadas[0][1] and "Range" not in falso.chamadas[1][1]
+
+
+def test_fluxo_mantem_o_range_na_nova_tentativa_e_no_redirecionamento(tmp_path):
+    coletor, falso = novo_fluxo(tmp_path, [(503, {}, []), (302, {"Location": "/novo.zip"}, []), (206, {}, [b"fim"])])
+    with coletor.fluxo(URL, inicio=10) as resposta:
+        assert resposta.url.endswith("/novo.zip") and b"".join(resposta.blocos) == b"fim"
+    assert [enviados["Range"] for _, enviados in falso.chamadas] == ["bytes=10-"] * 3
+
+
+@pytest.mark.parametrize("inicio", [-1, True, False, 1.0, "5", None])
+def test_fluxo_recusa_inicio_que_nao_e_inteiro_natural_sem_rede(tmp_path, inicio):
+    coletor, falso = novo_fluxo(tmp_path)
+    with pytest.raises(ValueError, match="inteiro"):
+        with coletor.fluxo(URL, inicio=inicio):
+            pass
+    assert falso.chamadas == [] and coletor.orcamento() == {}
+
+
 def test_transporte_em_fluxo_urllib_le_aos_pedacos_sem_rede(monkeypatch):
     import urllib.error
 

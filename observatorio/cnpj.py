@@ -185,7 +185,7 @@ def _conferir_em_disco(manifesto: dict, pasta: Path) -> None:
 def baixar(mes: str, pasta: Path | None = None, coletor: cliente.Coletor | None = None, avisar: Avisar = _calado) -> dict:
     """Baixa Empresas, Simples e Naturezas do mês e devolve o resumo. O que já está conferido não é baixado de novo.
 
-    O manifesto é regravado a cada arquivo, então uma queda perde no máximo o arquivo em andamento.
+    O manifesto é regravado a cada arquivo, e o que estava em andamento continua do `.parcial` na execução seguinte.
     """
     if not isinstance(mes, str) or not m14._MES.fullmatch(mes):
         raise coletar.PedidoInvalido("O mês vai no formato AAAA-MM")

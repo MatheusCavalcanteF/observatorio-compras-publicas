@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import re
 import struct
 import zipfile
 from collections import namedtuple
@@ -9,6 +10,7 @@ from collections import namedtuple
 import pytest
 
 from investigacao import arquivos_cnpj as arq
+from investigacao import cadastro_cnpj as cad
 from investigacao import coleta
 
 CATALOGO = {"intervalo": 1.0, "bloqueios": 3,
@@ -36,10 +38,12 @@ class Falso:
     def __init__(self, respostas):
         self.respostas = list(respostas)
         self.chamadas = 0
+        self.pedidos = []  # o Range de cada chamada
         self.esperas = []
 
     def transporte(self, url, cabecalhos, tempo_limite):
         self.chamadas += 1
+        self.pedidos.append(cabecalhos.get("Range"))
         status, cabecalhos_resposta, blocos = self.respostas.pop(0)
 
         def gerar():
@@ -326,3 +330,339 @@ def test_manifesto_ida_e_volta_sem_arquivo_provisorio(tmp_path):
     assert arq.ler_manifesto(caminho) == {"mes": "2026-11", "arquivos": {"Empresas0.zip": {"bytes": 1}}}
     assert pasta_vazia(caminho.parent) == ["manifesto.json"]
     assert json.loads(caminho.read_text(encoding="utf-8"))["mes"] == "2026-11"
+
+
+# ---------- conexão que cai no meio: continuação por Range ----------
+
+class Servidor:
+    """A Receita de 29/12/2026: confirma o etag, aceita Range e derruba toda conexão depois de `limite` bytes.
+
+    As chamadas de `fora_do_ar`, contadas do zero, recebem 503. Com `em_silencio`, a resposta cortada só termina, sem erro.
+    """
+
+    def __init__(self, dados=ZIP, limite=None, aceita_range=True, em_silencio=False, fora_do_ar=()):
+        self.dados, self.limite, self.aceita_range = dados, limite, aceita_range
+        self.em_silencio, self.fora_do_ar = em_silencio, fora_do_ar
+        self.inicios = []  # o primeiro byte pedido em cada chamada
+        self.esperas = []
+        self.agora = 0.0
+
+    def transporte(self, url, cabecalhos, tempo_limite):
+        self.agora += 10
+        inicio = int(re.fullmatch(r"bytes=(\d+)-", cabecalhos["Range"])[1]) if "Range" in cabecalhos else 0
+        self.inicios.append(inicio)
+        if len(self.inicios) - 1 in self.fora_do_ar:
+            return 503, {}, iter(()), lambda: None
+        total, primeiro = len(self.dados), inicio if self.aceita_range else 0
+        resposta = {"Content-Length": str(total - primeiro), "ETag": '"abc123"'}
+        if primeiro:
+            resposta["Content-Range"] = f"bytes {primeiro}-{total - 1}/{total}"
+        return 206 if primeiro else 200, resposta, self._corpo(primeiro), lambda: None
+
+    def _corpo(self, primeiro):
+        fim = len(self.dados) if self.limite is None else primeiro + self.limite
+        yield from em_blocos(self.dados[primeiro:fim])
+        if fim < len(self.dados) and not self.em_silencio:
+            raise ConnectionResetError("caiu")
+
+    def coletor(self, pasta_cache, teto=200):
+        catalogo = {**CATALOGO, "fontes": {"arquivos.exemplo.gov.br": {"nome": "Arquivos de teste", "teto": teto}}}
+        return coleta.Coletor(catalogo=catalogo, pasta_cache=pasta_cache, transporte=None, dormir=self.esperas.append,
+                              relogio=lambda: 0.0, transporte_em_fluxo=self.transporte)
+
+    @property
+    def pausas(self):
+        """As esperas entre as tentativas de um arquivo, sem o intervalo e as pausas de 3 e 6 segundos do cliente."""
+        return [espera for espera in self.esperas if espera == 2 or espera >= 10]
+
+
+def _baixar(coletor, pasta):
+    return arq.baixar_arquivo(coletor, URL, entrada(), pasta)
+
+
+def _ler_sem_gravar(coletor, pasta):
+    return arq.ler_sem_gravar(coletor, URL, entrada(), _contar_linhas)[1]
+
+
+DOS_DOIS_JEITOS = pytest.mark.parametrize("ler", [_baixar, _ler_sem_gravar], ids=["baixar", "sem-gravar"])
+TERCO = len(ZIP) // 3 + 1
+PARCIAL, MARCA = "Empresas0.zip.parcial", "Empresas0.zip.parcial.etag"
+SO_DO_CLIENTE = {"_orcamento", "arquivos.exemplo.gov.br.json", "_registro.jsonl"}
+
+
+@pytest.mark.parametrize("em_silencio", [False, True], ids=["com-erro", "em-silencio"])
+def test_download_cortado_continua_do_byte_em_que_parou(tmp_path, em_silencio):
+    servidor, pasta = Servidor(limite=TERCO, em_silencio=em_silencio), tmp_path / "cnpj"
+    registro = _baixar(servidor.coletor(tmp_path / "cache"), pasta)
+    assert servidor.inicios == [0, TERCO, 2 * TERCO] and servidor.pausas == [2, 2]
+    assert (pasta / "Empresas0.zip").read_bytes() == ZIP and pasta_vazia(pasta) == ["Empresas0.zip"]
+    inteiro = _baixar(Servidor().coletor(tmp_path / "outro"), tmp_path / "inteiro")
+    assert registro.keys() == inteiro.keys() == {"nome", "bytes", "etag", "modificado_em", "sha256", "bytes_descompactados",
+                                                 "baixado_em", "segundos", "tentativas"}
+    assert (registro["sha256"], registro["bytes"], registro["bytes_descompactados"], registro["tentativas"]) == (
+        hashlib.sha256(ZIP).hexdigest(), len(ZIP), len(CSV), 3)
+    assert arq.ja_baixado(entrada(), registro, pasta)
+
+
+@DOS_DOIS_JEITOS
+def test_o_ponto_do_corte_nao_muda_o_resultado(tmp_path, ler):
+    for limite in range(len(ZIP) // 25, len(ZIP) + 1, 11):
+        servidor = Servidor(limite=limite)
+        registro = ler(servidor.coletor(tmp_path / f"cache{limite}"), tmp_path / f"cnpj{limite}")
+        assert registro["tentativas"] == len(servidor.inicios) == -(-len(ZIP) // limite)
+
+
+def test_segundos_somam_os_pedacos_e_nao_a_tentativa_perdida(tmp_path):
+    servidor = Servidor(limite=TERCO)  # cada chamada leva 10 segundos
+    registro = arq.baixar_arquivo(servidor.coletor(tmp_path / "a"), URL, entrada(), tmp_path / "cnpj", lambda: servidor.agora)
+    assert registro["segundos"] == 30.0
+    servidor = Servidor(fora_do_ar=range(3))
+    registro = arq.baixar_arquivo(servidor.coletor(tmp_path / "b"), URL, entrada(), tmp_path / "cnpj", lambda: servidor.agora)
+    assert registro["segundos"] == 10.0 and len(servidor.inicios) == 4
+
+
+def _parar_no_primeiro_pedaco(tmp_path, pasta):
+    """Uma execução que gasta o teto depois do primeiro pedaço e deixa o `.parcial` para a seguinte."""
+    with pytest.raises(coleta.TetoAtingido):
+        _baixar(Servidor(limite=TERCO).coletor(tmp_path / "primeira", teto=1), pasta)
+
+
+def test_execucao_seguinte_continua_o_parcial_da_anterior(tmp_path):
+    pasta, servidor = tmp_path / "cnpj", Servidor()
+    _parar_no_primeiro_pedaco(tmp_path, pasta)
+    assert pasta_vazia(pasta) == [PARCIAL, MARCA] and (pasta / PARCIAL).read_bytes() == ZIP[:TERCO]
+    assert json.loads((pasta / MARCA).read_text(encoding="utf-8")) == {"etag": "abc123", "bytes": len(ZIP)}
+    registro = _baixar(servidor.coletor(tmp_path / "segunda"), pasta)
+    assert servidor.inicios == [TERCO] and pasta_vazia(pasta) == ["Empresas0.zip"]
+    assert registro["sha256"] == hashlib.sha256(ZIP).hexdigest() and (pasta / "Empresas0.zip").read_bytes() == ZIP
+
+
+def test_receita_fora_do_ar_no_comeco_nao_apaga_o_parcial_da_execucao_anterior(tmp_path):
+    pasta = tmp_path / "cnpj"
+    _parar_no_primeiro_pedaco(tmp_path, pasta)
+    fora = Servidor(fora_do_ar=range(100))
+    with pytest.raises(arq.DownloadIncompleto, match="503"):
+        _baixar(fora.coletor(tmp_path / "segunda"), pasta)
+    assert fora.inicios == [TERCO] * 15 and (pasta / PARCIAL).read_bytes() == ZIP[:TERCO]
+    volta = Servidor(fora_do_ar=range(3))
+    assert _baixar(volta.coletor(tmp_path / "terceira"), pasta)["tentativas"] == 2
+    assert volta.inicios == [TERCO] * 4 and (pasta / "Empresas0.zip").read_bytes() == ZIP
+
+
+CERTA = json.dumps({"etag": "abc123", "bytes": len(ZIP)})
+
+
+@pytest.mark.parametrize("parcial,marca", [
+    (ZIP[:50], json.dumps({"etag": "outro", "bytes": len(ZIP)})), (ZIP[:50], json.dumps({"etag": "abc123", "bytes": len(ZIP) + 1})),
+    (ZIP[:50], None), (ZIP[:50], "{"), (ZIP[:50], "[]"), (b"", CERTA), (ZIP, CERTA), (ZIP + b"x", CERTA), (None, CERTA),
+], ids=["outro-etag", "outro-tamanho", "sem-marca", "marca-quebrada", "marca-de-outro-tipo", "vazio", "do-tamanho-final", "maior",
+        "so-a-marca"])
+def test_parcial_que_nao_e_da_mesma_versao_e_descartado(tmp_path, parcial, marca):
+    pasta, servidor = tmp_path / "cnpj", Servidor()
+    pasta.mkdir()
+    if parcial is not None:
+        (pasta / PARCIAL).write_bytes(parcial)
+    if marca is not None:
+        (pasta / MARCA).write_text(marca, encoding="utf-8")
+    _baixar(servidor.coletor(tmp_path / "cache"), pasta)
+    assert servidor.inicios == [0] and pasta_vazia(pasta) == ["Empresas0.zip"] and (pasta / "Empresas0.zip").read_bytes() == ZIP
+
+
+def test_parcial_adulterado_nao_passa_na_conferencia_do_arquivo_inteiro(tmp_path):
+    pasta = tmp_path / "cnpj"
+    _parar_no_primeiro_pedaco(tmp_path, pasta)
+    adulterado = bytearray(ZIP[:TERCO])
+    adulterado[-1] ^= 0xFF
+    (pasta / PARCIAL).write_bytes(bytes(adulterado))
+    with pytest.raises(arq.DownloadInvalido) as erro:
+        _baixar(Servidor().coletor(tmp_path / "segunda"), pasta)
+    assert not isinstance(erro.value, arq.DownloadIncompleto) and pasta_vazia(pasta) == []
+
+
+def test_zip_com_crc_errado_montado_em_pedacos_para(tmp_path):
+    corrompido = _troca(ZIP, 14, struct.pack("<I", struct.unpack("<I", ZIP[14:18])[0] ^ 1))
+    servidor = Servidor(corrompido, limite=TERCO)
+    with pytest.raises(arq.DownloadInvalido, match="CRC"):
+        arq.baixar_arquivo(servidor.coletor(tmp_path / "a"), URL, entrada(corrompido), tmp_path / "cnpj")
+    assert servidor.inicios == [0, TERCO, 2 * TERCO] and pasta_vazia(tmp_path / "cnpj") == []
+    servidor = Servidor(corrompido, limite=TERCO)
+    with pytest.raises(arq.DownloadInvalido, match="CRC"):
+        arq.ler_sem_gravar(servidor.coletor(tmp_path / "b"), URL, entrada(corrompido), _contar_linhas)
+    assert servidor.inicios == [0, TERCO]  # o CRC está no segundo pedaço, e o erro já é do arquivo: o terceiro nem é pedido
+
+
+# Os 100 primeiros bytes, com o etag da listagem, e a conexão cai.
+COMECO = (200, {"Content-Length": str(len(ZIP)), "ETag": '"abc123"'}, em_blocos(ZIP[:100]) + [ConnectionResetError("caiu")])
+ULTIMO, TOTAL = len(ZIP) - 1, len(ZIP)
+DA_CONTINUACAO = {"Content-Length": str(TOTAL - 100), "Content-Range": f"bytes 100-{ULTIMO}/{TOTAL}", "ETag": '"abc123"'}
+
+
+def continuacao(status=206, corpo=ZIP[100:], **trocas):
+    """A resposta certa a partir do byte 100, com os cabeçalhos trocados ou, se None, tirados."""
+    cabecalhos = {**DA_CONTINUACAO, **{nome.replace("_", "-"): valor for nome, valor in trocas.items()}}
+    return status, {nome: valor for nome, valor in cabecalhos.items() if valor is not None}, em_blocos(corpo)
+
+
+@DOS_DOIS_JEITOS
+@pytest.mark.parametrize("resposta", [
+    continuacao(), continuacao(Content_Length=None), continuacao(ETag='W/"abc123"'),
+    continuacao(Content_Range=f" Bytes 100-{ULTIMO}/{TOTAL} "),
+], ids=["completa", "sem-tamanho", "etag-fraco", "content-range-com-espaco"])
+def test_continuacao_que_confere_e_aceita(tmp_path, ler, resposta):
+    coletor, falso = novo(tmp_path, [COMECO, resposta])
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, "bytes=100-"]
+
+
+@DOS_DOIS_JEITOS
+@pytest.mark.parametrize("resposta,motivo", [
+    (continuacao(ETag=None), "sem etag"), (continuacao(ETag='"outro"'), "mudou depois da listagem"),
+    (continuacao(Content_Range=None), "Content-Range"), (continuacao(Content_Range=f"bytes 99-{ULTIMO}/{TOTAL}"), "Content-Range"),
+    (continuacao(Content_Range=f"bytes 100-{ULTIMO - 1}/{TOTAL}"), "Content-Range"),
+    (continuacao(Content_Range=f"bytes 100-{ULTIMO}/{TOTAL + 1}"), "Content-Range"),
+    (continuacao(Content_Range=f"bytes 100-{ULTIMO}/*"), "Content-Range"),
+    (continuacao(Content_Range=f"itens 100-{ULTIMO}/{TOTAL}"), "Content-Range"),
+    (continuacao(Content_Length=str(TOTAL)), "Content-Length"), (continuacao(Content_Length="1"), "Content-Length"),
+    (continuacao(Content_Length=None, corpo=ZIP[100:] + b"x"), "passa dos"),
+    (continuacao(status=404), "404"), (continuacao(status=416, corpo=b""), "416"),
+    ((200, {"ETag": '"outro"'}, em_blocos(ZIP)), "mudou depois da listagem"),
+    ((200, {"Content-Length": str(TOTAL - 100)}, em_blocos(ZIP)), "Content-Length"),
+], ids=["sem-etag", "outro-etag", "sem-trecho", "outro-comeco", "outro-fim", "outro-total", "total-aberto", "outra-unidade",
+        "tamanho-do-arquivo", "outro-tamanho", "maior", "404", "416", "200-de-outra-versao", "200-de-outro-tamanho"])
+def test_continuacao_que_contradiz_a_listagem_para_na_hora(tmp_path, ler, resposta, motivo):
+    coletor, falso = novo(tmp_path, [COMECO, resposta])
+    with pytest.raises(arq.DownloadInvalido, match=motivo) as erro:
+        ler(coletor, tmp_path / "cnpj")
+    assert not isinstance(erro.value, arq.DownloadIncompleto)
+    assert falso.pedidos == [None, "bytes=100-"] and pasta_vazia(tmp_path / "cnpj") == []
+
+
+@DOS_DOIS_JEITOS
+def test_trecho_que_ninguem_pediu_e_recusado(tmp_path, ler):
+    coletor, falso = novo(tmp_path, [(206, {"ETag": '"abc123"', "Content-Range": f"bytes 0-{ULTIMO}/{TOTAL}"}, em_blocos(ZIP))])
+    with pytest.raises(arq.DownloadInvalido, match="206"):
+        ler(coletor, tmp_path / "cnpj")
+    assert falso.chamadas == 1 and pasta_vazia(tmp_path / "cnpj") == []
+
+
+@DOS_DOIS_JEITOS
+def test_bytes_sem_etag_nao_sao_emendados_com_outros(tmp_path, ler):
+    """Sem o etag na primeira resposta, não há como saber de que versão são os bytes já lidos."""
+    coletor, falso = novo(tmp_path, [CAIU, ok()])
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, None]
+
+
+@DOS_DOIS_JEITOS
+def test_arquivo_inteiro_sem_etag_no_lugar_da_continuacao_perde_a_confirmacao(tmp_path, ler):
+    """O começo tinha o etag, mas o servidor ignorou o Range, mandou tudo de novo sem ele e caiu: esses bytes não se emendam."""
+    coletor, falso = novo(tmp_path, [COMECO, CAIU, ok()])
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 3 and falso.pedidos == [None, "bytes=100-", None]
+
+
+@pytest.mark.parametrize("respostas,fica", [([COMECO], [PARCIAL, MARCA]), ([COMECO, CAIU], [])], ids=["com-etag", "refeito-sem-etag"])
+def test_interrupcao_na_pausa_so_deixa_o_parcial_confirmado(tmp_path, respostas, fica):
+    coletor, falso = novo(tmp_path, respostas)
+
+    def dormir(segundos):
+        if segundos >= 2 and falso.chamadas == len(respostas):
+            raise KeyboardInterrupt
+    coletor.dormir = dormir
+    with pytest.raises(KeyboardInterrupt):
+        _baixar(coletor, tmp_path / "cnpj")
+    assert pasta_vazia(tmp_path / "cnpj") == fica
+
+
+@DOS_DOIS_JEITOS
+def test_queda_depois_do_ultimo_byte_nao_pede_mais_nada(tmp_path, ler):
+    status, cabecalhos, blocos = ok()
+    coletor, falso = novo(tmp_path, [(status, cabecalhos, [*blocos, ConnectionResetError("caiu")])])
+    assert ler(coletor, tmp_path / "cnpj")["tentativas"] == 1 and falso.chamadas == 1
+
+
+def test_servidor_que_ignora_o_range_e_manda_tudo_recomeca_o_parcial(tmp_path):
+    coletor, falso = novo(tmp_path, [COMECO, ok()])
+    registro = _baixar(coletor, tmp_path / "cnpj")
+    assert falso.pedidos == [None, "bytes=100-"] and registro["tentativas"] == 2
+    assert registro["sha256"] == hashlib.sha256(ZIP).hexdigest() and pasta_vazia(tmp_path / "cnpj") == ["Empresas0.zip"]
+    # O mesmo com o parcial de uma execução anterior.
+    pasta, servidor = tmp_path / "outra", Servidor(aceita_range=False)
+    _parar_no_primeiro_pedaco(tmp_path, pasta)
+    _baixar(servidor.coletor(tmp_path / "segunda"), pasta)
+    assert servidor.inicios == [TERCO] and (pasta / "Empresas0.zip").read_bytes() == ZIP and pasta_vazia(pasta) == ["Empresas0.zip"]
+
+
+@DOS_DOIS_JEITOS
+def test_servidor_que_ignora_o_range_e_sempre_cai_gasta_as_tentativas(tmp_path, ler):
+    """Ler de novo os mesmos bytes não é progresso: valem as pausas longas e o limite de antes."""
+    servidor = Servidor(limite=TERCO, aceita_range=False)
+    with pytest.raises((coleta.FalhaDeRede, arq.DownloadIncompleto)):
+        ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert len(servidor.inicios) == 6 and servidor.pausas == [2, 10, 30, 120, 300]
+
+
+@DOS_DOIS_JEITOS
+def test_progresso_zera_a_conta_das_falhas(tmp_path, ler):
+    """Sete pedaços com a Receita fora do ar entre um e outro: seis falhas, mais do que as cinco tentativas seguidas."""
+    setimo = len(ZIP) // 7 + 1
+    fora_do_ar = [chamada for chamada in range(25) if chamada % 4]  # três 503 depois de cada pedaço, uma falha para o arquivo
+    servidor = Servidor(limite=setimo, fora_do_ar=fora_do_ar)
+    registro = ler(servidor.coletor(tmp_path / "cache"), tmp_path / "cnpj")
+    assert registro["tentativas"] == 7 + 6 and servidor.pausas == [2, 10] * 6
+    assert sorted(set(servidor.inicios)) == [setimo * i for i in range(7)]
+
+
+@DOS_DOIS_JEITOS
+def test_falhas_seguidas_sem_progresso_param_com_as_pausas_de_sempre(tmp_path, ler):
+    servidor, pasta = Servidor(limite=TERCO, fora_do_ar=range(1, 100)), tmp_path / "cnpj"
+    with pytest.raises(arq.DownloadIncompleto, match="503"):
+        ler(servidor.coletor(tmp_path / "cache"), pasta)
+    assert servidor.pausas == [2, 10, 30, 120, 300] and servidor.inicios == [0] + [TERCO] * 15
+    if ler is _baixar:  # o que já veio continua valendo para a próxima execução
+        assert pasta_vazia(pasta) == [PARCIAL, MARCA] and (pasta / PARCIAL).read_bytes() == ZIP[:TERCO]
+
+
+@DOS_DOIS_JEITOS
+def test_um_byte_por_conexao_nao_prende_a_leitura(tmp_path, ler):
+    servidor, pasta = Servidor(limite=1), tmp_path / "cnpj"
+    with pytest.raises(arq.DownloadIncompleto, match=f"30 de {len(ZIP)} bytes"):
+        ler(servidor.coletor(tmp_path / "cache"), pasta)
+    assert servidor.inicios == list(range(30))
+    if ler is _baixar:
+        assert (pasta / PARCIAL).read_bytes() == ZIP[:30]
+
+
+def _linha_de_socio(i):
+    return f'"{i:08d}";"2";"SOCIO DE EXEMPLO {i * 7919}";"***{i * 7919 % 10**6:06d}**";"49";"20200101";"";"***000000**";"";"00";"4"\r\n'
+
+
+ZIP_DE_SOCIOS = zip_com(("K3241.K03200Y0.D61115.SOCIOCSV", "".join(map(_linha_de_socio, range(300))).encode("latin-1")))
+
+
+@pytest.mark.parametrize("em_silencio", [False, True], ids=["com-erro", "em-silencio"])
+def test_socios_cortados_continuam_no_mesmo_leitor_sem_gravar_nada(tmp_path, em_silencio):
+    quarto, chamadas = len(ZIP_DE_SOCIOS) // 4 + 1, []
+    servidor = Servidor(ZIP_DE_SOCIOS, limite=quarto, em_silencio=em_silencio)
+
+    def leitor(blocos):
+        chamadas.append(1)
+        perfil = cad.Perfil()
+        return cad.contar_socios(blocos, {"00000007", "00000299"}, perfil=perfil), perfil.linhas
+
+    resultado, registro = arq.ler_sem_gravar(servidor.coletor(tmp_path), URL, entrada(ZIP_DE_SOCIOS, "Socios0.zip"), leitor)
+    assert resultado == ({"00000007": (1, "2"), "00000299": (1, "2")}, 300)
+    assert len(chamadas) == 1 and registro["tentativas"] == 4 and registro["bytes"] == len(ZIP_DE_SOCIOS)
+    assert servidor.inicios == [0, quarto, 2 * quarto, 3 * quarto] and servidor.pausas == [2, 2, 2]
+    assert {p.name for p in tmp_path.rglob("*")} == SO_DO_CLIENTE
+
+
+def test_socios_recomecam_quando_o_servidor_ignora_o_range(tmp_path):
+    """O leitor volta ao começo com a resposta inteira que já chegou, sem gastar outro pedido."""
+    coletor, falso = novo(tmp_path, [COMECO, ok()])
+    chamadas = []
+
+    def leitor(blocos):
+        chamadas.append(1)
+        return _contar_linhas(blocos)
+
+    resultado, registro = arq.ler_sem_gravar(coletor, URL, entrada(), leitor)
+    assert resultado >= 1 and registro["tentativas"] == 2 and len(chamadas) == 2
+    assert falso.pedidos == [None, "bytes=100-"]
