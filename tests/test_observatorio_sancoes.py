@@ -26,6 +26,7 @@ from tests.ficticio import DISTRIBUIDORA, INDUSTRIA
 
 SEGREDO = "FULANA SECRETA DE EXEMPLO"
 CPF_FORMATADO = ".".join(("000", "111", "222")) + "-33"
+CPF_DE_OUTRO_JEITO = ("000.111.222 - 33", "000.111.222–33", "000. 111. 222-33", "000.111.222/33", "000111222-33", "000 111 222 33")
 CNPJ_ERRADO = DISTRIBUIDORA[:12] + "99"
 
 
@@ -170,13 +171,21 @@ def test_nenhum_nome_ou_processo_fica_guardado(tmp_path):
 
 
 @pytest.mark.parametrize("coluna,campo", [("FUNDAMENTAÇÃO LEGAL", "fundamentacao"), ("ÓRGÃO SANCIONADOR", "orgao_sancionador")])
-@pytest.mark.parametrize("documento", [ficticio.CPF, CPF_FORMATADO])
+@pytest.mark.parametrize("documento", [ficticio.CPF, CPF_FORMATADO, *CPF_DE_OUTRO_JEITO])
 def test_texto_livre_com_cpf_sai_inteiro(tmp_path, coluna, campo, documento):
     contagem = Counter()
     lida, = s.ler_sancoes(arquivo(tmp_path, [linha(**{coluna: f"LEI 14133, CONTRA {documento}"})]), contagem)
     assert getattr(lida, campo) is None and contagem[s.TEXTO_OMITIDO] == 1
     outra, = s.ler_sancoes(arquivo(tmp_path, [linha(**{coluna: "PROCESSO 00000.000000/0000-00"})]))
     assert getattr(outra, campo) == "PROCESSO 00000.000000/0000-00"  # número de processo não é CPF
+
+
+@pytest.mark.parametrize("texto", ["MULTA DE R$ 123.456.789,09", "MOTOR 220/380/440 60 HZ", "DE 10/03/2026 A 10/09/2026", "LEI 14.133/2021, ART. 156",
+                                   "PROCESSO 0001234-56.2026.8.14.0301", "CNPJ 33.444.555/0001-81"])
+def test_texto_livre_com_outro_numero_continua(tmp_path, texto):
+    contagem = Counter()
+    lida, = s.ler_sancoes(arquivo(tmp_path, [linha(**{"FUNDAMENTAÇÃO LEGAL": texto})]), contagem)
+    assert lida.fundamentacao == texto and contagem[s.TEXTO_OMITIDO] == 0
 
 
 @pytest.mark.parametrize("coluna,valor", [
@@ -335,7 +344,7 @@ MEXIDAS_NO_VALOR = [_na_sancao(data_fim=None), _na_sancao(abrangencia="Sem Infor
 MEXIDAS = [
     _na_sancao(cnpj=ficticio.CPF), _na_sancao(cnpj=CNPJ_ERRADO), _na_sancao(cnpj=f"{DISTRIBUIDORA[:8]}/{DISTRIBUIDORA[8:]}"), _na_sancao(cnpj=None),
     _na_sancao(nome=SEGREDO), _na_sancao(fundamentacao=f"CONTRA {ficticio.CPF}"),
-    _na_sancao(orgao_sancionador=CPF_FORMATADO), _na_sancao(fundamentacao=""),
+    _na_sancao(orgao_sancionador=CPF_FORMATADO), _na_sancao(orgao_sancionador=CPF_DE_OUTRO_JEITO[0]), _na_sancao(fundamentacao=""),
     _na_sancao(tipo_sancao="outra"), _na_sancao(tipo_sancao=["Multa"]), _na_sancao(abrangencia="outra"), _na_sancao(uf_do_orgao="XX"),
     _na_sancao(uf_do_orgao=["PA"]), _na_sancao(esfera_do_orgao="DISTRITAL"),
     _na_sancao(data_inicio="10/03/2026"), _na_sancao(data_inicio="2026-02-30"),

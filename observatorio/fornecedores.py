@@ -49,7 +49,8 @@ PORTE_OU_TIPO = frozenset("EIRELI EPP LTDA ME MEI SLU".split())
 
 _ONZE_DIGITOS = re.compile(r"(?:[0-9][ ./-]?){10}[0-9]")
 _DOCUMENTO = re.compile(r"[0-9A-Z][0-9A-Z./-]*[0-9A-Z]")
-# Onze dígitos soltos ou no desenho do CPF, com qualquer separador: nenhum campo publicado tem esse tamanho, então param a geração.
+# Onze dígitos soltos ou no desenho do CPF, com qualquer separador, param a geração. A exceção é o fim do CNPJ de três letras e onze
+# algarismos de quem aparece com nome (`Guarda._traz_cpf`).
 _FORMA_DE_CPF = p.FORMA_DE_CPF
 # O ponto de fim de frase e a palavra colada não escondem a raiz. Com mais algarismos de um dos lados, o número é outro.
 _RAIZ_PONTUADA = re.compile(r"(?<![0-9])(?<![0-9]\.)[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}(?!\.?[0-9])")
@@ -256,6 +257,18 @@ class Guarda:
         return any(p.cnpj_em_texto(achado[0]) and "".join(achado.groups()) not in self._raizes_exibidas
                    for achado in _CNPJ_NO_TEXTO.finditer(texto.upper()))
 
+    def _cnpj_publico(self, achado: re.Match) -> bool:
+        """O trecho achado por `_CNPJ_NO_TEXTO` é um CNPJ válido, de empresa que aparece com nome e que não está em segredo."""
+        raiz, documento = "".join(achado.groups()), normalizar_documento(achado[0])
+        return (raiz in self._raizes_exibidas and p.cnpj_em_texto(documento) and raiz not in self._retiradas
+                and documento not in self._documentos and not self._raiz_secreta(raiz))
+
+    def _traz_cpf(self, maiusculo: str) -> bool:
+        """Há algo com a forma de CPF fora dos CNPJs públicos. O CNPJ de três letras e onze algarismos termina com a forma de um."""
+        achados = list(_FORMA_DE_CPF.finditer(maiusculo))
+        publicos = [cnpj.span() for cnpj in _CNPJ_NO_TEXTO.finditer(maiusculo) if self._cnpj_publico(cnpj)] if achados else []
+        return any(not any(inicio <= achado.start() and achado.end() <= fim for inicio, fim in publicos) for achado in achados)
+
     def traz_nome(self, texto: str) -> bool:
         """Algum nome mascarado aparece inteiro no texto."""
         palavras = _palavras(texto)
@@ -268,7 +281,7 @@ class Guarda:
         nome de quem pode aparecer. Se passa do fim dele, conta.
         """
         maiusculo = texto.upper()
-        if _FORMA_DE_CPF.search(maiusculo) or any(
+        if self._traz_cpf(maiusculo) or any(
                 re.sub(r"[./-]", "", trecho) in self._documentos for trecho in _DOCUMENTO.findall(maiusculo)):
             return "documento"
         if self._com_asteriscos and "*" in maiusculo:
@@ -471,7 +484,7 @@ def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | No
     fabricante que vende direto.
 
     O CNPJ só de algarismos sai até quando é o de quem aparece com nome, porque 11 dígitos ou mais
-    podem ser um CPF. O CNPJ com letras não se confunde com um, então o de quem aparece continua.
+    podem ser um CPF. O CNPJ com letras de quem aparece continua, a não ser que traga 11 dígitos seguidos.
     """
     if not marca:
         return False

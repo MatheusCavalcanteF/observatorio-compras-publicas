@@ -61,7 +61,7 @@ from typing import NamedTuple
 
 from investigacao.comum import em_pasta_versionada
 from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cpf
-from investigacao.privacidade import PESSOA_JURIDICA, sinal_de_uma_pessoa
+from investigacao.privacidade import FORMA_DE_CPF, PESSOA_JURIDICA, sinal_de_uma_pessoa
 from observatorio.referencias import _sem_chave_repetida, integro, ler_manifesto
 
 LIMITE_ABERTO = 300_000_000  # bytes do CSV já descompactado: o maior dos dois tem 33 milhões
@@ -116,7 +116,7 @@ _HORA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _CODIGO = re.compile(r"[0-9]{1,12}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _URL = re.compile(r"https://portaldatransparencia\.gov\.br/[A-Za-z0-9/_-]+")
-_CPF_NO_TEXTO = re.compile(r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})(?![0-9])")
+_CPF_NO_TEXTO = FORMA_DE_CPF
 
 
 class SancaoInvalida(ValueError):

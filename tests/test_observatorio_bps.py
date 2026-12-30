@@ -120,6 +120,18 @@ def test_motivo_de_ficar_de_fora(tmp_path, campos, motivo):
     assert precos == [] and contagem == {b.REGISTROS: 1, motivo: 1}
 
 
+@pytest.mark.parametrize("documento", ["000.111.222 - 33", "000.111.222–33", "000. 111. 222-33", "000.111.222/33", "000111222-33", "000 111 222 33"])
+def test_descricao_com_cpf_escrito_de_outro_jeito_fica_de_fora(tmp_path, documento):
+    precos, contagem = ler(zipar(tmp_path, [registro(ds_item=f"LOSARTANA, PARA {documento}")]))
+    assert precos == [] and contagem == {b.REGISTROS: 1, b.CPF_NO_TEXTO: 1}
+
+
+@pytest.mark.parametrize("trecho", ["R$ 123.456.789,09", "220/380/440 60 HZ", "10/03/2026", "REGISTRO 1234567890123", "100 MG/ML, 10 ML"])
+def test_descricao_com_outro_numero_continua(tmp_path, trecho):
+    precos, contagem = ler(zipar(tmp_path, [registro(ds_item=f"LOSARTANA {trecho}")]))
+    assert len(precos) == 1 and contagem == {b.REGISTROS: 1, b.ACEITOS: 1}
+
+
 def test_vale_o_primeiro_motivo_e_a_conta_fecha(tmp_path):
     precos, contagem = ler(zipar(tmp_path, [
         registro(1), registro(2, tp_compra="JUDICIAL", cnpj_fornecedor=CPF), registro(3, cnpj_fornecedor=CPF, vl_preco_total="1"),

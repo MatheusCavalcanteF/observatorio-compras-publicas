@@ -424,7 +424,8 @@ def test_metodologia_diz_todos_os_motivos_da_marca_omitida(paginas):
     texto = paginas["metodologia.html"]
     secao = " ".join(texto[texto.index('<h3 id="marca-omitida">'):texto.index('<h2 id="conferencia">')].split())
     for motivo in ("11 dígitos ou mais", "CNPJ com letras de uma empresa que não aparece com nome", "documento ou a raiz do CNPJ de um fornecedor que fica sem nome",
-                   "o nome de um fornecedor que fica sem nome", "uma palavra em comum com a razão social de quem vendeu e não é identificado"):
+                   "o nome de um fornecedor que fica sem nome", "uma palavra em comum com a razão social de quem vendeu e não é identificado",
+                   "o nome do fornecedor foi retirado daquele registro a pedido, seja qual for a marca"):
         assert motivo in secao, motivo
 
 

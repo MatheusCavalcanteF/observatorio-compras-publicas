@@ -270,6 +270,17 @@ def test_variacao_separa_capacidade_e_conta_compras(tmp_path):
         == [("COMPRIMIDO", 24, True), ("AMPOLA 1 ML", 3, False)]
 
 
+@pytest.mark.parametrize("capacidade,escrita", [
+    (1.0, "1"), (0.5, "0.5"), (100.0, "100"), (999999.0, "999999"), (1000000.0, "1000000"), (1200000.0, "1200000"), (1234567.0, "1234567"),
+    (1234.5678, "1234.5678"), (0.00001, "0.00001")])
+def test_capacidade_sai_inteira_na_unidade_dos_grupos(tmp_path, capacidade, escrita):
+    precos = [preco._replace(unidade="FRASCO", capacidade=capacidade, medida="UI") for preco in ler(tmp_path, *(registro(n) for n in range(1, 6)))]
+    material, = m24.medir_variacao(precos, 2026)["materiais_com_mais_precos"]
+    registros = [do_compras(nomeUnidadeFornecimento="Frasco", capacidadeUnidadeFornecimento=capacidade, siglaUnidadeMedida="UI") for _ in range(5)]
+    grupo, = m24.comparar_medianas(precos, registros, 2024)["grupos"]
+    assert material["unidade"] == grupo["unidade"] == f"FRASCO {escrita} UI"
+
+
 # ---------- rede e registro de chamadas ----------
 
 def test_baixar_nao_repete_pedido(tmp_path):

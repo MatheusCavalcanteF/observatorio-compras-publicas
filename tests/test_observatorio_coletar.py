@@ -886,6 +886,50 @@ def test_verificacao_aceita_cnpj_alfanumerico_em_maiusculas(anexos):
     assert coletar.verificar_release(anexos)["registros"] == 61
 
 
+TRES_LETRAS, FILIAL_DE_TRES_LETRAS = ficticio.cnpj("ABC123450001"), ficticio.cnpj("ABC123450002")
+MASCARADO_DE_TRES_LETRAS = ficticio.cnpj("XYZ987650001")  # limitada de um sócio só
+
+
+@pytest.fixture
+def anexos_com_tres_letras(tmp_path) -> Path:
+    """Site e versão com um CNPJ de três letras e onze algarismos entre os que aparecem, e outro entre os mascarados."""
+    visivel, oculta = {"nomeFornecedor": "EMPRESA VISIVEL LTDA"}, {"niFornecedor": MASCARADO_DE_TRES_LETRAS, "nomeFornecedor": "OFICINA RESERVADA LTDA"}
+    registros = [*(registro(chave) for chave in range(1, 21)), *(registro(chave, niFornecedor=TRES_LETRAS, **visivel) for chave in range(21, 31)),
+                 registro(31, niFornecedor=FILIAL_DE_TRES_LETRAS, **visivel), registro(32, niFornecedor=TRES_LETRAS, marca=TRES_LETRAS, **visivel),
+                 registro(33, **oculta), registro(34, marca=MASCARADO_DE_TRES_LETRAS)]
+    carga = exportar.Carga([registros], "2026-11-13T04:06:22Z", "2026-11-13T04:14:12Z")
+    cadastro = fornecedores.CadastroDoMes(
+        mes="2026-11", natureza={**ficticio.NATUREZA, "ABC12345": "2062", "XYZ98765": "2062"},
+        socios={**ficticio.SOCIOS, "ABC12345": [2, "2"], "XYZ98765": [1, "2"]},
+        ler_razoes_sociais=lambda basicos: ficticio.razoes(
+            {b: nome for b, nome in {**ficticio.RAZOES_SOCIAIS, "ABC12345": "EMPRESA VISIVEL LTDA"}.items() if b in basicos}))
+    gerar.gerar(carga, cadastro, tmp_path / "site", url_base="https://exemplo.org/observatorio")
+    coletar.preparar_release(tmp_path / "site", tmp_path / "anexos", gerar.tratar(carga, cadastro))
+    return tmp_path / "anexos"
+
+
+def test_geracao_e_versao_com_cnpj_de_tres_letras_e_onze_algarismos(anexos_com_tres_letras, tmp_path):
+    pasta = tmp_path / "site"
+    for documento in (TRES_LETRAS, FILIAL_DE_TRES_LETRAS):
+        assert (pasta / "fornecedor" / f"{documento}.html").is_file() and (pasta / "dados" / "fornecedor" / f"{documento}.json").is_file()
+    textos = {sufixo: [texto for arquivo in pasta.rglob(f"*{sufixo}") for texto in exportar.textos_do_arquivo(arquivo)]
+              for sufixo in (".html", ".json", ".csv", ".parquet")}
+    for sufixo, trechos in textos.items():
+        assert any(TRES_LETRAS in trecho for trecho in trechos), sufixo
+        assert not any(MASCARADO_DE_TRES_LETRAS in trecho or "RESERVADA" in trecho for trecho in trechos), sufixo
+    assert coletar.verificar_release(anexos_com_tres_letras)["registros"] == 34
+    assert fornecedores.basicos_com_nome(coletar.carregar_base(anexos_com_tres_letras).linhas) == {"ABC12345", "33444555"}
+
+
+@pytest.mark.parametrize("marca", ["CPF12345678909", "CPF12345678909ME", "ABC12345678909", MASCARADO_DE_TRES_LETRAS])
+def test_verificacao_so_aceita_onze_algarismos_no_cnpj_de_quem_aparece_na_versao(anexos_com_tres_letras, marca):
+    _trocar_valor(anexos_com_tres_letras / "classe-7510-2026.parquet", 1, marca=marca)
+    _refazer_indices(anexos_com_tres_letras)
+    with pytest.raises(exportar.DadoPessoalNaSaida) as parada:
+        coletar.verificar_release(anexos_com_tres_letras)
+    assert marca not in str(parada.value)
+
+
 def test_verificacao_recusa_coluna_a_mais(anexos):
     caminho = anexos / "classe-8110-2025.parquet"
     tabela = pq.ParquetFile(caminho).read()

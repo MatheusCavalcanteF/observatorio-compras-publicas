@@ -682,8 +682,9 @@ _COLUNAS_CONFERIDAS = ["registro", "codigo", "pdm", "classe", "preco", "quantida
                        "fornecedor_classe"]
 
 
-def _conferir_fornecedores(nome: str, tabela: pa.Table) -> None:
-    """As invariantes do mascaramento, vistas só no arquivo pronto: nome e CNPJ são de pessoa jurídica confirmada."""
+def _conferir_fornecedores(nome: str, tabela: pa.Table) -> set[str]:
+    """As invariantes do mascaramento, vistas só no arquivo pronto: nome e CNPJ são de pessoa jurídica confirmada. Devolve os
+    CNPJs básicos de quem aparece com nome."""
     combinacoes = set(zip(*(tabela.column(coluna).to_pylist()
                             for coluna in ("fornecedor_classe", "fornecedor_documento", "fornecedor_nome"))))
     for classe, documento, razao_social in combinacoes:
@@ -694,15 +695,16 @@ def _conferir_fornecedores(nome: str, tabela: pa.Table) -> None:
             certo = classe in p.MASCARADOS and documento is None and razao_social is None
         if not certo:
             raise exportar.DadoPessoalNaSaida(f"{nome}: há fornecedor com nome ou documento fora da regra de mascaramento")
+    return {documento[:8] for _, documento, _ in combinacoes if documento}
 
 
-def _conferir_conteudo(pasta: Path, nomes: list[str], conciliacao: dict) -> int:
+def _conferir_conteudo(pasta: Path, nomes: list[str], conciliacao: dict) -> tuple[int, set[str]]:
     """Relê os Parquet: colunas do esquema, mascaramento, chave única, os valores da conciliação, por PDM, e os dois
-    anexos que só existem na versão."""
-    linhas = []
+    anexos que só existem na versão. Devolve quantos registros há e os CNPJs básicos de quem aparece com nome."""
+    linhas, exibidas = [], set()
     for nome in nomes:
         tabela = acervo.ler_tabela(pasta / nome, exportar.ESQUEMA)
-        _conferir_fornecedores(nome, tabela)
+        exibidas |= _conferir_fornecedores(nome, tabela)
         linhas += tabela.select(_COLUNAS_CONFERIDAS).to_pylist()
     chaves = [linha["registro"] for linha in linhas]
     somas = exportar._somar((linha["pdm"], linha["preco"], linha["quantidade"]) for linha in linhas)
@@ -715,7 +717,7 @@ def _conferir_conteudo(pasta: Path, nomes: list[str], conciliacao: dict) -> int:
         raise exportar.ConciliacaoAberta("Os Parquet não somam o que a conciliação declara")
     acervo.conferir(linhas, acervo.ler_tabela(pasta / acervo.COMPLEMENTO, acervo.ESQUEMA),
                     _ler_objeto(pasta / acervo.CLASSES, ReleaseInvalido, acervo.CLASSES))
-    return len(chaves)
+    return len(chaves), exibidas
 
 
 def _parquets_de(por_origem: dict[str, dict]) -> list[str]:
@@ -758,13 +760,13 @@ def verificar_release(pasta_release: Path) -> dict:
     if do_manifesto != {origem: arquivo["sha256"] for origem, arquivo in por_origem.items()
                         if origem != MANIFESTO and origem not in SO_NA_VERSAO}:
         raise ReleaseInvalido("O índice e o manifesto não descrevem os mesmos arquivos")
-    registros = _conferir_conteudo(pasta, _parquets_de(por_origem), conciliacao)
+    registros, exibidas = _conferir_conteudo(pasta, _parquets_de(por_origem), conciliacao)
     if any(indice.get(campo) != manifesto.get(campo) for campo in _PROCEDENCIA) or indice.get("registros") != registros:
         raise ReleaseInvalido("A procedência ou a contagem de registros do índice não é a do manifesto")
     historico = _novidades_da_versao(pasta)
     if historico and (historico[0]["registros"], historico[0]["materiais"]) != (registros, len(conciliacao["por_pdm"])):
         raise ReleaseInvalido("O histórico de novidades não descreve estes registros")
-    exportar.varrer(pasta, fornecedores.Guarda())
+    exportar.varrer(pasta, fornecedores.Guarda(raizes_exibidas=exibidas))
     return indice
 
 

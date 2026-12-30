@@ -49,7 +49,7 @@ from investigacao.comum import PASTA_DADOS, UASG, Medicao, baixar_pdms, gravar, 
 from investigacao.documento import cnpj_valido, normalizar_documento
 from investigacao.estatistica import arredondar, razao_finita
 from investigacao.m02_cadastro_orgaos import baixar_tudo
-from investigacao.m05_precos import PRECO_UNITARIO, classe_do_criterio
+from investigacao.m05_precos import PRECO_UNITARIO, capacidade_por_extenso, classe_do_criterio
 from investigacao.m20_referencias import codigos_do_cache, palavras, quartis
 from investigacao.m23_tribunais_e_controle import MUNICIPIOS_DO_BRASIL, MedicaoParada, Pessoas, _em_ordem, _tem, descrever_grupos, texto_visivel
 from investigacao.privacidade import classificar_fornecedor
@@ -446,7 +446,7 @@ def medir_repeticao(brutos: list[Linha], registros: list[dict], orgaos: dict[str
 
 def _por_extenso(embalagem: tuple) -> str:
     """("AMPOLA", 1.0, "ML") vira "AMPOLA 1 ML"."""
-    return " ".join(f"{parte:g}" if isinstance(parte, float) else parte for parte in embalagem if parte)
+    return " ".join(capacidade_por_extenso(parte) if isinstance(parte, float) else parte for parte in embalagem if parte)
 
 
 def _embalagem(registro: dict) -> tuple:

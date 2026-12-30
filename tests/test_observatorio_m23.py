@@ -41,6 +41,8 @@ def limpo(conteudo) -> bool:
 # ---------- a trava ----------
 
 @pytest.mark.parametrize("texto, para", [
+    *((f"cpf {numero}", True) for numero in ("000.999.888 - 77", "000.999.888–77", "000. 999. 888-77", "000.999.888/77", "000999888-77")),
+    ("R$ 123.456.789,09", False), ("220/380/440 60 HZ", False), ("de 2026-01-31 a 28/02/2026", False),
     ("nada demais", False), (f"x {CPF} x", True), ("cpf de quem não está nos arquivos: 00099988877", True), (f"doc {DISTRIBUIDORA}", True),
     (f"doc {DISTRIBUIDORA[:2]}.{DISTRIBUIDORA[2:5]}.{DISTRIBUIDORA[5:8]}/{DISTRIBUIDORA[8:12]}-{DISTRIBUIDORA[12:]}", True),
     (f"https://exemplo/{DISTRIBUIDORA}/y", True), (f"CNPJ{DISTRIBUIDORA}", True), ("de joao de exemplo", True), ("de João de Exemplo", True),

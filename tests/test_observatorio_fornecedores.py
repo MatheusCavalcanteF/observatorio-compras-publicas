@@ -342,6 +342,46 @@ def test_cnpj_com_qualquer_pontuacao_nao_tem_forma_de_cpf():
         assert not f._FORMA_DE_CPF.search(texto) and p.sinal_de_uma_pessoa(nome=f"EMPRESA EXEMPLO LTDA {texto}") is None, texto
 
 
+TRES_LETRAS = ficticio.cnpj("ABC123450001")       # três letras e onze algarismos: o fim tem a forma de um CPF
+FILIAL_DE_TRES_LETRAS = ficticio.cnpj("ABC123450002")
+TERCEIRA_LETRA = ficticio.cnpj("12A123450001")
+COM_TRES_LETRAS = f.Guarda(raizes_exibidas=["ABC12345", "12A12345"])
+
+
+@pytest.mark.parametrize("molde", ["{}", "../fornecedor/{}.html", "dados/fornecedor/{}.json", "CNPJ {}.", "({})", "{} e {}"])
+@pytest.mark.parametrize("documento", [
+    TRES_LETRAS, TRES_LETRAS.lower(), pontuado(TRES_LETRAS), f"{TRES_LETRAS[:12]}-{TRES_LETRAS[12:]}", FILIAL_DE_TRES_LETRAS, TERCEIRA_LETRA])
+def test_guarda_aceita_o_cnpj_de_tres_letras_e_onze_algarismos_de_quem_aparece(molde, documento):
+    texto = molde.format(documento, documento)
+    assert COM_TRES_LETRAS.achado(texto) is None and COM_TRES_LETRAS.com().achado(texto) is None
+    assert f.Guarda().com(raizes_exibidas=["ABC12345", "12A12345"]).achado(texto) is None
+
+
+@pytest.mark.parametrize("texto", [
+    "CPF12345678909", "CPF12345678909ME", "ABC12345678909", "12345678909",
+    TRES_LETRAS[:-1] + str((int(TRES_LETRAS[-1]) + 1) % 10),            # a raiz é de quem aparece, mas o verificador não fecha
+    f"X{TRES_LETRAS}", f"{TRES_LETRAS}ME", TRES_LETRAS[1:], TRES_LETRAS[3:],
+    f"{TRES_LETRAS} CPF 12345678909", f"12345678909 {TRES_LETRAS}", f"{TRES_LETRAS}/12345678909",
+    ficticio.cnpj("XYZ987650001")])                                     # CNPJ válido de quem não está na carga
+def test_guarda_continua_acusando_onze_algarismos_fora_do_cnpj_de_quem_aparece(texto):
+    assert COM_TRES_LETRAS.achado(texto) == COM_TRES_LETRAS.com().achado(texto) == "documento"
+
+
+@pytest.mark.parametrize("segredo", [
+    {"raizes_retiradas": ["ABC12345"]}, {"filiais_sem_nome": [TRES_LETRAS]},
+    {"documentos_mascarados": [(TRES_LETRAS, m16.CNPJ_ALFANUMERICO)]}, {"documentos_mascarados": [(TRES_LETRAS, m16.OUTRO)]}])
+@pytest.mark.parametrize("molde", ["{}", "../fornecedor/{}.html", "dados/fornecedor/{}.json"])
+def test_raiz_de_quem_aparece_nao_libera_o_cnpj_de_tres_letras_em_segredo(segredo, molde):
+    guarda = f.Guarda(raizes_exibidas=["ABC12345"], **segredo)
+    assert guarda.achado(molde.format(TRES_LETRAS)) == guarda.com().achado(molde.format(TRES_LETRAS)) == "documento"
+
+
+def test_marca_com_onze_algarismos_sai_mesmo_dentro_do_cnpj_de_quem_aparece():
+    cadastro = f.CadastroDoMes(natureza={"ABC12345": "2054"}, ler_razoes_sociais=lambda _: ficticio.razoes({"ABC12345": "EMPRESA VISIVEL S.A."}))
+    linhas, _ = tratar([registro(1, niFornecedor=TRES_LETRAS, nomeFornecedor="EMPRESA VISIVEL S.A.", marca=TRES_LETRAS)], cadastro)
+    assert (linhas[1]["fornecedor_documento"], linhas[1]["marca"], linhas[1]["marca_omitida"]) == (TRES_LETRAS, None, True)
+
+
 DE_VARIAS_FORMAS = [("***456789**", m16.MASCARADO_NA_FONTE), ("***********", m16.MASCARADO_NA_FONTE), (ficticio.PASSAPORTE, m16.OUTRO),
                     (COM_LETRAS, m16.CNPJ_ALFANUMERICO), (RAIZ_DE_PALAVRA, m16.CNPJ_ALFANUMERICO)]
 

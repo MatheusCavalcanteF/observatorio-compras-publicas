@@ -43,6 +43,7 @@ from typing import NamedTuple
 
 from investigacao.comum import em_pasta_versionada
 from investigacao.documento import cnpj_valido, normalizar_documento
+from investigacao.privacidade import FORMA_DE_CPF
 from investigacao.texto import normalizar_unidade
 from observatorio.referencias import UFS
 
@@ -76,7 +77,7 @@ _DECIMAL = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,10})?")
 _DIA = re.compile(r"([0-9]{2})/([0-9]{2})/([0-9]{4})")
 _MEDIDA = re.compile(r"[A-Z0-9]{1,8}")
 _ANVISA = re.compile(r"[0-9]{13}")
-_CPF = re.compile(r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})(?![0-9])")
+_CPF = FORMA_DE_CPF
 
 
 class BpsInvalido(ValueError):
