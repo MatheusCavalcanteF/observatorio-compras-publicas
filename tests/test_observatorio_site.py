@@ -420,6 +420,14 @@ def test_metodologia_explica_o_multiplo_e_as_causas_na_ordem_da_leitura(paginas)
         assert texto.count(f'id="{ancora}"') == 1
 
 
+def test_metodologia_diz_todos_os_motivos_da_marca_omitida(paginas):
+    texto = paginas["metodologia.html"]
+    secao = " ".join(texto[texto.index('<h3 id="marca-omitida">'):texto.index('<h2 id="conferencia">')].split())
+    for motivo in ("11 dígitos ou mais", "CNPJ com letras de uma empresa que não aparece com nome", "documento ou a raiz do CNPJ de um fornecedor que fica sem nome",
+                   "o nome de um fornecedor que fica sem nome", "uma palavra em comum com a razão social de quem vendeu e não é identificado"):
+        assert motivo in secao, motivo
+
+
 def _secao_licencas(html: str) -> str:
     inicio = html.index('<h2 id="licencas">Fontes e licenças</h2>')
     fim = html.index('<h2 id="reportar">', inicio)

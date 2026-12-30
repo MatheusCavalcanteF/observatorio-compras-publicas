@@ -24,8 +24,9 @@ A ordem da decisão:
 3. sem o cruzamento, com natureza jurídica informada pela fonte: a mesma regra, sem quadro de
    sócios; sociedade limitada fica mascarada;
 4. sem cruzamento e sem natureza jurídica (caso da pesquisa de preços):
-   - razão social que começa com os 8 primeiros dígitos de um CNPJ ("12.345.678 NOME
-     SOBRENOME") ou termina com 11 dígitos: mascarado como empresário individual;
+   - razão social que começa com um CNPJ ou com os 8 primeiros dígitos dele ("12.345.678 NOME
+     SOBRENOME"), ou que traz um CPF em qualquer posição, com qualquer separador: mascarado como
+     empresário individual;
    - razão social com marca de sociedade ou entidade (LTDA, EIRELI, S.A., cooperativa, associação
      e outras da lista abaixo): exibida;
    - qualquer outra: mascarada como "sem confirmação de pessoa jurídica".
@@ -89,8 +90,29 @@ LIMITADAS = frozenset({"2062", "2240"})
 SOCIO_PESSOA_JURIDICA = "1"
 TIPOS_DE_QUADRO = frozenset({"1", "2", "3", "misto"})
 
+# Hífen, travessões e sinal de menos, que a fonte usa um pelo outro.
+_TRACO = r"\-\u2010-\u2015\u2212"
+# CPF em texto livre: 11 dígitos soltos, 9 + 2 ou 3 + 3 + 3 + 2, com espaço opcional em volta do separador. Vírgula não separa
+# (R$ 123.456.789,09), nem ponto em 9 + 2 (123456789.12 é um valor). A barra só vale antes dos 2 últimos, porque 220/380/440 60 HZ é
+# a tensão de um motor. Única regra do projeto para a guarda dos arquivos prontos e para a ficha de validação.
+FORMA_DE_CPF = re.compile(
+    rf"(?<!\d)(?:\d{{11}}|\d{{9}}\s*[/{_TRACO}]\s*\d{{2}}"
+    rf"|\d{{3}}(?:(?:\s*[.{_TRACO}]\s*|\s+)\d{{3}}){{2}}(?:\s*[./{_TRACO}]\s*|\s+)\d{{2}})(?!\d)")
+# Na razão social não há tensão nem soma, então cada separador pode ser qualquer um, ou faltar. O CNPJ não casa em nenhuma das duas:
+# os 4 dígitos da ordem nunca caem num grupo de 3 seguido de 2.
+_SEPARADOR = rf"\s*(?:[./{_TRACO}]\s*)?"
+CPF_NO_NOME = re.compile(rf"(?<!\d)\d{{3}}{_SEPARADOR}\d{{3}}{_SEPARADOR}\d{{3}}{_SEPARADOR}\d{{2}}(?!\d)")
+
 _COMECA_COM_RAIZ_CNPJ = re.compile(r"^\s*\d{2}\.?\d{3}\.?\d{3}\s+\D")
-_TERMINA_COM_CPF = re.compile(r"(^|\D)\d{3}\.?\d{3}\.?\d{3}-?\d{2}\s*$")
+# CNPJ antes do nome: os 14 dígitos com qualquer separador, ou a raiz com os dois pontos, com ou sem o resto. Com letras, a raiz
+# precisa dos pontos e de um algarismo: sem eles, "MASTER10 COMERCIO" também teria a forma dela.
+_COMECA_COM_CNPJ = re.compile(
+    rf"\s*(?:\d{{2}}{_SEPARADOR}\d{{3}}{_SEPARADOR}\d{{3}}{_SEPARADOR}\d{{4}}{_SEPARADOR}\d{{2}}(?!\d)|\d{{2}}\.\d{{3}}\.\d{{3}}(?!\d)"
+    rf"|(?=[A-Z.]*[0-9])[0-9A-Z]{{2}}\.[0-9A-Z]{{3}}\.[0-9A-Z]{{3}}(?:/?[0-9A-Z]{{4}}[{_TRACO}]?[0-9]{{2}})?(?![0-9A-Z]))(?=\W*[^\W\d])",
+    re.IGNORECASE)
+# Com letras e sem todos os pontos, quem decide é `cnpj_em_texto`.
+_COMECA_COM_14_POSICOES = re.compile(
+    rf"\s*([0-9A-Z]{{2}}\.?[0-9A-Z]{{3}}\.?[0-9A-Z]{{3}}/?[0-9A-Z]{{4}}[{_TRACO}]?[0-9]{{2}})(?![0-9A-Z])(?=\W*[^\W\d])", re.IGNORECASE)
 # "ME" e "EPP" ficam de fora de propósito: são porte, e aparecem na firma de empresário individual.
 _MARCA_DE_SOCIEDADE = re.compile(
     r"(^|[^A-Z])(LTDA|LIMITADA|EIRELI|SLU|S/A|S\.A\.?|SA|S/S|SOCIEDADE|COOPERATIVA|ASSOCIACAO|FUNDACAO|INSTITUTO|"
@@ -179,13 +201,35 @@ def _classe_da_limitada(socios) -> str:
     return PESSOA_JURIDICA
 
 
+def cnpj_em_texto(trecho: str) -> bool:
+    """Um trecho de texto com a forma de CNPJ é mesmo um: o verificador fecha e há algarismo antes dele.
+
+    Sem isso, "SUPERMERCADO20" seria um CNPJ com letras.
+    """
+    documento = re.sub(f"[{_TRACO}]", "", normalizar_documento(trecho))
+    return cnpj_valido(documento) and any(caractere.isdigit() for caractere in documento[:12])
+
+
+def _fim_do_cnpj_no_comeco(nome: str) -> int:
+    """Onde acaba o CNPJ, ou a raiz dele, que vem antes do nome; 0 se não há um."""
+    if achado := _COMECA_COM_CNPJ.match(nome):
+        return achado.end()
+    achado = _COMECA_COM_14_POSICOES.match(nome)
+    return achado.end() if achado and cnpj_em_texto(achado[1]) else 0
+
+
+def nome_sem_documento(nome: str) -> str:
+    """A razão social sem o CPF, onde quer que ele esteja, e sem o CNPJ do começo. O que vinha em volta deles fica."""
+    return " ".join(CPF_NO_NOME.sub(" ", nome[_fim_do_cnpj_no_comeco(nome):]).split())
+
+
 def sinal_de_uma_pessoa(natureza_juridica=None, nome=None) -> str | None:
     """Classe mascarada que o próprio registro da compra indica, sem olhar o cadastro; None se nenhuma.
 
     Natureza informada 2135 dá empresário individual; natureza informada de uma pessoa só
-    (NATUREZAS_DE_UMA_PESSOA), CNPJ de uma pessoa; razão social que começa com a raiz de um CNPJ ou
-    termina com 11 dígitos, empresário individual. Natureza de limitada, não informada ou fora da
-    tabela não é sinal de uma pessoa só.
+    (NATUREZAS_DE_UMA_PESSOA), CNPJ de uma pessoa; razão social que começa com um CNPJ ou com a raiz
+    dele, ou que traz um CPF em qualquer posição, empresário individual. Natureza de limitada, não
+    informada ou fora da tabela não é sinal de uma pessoa só.
     """
     natureza = normalizar_natureza(natureza_juridica)
     if natureza == NATUREZA_EMPRESARIO_INDIVIDUAL:
@@ -193,7 +237,7 @@ def sinal_de_uma_pessoa(natureza_juridica=None, nome=None) -> str | None:
     if natureza in NATUREZAS_DE_UMA_PESSOA:
         return UMA_PESSOA
     nome = str(nome or "").strip()
-    if _COMECA_COM_RAIZ_CNPJ.search(nome) or _TERMINA_COM_CPF.search(nome):
+    if _COMECA_COM_RAIZ_CNPJ.search(nome) or _fim_do_cnpj_no_comeco(nome) or CPF_NO_NOME.search(nome):
         return MEI
     return None
 

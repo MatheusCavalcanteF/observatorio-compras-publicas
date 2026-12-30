@@ -129,6 +129,11 @@ DESCARTADAS = [
     (linha(documento="", nome=SEGREDO), s.SEM_CNPJ_VALIDO), (linha(documento="1234567", nome=SEGREDO), s.SEM_CNPJ_VALIDO),
     (linha(documento=CNPJ_ERRADO, nome=SEGREDO), s.SEM_CNPJ_VALIDO), (linha(documento="0" * 14, nome=SEGREDO), s.SEM_CNPJ_VALIDO),
     (linha(nome=f"{SEGREDO} {ficticio.CPF}"), s.FIRMA_INDIVIDUAL),
+    # CPF no meio ou no começo, e o CNPJ inteiro antes do nome.
+    *((linha(nome=nome), s.FIRMA_INDIVIDUAL) for nome in (
+        f"{SEGREDO} {ficticio.CPF} ME", f"{SEGREDO} {CPF_FORMATADO} LTDA", f"{SEGREDO} 000.111.222 – 33 EPP", f"{SEGREDO} 000111222/33 ME",
+        f"{ficticio.CPF} {SEGREDO}", f"33.444.555/0001-{DISTRIBUIDORA[12:]} {SEGREDO}", f"{DISTRIBUIDORA} {SEGREDO}")),
+    *((linha(**{coluna: f"{SEGREDO} {CPF_FORMATADO} ME"}), s.FIRMA_INDIVIDUAL) for coluna in s.COLUNAS_DE_NOME),
     *((linha(**{coluna: f"33.444.555 {SEGREDO}"}), s.FIRMA_INDIVIDUAL) for coluna in s.COLUNAS_DE_NOME)]
 
 
@@ -141,6 +146,13 @@ def test_linha_de_pessoa_fisica_some_na_leitura(tmp_path, de_pessoa, motivo):
     s.salvar(s.montar(tmp_path, com_manifesto(tmp_path, caminho)), tmp_path / "x.json")
     gravado = (tmp_path / "x.json").read_text(encoding="utf-8")
     assert not any(segredo in gravado + repr(lidas) for segredo in ("SECRETA", ficticio.CPF, CPF_FORMATADO, CNPJ_ERRADO, "1234567"))
+
+
+@pytest.mark.parametrize("nome", ["DISTRIBUIDORA MODELO LTDA CNPJ 33.444.555/0001-81", "CONSORCIO MODELO 2025/2026", "POSTO 2000 MODELO LTDA"])
+def test_numero_na_razao_social_de_empresa_nao_descarta_a_sancao(tmp_path, nome):
+    contagem = Counter()
+    lida, = s.ler_sancoes(arquivo(tmp_path, [linha(nome=nome)]), contagem)
+    assert lida.cnpj == DISTRIBUIDORA and contagem == {s.LIDAS: 1}
 
 
 def test_descarte_vem_antes_de_ler_o_resto_da_linha(tmp_path):

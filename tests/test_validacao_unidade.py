@@ -626,6 +626,32 @@ def test_varredura_bloqueante_guarda_levanta_excecao_sem_vazar_segredo():
         vu.preparar_amostra(linhas, semente=20261229, cadastro=ficticio.cadastro(), registros=registros)
 
 
+@pytest.mark.parametrize("cpf", [
+    "123.456.789 - 09", "123.456.789–09", "123. 456. 789-09", "123.456.789/09", "123456789-09", "123456789/09", "123456789–09",
+    "123.456.789" + "-09", "12345678909", "123 456 789 09"])
+def test_cpf_com_qualquer_separador_e_redigido_e_barrado_na_varredura(cpf):
+    assert vu.redigir_texto(f"CPF {cpf}") == "CPF [omitido]"
+    assert vu.redigir_texto(f"Entregar a {cpf}, no local") == "Entregar a [omitido], no local"
+    ficha = {campo: None for campo in vu.CAMPOS_FICHA_LEITOR} | {"id_amostra": "AMOSTRA-001"}
+    for campo in ("objeto_da_compra", "unidade"):  # texto livre e campo que não passa pela redação
+        with pytest.raises(vu.DadoProtegidoNaFicha) as erro:
+            vu.verificar_ficha_lgpd([dict(ficha, **{campo: f"CPF {cpf}"})], fornecedores.Guarda())
+        assert cpf not in str(erro.value)
+
+
+@pytest.mark.parametrize("texto", [
+    "R$ 123.456.789,09", "R$ 123.456.789,00", "Entrega em 2026-11-30", "Pregao 123/2026", "Telefone 3333-4444", "PNEU 175/70 R13",
+    "CAIXA 1.000 UN"])
+def test_redacao_preserva_numero_que_nao_e_documento(texto):
+    assert vu.redigir_texto(texto) == texto
+    ficha = {campo: None for campo in vu.CAMPOS_FICHA_LEITOR} | {"id_amostra": "AMOSTRA-001", "objeto_da_compra": texto}
+    vu.verificar_ficha_lgpd([ficha], fornecedores.Guarda())
+
+
+def test_cnpj_inteiro_e_redigido_como_um_documento_so():
+    assert vu.redigir_texto("CNPJ 33.444.555/0001-81") == "CNPJ [omitido]"
+
+
 # ---------- 6. Recusa de gravação em pasta versionada ----------
 
 def test_gravar_artefatos_locais_recusa_pasta_versionada_e_grava_em_tmp_com_lf(tmp_path, monkeypatch):

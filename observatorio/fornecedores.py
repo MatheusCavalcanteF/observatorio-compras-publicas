@@ -9,8 +9,9 @@ Duas proteções são deste módulo, porque só aparecem na montagem dos arquivo
 
 - filial: se um CNPJ é mascarado por ser de uma pessoa, os outros CNPJs com a mesma raiz também são;
 - marca: o texto livre da marca às vezes traz o nome ou o documento do próprio fornecedor. Quando
-  isso acontece com fornecedor mascarado, ou quando o texto tem 11 dígitos ou mais, a marca é omitida.
-  O mesmo vale para tudo o que a `Guarda` acusaria no arquivo pronto, que pararia a geração.
+  isso acontece com fornecedor mascarado, ou quando o texto tem 11 dígitos ou mais ou o CNPJ com letras
+  de quem não aparece com nome, a marca é omitida. O mesmo vale para tudo o que a `Guarda` acusaria no
+  arquivo pronto, que pararia a geração.
 
 O identificador e a razão social de quem é mascarado ficam só na memória, na `Guarda`, que confere os
 arquivos prontos. Nenhuma mensagem de erro deste módulo traz nome, CPF ou CNPJ.
@@ -44,12 +45,12 @@ CLASSE_DOS_RETIRADOS = p.SEM_CONFIRMACAO  # uma classe própria apontaria quem f
 PALAVRAS_GENERICAS = m16.PALAVRAS_DE_EMPRESA | frozenset(
     "CIA DAS DOS EIRELI INDIVIDUAL LTDA SLU SOCIEDADE UNIPESSOAL".split())
 MENOR_PALAVRA = 3
+PORTE_OU_TIPO = frozenset("EIRELI EPP LTDA ME MEI SLU".split())
 
 _ONZE_DIGITOS = re.compile(r"(?:[0-9][ ./-]?){10}[0-9]")
 _DOCUMENTO = re.compile(r"[0-9A-Z][0-9A-Z./-]*[0-9A-Z]")
-# Onze dígitos soltos ou no desenho do CPF, com pontos ou com espaços: nenhum campo publicado tem esse tamanho, então param a geração.
-_FORMA_DE_CPF = re.compile(
-    r"(?<![0-9])(?:[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9]{3} [0-9]{3} [0-9]{3} [0-9]{2})(?![0-9])")
+# Onze dígitos soltos ou no desenho do CPF, com qualquer separador: nenhum campo publicado tem esse tamanho, então param a geração.
+_FORMA_DE_CPF = p.FORMA_DE_CPF
 # O ponto de fim de frase e a palavra colada não escondem a raiz. Com mais algarismos de um dos lados, o número é outro.
 _RAIZ_PONTUADA = re.compile(r"(?<![0-9])(?<![0-9]\.)[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}(?!\.?[0-9])")
 # Sem pontos, só a raiz que mistura letra e algarismo, sozinha ou no começo de um CNPJ. A de oito algarismos é também um número
@@ -158,12 +159,22 @@ def _sem_digitos_nas_pontas(palavras: list[str]) -> list[str]:
     return palavras[inicio:fim]
 
 
+def _sem_documento(nome: str) -> list[str]:
+    """As palavras do nome sem o CPF e sem o CNPJ do começo. Com CPF, o nome é o de uma pessoa, e sai também o "ME" ou "LTDA" do fim."""
+    palavras = _sem_digitos_nas_pontas(_palavras(p.nome_sem_documento(nome)))
+    if p.CPF_NO_NOME.search(nome):
+        while palavras and palavras[-1] in PORTE_OU_TIPO:
+            palavras.pop()
+    return palavras
+
+
 class _Nomes:
     """Procura uma lista de nomes num texto, por palavras inteiras, sem acento, pontuação e caixa.
 
     Nome de uma palavra só vale quando é o texto inteiro: no meio de uma descrição, "comercial" é só
     uma palavra. Com `sem_digitos_nas_pontas=True`, também guarda o nome sem algarismos no início ou
-    no fim (padrão de MEI e empresário individual), para que o nome sozinho não passe pela guarda.
+    no fim (padrão de MEI e empresário individual) e sem o CPF ou o CNPJ que vier nele, para que o nome
+    sozinho não passe pela guarda.
     """
 
     def __init__(self, nomes, sem_digitos_nas_pontas: bool = False):
@@ -172,9 +183,7 @@ class _Nomes:
             base = _palavras(nome)
             variantes = [base]
             if sem_digitos_nas_pontas:
-                limpo = _sem_digitos_nas_pontas(base)
-                if limpo and limpo != base:
-                    variantes.append(limpo)
+                variantes += [_sem_digitos_nas_pontas(base), _sem_documento(nome)]
             for lista in variantes:
                 palavras = tuple(lista)
                 if palavras and len("".join(palavras)) >= m16.TAMANHO_MINIMO_PARA_VARRER:
@@ -241,6 +250,11 @@ class Guarda:
 
     def _raiz_secreta(self, raiz: str) -> bool:
         return raiz in self._raizes or (raiz in self._raizes_das_filiais and raiz not in self._raizes_exibidas)
+
+    def traz_cnpj_de_fora(self, texto: str) -> bool:
+        """O texto traz o CNPJ de uma empresa que não aparece com nome na carga."""
+        return any(p.cnpj_em_texto(achado[0]) and "".join(achado.groups()) not in self._raizes_exibidas
+                   for achado in _CNPJ_NO_TEXTO.finditer(texto.upper()))
 
     def traz_nome(self, texto: str) -> bool:
         """Algum nome mascarado aparece inteiro no texto."""
@@ -449,15 +463,20 @@ def _traz_o_documento(marca: str, documento) -> bool:
 def marca_identifica(marca: str | None, nomes_do_fornecedor: frozenset[str] | None, guarda: Guarda, documento: str | None = None) -> bool:
     """A marca pode identificar um fornecedor mascarado.
 
-    Vale para 11 dígitos ou mais (CPF, CNPJ), para o nome inteiro de qualquer mascarado, para o que a
-    guarda acusaria no arquivo pronto e, no registro de um mascarado, para o `documento` dele, para a
-    raiz do CNPJ dele e para uma palavra em comum com a razão social. A raiz sem pontos só com
-    algarismos vale só ali: em outro registro é também um número qualquer. O custo é omitir também
-    marcas legítimas, como a do fabricante que vende direto.
+    Vale para 11 dígitos ou mais (CPF, CNPJ), para o CNPJ com letras de quem não aparece com nome na
+    carga, para o nome inteiro de qualquer mascarado, para o que a guarda acusaria no arquivo pronto
+    e, no registro de um mascarado, para o `documento` dele, para a raiz do CNPJ dele e para uma
+    palavra em comum com a razão social. A raiz sem pontos só com algarismos vale só ali: em outro
+    registro é também um número qualquer. O custo é omitir também marcas legítimas, como a do
+    fabricante que vende direto.
+
+    O CNPJ só de algarismos sai até quando é o de quem aparece com nome, porque 11 dígitos ou mais
+    podem ser um CPF. O CNPJ com letras não se confunde com um, então o de quem aparece continua.
     """
     if not marca:
         return False
-    if _ONZE_DIGITOS.search(marca) or guarda.traz_nome(marca) or guarda.achado(marca) or _traz_o_documento(marca, documento):
+    if _ONZE_DIGITOS.search(marca) or guarda.traz_nome(marca) or guarda.achado(marca) or guarda.traz_cnpj_de_fora(marca) \
+            or _traz_o_documento(marca, documento):
         return True
     if nomes_do_fornecedor is None:
         return False

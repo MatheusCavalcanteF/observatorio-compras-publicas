@@ -1,4 +1,6 @@
 """Mascaramento, contagem de fornecedores distintos e lista de quem fornece. Fornecedores fictícios, sem rede."""
+import itertools
+
 import pytest
 
 from investigacao import m15_cruzamento_do_cnpj as m15
@@ -102,6 +104,18 @@ def test_socio_chega_so_como_numero_e_tipo():
 def test_sinais_da_propria_compra(campos, classe):
     linhas, _ = tratar([registro(1, **campos)])
     assert linhas[1]["fornecedor_classe"] == classe
+
+
+@pytest.mark.parametrize("nome", [
+    "FULANO DE TAL 123456789-09 ME", "FULANO DE TAL 123.456.789/09", "FULANO DE TAL 123.456.789 - 09", "FULANO DE TAL 123.456.789–09",
+    "FULANO DE TAL 123. 456. 789-09", "FULANO DE TAL 12345678909 ME", "12345678909 FULANO DE TAL", "11.222.333/0001-81 FULANO DE TAL",
+    f"{ficticio.cnpj('12ABC3450001')} FULANO DE TAL"])
+def test_documento_na_razao_social_mascara_e_o_nome_sozinho_fica_em_segredo(nome):
+    linhas, fornecedores = tratar([registro(1, nomeFornecedor=nome), registro(2, niFornecedor=ficticio.INDUSTRIA, marca="Fulano de Tal",
+                                                                             nomeFornecedor="INDUSTRIA EXEMPLO S.A.")])
+    assert (linhas[1]["fornecedor_classe"], linhas[1]["fornecedor_nome"], linhas[1]["fornecedor_documento"]) == (p.MEI, None, None)
+    assert linhas[2]["marca"] is None and linhas[2]["marca_omitida"] is True  # o nome sem o documento, na compra de outro
+    assert fornecedores.guarda.achado("venda de Fulano de Tal") == "nome"
 
 
 def test_um_registro_com_sinal_mascara_o_fornecedor_inteiro():
@@ -211,6 +225,37 @@ def test_marca_com_o_cnpj_com_letras_de_quem_aparece_continua(marca):
     assert marca_que_sai(marca, niFornecedor=EXIBIDA_COM_LETRAS, nomeFornecedor="EMPRESA VISIVEL LTDA") == marca
 
 
+DE_FORA = ficticio.cnpj("77QWE1230001")          # empresa que não está na carga
+DE_FORA_DE_PALAVRA = ficticio.cnpj("PAPELARI0001")
+
+
+@pytest.mark.parametrize("marca", [DE_FORA, DE_FORA.lower(), pontuado(DE_FORA), f"cnpj {pontuado(DE_FORA).lower()}.", DE_FORA_DE_PALAVRA,
+                                   "44.555.666/0001-81", "44555666000181"])
+def test_marca_com_o_cnpj_de_quem_nao_esta_na_carga_e_omitida(marca):
+    assert marca_que_sai(marca) is None
+    assert marca_que_sai(marca, niFornecedor=EXIBIDA_COM_LETRAS, nomeFornecedor="EMPRESA VISIVEL LTDA") is None
+
+
+@pytest.mark.parametrize("marca", [
+    DE_FORA[:-1] + str((int(DE_FORA[-1]) + 1) % 10),  # o dígito verificador não fecha: é um código qualquer
+    "SUPERMERCADO20", "MODELO AB12", "77QWE123"])
+def test_marca_parecida_com_cnpj_com_letras_continua(marca):
+    assert marca_que_sai(marca) == marca
+
+
+def test_marca_com_o_cnpj_com_letras_de_outro_que_aparece_continua():
+    """O CNPJ com letras de quem tem nome na carga é público. O só com algarismos sai sempre, pela regra dos 11 dígitos."""
+    exibida = {"niFornecedor": EXIBIDA_COM_LETRAS, "nomeFornecedor": "EMPRESA VISIVEL LTDA"}
+    linhas, _ = tratar([registro(1, marca=pontuado(EXIBIDA_COM_LETRAS)), registro(2, **exibida, marca=EXIBIDA_COM_LETRAS),
+                        registro(3, **exibida, marca=ficticio.DISTRIBUIDORA)], CADASTRO_COM_LETRAS)
+    assert [linhas[chave]["marca"] for chave in (1, 2, 3)] == [pontuado(EXIBIDA_COM_LETRAS), EXIBIDA_COM_LETRAS, None]
+
+
+@pytest.mark.parametrize("marca", ["123456789–09", "123.456.789 - 09", "123.456.789–09", "123. 456. 789-09", "123.456.789/09", "123456789/09"])
+def test_marca_com_cpf_escrito_de_outro_jeito_e_omitida(marca):
+    assert marca_que_sai(marca) is None
+
+
 def test_marca_com_a_raiz_sai_da_linha_mantida_de_quem_perde_o_nome():
     """Na versão anterior a empresa aparecia, e a marca com a raiz dela também."""
     da_industria = {"niFornecedor": ficticio.INDUSTRIA, "nomeFornecedor": "INDUSTRIA EXEMPLO S.A."}
@@ -259,6 +304,42 @@ GUARDA = f.Guarda(
 ])
 def test_guarda_reconhece_nome_e_documento_mascarados(texto, achado):
     assert GUARDA.achado(texto) == GUARDA.com().achado(texto) == achado
+
+
+FORMAS_DE_CPF = (
+    "12345678909", "123456789-09", "123456789/09", "123456789–09", "123456789—09", "123456789 - 09",
+    "123.456.789" + "-09", "123.456.789/09", "123.456.789.09", "123.456.789 - 09", "123.456.789–09", "123.456.789 — 09", "123.456.789\u201109",
+    "123. 456. 789-09", "123 . 456 . 789 - 09", "123.456.789 09", "123-456-789-09",
+    "123 456 789 01", "123  456  789  01", "123 456 789-09", "123\u00a0456\u00a0789\u00a009")
+SEM_FORMA_DE_CPF = (
+    "33.444.555/0001-81", "33444555000181", "33 444 555 0001 81", "33.444.555/0001–81", "334445550001-81",
+    "R$ 123.456.789,00", "R$ 123.456.789,09", "R$ 1.123.456.789,09", "R$ 100.123.456.789,09", "123456789,09", "123456789.12",
+    "1.234.567.890", "123.456.789.012", "123.456.789",
+    "2026-11-30", "30/11/2026", "2026-11-13T04:06:22Z", "2025/2026", "123456/2026-10",
+    "3333-4444", "91 3333-4444", "(91) 98765-4321", "91 98765 4321", "0800 123 4567", "+55 91 3333 4444",
+    "10000105000012026", "07001405900422025", "0700140590042202500001", "https://pncp.gov.br/app/editais/00394452000103/2026/19688",
+    "00394452000103-1-000123/2026", "110.042.490.114", "978-65-123-4567-8",
+    "TENSAO 220/380/440 60 HZ", "TENSAO 110/220/380-60 HZ", "MEDIDAS 100 X 200 X 300 X 40 MM", "PNEU 175/70 R13")
+
+
+@pytest.mark.parametrize("texto", FORMAS_DE_CPF)
+def test_guarda_acusa_o_cpf_com_qualquer_separador(texto):
+    for trecho in (texto, f"CPF: {texto}.", f"doc {texto}, de alguém", f"({texto})"):
+        assert f._FORMA_DE_CPF.search(trecho) and f.Guarda().achado(trecho) == "documento"
+
+
+@pytest.mark.parametrize("texto", SEM_FORMA_DE_CPF)
+def test_guarda_nao_toma_outro_numero_por_cpf(texto):
+    for trecho in (texto, f"ref. {texto}.", f"({texto})", f"{texto}, em 2026"):
+        assert not f._FORMA_DE_CPF.search(trecho) and f.Guarda().achado(trecho) is None
+
+
+def test_cnpj_com_qualquer_pontuacao_nao_tem_forma_de_cpf():
+    """Dos 14 algarismos, com ou sem cada separador, nenhum pedaço passa por CPF."""
+    partes = ("33", "444", "555", "0001", "81")
+    for separadores in itertools.product(("", ".", " ", " . "), ("", ".", " "), ("", "/", " ", " / "), ("", "-", "–", " ", " - ")):
+        texto = partes[0] + "".join(separador + parte for separador, parte in zip(separadores, partes[1:]))
+        assert not f._FORMA_DE_CPF.search(texto) and p.sinal_de_uma_pessoa(nome=f"EMPRESA EXEMPLO LTDA {texto}") is None, texto
 
 
 DE_VARIAS_FORMAS = [("***456789**", m16.MASCARADO_NA_FONTE), ("***********", m16.MASCARADO_NA_FONTE), (ficticio.PASSAPORTE, m16.OUTRO),

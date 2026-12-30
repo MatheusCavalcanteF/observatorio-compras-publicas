@@ -1793,9 +1793,14 @@ Quando a compra traz mais de uma razão social para o mesmo CNPJ, vale a do cada
 <p>O nome dos sócios não é usado nem guardado. Quando um nome sai a pedido, o preço, a quantidade e o órgão continuam no acervo, e o
 registro original continua na fonte.</p>
 <h3 id="marca-omitida">Marca omitida</h3>
-<p>Às vezes o campo da marca traz o nome ou o documento do próprio fornecedor. Quando ele traz 11 dígitos ou mais, o nome de alguém que
-fica sem nome, ou uma palavra em comum com a razão social de quem vendeu e não é identificado, a marca é omitida. Isso também esconde
-algumas marcas legítimas. Nesta carga foram {plural(manifesto["marcas_omitidas"], "marca omitida", "marcas omitidas")}.</p>
+<p>Às vezes o campo da marca traz o nome ou o documento do próprio fornecedor. A marca é omitida quando traz:</p>
+<ul>
+<li>11 dígitos ou mais, que podem ser um CPF ou um CNPJ, ou o CNPJ com letras de uma empresa que não aparece com nome;</li>
+<li>o documento ou a raiz do CNPJ de um fornecedor que fica sem nome;</li>
+<li>o nome de um fornecedor que fica sem nome;</li>
+<li>uma palavra em comum com a razão social de quem vendeu e não é identificado.</li>
+</ul>
+<p>Isso também esconde algumas marcas legítimas. Nesta carga foram {plural(manifesto["marcas_omitidas"], "marca omitida", "marcas omitidas")}.</p>
 <p>Quando a marca repete a razão social de uma empresa que aparece com nome, ela não é omitida. As páginas de material e de órgão, que trazem o
 fornecedor só pelo CNPJ, escrevem “nome do fornecedor” no lugar, e os arquivos trazem o que a fonte publicou.</p>
 

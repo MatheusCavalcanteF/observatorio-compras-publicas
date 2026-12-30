@@ -255,6 +255,10 @@ CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{fic
     ("a.json", json.dumps({"marca": "12abc345"})),
     ("a.html", f"<p>CPF {CPF_DA_FONTE}</p>"),
     ("a.html", "<p>A raiz é 66.777.888.</p>"),
+    ("a.json", json.dumps({"descricao": "CPF 123456789-09"})),
+    ("a.json", json.dumps({"descricao": "CPF 123.456.789–09"}, ensure_ascii=False)),
+    ("a.csv", "marca;descricao\r\nx;123.456.789/09\r\n"),
+    ("a.html", "<p>CPF <b>123.456.789</b> - 09</p>"),
 ])
 def test_varredura_para_no_vazamento_e_nao_o_repete_na_mensagem(tmp_path, arquivo, conteudo):
     (tmp_path / arquivo).write_text(conteudo, encoding="utf-8")
@@ -289,6 +293,15 @@ def test_varredura_aceita_o_que_pode_sair(tmp_path):
         "0,00001234567;0,00048828125;0,00000000001;MARCA\r\n",
         encoding="utf-8-sig",
     )
+    assert exportar.varrer(tmp_path, GUARDA) == 3
+
+
+def test_varredura_nao_toma_valor_data_nem_cnpj_exibido_por_cpf(tmp_path):
+    (tmp_path / "a.html").write_text(
+        "<p>R$ 123.456.789,09 em 30/11/2026, CNPJ 33.444.555/0001-81</p><p>TENSAO 220/380/440 60 HZ</p>", encoding="utf-8")
+    (tmp_path / "a.json").write_text(json.dumps({"valor": "123456789.12", "total": "123456789.12", "compra": "10000105000012026",
+                                                 "documento": ficticio.DISTRIBUIDORA, "data": "2026-11-30"}), encoding="utf-8")
+    (tmp_path / "a.csv").write_text("descricao;preco_unitario\r\nR$ 123.456.789,00;123456789,09\r\n", encoding="utf-8-sig")
     assert exportar.varrer(tmp_path, GUARDA) == 3
 
 

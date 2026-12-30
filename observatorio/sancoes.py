@@ -15,7 +15,7 @@ achar nada para uma compra antiga, portanto, não quer dizer que não havia san�
 Privacidade
 -----------
 Os dois arquivos trazem CPF e nome de pessoa física, sem máscara. `ler_sancoes` descarta essa linha antes de ler o resto dela. Também
-descarta a linha sem CNPJ válido e a de firma individual, em que a razão social começa pela raiz do CNPJ ou termina com o CPF. Do que fica,
+descarta a linha sem CNPJ válido e a de firma individual, em que a razão social começa pelo CNPJ ou pela raiz dele ou traz um CPF. Do que fica,
 nenhum nome é guardado: nem o do sancionado, nem o número do processo, nem as observações, que às vezes trazem CPF.
 
 O que fica ainda pode ser o CNPJ de uma pessoa só, porque os arquivos não dizem a natureza jurídica. Por isso a série não é publicável:

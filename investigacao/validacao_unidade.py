@@ -115,7 +115,7 @@ _CAMPOS_ORIGINAIS_CURTOS = (
     "situacao",
 )
 
-# Padrões determinísticos derivados diretamente de `observatorio/fornecedores.py`.
+# Padrões determinísticos derivados diretamente de `observatorio/fornecedores.py`; o de CPF é o de `privacidade.FORMA_DE_CPF`.
 # Versões ASCII sem distinção de caixa garantem redação também de CNPJ alfanumérico em minúsculas.
 _RE_CNPJ_NO_TEXTO = re.compile(fornecedores._CNPJ_NO_TEXTO.pattern, re.ASCII | re.IGNORECASE)
 _RE_RAIZ_PONTUADA = re.compile(fornecedores._RAIZ_PONTUADA.pattern, re.ASCII | re.IGNORECASE)

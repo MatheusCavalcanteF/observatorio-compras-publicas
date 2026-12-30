@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from investigacao import privacidade as p
+from investigacao.documento import digitos_verificadores_cnpj
 from investigacao.privacidade import Cadastro
 
 CNPJ = "11222333000181"
@@ -312,6 +313,94 @@ def test_sinal_tambem_vale_sem_cadastro_com_natureza_informada():
     assert p.classificar_fornecedor(CNPJ, COM_RAIZ) == p.MEI
     assert p.classificar_fornecedor(CNPJ, NOME_COMUM) == p.PESSOA_JURIDICA
     assert p.classificar_fornecedor(CNPJ, NOME) == p.SEM_CONFIRMACAO
+
+
+# --- CPF e CNPJ escritos na razão social ---
+# Firma individual que virou limitada: o cadastro de hoje exibe, e a razão social da compra ainda traz a pessoa.
+
+CNPJ_COM_LETRAS = "12ABC3450001" + digitos_verificadores_cnpj("12ABC3450001")
+PONTUADO_COM_LETRAS = f"12.ABC.345/0001-{CNPJ_COM_LETRAS[12:]}"
+
+
+@pytest.mark.parametrize("nome", [
+    "FULANO DE TAL 123456789-09 ME",
+    "FULANO DE TAL 123.456.789/09",
+    "FULANO DE TAL 123.456.789 - 09",
+    "FULANO DE TAL 123.456.789–09",
+    "FULANO DE TAL 123.456.789—09",
+    "FULANO DE TAL 123.456.789\u201109",           # hífen que não quebra a linha
+    "FULANO DE TAL 123. 456. 789-09",
+    "FULANO DE TAL 123.456.789" + "-09 EPP",
+    "FULANO DE TAL 123.456.789 09 LTDA",
+    "FULANO DE TAL 123 456 789 09",
+    "FULANO DE TAL 123-456-789-09",
+    "FULANO DE TAL 123/456/789/09",
+    "FULANO DE TAL 123456.789-09",                 # o ponto que falta já não escondia o CPF do fim
+    "FULANO DE TAL 12345678909 ME",
+    "FULANO DE TAL (12345678909) LTDA",
+    "FULANO DE TAL CPF12345678909ME",
+    "FULANO 123.456.789" + "-09 DE TAL",
+    "12345678909 FULANO DE TAL",
+    "123.456.789" + "-09 FULANO DE TAL",
+])
+def test_cpf_em_qualquer_posicao_da_razao_social_mascara(nome):
+    assert p.sinal_de_uma_pessoa(nome=nome) == p.MEI
+    publico = p.fornecedor_publico(CNPJ, nome, natureza_juridica="2062", cadastro=EXIBE)
+    assert publico == {"classe": p.MEI, **MASCARADO}
+    assert p.nome_para_exibir([("2026-01-01", nome)], NOME_COMUM) == (None, None)
+
+
+@pytest.mark.parametrize("nome", [
+    "11.222.333/0001-81 FULANO DE TAL",
+    "11222333000181 FULANO DE TAL",
+    "11.222.333/0001-81 - FULANO DE TAL",
+    "11.222.333/0001–81 FULANO DE TAL",
+    "11 222 333 0001 81 FULANO DE TAL",
+    "  11.222.333/0001-81  FULANO DE TAL",
+    "11.222.333 FULANO DE TAL",
+    "11.222.333-FULANO DE TAL",
+    "11222333 FULANO DE TAL",
+    f"{CNPJ_COM_LETRAS} FULANO DE TAL",
+    f"{CNPJ_COM_LETRAS.lower()} Fulano de Tal",
+    f"{PONTUADO_COM_LETRAS} FULANO DE TAL",
+    f"{PONTUADO_COM_LETRAS} - FULANO DE TAL",
+    "12.ABC.345 FULANO DE TAL",
+    "12.abc.345 Fulano de Tal",
+])
+def test_cnpj_ou_raiz_no_comeco_da_razao_social_mascara(nome):
+    assert p.sinal_de_uma_pessoa(nome=nome) == p.MEI
+    assert p.fornecedor_publico(CNPJ, nome, natureza_juridica="2062", cadastro=EXIBE) == {"classe": p.MEI, **MASCARADO}
+
+
+@pytest.mark.parametrize("nome", [
+    NOME_COMUM,
+    "POSTO 2000 COMBUSTIVEIS LTDA",
+    "MERCADO EXEMPLO LTDA CNPJ 33.444.555/0001-81",
+    "MERCADO EXEMPLO LTDA 33444555000181",
+    "MERCADO EXEMPLO LTDA 33 444 555 0001 81",
+    f"MERCADO EXEMPLO LTDA {PONTUADO_COM_LETRAS}",
+    "33.444.555/0001-81",                          # só o número, sem nome de ninguém
+    "CONSORCIO EXEMPLO 2025/2026",
+    "CONSORCIO EXEMPLO CONTRATO 123/2026",
+    "CONSORCIO EXEMPLO CONTRATO 123456/2026-10",
+    "CONSORCIO EXEMPLO 30/11/2026",
+    "CONSORCIO EXEMPLO PROCESSO 23000.123456/2026-12",
+    "MERCADO EXEMPLO LTDA TEL 3333-4444",
+    "MERCADO EXEMPLO LTDA TEL (91) 98765-4321",
+    "MERCADO EXEMPLO LTDA TEL 0800 123 4567",
+    "MERCADO EXEMPLO LTDA IE 110.042.490.114",     # inscrição estadual de 12 algarismos
+    "MERCADO EXEMPLO LTDA CAPITAL 123.456.789,09",
+    "1001 UTILIDADES LTDA",
+    "3 IRMAOS EXEMPLO LTDA",
+    "MASTER10 COMERCIO LTDA",                      # oito letras e algarismos também são nome de empresa
+    "SUPERMERCADO20 LTDA",                         # 14 posições com a forma de um CNPJ com letras
+    "COMERCIO DE EXEMPLO LTDA",
+    "A.B.C. EXEMPLO LTDA",
+])
+def test_outros_numeros_na_razao_social_nao_sao_sinal_de_uma_pessoa(nome):
+    assert p.sinal_de_uma_pessoa(nome=nome) is None
+    assert p.fornecedor_publico(CNPJ, nome, natureza_juridica="2062", cadastro=EXIBE) == {
+        "classe": p.PESSOA_JURIDICA, "documento": CNPJ, "nome": nome}
 
 
 def test_cnpj_basico_repetido_no_cadastro_fica_sem_confirmacao():
