@@ -3,6 +3,8 @@ import csv
 import io
 import json
 import math
+import os
+import random
 import traceback
 import tracemalloc
 import zipfile
@@ -89,6 +91,32 @@ def xlsx(caminho, abas: dict[str, list[list]], comuns=True, trocar=None):
         for nome, conteudo in membros.items():
             pacote.writestr(nome, conteudo)
     return caminho
+
+
+def adulterar(caminho, membro: str, dados: bytes = b"", sinais: int = 0, metodo: int | None = None):
+    """Estraga um membro do zip: `dados` cobre o começo do conteúdo compactado; `sinais` e `metodo` mudam os dois cabeçalhos dele."""
+    with zipfile.ZipFile(caminho) as pacote:
+        local = pacote.getinfo(membro).header_offset
+    corpo = bytearray(caminho.read_bytes())
+    nome = membro.encode()
+    central = corpo.rindex(nome) - 46  # o diretório central vem depois de todo o conteúdo
+    for posicao in (local + 6, central + 8):
+        corpo[posicao] |= sinais
+        if metodo is not None:
+            corpo[posicao + 2:posicao + 4] = metodo.to_bytes(2, "little")
+    inicio = local + 30 + len(nome)
+    corpo[inicio:inicio + len(dados)] = dados
+    caminho.write_bytes(corpo)
+    return caminho
+
+
+def recusa_limpa(erro) -> bool:
+    """A recusa não mostra conteúdo do arquivo, nem na mensagem nem no erro de origem."""
+    return erro.value.__cause__ is None and "SEGREDO" not in "".join(traceback.format_exception(erro.value, limit=0))
+
+
+BLOCO_INVALIDO = bytes([0xFF]) * 8 # tipo de bloco que o deflate não tem
+METODO_DESCONHECIDO = 99
 
 
 def titulo_do_preco(familia: str, aliquota: str) -> str:
@@ -210,6 +238,31 @@ def gravar_anp(caminho, corpo: bytes):
     return caminho
 
 
+@pytest.mark.parametrize("estrago", [{"dados": BLOCO_INVALIDO}, {"metodo": METODO_DESCONHECIDO}])
+def test_zip_da_anp_corrompido_e_recusado(tmp_path, estrago):
+    caminho = adulterar(gravar_anp(tmp_path / "semestre.zip", csv_da_anp([linha_da_anp()])), "precos.csv", **estrago)
+    with pytest.raises(ref.ReferenciaInvalida, match="não é um zip íntegro") as erro:
+        list(ref.ler_anp([caminho]))
+    assert recusa_limpa(erro)
+
+
+def test_zip_da_anp_que_acaba_no_meio_da_leitura_e_recusado(tmp_path):
+    caminho = tmp_path / "semestre.zip"
+    with zipfile.ZipFile(caminho, "w") as pacote:
+        pacote.writestr("precos.csv", csv_da_anp([linha_da_anp()] * 10_000))
+    with pytest.raises(ref.ReferenciaInvalida, match="não é um zip íntegro") as erro, ref._csv_da_anp(caminho) as linhas:
+        next(linhas)
+        os.truncate(caminho, 1000)
+        list(linhas)
+    assert recusa_limpa(erro)
+
+
+def test_zip_da_anp_com_senha_e_recusado(tmp_path):
+    caminho = adulterar(gravar_anp(tmp_path / "semestre.zip", csv_da_anp([linha_da_anp()])), "precos.csv", sinais=1)
+    with pytest.raises(ref.ReferenciaInvalida, match="sem senha"):
+        list(ref.ler_anp([caminho]))
+
+
 @pytest.mark.parametrize("nome", ["mes.csv", "semestre.zip"])
 def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(tmp_path, nome):
     gigante = 30_000_000
@@ -323,6 +376,63 @@ def test_planilha_que_se_abre_em_tamanho_demais_e_recusada(tmp_path, monkeypatch
     monkeypatch.setattr(ref, "LIMITE_ABERTO", 100)
     with pytest.raises(ref.ReferenciaInvalida, match="tamanho razoável"), ref.abrir_planilha(xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]})):
         pass
+
+
+@pytest.mark.parametrize("membro", ["xl/workbook.xml", "xl/sharedStrings.xml", "xl/worksheets/sheet2.xml"])
+@pytest.mark.parametrize("estrago", [{"dados": BLOCO_INVALIDO}, {"metodo": METODO_DESCONHECIDO}])
+def test_planilha_da_cmed_corrompida_e_recusada(tmp_path, membro, estrago):
+    caminho = adulterar(lista_da_cmed(tmp_path / "x.xlsx", [remedio(PRODUTO="SEGREDO")]), membro, **estrago)
+    with pytest.raises(ref.ReferenciaInvalida, match="não é uma planilha XLSX válida") as erro:
+        ref.ler_cmed(caminho)
+    assert recusa_limpa(erro)
+
+
+def test_planilha_que_acaba_no_meio_da_leitura_e_recusada(tmp_path):
+    enchimento = random.Random(0).randbytes(500_000).hex()  # não cabe no que a abertura do pacote já deixou na memória
+    aba = f'<worksheet xmlns="{ref._FOLHA[1:-1]}"><!--{enchimento}--></worksheet>'
+    caminho = xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]}, trocar={"xl/worksheets/sheet1.xml": aba})
+    with pytest.raises(ref.ReferenciaInvalida, match="não é uma planilha XLSX válida"), ref.abrir_planilha(caminho) as planilha:
+        os.truncate(caminho, 1000)
+        list(planilha.linhas("A"))
+
+
+@pytest.mark.parametrize("membro", ["xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/media/image1.png"])
+def test_planilha_com_membro_protegido_por_senha_e_recusada(tmp_path, membro):
+    """Vale também para o membro que a leitura não usa: planilha com senha não é a que a fonte publica."""
+    caminho = adulterar(xlsx(tmp_path / "x.xlsx", {"A": [["texto"]]}, trocar={"xl/media/image1.png": "imagem"}), membro, sinais=1)
+    with pytest.raises(ref.ReferenciaInvalida, match="senha"), ref.abrir_planilha(caminho):
+        pass
+
+
+def ler_aba(caminho, linhas: str) -> list:
+    """As linhas de uma aba com este XML. Os textos comuns são "SEGREDO 0" e "SEGREDO 1"."""
+    aba = f'<worksheet xmlns="{ref._FOLHA[1:-1]}"><sheetData>{linhas}</sheetData></worksheet>'
+    with ref.abrir_planilha(xlsx(caminho, {"A": [["SEGREDO 0", "SEGREDO 1"]]}, trocar={"xl/worksheets/sheet1.xml": aba})) as planilha:
+        return list(planilha.linhas("A"))
+
+
+def test_texto_embutido_sem_conteudo_e_recusado(tmp_path):
+    with pytest.raises(ref.ReferenciaInvalida, match="texto embutido"):
+        ler_aba(tmp_path / "x.xlsx", '<row r="1"><c r="A1" t="inlineStr"/></row>')
+
+
+@pytest.mark.parametrize("indice", ["-1", "abc", "2", "1.0", "+1", " 1", "1_0", "١", "1" * 5000])
+def test_indice_de_texto_comum_fora_da_lista_e_recusado(tmp_path, indice):
+    """Um índice negativo leria o texto de outra célula sem avisar."""
+    with pytest.raises(ref.ReferenciaInvalida, match="texto comum") as erro:
+        ler_aba(tmp_path / "x.xlsx", f'<row r="1"><c r="A1" t="s"><v>{indice}</v></c></row>')
+    assert recusa_limpa(erro) and str(erro.value) == "A planilha aponta para um texto comum que não existe"
+
+
+@pytest.mark.parametrize("numero", ["abc", "0", "01", "-1", "", "1.0", "١", "1" * 5000])
+def test_numero_de_linha_invalido_e_recusado(tmp_path, numero):
+    with pytest.raises(ref.ReferenciaInvalida, match="^A planilha tem uma linha com número inválido$"):
+        ler_aba(tmp_path / "x.xlsx", f'<row r="{numero}"><c r="A1"><v>1</v></c></row>')
+
+
+def test_linha_sem_numero_vale_a_posicao_e_a_ultima_do_formato_e_aceita(tmp_path):
+    linhas = '<row><c r="A1" t="s"><v>1</v></c></row><row r="1048576"><c r="A1048576" t="s"><v>0</v></c></row>'
+    assert ler_aba(tmp_path / "x.xlsx", linhas) == [(1, {"A": "SEGREDO 1"}), (1048576, {"A": "SEGREDO 0"})]
 
 
 @pytest.mark.parametrize("conteudo,motivo", [(bytes((0xD0, 0xCF, 0x11, 0xE0)) + b"x" * 50, "xls antigo"), (b"texto", "não é uma planilha"),
@@ -675,6 +785,18 @@ def test_download_incompleto_nao_deixa_arquivo(tmp_path, resposta):
     with pytest.raises(Exception, match="404|incompleto|ConnectionError"):
         ref.baixar(coletor(tmp_path, {URL: resposta}), URL, tmp_path / "x" / "x.csv")
     assert not list((tmp_path / "x").iterdir()) if (tmp_path / "x").exists() else True
+
+
+@pytest.mark.parametrize("tamanho", ["abc", "-5", "", "5.0", "5, 5", "٥", "9" * 5000])
+def test_tamanho_declarado_que_nao_e_numero_nao_deixa_arquivo(tmp_path, tamanho):
+    destino = tmp_path / "x" / "x.csv"
+    with pytest.raises(ref.FonteNaoEntregou) as erro:
+        ref.baixar(coletor(tmp_path, {URL: (200, {"Content-Length": tamanho}, [b"menos"])}), URL, destino)
+    assert str(erro.value) == "O arquivo chegou vazio ou incompleto" and not list(destino.parent.iterdir())
+
+
+def test_tamanho_declarado_com_espaco_em_volta_e_aceito(tmp_path):
+    assert ref.baixar(coletor(tmp_path, {URL: (200, {"Content-Length": " 5 "}, [b"menos"])}), URL, tmp_path / "x.csv")["bytes"] == 5
 
 
 # ---------- medição 20 ----------

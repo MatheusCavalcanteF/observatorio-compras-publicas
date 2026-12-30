@@ -56,6 +56,7 @@ import re
 import sys
 import time
 import zipfile
+import zlib
 from array import array
 from calendar import monthrange
 from collections import Counter, defaultdict
@@ -94,6 +95,7 @@ def _recusar(motivo: str):
 
 
 _NUMERO = re.compile(r"(?:[0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:,[0-9]+)?")
+_INTEIRO = re.compile(r"[0-9]{1,18}")  # tem teto porque int() recusa texto com milhares de algarismos
 
 
 def _preco(texto: str, onde: str) -> float:
@@ -140,7 +142,8 @@ def baixar(coletor: Coletor, url: str, destino: Path) -> dict:
                     saida.write(bloco)
                     resumo.update(bloco)
             esperado = resposta.cabecalho("content-length")
-            if not resposta.bytes_lidos or (esperado is not None and int(esperado) != resposta.bytes_lidos):
+            confere = esperado is None or (_INTEIRO.fullmatch(esperado.strip()) is not None and int(esperado) == resposta.bytes_lidos)
+            if not resposta.bytes_lidos or not confere:
                 raise FonteNaoEntregou("O arquivo chegou vazio ou incompleto")
             parcial.replace(destino)
         finally:
@@ -340,8 +343,9 @@ def _csv_da_anp(caminho: Path) -> Iterator[licitacon.LinhasComTeto]:
         if zipfile.is_zipfile(caminho):
             with zipfile.ZipFile(caminho) as pacote:
                 membros = [membro for membro in pacote.infolist() if not membro.is_dir()]
-                if len(membros) != 1 or not membros[0].filename.lower().endswith(".csv") or membros[0].file_size > LIMITE_ABERTO:
-                    _recusar("O zip da ANP não tem um CSV só, de tamanho razoável")
+                if len(membros) != 1 or not membros[0].filename.lower().endswith(".csv") or membros[0].file_size > LIMITE_ABERTO \
+                        or membros[0].flag_bits & 1:
+                    _recusar("O zip da ANP não tem um CSV só, sem senha e de tamanho razoável")
                 with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
                     yield licitacon.LinhasComTeto(texto, nome, ";")
         else:
@@ -351,7 +355,9 @@ def _csv_da_anp(caminho: Path) -> Iterator[licitacon.LinhasComTeto]:
         _recusar(str(erro))
     except OSError:
         _recusar("O arquivo da ANP não pôde ser lido")
-    except (UnicodeDecodeError, csv.Error, zipfile.BadZipFile):
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+        _recusar("O arquivo da ANP não é um zip íntegro")
+    except (UnicodeDecodeError, csv.Error):
         _recusar("O arquivo da ANP não é um CSV em UTF-8")
 
 
@@ -572,6 +578,8 @@ class Planilha:
         self._pacote, nomes = pacote, set(pacote.namelist())
         if sum(membro.file_size for membro in pacote.infolist()) > LIMITE_ABERTO or "xl/workbook.xml" not in nomes:
             _recusar("O arquivo não é uma planilha XLSX de tamanho razoável")
+        if any(membro.flag_bits & 1 for membro in pacote.infolist()):
+            _recusar("A planilha tem conteúdo protegido por senha")
         relacoes = _elementos(pacote, "xl/_rels/workbook.xml.rels", _PACOTE + "Relationship")
         destinos = {relacao.get("Id"): relacao.get("Target", "") for relacao in relacoes}
         self.folhas = {}
@@ -586,16 +594,27 @@ class Planilha:
         if folha not in self.folhas:
             _recusar("A planilha não tem a aba esperada")
         for posicao, linha in enumerate(_elementos(self._pacote, self.folhas[folha], _FOLHA + "row"), 1):
-            celulas = {}
+            celulas, numero = {}, linha.get("r")
+            if numero is not None and (not _INTEIRO.fullmatch(numero) or numero.startswith("0")):
+                _recusar("A planilha tem uma linha com número inválido")
             for celula in linha.iter(_FOLHA + "c"):
                 coluna, valor = _CELULA.fullmatch(celula.get("r") or ""), celula.find(_FOLHA + "v")
                 if coluna is None:
                     _recusar("A planilha tem uma célula sem posição")
                 if celula.get("t") == "inlineStr":
-                    celulas[coluna[1]] = _texto(celula.find(_FOLHA + "is"))
+                    embutido = celula.find(_FOLHA + "is")
+                    if embutido is None:
+                        _recusar("A planilha tem uma célula de texto embutido sem o texto")
+                    celulas[coluna[1]] = _texto(embutido)
                 elif valor is not None and valor.text is not None:
-                    celulas[coluna[1]] = self._textos[int(valor.text)] if celula.get("t") == "s" else valor.text
-            yield int(linha.get("r") or posicao), celulas
+                    celulas[coluna[1]] = self._texto_comum(valor.text) if celula.get("t") == "s" else valor.text
+            yield posicao if numero is None else int(numero), celulas
+
+    def _texto_comum(self, indice: str) -> str:
+        """O índice é conferido antes do uso: um negativo leria, sem erro, o texto de outra célula."""
+        if not _INTEIRO.fullmatch(indice) or int(indice) >= len(self._textos):
+            _recusar("A planilha aponta para um texto comum que não existe")
+        return self._textos[int(indice)]
 
 
 @contextmanager
@@ -608,7 +627,8 @@ def abrir_planilha(caminho: Path) -> Iterator[Planilha]:
             yield Planilha(pacote)
     except OSError:
         _recusar("A planilha não pôde ser lida")
-    except (zipfile.BadZipFile, ElementTree.ParseError, KeyError, IndexError, AttributeError, UnicodeDecodeError):
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, ElementTree.ParseError, KeyError, IndexError, AttributeError,
+            UnicodeDecodeError):
         _recusar("O arquivo não é uma planilha XLSX válida")
 
 
