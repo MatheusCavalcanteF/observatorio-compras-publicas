@@ -276,7 +276,7 @@ def main(argumentos: list[str] | None = None, ambiente: Mapping[str, str] | None
     if passo == "validar":
         print(json.dumps(asdict(parametros), ensure_ascii=False, indent=1))
         return 0
-    if passo in ("ipca", "anp", "coletar") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
+    if passo in ("ipca", "anp", "coletar", "cadastro") and parametros.release_anterior and coletar.feita_com_retiradas(RELEASE_ANTERIOR):
         print("A versão anterior foi feita com pedidos de retirada, e o arquivo deles não existe aqui. Rode a coleta e a geração na "
               "máquina que o tem, com --retiradas", file=sys.stderr)
         return coletar.SAIDA_ERRO

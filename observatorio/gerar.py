@@ -28,6 +28,9 @@ O site é montado numa pasta temporária ao lado da saída. Só depois de a conc
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
 versão anterior. Se algo falha, a versão anterior continua como estava.
 
+A pasta de saída precisa ser nova, estar vazia ou ter só um site gerado aqui: com qualquer outro arquivo ao lado, nada é trocado. Ela
+também não pode ser um link, a raiz do disco, conter o repositório nem se misturar com uma das entradas.
+
 As medidas da geração vão para um arquivo fora da pasta do site, só com contagens.
 
 Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
@@ -40,9 +43,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -51,10 +56,16 @@ from observatorio import acervo, coletar, exportar, fornecedores, ipca, novidade
 from observatorio.retiradas import NENHUMA, Retiradas
 
 SAIDA = Path(__file__).resolve().parent.parent / "build" / "fase1"
+# O que `site.gerar_site` e `exportar.gravar_dados` põem no topo da pasta, além dos arquivos de `site.ESTATICOS`.
+ARQUIVOS_NO_TOPO = frozenset({"index.html", "materiais.html", "orgaos.html", "fornecedores.html", "qualidade.html",
+                              "dados.html", "metodologia.html", "feed.xml"})
+SUBPASTAS_HTML = frozenset({"material", "orgao", "fornecedor"})
+SUBPASTAS_NO_TOPO = SUBPASTAS_HTML | {"dados"}
+NO_TOPO = ARQUIVOS_NO_TOPO | SUBPASTAS_NO_TOPO
 
 
 class SaidaOcupada(RuntimeError):
-    """A pasta de saída tem algo que este programa não gerou."""
+    """A pasta de saída tem algo que este programa não gerou, ou trocá-la atingiria outra coisa."""
 
 
 def carga_do_cache() -> exportar.Carga:
@@ -150,9 +161,126 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
         "bytes_do_site": exportar.conferir_tamanho(pasta, teto), "teto_em_bytes": teto}
 
 
+def _eh_link(caminho: Path) -> bool:
+    return caminho.is_symlink() or caminho.is_junction()
+
+
+def _arquivo_regular(caminho: Path) -> bool:
+    return not _eh_link(caminho) and caminho.is_file()
+
+
+def _pasta_real(caminho: Path) -> bool:
+    return not _eh_link(caminho) and caminho.is_dir()
+
+
+def _caminho_em_dados(valor: object) -> str | None:
+    """Caminho relativo sob `dados/` como `exportar.gravar_manifesto` o grava, sem subida nem o próprio manifesto."""
+    if not isinstance(valor, str) or "\\" in valor or valor == "dados/manifesto.json":
+        return None
+    partes = valor.split("/")
+    if len(partes) < 2 or partes[0] != "dados" or any(not parte or parte in (".", "..") for parte in partes):
+        return None
+    return valor
+
+
+def _manifesto_de_site(caminho: Path) -> frozenset[str] | None:
+    """Os caminhos declarados por um manifesto de `exportar.gravar_dados`, ou None. Outros programas gravam arquivo com o mesmo nome."""
+    if not _pasta_real(caminho.parent) or not _arquivo_regular(caminho):
+        return None
+    try:
+        manifesto = coletar._ler_objeto(caminho, SaidaOcupada, "O manifesto da saída")
+    except SaidaOcupada:
+        return None
+    arquivos = manifesto.get("arquivos")
+    if not (all(acervo._natural(manifesto.get(campo)) for campo in ("versao", "registros"))
+            and all(isinstance(manifesto.get(campo), str) for campo in ("fonte", "coleta_inicio", "coleta_fim"))
+            and isinstance(arquivos, list) and bool(arquivos)):
+        return None
+    declarados: set[str] = set()
+    for arquivo in arquivos:
+        if not isinstance(arquivo, dict):
+            return None
+        nome = _caminho_em_dados(arquivo.get("arquivo"))
+        assinatura = arquivo.get("sha256")
+        if nome is None or nome in declarados or not isinstance(assinatura, str) or not re.fullmatch(r"[0-9a-f]{64}", assinatura):
+            return None
+        declarados.add(nome)
+    return frozenset(declarados)
+
+
+def _dados_de_site(saida: Path) -> bool:
+    """`dados/` tem um manifesto de site e exatamente os arquivos que ele declara, sem links nem extras."""
+    dados = saida / "dados"
+    declarados = _manifesto_de_site(dados / "manifesto.json")
+    if declarados is None:
+        return False
+    esperados = declarados | {"dados/manifesto.json"}
+    pastas_esperadas = {"/".join(partes[:indice]) for relativo in declarados
+                        for partes in (relativo.split("/"),) for indice in range(2, len(partes))}
+    encontrados: set[str] = set()
+    pendentes = [dados]
+    while pendentes:
+        atual = pendentes.pop()
+        for entrada in atual.iterdir():
+            if _eh_link(entrada):
+                return False
+            relativo = entrada.relative_to(saida).as_posix()
+            if entrada.is_dir():
+                if relativo not in pastas_esperadas:
+                    return False
+                pendentes.append(entrada)
+            elif entrada.is_file():
+                if relativo not in esperados:
+                    return False
+                encontrados.add(relativo)
+            else:
+                return False
+    return encontrados == esperados
+
+
+def _pasta_de_html(pasta: Path) -> bool:
+    """Subpasta de páginas do site: só arquivos `.html` regulares, sem links nem subpastas."""
+    return _pasta_real(pasta) and all(_arquivo_regular(entrada) and entrada.suffix == ".html" for entrada in pasta.iterdir())
+
+
 def _pode_substituir(saida: Path) -> bool:
-    """A pasta não existe, está vazia ou é uma geração anterior deste programa."""
-    return not saida.exists() or (saida.is_dir() and (not any(saida.iterdir()) or (saida / "dados" / "manifesto.json").is_file()))
+    """A pasta não existe, está vazia ou é uma geração anterior deste programa, sem mais nada ao lado."""
+    if _eh_link(saida):
+        return False
+    if not saida.exists():
+        return True
+    if not saida.is_dir():
+        return False
+    entradas = list(saida.iterdir())
+    if not entradas:
+        return True
+    arquivos = ARQUIVOS_NO_TOPO | {estatico.name for estatico in site.ESTATICOS.iterdir()}
+    tem_dados = False
+    for entrada in entradas:
+        if entrada.name in arquivos:
+            if not _arquivo_regular(entrada):
+                return False
+        elif entrada.name in SUBPASTAS_HTML:
+            if not _pasta_de_html(entrada):
+                return False
+        elif entrada.name == "dados":
+            if not _dados_de_site(saida):
+                return False
+            tem_dados = True
+        else:
+            return False
+    return tem_dados
+
+
+def _conferir_saida(saida: Path, entradas: Iterable[Path] = ()) -> Path:
+    """O caminho real da saída, ou SaidaOcupada se trocar a pasta apagaria ou sujaria algo que não é uma geração anterior."""
+    saida = coletar.conferir_destino(saida, SaidaOcupada)
+    for lida in (Path(caminho).resolve() for caminho in entradas):
+        if lida.is_relative_to(saida) or saida.is_relative_to(lida):
+            raise SaidaOcupada(f"{saida} é uma das entradas, contém uma delas ou fica dentro de uma; escolha outra pasta")
+    if not _pode_substituir(saida):
+        raise SaidaOcupada(f"{saida} tem arquivos que não são de uma geração anterior; escolha outra pasta")
+    return saida
 
 
 def _trocar(nova: Path, saida: Path) -> None:
@@ -173,10 +301,12 @@ def _trocar(nova: Path, saida: Path) -> None:
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
           canal: str | None = None, canal_retirada: str | None = None, anterior: exportar.Anterior | None = None,
           pedidos: Retiradas = NENHUMA, serie: ipca.Serie | None = None, anp: referencias.SerieDaAnp | None = None,
-          url_base: str | None = None) -> dict:
-    """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas."""
-    if not _pode_substituir(saida):
-        raise SaidaOcupada(f"{saida} tem arquivos que não são de uma geração anterior; escolha outra pasta")
+          url_base: str | None = None, entradas: Iterable[Path] = ()) -> dict:
+    """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas.
+
+    `entradas` são os arquivos e pastas de onde vieram os dados: a saída não pode conter nenhum deles nem ficar dentro de um.
+    """
+    saida = _conferir_saida(saida, entradas)
     canal = site.canal_valido(canal)
     canal_retirada = site.canal_valido(canal_retirada)
     opcionais = {"canal_retirada": canal_retirada, "url_base": novidades.url_base_valida(url_base)}
@@ -209,6 +339,9 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--anp", type=Path, help="preços de bomba gravados por observatorio.referencias; sem eles, nenhuma referência aparece")
     leitor.add_argument("--url-base", help="endereço https do site publicado, para os links do feed; sem ele, os links são relativos")
     opcoes = leitor.parse_args(argumentos)
+    entradas = [caminho for caminho in (opcoes.coleta, opcoes.cnpj, opcoes.base_release, opcoes.retiradas, opcoes.ipca, opcoes.anp)
+                if caminho]
+    saida = _conferir_saida(opcoes.saida, entradas)  # antes de ler qualquer entrada; `gerar` confere de novo
     try:
         url_base = novidades.url_base_valida(opcoes.url_base)
         serie = ipca.carregar(opcoes.ipca) if opcoes.ipca else None
@@ -218,9 +351,8 @@ def main(argumentos: list[str] | None = None) -> int:
     except (coletar.PedidoInvalido, retiradas.RetiradasInvalidas, ipca.IpcaInvalido, referencias.ReferenciaInvalida,
             novidades.UrlInvalida) as erro:
         leitor.error(str(erro))
-    saida = opcoes.saida.resolve()
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior, pedidos,
-                    serie, anp, url_base)
+                    serie, anp, url_base, entradas)
     if medidas.pop("retiradas", {}).get("registros_fora_do_acervo"):  # as contagens não vão para o terminal nem para o arquivo
         print("Aviso: há registro pedido em --retiradas que não está neste acervo. Confira os números no arquivo.", file=sys.stderr)
     texto = json.dumps(medidas, ensure_ascii=False, indent=1)

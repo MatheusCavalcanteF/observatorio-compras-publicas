@@ -1,6 +1,7 @@
 """Coleta retomável, anexos de versão e fluxo de testes. A fonte é falsa e qualquer conexão é recusada."""
 import hashlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -669,6 +670,77 @@ def test_release_nao_escreve_por_cima(publicado, tratados, tmp_path):
     with pytest.raises(coletar.ReleaseInvalido, match="vazia"):
         coletar.preparar_release(publicado, tmp_path / "anexos", tratados)
     assert (tmp_path / "anexos" / "meu.txt").read_text(encoding="utf-8") == "importante"
+
+
+def _destino_recusado(publicado: Path, destino: Path, tratados: exportar.Tratados, motivo: str) -> None:
+    """A recusa vem antes de qualquer escrita: nada muda ao lado do site nem dentro dele."""
+    antes = sorted(publicado.parent.rglob("*"))
+    with pytest.raises(coletar.ReleaseInvalido, match=motivo):
+        coletar.preparar_release(publicado, destino, tratados)
+    assert sorted(publicado.parent.rglob("*")) == antes
+
+
+def test_release_recusa_destino_misturado_com_o_site(publicado, tratados, tmp_path, monkeypatch):
+    (publicado / "vazia").mkdir()
+    monkeypatch.chdir(publicado)
+    for destino in (publicado, publicado / "anexos", publicado / "vazia", publicado / "a" / "b", tmp_path, Path("."), Path("anexos")):
+        _destino_recusado(publicado, destino, tratados, "pasta do site")
+    _destino_recusado(Path("."), publicado / "anexos", tratados, "pasta do site")
+
+
+def test_release_recusa_destino_que_contem_o_repositorio(publicado, tratados, tmp_path, monkeypatch):
+    repositorio = tmp_path / "pai" / "repositorio"
+    (repositorio / "dados").mkdir(parents=True)
+    monkeypatch.setattr(coletar, "RAIZ", repositorio)
+    for destino in (repositorio, repositorio.parent, repositorio / "dados"):
+        _destino_recusado(publicado, destino, tratados, "repositório")
+    coletar.preparar_release(publicado, repositorio / "build" / "release", tratados)  # dentro dele é o caso normal
+    assert coletar.verificar_release(repositorio / "build" / "release")["registros"] == 61
+
+
+@pytest.mark.parametrize("alvo", ["vazia", "ausente"])
+def test_release_recusa_link_no_destino(publicado, tratados, tmp_path, fazer_link, alvo):
+    (tmp_path / "vazia").mkdir()
+    fazer_link(tmp_path / "anexos", tmp_path / alvo)
+    _destino_recusado(publicado, tmp_path / "anexos", tratados, "link")
+
+
+def test_release_recusa_juncao_no_destino(publicado, tratados, tmp_path, fazer_juncao):
+    (tmp_path / "vazia").mkdir()
+    fazer_juncao(tmp_path / "anexos", tmp_path / "vazia")
+    _destino_recusado(publicado, tmp_path / "anexos", tratados, "link")
+
+
+def test_release_recusa_a_raiz_do_disco(publicado, tratados, tmp_path, monkeypatch):
+    raiz = Path(tmp_path.anchor)
+    _destino_recusado(publicado, raiz, tratados, "raiz do disco")
+    monkeypatch.chdir(raiz)
+    _destino_recusado(publicado, Path("."), tratados, "raiz do disco")
+
+
+def test_release_na_pasta_atual(publicado, tratados, tmp_path, monkeypatch):
+    """Com arquivos, é recusada. Vazia, serve, menos no Windows, que não deixa apagar a pasta atual de um processo."""
+    atual = tmp_path / "atual"
+    atual.mkdir()
+    monkeypatch.chdir(atual)
+    if os.name == "nt":
+        with pytest.raises(PermissionError):
+            coletar.preparar_release(publicado, Path("."), tratados)
+        assert not list(atual.iterdir())
+    else:
+        coletar.preparar_release(publicado, Path("."), tratados)
+        assert coletar.verificar_release(atual)["registros"] == 61
+        monkeypatch.chdir(atual)  # a pasta foi trocada por outra de mesmo nome
+    (atual / "meu.txt").write_text("importante", encoding="utf-8")
+    _destino_recusado(publicado, Path("."), tratados, "vazia")
+    assert sorted(caminho.name for caminho in tmp_path.iterdir()) == ["atual", "site"]
+
+
+def test_comando_de_release_com_destino_dentro_do_site_termina_com_mensagem(pronta, tmp_path, capsys):
+    site, da_coleta = tmp_path / "site", ["--coleta", str(pronta), "--sem-cadastro"]
+    assert gerar.main([*da_coleta, "--saida", str(site)]) == 0
+    assert coletar.main(["preparar-release", "--site", str(site), "--destino", str(site / "anexos"), *da_coleta]) == coletar.SAIDA_ERRO
+    assert "pasta do site" in capsys.readouterr().err and not (site / "anexos").exists()
 
 
 @pytest.mark.parametrize("limite,valor", [("ANEXOS_POR_VERSAO", 5), ("BYTES_POR_ANEXO", 1000)])

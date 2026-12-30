@@ -519,6 +519,23 @@ def carregar_carga(pasta: Path) -> exportar.Carga:
 
 # ---------- anexos de versão ----------
 
+def conferir_destino(destino: Path, erro: type[Exception]) -> Path:
+    """O caminho real de uma pasta que vai ser trocada inteira, ou `erro` se a troca atingiria outra coisa.
+
+    O link é recusado antes de o caminho ser resolvido, senão a troca seria na pasta para onde ele aponta. A junção do Windows
+    faz o mesmo que um link, e `is_symlink` não a reconhece.
+    """
+    destino = Path(destino)
+    if destino.is_symlink() or destino.is_junction():
+        raise erro(f"{destino} é um link para outro lugar; escolha uma pasta de verdade")
+    real = destino.resolve()
+    if not real.name or real == real.parent:
+        raise erro(f"{real} é a raiz do disco; escolha uma pasta dentro dela")
+    if any(protegida.resolve().is_relative_to(real) for protegida in (RAIZ, RAIZ / "dados")):
+        raise erro(f"{real} contém o repositório ou os dados dele; escolha outra pasta")
+    return real
+
+
 def _nome_do_anexo(origem) -> str:
     """Nome sem pasta de um anexo. Só os arquivos já mascarados têm um."""
     if origem in (MANIFESTO, CONCILIACAO, NOVIDADES):
@@ -598,12 +615,15 @@ def preparar_release(pasta_site: Path, destino: Path, tratados: exportar.Tratado
     """Separa em `destino` os anexos de uma versão e devolve o índice gravado.
 
     `tratados` é o que gerou o site: dele saem os dois anexos de `acervo.py` e a guarda da varredura.
-    `destino` precisa ser novo ou estar vazio. A montagem é numa pasta ao lado, e só vira `destino`
-    depois de o SHA-256 bater com o manifesto, de a varredura não achar nada, de os Parquet serem os de
-    `tratados` e de `verificar_release` aprovar.
+    `destino` precisa ser novo ou estar vazio, e não pode ser um link, conter o repositório nem se misturar com
+    a pasta do site. A montagem é numa pasta ao lado, e só vira `destino` depois de o SHA-256 bater com o
+    manifesto, de a varredura não achar nada, de os Parquet serem os de `tratados` e de `verificar_release`
+    aprovar.
     """
     acervo.conferir_retiradas(tratados.anterior, tratados.retiradas)
-    pasta_site, destino = Path(pasta_site), Path(destino)
+    pasta_site, destino = Path(pasta_site).resolve(), conferir_destino(destino, ReleaseInvalido)
+    if destino.is_relative_to(pasta_site) or pasta_site.is_relative_to(destino):
+        raise ReleaseInvalido("O destino não pode ser a pasta do site, ficar dentro dela nem contê-la")
     if destino.exists() and (not destino.is_dir() or any(destino.iterdir())):
         raise ReleaseInvalido("O destino precisa ser uma pasta nova ou vazia")
     manifesto = _ler_objeto(pasta_site / MANIFESTO, ReleaseInvalido, "O manifesto do site")

@@ -472,12 +472,24 @@ def test_versao_feita_com_retiradas_para_antes_da_rede(runner, capsys):
     classes.write_text(classes.read_text(encoding="utf-8").replace('"retiradas":false', '"retiradas":true'), encoding="utf-8")
     runner.compras.pedidos.clear()
     capsys.readouterr()
-    pedidos = len(runner.ibge.pedidos)
-    for passo in ("ipca", "anp", "coletar"):  # a série é o primeiro pedido da rodada: nem ela é baixada
+    pedidos = len(runner.ibge.pedidos), len(runner.receita.pedidos)
+    for passo in ("ipca", "anp", "coletar", "cadastro"):  # a série é o primeiro pedido da rodada: nem ela é baixada
         ambiente = {**PUBLICACAO, "CLASSES": "7510", "INCLUIR_ANP": "true", "RELEASE_ANTERIOR": "dados-1"}
         assert publicar.main([passo], ambiente) == coletar.SAIDA_ERRO
         assert "--retiradas" in capsys.readouterr().err
-    assert runner.compras.pedidos == runner.anp.pedidos == [] and len(runner.ibge.pedidos) == pedidos
+    assert runner.compras.pedidos == runner.anp.pedidos == [] and (len(runner.ibge.pedidos), len(runner.receita.pedidos)) == pedidos
+
+
+@pytest.mark.parametrize("retiradas,chamados,codigo", [(True, [], coletar.SAIDA_ERRO), (False, ["baixar", "atualizar-socios"], 0)])
+def test_cadastro_sozinho_confere_a_versao_anterior_antes_da_receita(runner, monkeypatch, capsys, retiradas, chamados, codigo):
+    feitos = []
+    monkeypatch.setattr(cnpj, "main", lambda argumentos: feitos.append(argumentos[0]) or 0)
+    anterior = runner.pasta / "release-anterior"
+    anterior.mkdir()
+    (anterior / "acervo-classes.json").write_text(json.dumps({"retiradas": retiradas}), encoding="utf-8")
+    assert publicar.main(["cadastro"], {**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1"}) == codigo
+    assert feitos == chamados and runner.receita.pedidos == []
+    assert ("--retiradas" in capsys.readouterr().err) is retiradas
 
 
 # ---------- fonte que falha no meio ----------
