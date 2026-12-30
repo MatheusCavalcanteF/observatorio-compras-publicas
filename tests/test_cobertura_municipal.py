@@ -4,6 +4,7 @@ import json
 import pytest
 
 from investigacao import cobertura_municipal as cobertura, m08_pncp as m08
+from investigacao.coleta import Resposta
 from tests.ficticio import INDUSTRIA, cnpj
 
 DIA = "2026-01-05"
@@ -115,6 +116,97 @@ def test_intersecao_dos_campos_por_item_sem_identificadores_ou_texto_livre():
         "materiais_com_unidade_preenchida": 4, "materiais_com_codigo_unidade_e_resultado": 2}
     for texto in (INDUSTRIA, "texto que nunca sai", "Outro sistema", "1100015", "caixa"):
         assert texto not in json.dumps(r)
+
+
+def rodar(monkeypatch, linhas, base, declarados, recebidos, itens=()) -> dict:
+    """A medição inteira com um dia, sem rede: `base` é o que o Compras.gov.br devolveu."""
+    saida = {}
+    monkeypatch.setattr(m08, "Medicao", object)
+    monkeypatch.setattr(m08, "dias_da_medicao", lambda: [DIA])
+    monkeypatch.setattr(m08, "amostra_de_contratacoes", lambda m, dias: (linhas, linhas, {DIA + "|1": len(linhas)}, {1: "fictícia"}))
+    monkeypatch.setattr(m08, "contratacoes_compras_gov", lambda m, dia: ({c[CAMPO]: c for c in base}, declarados, recebidos))
+    monkeypatch.setattr(m08, "itens_das_sorteadas", lambda m, unicos: list(itens))
+    monkeypatch.setattr(m08, "gravar", lambda nome, doc, m, resultado: saida.update(resultado))
+    m08.main()
+    return saida
+
+
+def por_modalidade(**trocas) -> dict:
+    return {i: 0 for i in m08.MODALIDADES} | {int(chave[1:]): valor for chave, valor in trocas.items()}
+
+
+def test_municipio_ausente_nao_conta_como_municipio(monkeypatch):
+    linhas = [compra(1, "3550308"), {**compra(2), "unidadeOrgao": None}, compra(3, None), compra(4, ""), compra(5, "0000000"), compra(6, 3550308),
+              {**compra(7), "unidadeOrgao": {}}, compra(8, "1100015", esfera="E")]
+    saida = rodar(monkeypatch, linhas, [], por_modalidade(), por_modalidade())
+    assert saida["amostra_pncp"]["municipios_distintos_na_esfera_municipal"] == 1
+    assert saida["cobertura_municipal_na_amostra"]["periodo"]["sem_codigo_municipal_valido"] == 5
+    assert rodar(monkeypatch, linhas[1:2], [], por_modalidade(), por_modalidade())["amostra_pncp"]["municipios_distintos_na_esfera_municipal"] == 0
+
+
+@pytest.mark.parametrize("declarado", ["status 500", "total mudou entre páginas", 2])
+def test_consulta_que_falhou_nao_vira_razao_menor(monkeypatch, declarado):
+    a, b = compra(1, origem=m08.ORIGEM_COMPRAS), compra(2, "1100023")
+    falhou = rodar(monkeypatch, [a, b], [a], por_modalidade(m1=1, m2=declarado), por_modalidade(m1=1))
+    assert falhou["compras_gov_contratacoes_por_dia"][DIA]["consulta_completa"] is False
+    assert falhou["compras_gov_contratacoes_por_dia"][DIA]["por_modalidade_do_compras_gov"][2] == declarado
+    assert falhou["razao_compras_gov_sobre_pncp_por_dia"] == {DIA: None}
+    assert falhou["sobreposicao"]["consulta_completa"] is False
+    assert falhou["sobreposicao"]["com_origem_compras_gov_encontradas_la"] is None
+    assert falhou["sobreposicao"]["de_outros_sistemas_encontradas_no_compras_gov"] is None
+    assert falhou["cobertura_municipal_na_amostra"]["comparacao_completa"] is False
+
+    inteira = rodar(monkeypatch, [a, b], [a], por_modalidade(m1=1), por_modalidade(m1=1))
+    assert inteira["compras_gov_contratacoes_por_dia"][DIA]["consulta_completa"] is True
+    assert inteira["razao_compras_gov_sobre_pncp_por_dia"] == {DIA: 0.5}
+    assert inteira["sobreposicao"] == {
+        "consulta_completa": True, "pncp_com_origem_compras_gov": 1, "com_origem_compras_gov_encontradas_la": 1.0, "pncp_de_outros_sistemas": 1,
+        "de_outros_sistemas_encontradas_no_compras_gov": 0, "compras_gov_nos_tres_dias": 1}
+
+
+class FonteDeItens:
+    """Uma resposta só, para qualquer endereço de itens."""
+
+    def __init__(self, status, corpo=b""):
+        self.resposta = Resposta(url="https://exemplo/itens", status=status, corpo=corpo, coletado_em="2026-11-25T00:00:00Z", do_cache=False)
+
+    def obter(self, url, parametros):
+        return self.resposta
+
+
+SORTEADA = {**compra(1), "orgaoEntidade": {"esferaId": "M", "cnpj": INDUSTRIA}, "anoCompra": 2026, "sequencialCompra": 1}
+
+
+@pytest.mark.parametrize("status", [0, 400, 429, 500, 503])
+def test_falha_na_consulta_de_itens_interrompe(status):
+    for corpo in (b"", b"[]", b'{"message": "erro"}'):
+        with pytest.raises(RuntimeError, match=f"Resposta {status} "):
+            m08.itens_das_sorteadas(FonteDeItens(status, corpo), [SORTEADA])
+
+
+@pytest.mark.parametrize("status, corpo, itens", [(200, b'[{"numeroItem": 1}]', [{"numeroItem": 1}]), (200, b"[]", []), (200, b"", []),
+                                                  (204, b"", []), (404, b'{"message": "nada"}', [])])
+def test_contratacao_sem_itens_continua_na_amostra(status, corpo, itens):
+    assert m08.itens_das_sorteadas(FonteDeItens(status, corpo), [SORTEADA]) == [(SORTEADA, itens)]
+
+
+@pytest.mark.parametrize("corpo", [b"", b"erro"])
+def test_falha_no_total_do_pncp_interrompe_mesmo_sem_corpo(corpo):
+    with pytest.raises(RuntimeError, match="Resposta 500 "):
+        m08.pagina_pncp(FonteDeItens(500, corpo), DIA, 1, 1, 50)
+    assert m08.pagina_pncp(FonteDeItens(204), DIA, 1, 1, 50)["totalRegistros"] == 0
+
+
+def test_status_500_numa_modalidade_fica_registrado(monkeypatch):
+    class Fonte:
+        def obter(self, url, parametros):
+            status = 500 if parametros["codigoModalidade"] == 2 else 200
+            corpo = json.dumps({"totalRegistros": 1, "totalPaginas": 1, "resultado": [compra(1)]}).encode()
+            return Resposta(url=url, status=status, corpo=corpo, coletado_em="2026-11-25T00:00:00Z", do_cache=False)
+
+    monkeypatch.setattr(m08, "MODALIDADES", range(1, 3))
+    _, declarados, recebidas = m08.contratacoes_compras_gov(Fonte(), DIA)
+    assert declarados == {1: 1, 2: "status 500"} and recebidas == {1: 1, 2: 0}
 
 
 def test_medicao_gera_novo_bloco_sem_consultas_extras(monkeypatch):

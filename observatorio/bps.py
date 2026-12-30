@@ -45,6 +45,7 @@ from investigacao.comum import em_pasta_versionada
 from investigacao.documento import cnpj_valido, normalizar_documento
 from investigacao.privacidade import FORMA_DE_CPF
 from investigacao.texto import normalizar_unidade
+from observatorio import licitacon
 from observatorio.referencias import UFS
 
 LIMITE_ABERTO = 1_000_000_000  # bytes de um ano já descompactado: o maior dos lidos tem 52 milhões
@@ -133,18 +134,22 @@ def _abrir(caminho: Path) -> Iterator[tuple[str, zipfile.ZipFile]]:
 def linhas(caminho: Path) -> Iterator[tuple[str, list[str]]]:
     """Onde a linha está ("2026.csv, linha 2") e os campos dela, já depois do cabeçalho, conferido inteiro.
 
-    Os campos são os da fonte, com nomes, documentos e a observação: quem chama não pode deixar nenhum deles sair.
+    Os campos são os da fonte, com nomes, documentos e a observação: quem chama não pode deixar nenhum deles sair. O teto por linha é o do
+    leitor do LicitaCon.
     """
     with _abrir(caminho) as (nome, pacote):
         try:
             with pacote.open(nome) as bruto, io.TextIOWrapper(bruto, encoding="utf-8", newline="") as texto:
-                leitor = csv.reader(texto, delimiter=";", strict=True)
-                if tuple(next(leitor, ())) != COLUNAS:
+                leitor = licitacon.com_teto(texto, nome, ";")
+                _, cabecalho = next(leitor, (0, ()))
+                if tuple(cabecalho) != COLUNAS:
                     _recusar(f"{nome}: o cabeçalho não é o esperado")
-                for campos in leitor:
+                for numero, campos in leitor:
                     if len(campos) != len(COLUNAS):
-                        _recusar(f"{nome}, linha {leitor.line_num}: número de colunas diferente do cabeçalho")
-                    yield f"{nome}, linha {leitor.line_num}", campos
+                        _recusar(f"{nome}, linha {numero}: número de colunas diferente do cabeçalho")
+                    yield f"{nome}, linha {numero}", campos
+        except licitacon.LicitaconInvalido as erro:
+            _recusar(str(erro))
         except (UnicodeDecodeError, csv.Error):
             _recusar(f"{nome}: não é um CSV em UTF-8")
 

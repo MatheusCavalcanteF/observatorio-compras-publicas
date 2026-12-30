@@ -139,6 +139,88 @@ def test_trecho_omite_numero_de_documento(texto):
     assert not any(sequencia in causas.trecho(texto) for sequencia in ("11122233", "0001-81", "333000181"))
 
 
+CPF = "00011122233"
+A, B, C, D = CPF[:3], CPF[3:6], CPF[6:9], CPF[9:]
+FORMAS_DE_CPF = [f"{A} {B} {C} {D}", f"{A}.{B}.{C}/{D}", f"{A}.{B}.{C}\u2013{D}", f"{A}. {B}. {C} - {D}", f"{A}{B}{C}-{D}", f"{A}-{B}-{C}-{D}", CPF]
+
+
+@pytest.mark.parametrize("documento", FORMAS_DE_CPF)
+def test_trecho_e_marca_omitem_cpf_em_qualquer_escrita(documento):
+    assert causas.trecho(f"Entrega para CPF {documento}, em mãos") == "Entrega para CPF [número omitido], em mãos"
+    assert causas.marca_publica(f"FULANO {documento}") == causas.MARCA_OMITIDA
+
+
+@pytest.mark.parametrize("documento", ["11.222.333/0001-81", "11222333000181", "11 222 333 0001 81", "11.222.333/0001\u201381", "11.222.333 / 0001 - 81",
+                                       "11.222.333", "12.ABC.345/01DE-35", "12abc34501de35"])
+def test_trecho_e_marca_omitem_cnpj_e_raiz(documento):
+    assert causas.trecho(f"Fornecido por {documento} conforme edital") == "Fornecido por [número omitido] conforme edital"
+    assert causas.marca_publica(f"MARCA {documento}") == causas.MARCA_OMITIDA
+
+
+@pytest.mark.parametrize("texto", ["R$ 123.456.789,09", "R$ 12.345.678,90", "motor 220/380/440 60 HZ", "10/100/1000 MB/S", "SUPERMERCADO20",
+                                   "7X02CT01WW, Serial Number:J5000C", "cx c/100", "180,170", "NEOCATE LCP 400GR", "GP INOX / GP INOX", "."])
+def test_outros_numeros_continuam_no_trecho(texto):
+    assert causas.trecho(texto) == texto
+
+
+@pytest.mark.parametrize("marca", ["12.345.678 FULANO DE TAL", "12345678 FULANO DE TAL", "11.222.333/0001-81 FULANO DE TAL", "FULANO DE TAL " + CPF,
+                                   f"FULANO DE TAL {A}{B}{C} {D}", "12.ABC.345 FULANO DE TAL",
+                                   "FULANO DE TAL " + "x " * 110 + CPF])
+def test_marca_com_sinal_de_uma_pessoa_sai_sem_o_nome(marca):
+    tabela = causas.linha_da_tabela(linha(50.0, {1.5: True, 3.0: False}) | {"registro": registro(marca=marca)}, None, ["1,5"])
+    assert tabela["marca"] == causas.MARCA_OMITIDA
+
+
+@pytest.mark.parametrize("marca", ["LENOVO", "cx c/100", "180,170", "4", "NEOCATE LCP 400GR", "GP INOX / GP INOX", "", None])
+def test_marca_comum_continua(marca):
+    assert causas.marca_publica(marca) == (marca or "")
+
+
+def rodar_medicao(monkeypatch, pasta, lidas=None, **campos) -> dict:
+    """Roda a medição com um registro só, sem rede, e devolve o que iria para o JSON. O CSV cai em `pasta`."""
+    gravado = {}
+    monkeypatch.setattr(causas, "Medicao", object)
+    monkeypatch.setattr(causas, "PASTA_RESULTADOS", pasta)
+    monkeypatch.setattr(causas, "populacao", lambda m: [linha(50.0, {1.5: True, 3.0: True}) | {"registro": registro(**campos)}])
+    monkeypatch.setattr(causas, "registro_original", lambda m, registro: None)
+    monkeypatch.setattr(causas, "CAUSAS", {ITEM: (causas.UNIDADE, "Evidência de exemplo.")} if lidas is None else lidas)
+    monkeypatch.setattr(causas, "gravar", lambda nome, doc, m, conteudo: gravado.update(conteudo))
+    causas.main()
+    return gravado
+
+
+def test_medicao_grava_sem_o_nome_que_veio_na_marca(monkeypatch, tmp_path):
+    gravado = rodar_medicao(monkeypatch, tmp_path, marca="12.345.678 FULANO DE TAL", objetoCompra=f"Entrega ao CPF {FORMAS_DE_CPF[0]}")
+    csv = (tmp_path / "m13_causas_de_valor_atipico.csv").read_bytes().decode("utf-8-sig")
+    assert gravado["tabela"][0]["marca"] == causas.MARCA_OMITIDA and "Evidência de exemplo." in csv and "\r" not in csv
+    for saida in (csv, json.dumps(gravado, ensure_ascii=False)):
+        assert "FULAN" not in saida and FORMAS_DE_CPF[0] not in saida
+
+
+@pytest.mark.parametrize("campos", [
+    {"objetoCompra": "Contratação de Fulana de Tal para o evento"},     # a razão social do fornecedor
+    {"nomeUasg": "FUNDO 11222333 DE EXEMPLO"},                          # a raiz do CNPJ dele
+    {"estado": f"MG {FORMAS_DE_CPF[1]}"}, {"esfera": FORMAS_DE_CPF[0]}])  # campos que saem como vieram
+@pytest.mark.parametrize("lidas", [None, {}], ids=["gravação", "terminal"])
+def test_conferencia_final_impede_a_saida_de_cpf_e_de_nome(monkeypatch, tmp_path, capsys, campos, lidas):
+    """Sem causa lida, a tabela iria para o terminal: a conferência vem antes das duas saídas."""
+    monkeypatch.setattr(causas, "gravar", None)
+    with pytest.raises(causas.m16.MedicaoInterrompida) as erro:
+        rodar_medicao(monkeypatch, tmp_path, lidas, **campos)
+    saida = capsys.readouterr()
+    assert list(tmp_path.iterdir()) == [] and saida.out == saida.err == ""
+    assert not any(texto in str(erro.value).upper() for texto in ("FULANA", "11222333", *FORMAS_DE_CPF))
+
+
+def test_conferencia_final_tambem_ve_a_evidencia_e_a_marca(monkeypatch, tmp_path):
+    with pytest.raises(causas.m16.MedicaoInterrompida, match="nada foi gravado"):
+        rodar_medicao(monkeypatch, tmp_path, {ITEM: (causas.UNIDADE, f"Pedido de {FORMAS_DE_CPF[0]}")})
+    monkeypatch.setattr(causas, "marca_publica", causas.trecho)
+    with pytest.raises(causas.m16.MedicaoInterrompida, match="nada foi gravado"):
+        rodar_medicao(monkeypatch, tmp_path, marca="12345678 BELTRANO")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_trecho_encurta_texto_longo():
     assert len(causas.trecho("a " * 500)) == causas.TAMANHO_DO_TRECHO
 

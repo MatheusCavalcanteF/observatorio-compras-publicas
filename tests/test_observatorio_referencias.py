@@ -678,6 +678,44 @@ def test_baixar_escolhe_o_ultimo_mes_completo_e_nao_repete_pedido(tmp_path, caps
     assert m20.main(["medir", "--pasta", str(pasta)]) == 1 and "não batem com o manifesto" in capsys.readouterr().err
 
 
+def pagina_da_virada(*meses, semestre="2") -> str:
+    """Os meses pedidos, com os três grupos, e o semestre que os cobre publicado ao mesmo tempo."""
+    return pagina(*((f"{mes} de {ano}", f"{SHPC}/dsan/{ano}/{numero}-{grupo}.csv") for mes, ano, numero in meses for grupo in ref.GRUPOS),
+                  *((f"{semestre}º semestre de 2026", f"{SHPC}/dsas/{grupo}/{grupo}-2026-0{semestre}.csv") for grupo in ("ca", "glp")),
+                  (f"{'1' if semestre == '2' else '2'}º semestre de {'2026' if semestre == '2' else '2025'}",
+                   f"{SHPC}/dsas/ca/ca-{'2026-01' if semestre == '2' else '2025-02'}.csv"))
+
+
+DEZEMBRO, NOVEMBRO, JANEIRO, JUNHO = ("Dezembro", 2026, "12"), ("Novembro", 2026, "11"), ("Janeiro", 2027, "01"), ("Junho", 2026, "06")
+
+
+def test_mensal_que_o_ultimo_semestre_ja_cobre_nao_e_baixado():
+    """O semestral de GLP não entra nesta medição, então o mensal de GLP continua."""
+    semestrais = ["anp/ca-2026-01.csv", "anp/ca-2026-02.csv"]
+    assert sorted(m20.arquivos_da_anp(pagina_da_virada(DEZEMBRO, NOVEMBRO))) == ["anp/2026-12-glp.csv", *semestrais]
+    assert sorted(m20.arquivos_da_anp(pagina_da_virada(NOVEMBRO))) == ["anp/2026-11-glp.csv", *semestrais]
+    assert sorted(m20.arquivos_da_anp(pagina_da_virada(DEZEMBRO, JANEIRO))) == [*(f"anp/2027-01-{grupo}.csv" for grupo in sorted(ref.GRUPOS)), *semestrais]
+    assert sorted(m20.arquivos_da_anp(pagina_da_virada(JUNHO, semestre="1"))) == ["anp/2026-06-glp.csv", "anp/ca-2025-02.csv", "anp/ca-2026-01.csv"]
+
+
+def test_virada_do_semestre_e_lida_e_conferida_sem_mes_repetido(tmp_path):
+    nomes = sorted(m20.arquivos_da_anp(pagina_da_virada(DEZEMBRO, NOVEMBRO)))
+    conteudo = {"anp/2026-12-glp.csv": [linha_da_anp("GLP", dia="10/12/2026", preco="120,00", unidade="R$ / 13 kg")],
+                "anp/ca-2026-01.csv": [linha_da_anp(dia="10/06/2026", preco="5,00")],
+                "anp/ca-2026-02.csv": [linha_da_anp(dia="10/11/2026", preco="6,00"), linha_da_anp(dia="10/12/2026", preco="7,00")]}
+    (tmp_path / "anp").mkdir()
+    for nome in nomes:
+        arquivo(tmp_path, conteudo[nome], nome)
+    resumos, conta = m20.medir_anp(tmp_path, nomes)
+    assert conta["por_mes"] == {"2026-06": 1, "2026-11": 1, "2026-12": 2}
+    por_grupo = m20.precos_do_mes(tmp_path, nomes, "2026-12")
+    assert por_grupo == {("2026-12", "PA", "GLP"): [120.0], ("2026-12", "PA", "GASOLINA"): [7.0]}
+    oficiais = [{"mes": "2026-12", "uf": "PA", "produto": produto, "contagem": 1, "media": preco, "minimo": preco, "maximo": preco}
+                for produto, preco in (("GASOLINA", 7.0), ("GLP", 120.0))]
+    conferido = m20.conferir_com_a_planilha(resumos, por_grupo, oficiais, "2026-12")
+    assert conferido["grupos_em_comum"] == conferido["minimo_e_maximo_iguais"] == conferido["media_oficial_igual_a_simples_ate_um_centavo"] == 2
+
+
 def test_planilha_oficial_confere_contagem_minimo_e_maximo(tmp_path):
     precos = (6.0, 6.2, 7.0)
     linhas = [linha_da_anp(preco=str(preco).replace(".", ","), posto=posto(n % 2), dia=f"{10 + n}/11/2026") for n, preco in enumerate(precos)]

@@ -14,17 +14,56 @@ Rodar: python -m investigacao.m04_codigo_no_tempo
 from __future__ import annotations
 
 import calendar
+from collections import defaultdict
 
 from investigacao.amostra import SEMENTE, dia_seguinte, gerador, meses_entre
 from investigacao.comum import COMPRAS, ITENS, Medicao, gravar
 from investigacao.m01_datas_e_limites import primeiro_dia_do_mes_seguinte
 from investigacao.m05_precos import baixar_precos
+from investigacao.m13_causas_de_valor_atipico import identificador_da_compra
 
 CLASSE = 7510
 MESES = meses_entre("2025-01", "2026-10")
 ITENS_POR_ID = COMPRAS + "/modulo-contratacoes/2.1_consultarItensContratacoes_PNCP_14133_Id"
 CODIGO_DE_CONFERENCIA = 462824
 COMPRAS_CONFERIDAS = 8
+
+
+def compras_recentes(precos: list[dict], limite: str) -> list[str]:
+    """Identificadores das compras com data depois de `limite`, só dos registros que dizem o item."""
+    return sorted({identificador_da_compra(registro) for registro in precos
+                   if (registro.get("dataCompra") or "") > limite and registro.get("idCompraItem")})
+
+
+def conferir_compras(m: Medicao, precos: list[dict], compras: list[str]) -> dict:
+    """Procura no módulo de contratações os itens que a pesquisa de preços traz de cada compra.
+
+    Só 200 sem itens, 204 e 404 dizem que a compra não está lá. Outro status é falha da consulta e interrompe a medição.
+    """
+    da_compra = defaultdict(list)
+    for registro in precos:
+        if registro.get("idCompraItem"):
+            da_compra[identificador_da_compra(registro)].append(registro)
+    conferencia = {"itens_conferidos": 0, "achados_no_modulo_de_contratacoes": 0, "com_codigo_la": 0,
+                   "com_resultado_la": 0, "compras_nao_encontradas": 0}
+    for compra in compras:
+        resposta = m.obter(ITENS_POR_ID, {"tipo": "idCompra", "codigo": compra})
+        if resposta.status not in (200, 204, 404):
+            raise RuntimeError(f"Resposta {resposta.status} em {resposta.url}")
+        linhas = resposta.json().get("resultado", []) if resposta.status == 200 else []
+        if not linhas:
+            conferencia["compras_nao_encontradas"] += 1
+        por_item = defaultdict(list)
+        for linha in linhas:
+            por_item[linha["idCompraItem"]].append(linha)
+        for registro in da_compra[compra]:
+            conferencia["itens_conferidos"] += 1
+            la = por_item.get(registro["idCompraItem"])
+            if la:
+                conferencia["achados_no_modulo_de_contratacoes"] += 1
+                conferencia["com_codigo_la"] += any(linha.get("codItemCatalogo") for linha in la)
+                conferencia["com_resultado_la"] += any(linha.get("temResultado") for linha in la)
+    return conferencia
 
 
 def main() -> None:
@@ -56,28 +95,9 @@ def main() -> None:
     # Conferência cruzada com a pesquisa de preços.
     precos = baixar_precos(m, CODIGO_DE_CONFERENCIA)
     limite = (max(com_classe) if com_classe else "2026-06-01")
-    recentes = sorted({str(registro["idCompra"]) for registro in precos
-                       if (registro.get("dataCompra") or "") > limite and registro.get("idCompraItem")})
+    recentes = compras_recentes(precos, limite)
     sorteadas = sorted(gerador(SEMENTE, "conferencia").sample(recentes, min(COMPRAS_CONFERIDAS, len(recentes))))
-    conferencia = {"itens_conferidos": 0, "achados_no_modulo_de_contratacoes": 0, "com_codigo_la": 0,
-                   "com_resultado_la": 0, "compras_nao_encontradas": 0}
-    for compra in sorteadas:
-        resposta = m.obter(ITENS_POR_ID, {"tipo": "idCompra", "codigo": compra})
-        linhas = resposta.json().get("resultado", []) if resposta.status == 200 else []
-        if not linhas:
-            conferencia["compras_nao_encontradas"] += 1
-        por_item = {}
-        for linha in linhas:
-            por_item.setdefault(linha["idCompraItem"], []).append(linha)
-        for registro in precos:
-            if str(registro["idCompra"]) != compra:
-                continue
-            conferencia["itens_conferidos"] += 1
-            la = por_item.get(registro["idCompraItem"])
-            if la:
-                conferencia["achados_no_modulo_de_contratacoes"] += 1
-                conferencia["com_codigo_la"] += any(linha.get("codItemCatalogo") for linha in la)
-                conferencia["com_resultado_la"] += any(linha.get("temResultado") for linha in la)
+    conferencia = conferir_compras(m, precos, sorteadas)
 
     gravar("m04_codigo_no_tempo", __doc__.splitlines()[0], m, {
         "tipo": "contagem total devolvida pela API, mais uma conferência em compras sorteadas",

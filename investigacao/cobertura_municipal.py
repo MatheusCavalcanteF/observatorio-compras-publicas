@@ -18,7 +18,7 @@ def controle(valor) -> str | None:
     return None
 
 
-def _municipio(linha: dict) -> str | None:
+def municipio(linha: dict) -> str | None:
     codigo = str((linha.get("unidadeOrgao") or {}).get("codigoIbge") or "").strip()
     # Confere só o formato. Não há confronto com a malha territorial nesta medição.
     if re.fullmatch(r"(?:1[1-7]|2[1-9]|3[1-3]|35|4[1-3]|5[0-3])[0-9]{5}", codigo):
@@ -60,18 +60,20 @@ def _itens(pares: list[tuple[dict, list[dict]]], chaves: set[str]) -> dict:
     }
 
 
+def dia_completo(dia: dict, modalidades: range) -> bool:
+    """Se todas as modalidades responderam e as contratações recebidas são as que a fonte declarou."""
+    declaradas = dia["por_modalidade_do_compras_gov"]
+    return (set(declaradas) == set(modalidades) and all(type(n) is int and n >= 0 for n in declaradas.values())
+            and declaradas == dia.get("linhas_recebidas_por_modalidade") and dia.get("contratacoes") == sum(declaradas.values()))
+
+
 def medir(amostra: list[dict], pares: list[tuple[dict, list[dict]]], compras: dict, totais: dict,
           origem_compras: str, modalidades: range) -> dict:
     """Compara apenas as contratações da amostra. A referência é o conjunto de dias da medição."""
     base = {controle(chave) for chave in compras}
-    contagens = [n for dia in totais.values() for n in dia["por_modalidade_do_compras_gov"].values()]
-    completa = (bool(contagens) and all(type(n) is int and n >= 0 for n in contagens)
-                and all(set(dia["por_modalidade_do_compras_gov"]) == set(modalidades)
-                        and dia["por_modalidade_do_compras_gov"] == dia.get("linhas_recebidas_por_modalidade")
-                        and dia.get("contratacoes") == sum(dia["por_modalidade_do_compras_gov"].values())
-                        for dia in totais.values())
+    completa = (bool(totais) and all(dia_completo(dia, modalidades) for dia in totais.values())
                 and all(linha["dia"] in totais for linha in amostra)
-                and None not in base and len(base) == sum(contagens))
+                and None not in base and len(base) == sum(dia["contratacoes"] for dia in totais.values()))
     por_chave = defaultdict(set)
     descartados = set()
     sem_chave = 0
@@ -81,11 +83,11 @@ def medir(amostra: list[dict], pares: list[tuple[dict, list[dict]]], compras: di
         if not chave:
             if municipal:
                 sem_chave += 1
-                descartados.add((linha["dia"], _municipio(linha)))
+                descartados.add((linha["dia"], municipio(linha)))
             continue
         origem = str(linha.get("usuarioNome") or "").strip().casefold()
         # Uma chave encontrada prevalece mesmo que duas páginas indiquem sistemas diferentes.
-        por_chave[chave].add((municipal, linha["dia"], _municipio(linha), None if chave in base else origem))
+        por_chave[chave].add((municipal, linha["dia"], municipio(linha), None if chave in base else origem))
 
     # Dia, município ou sistema diferentes para uma mesma chave tornam a atribuição incerta.
     grupos = {}

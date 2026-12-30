@@ -43,10 +43,10 @@ def dias_da_medicao() -> list[str]:
 def pagina_pncp(m: Medicao, dia: str, modalidade: int, pagina: int, tamanho: int) -> dict:
     resposta = m.obter(PUBLICACAO, {"dataInicial": dia.replace("-", ""), "dataFinal": dia.replace("-", ""),
                                     "codigoModalidadeContratacao": modalidade, "pagina": pagina, "tamanhoPagina": tamanho})
+    if resposta.status not in (200, 204):
+        raise RuntimeError(f"Resposta {resposta.status} em {resposta.url}")
     if resposta.status == 204 or not resposta.corpo:
         return {"totalRegistros": 0, "totalPaginas": 0, "data": []}
-    if resposta.status != 200:
-        raise RuntimeError(f"Resposta {resposta.status} em {resposta.url}")
     return resposta.json()
 
 
@@ -107,12 +107,17 @@ def origem(linha: dict) -> str:
 
 
 def itens_das_sorteadas(m: Medicao, unicos: list[dict]) -> list[tuple[dict, list[dict]]]:
-    """Passo 6: as contratações sorteadas, cada uma com a primeira página de itens."""
+    """Passo 6: as contratações sorteadas, cada uma com a primeira página de itens.
+
+    200 sem corpo, 204 e 404 dizem que a contratação não tem itens lá. Outro status é falha da consulta e interrompe a medição.
+    """
     pares = []
     for linha in gerador(SEMENTE, "pncp-itens").sample(unicos, min(COMPRAS_COM_ITENS, len(unicos))):
         endereco = (f"{PNCP_API}/orgaos/{linha['orgaoEntidade']['cnpj']}/compras/"
                     f"{linha['anoCompra']}/{linha['sequencialCompra']}/itens")
         resposta = m.obter(endereco, {"pagina": 1, "tamanhoPagina": 50})
+        if resposta.status not in (200, 204, 404):
+            raise RuntimeError(f"Resposta {resposta.status} em {resposta.url}")
         pares.append((linha, resposta.json() if resposta.status == 200 and resposta.corpo else []))
     return pares
 
@@ -129,6 +134,10 @@ def main() -> None:
         compras_gov.update(do_dia)
         compras_gov_por_dia[dia] = {"contratacoes": len(do_dia), "por_modalidade_do_compras_gov": por_modalidade,
                                        "linhas_recebidas_por_modalidade": recebidas}
+    # Com uma consulta incompleta, a contagem do dia é parcial e a razão sairia menor do que é.
+    for do_dia in compras_gov_por_dia.values():
+        do_dia["consulta_completa"] = cobertura_municipal.dia_completo(do_dia, MODALIDADES)
+    completa = all(do_dia["consulta_completa"] for do_dia in compras_gov_por_dia.values())
 
     def esfera(linha) -> str:
         return ESFERAS.get((linha.get("orgaoEntidade") or {}).get("esferaId"), "não informada")
@@ -141,7 +150,7 @@ def main() -> None:
         por_esfera[nome] = {"contratacoes": len(grupo), "parcela": proporcao(len(grupo), len(unicos)),
                             "vindas_do_compras_gov": proporcao(sum(1 for linha in grupo if origem(linha) == ORIGEM_COMPRAS),
                                                                len(grupo))}
-    municipios = {(linha.get("unidadeOrgao") or {}).get("codigoIbge") for linha in unicos if esfera(linha) == "municipal"}
+    municipios = {cobertura_municipal.municipio(linha) for linha in unicos if esfera(linha) == "municipal"} - {None}
 
     # 6. Itens de contratações sorteadas.
     sorteadas = itens_das_sorteadas(m, unicos)
@@ -171,7 +180,8 @@ def main() -> None:
         "compras_gov_contratacoes_por_dia": compras_gov_por_dia,
         "razao_compras_gov_sobre_pncp_por_dia": {
             dia: proporcao(compras_gov_por_dia[dia]["contratacoes"],
-                           sum(total for chave, total in registros.items() if chave.startswith(dia))) for dia in dias},
+                           sum(total for chave, total in registros.items() if chave.startswith(dia)))
+            if compras_gov_por_dia[dia]["consulta_completa"] else None for dia in dias},
         "amostra_pncp": {
             "paginas": PAGINAS, "linhas": len(amostra), "contratacoes_distintas": len(unicos),
             "por_esfera": por_esfera,
@@ -183,12 +193,13 @@ def main() -> None:
             "registro_de_precos": proporcao(sum(1 for linha in unicos if linha.get("srp")), len(unicos)),
         },
         "sobreposicao": {
+            "consulta_completa": completa,
             "pncp_com_origem_compras_gov": len(da_origem),
             "com_origem_compras_gov_encontradas_la": proporcao(
-                sum(1 for linha in da_origem if linha["numeroControlePNCP"] in compras_gov), len(da_origem)),
+                sum(1 for linha in da_origem if linha["numeroControlePNCP"] in compras_gov), len(da_origem)) if completa else None,
             "pncp_de_outros_sistemas": len(de_fora),
             "de_outros_sistemas_encontradas_no_compras_gov": sum(
-                1 for linha in de_fora if linha["numeroControlePNCP"] in compras_gov),
+                1 for linha in de_fora if linha["numeroControlePNCP"] in compras_gov) if completa else None,
             "compras_gov_nos_tres_dias": len(compras_gov),
         },
         "cobertura_municipal_na_amostra": cobertura_municipal.medir(

@@ -68,11 +68,16 @@ def listas_da_cmed(pagina: str) -> dict[str, str]:
 
 
 def arquivos_da_anp(pagina: str) -> dict[str, str]:
-    """Nome local e endereço do último mês com os três grupos de produtos e dos últimos semestres de automotivos."""
-    mensais = ref.mensais_da_anp(pagina)
+    """Nome local e endereço do último mês com os três grupos de produtos e dos últimos semestres de automotivos, sem mês repetido.
+
+    O mensal de automotivos que o último semestre já cobre fica de fora, como em `ref.escolher_da_anp`. O de GLP continua, porque o semestre de
+    GLP não entra nesta medição.
+    """
+    mensais, semestrais = ref.mensais_da_anp(pagina), ref.semestrais_da_anp(pagina, "ca")
     mes = max(mes for mes, _ in mensais if all((mes, grupo) in mensais for grupo in ref.GRUPOS))
-    return {**{f"anp/{mes}-{grupo}.csv": mensais[(mes, grupo)] for grupo in ref.GRUPOS},
-            **{f"anp/{ref.nome_do_arquivo(endereco)}": endereco for endereco in list(ref.semestrais_da_anp(pagina, "ca").values())[:SEMESTRES]}}
+    coberto = bool(semestrais) and mes <= ref._ultimo_mes(max(semestrais))
+    return {**{f"anp/{mes}-{grupo}.csv": mensais[(mes, grupo)] for grupo in ref.GRUPOS if ref._DO_SEMESTRE[grupo] != "ca" or not coberto},
+            **{f"anp/{ref.nome_do_arquivo(endereco)}": endereco for endereco in list(semestrais.values())[:SEMESTRES]}}
 
 
 def arquivos_da_cmed(pagina: str) -> dict[str, str]:
@@ -137,6 +142,15 @@ def medir_anp(pasta: Path, nomes: list[str]) -> tuple[dict, dict]:
         "mediana_das_ufs_no_ultimo_mes": {produto: quartis([r.mediana for r in resumos.values() if r.mes == ultimo and r.produto == produto], 2)
                                           for produto in ref.UNIDADE_DO_PRODUTO},
         "segundos_para_ler_e_agregar": segundos}
+
+
+def precos_do_mes(pasta: Path, nomes: list[str], mes: str) -> dict[tuple[str, str, str], list[float]]:
+    """Os preços de um mês por (mês, UF, produto). Olha a data da coleta, e não o nome do arquivo: o mês pode estar num semestral."""
+    por_grupo = defaultdict(list)
+    for coleta in ref.ler_anp(pasta / nome for nome in nomes):
+        if f"{coleta.dia:%Y-%m}" == mes:
+            por_grupo[(mes, coleta.uf, coleta.produto)].append(coleta.preco)
+    return dict(por_grupo)
 
 
 def formas_do_csv(pasta: Path, nomes: list[str]) -> dict:
@@ -370,10 +384,7 @@ def medir(pasta: Path) -> None:
         raise ref.ReferenciaInvalida(fora)
     resumos, anp = medir_anp(pasta, brutos)
     ultimo = max(anp["por_mes"])
-    do_ultimo_mes = [nome for nome in brutos if ultimo in nome]
-    por_grupo = defaultdict(list)
-    for coleta in ref.ler_anp(pasta / nome for nome in do_ultimo_mes):
-        por_grupo[(ultimo, coleta.uf, coleta.produto)].append(coleta.preco)
+    por_grupo = precos_do_mes(pasta, brutos, ultimo)
     oficiais = ler_estados(pasta / ESTADOS)
     meses = sorted({linha["mes"] for linha in oficiais})
     pagina_da_anp = (pasta / "paginas/anp.html").read_text(encoding="utf-8")

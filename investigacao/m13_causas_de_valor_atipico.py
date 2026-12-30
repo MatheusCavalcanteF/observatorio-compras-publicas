@@ -51,6 +51,8 @@ import sys
 from collections import Counter, defaultdict
 
 from investigacao import estatistica
+from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
+from investigacao import privacidade
 from investigacao.amostra import SEMENTE, gerador
 from investigacao.comum import COMPRAS, PASTA_RESULTADOS, Medicao, gravar, proporcao
 from investigacao.documento import cnpj_valido, normalizar_documento
@@ -197,8 +199,18 @@ CAUSAS: dict[str, tuple[str, str]] = {
 
 # CNPJ do órgão (numérico ou alfanumérico, em qualquer caixa), "-1-", sequencial de 6 dígitos e ano.
 _NUMERO_DE_CONTROLE = re.compile(r"([0-9A-Za-z]{12}[0-9]{2})-[0-9]+-([0-9]{6})/([0-9]{4})")
-# CNPJ ou CPF, com ou sem pontuação.
-_DOCUMENTO_NO_TEXTO = re.compile(r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2}")
+NUMERO_OMITIDO, MARCA_OMITIDA = "[número omitido]", "[marca omitida]"
+_SEP = privacidade._SEPARADOR
+# O que sai do texto, nesta ordem: CNPJ com qualquer separador; CPF, pela regra única do projeto; CNPJ ou CPF dentro de um número maior; e a
+# raiz do CNPJ com os dois pontos. Em "R$ 12.345.678,90" a vírgula mostra que é um valor.
+_DOCUMENTOS_NO_TEXTO = (
+    re.compile(rf"(?<!\d)\d{{2}}{_SEP}\d{{3}}{_SEP}\d{{3}}{_SEP}\d{{4}}{_SEP}\d{{2}}(?!\d)"),
+    privacidade.FORMA_DE_CPF,
+    re.compile(r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2}"),
+    re.compile(r"(?<![\d.,])\d{2}\.\d{3}\.\d{3}(?!\d|[.,]\d)"))
+# Com letras, só o verificador diz se é um CNPJ.
+_TALVEZ_CNPJ_COM_LETRAS = re.compile(
+    r"(?<![0-9A-Z])[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}/?[0-9A-Z]{4}-?[0-9]{2}(?![0-9A-Z])", re.IGNORECASE)
 
 
 def rotulo(multiplo: float) -> str:
@@ -329,11 +341,26 @@ def link_do_pncp(numero_de_controle) -> str | None:
     return url_segura(f"https://pncp.gov.br/app/editais/{cnpj}/{ano}/{int(sequencial)}", ("pncp.gov.br",))
 
 
-def trecho(valor) -> str:
-    """Texto da fonte, encurtado, sem sequências que pareçam CPF ou CNPJ."""
+def _sem_documentos(valor) -> str:
+    """Texto da fonte sem sequências que pareçam CPF, CNPJ ou raiz de CNPJ."""
     texto = " ".join(str(valor or "").split())
-    texto = _DOCUMENTO_NO_TEXTO.sub("[número omitido]", texto)
+    texto = _TALVEZ_CNPJ_COM_LETRAS.sub(lambda achado: NUMERO_OMITIDO if privacidade.cnpj_em_texto(achado[0]) else achado[0], texto)
+    for desenho in _DOCUMENTOS_NO_TEXTO:
+        texto = desenho.sub(NUMERO_OMITIDO, texto)
+    return texto
+
+
+def trecho(valor) -> str:
+    """Texto da fonte sem documentos, encurtado."""
+    texto = _sem_documentos(valor)
     return texto if len(texto) <= TAMANHO_DO_TRECHO else texto[:TAMANHO_DO_TRECHO - 1] + "…"
+
+
+def marca_publica(valor) -> str:
+    """A marca informada. Se traz documento ou tem a forma da firma de uma pessoa ("12.345.678 FULANO"), sai inteira: o resto pode ser o nome."""
+    if NUMERO_OMITIDO in _sem_documentos(valor) or privacidade.sinal_de_uma_pessoa(nome=valor):
+        return MARCA_OMITIDA
+    return trecho(valor)
 
 
 def arredondar(valor, casas: int = 4):
@@ -377,7 +404,7 @@ def linha_da_tabela(linha: dict, original: dict | None, sorteios: list[str]) -> 
         "razao_perto_de_potencia_de_10": potencia_de_dez(razao),
         "descricao_na_pesquisa_de_precos": trecho(registro.get("descricaoDetalhadaItem") or registro.get("descricaoItem")),
         "objeto_da_compra": trecho(registro.get("objetoCompra")),
-        "marca": trecho(registro.get("marca")),
+        "marca": marca_publica(registro.get("marca")),
         "link_compras_gov_br": link_da_compra(registro),
         "registro_original_encontrado": original is not None,
     }
@@ -438,6 +465,18 @@ def conferir_causas(chaves: list[str]) -> list[str]:
     return problemas
 
 
+def conferir_antes_de_publicar(saida, tabela: list[dict], registros: list[dict]) -> None:
+    """Para se a saída trouxer CPF, marca com a forma da firma de uma pessoa, ou nome ou documento do fornecedor de um dos registros.
+
+    Vale para o que vai a arquivo e para o que vai ao terminal. A mensagem não diz o que apareceu.
+    """
+    texto = json.dumps(saida, ensure_ascii=False)
+    if (any(privacidade.FORMA_DE_CPF.search(parte) for parte in m16._textos_do_json(json.loads(texto)))
+            or any(privacidade.sinal_de_uma_pessoa(nome=linha["marca"]) for linha in tabela)):
+        raise m16.MedicaoInterrompida("O resultado traria um CPF ou a firma de uma pessoa; nada foi gravado")
+    m16.conferir_sem_identificadores(texto, m16.agrupar_fornecedores(dict(enumerate(registros))))
+
+
 def main() -> None:
     m = Medicao()
     linhas = populacao(m)
@@ -454,6 +493,8 @@ def main() -> None:
 
     tabela = [linha_da_tabela(linha, registro_original(m, linha["registro"]), sorteado_em[id(linha)])
               for linha in distintas]
+    registros = [linha["registro"] for linha in distintas]
+    conferir_antes_de_publicar(tabela, tabela, registros)
     problemas = conferir_causas(chaves)
     if problemas:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -471,7 +512,7 @@ def main() -> None:
     resumo["sorteados_com_1_5_marcados_so_com_1_5"] = resumo_das_causas(
         tabela, lambda linha: "1,5" in linha["sorteado_em"] and not linha["marcado_com_3"])
 
-    gravar("m13_causas_de_valor_atipico", __doc__.splitlines()[0], m, {
+    conteudo = {
         "tipo": "amostra dos preços marcados; causa por leitura do registro original, gravada no script",
         "populacao": {
             "origem": "parte 3 da medição 5: 30 códigos sorteados, primeira página de cada, só critério "
@@ -507,7 +548,7 @@ def main() -> None:
         },
         "resumo": resumo,
         "tabela": tabela,
-    })
+    }
     colunas = ["id_compra_item", "sorteado_em", "marcado_com_3", "causa", "evidencia", "codigo", "unidade",
                "data_da_compra", "uf", "preco_unitario", "quantidade", "grupo_n", "grupo_mediana",
                "razao_para_a_mediana", "original_unidade", "original_valor_unitario_estimado",
@@ -521,7 +562,10 @@ def main() -> None:
             return "sim" if valor else "não"
         return valor
 
-    csv = gerar_csv(colunas, [[celula(linha, coluna) for coluna in colunas] for linha in tabela])
+    celulas = [[celula(linha, coluna) for coluna in colunas] for linha in tabela]
+    conferir_antes_de_publicar([conteudo, celulas], tabela, registros)
+    gravar("m13_causas_de_valor_atipico", __doc__.splitlines()[0], m, conteudo)
+    csv = gerar_csv(colunas, celulas)
     # Fim de linha LF, como o resto do repositório; trecho() já tirou as quebras de dentro do texto.
     (PASTA_RESULTADOS / "m13_causas_de_valor_atipico.csv").write_text(csv.replace("\r\n", "\n"), encoding="utf-8",
                                                                       newline="")

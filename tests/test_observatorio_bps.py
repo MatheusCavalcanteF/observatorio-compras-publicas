@@ -3,6 +3,7 @@ import csv
 import io
 import socket
 import traceback
+import tracemalloc
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from investigacao.comum import PASTA_RESULTADOS
 from observatorio import bps as b
+from observatorio import licitacon
 from tests.ficticio import CPF, DISTRIBUIDORA, HOSTIL, INDUSTRIA, NOMES_SECRETOS, PALAVRAS_SECRETAS
 
 PACIENTE = f"Compra para o paciente {NOMES_SECRETOS['pf']}, CPF {CPF}"
@@ -186,6 +188,38 @@ def test_linha_curta_codificacao_e_aspas(tmp_path):
     for corpo in (cabecalho + b"\xff\xfe", cabecalho + b'"aberta'):
         with pytest.raises(b.BpsInvalido, match="não é um CSV em UTF-8"):
             ler(zipar(tmp_path, corpo=corpo))
+
+
+def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(tmp_path):
+    gigante = 30_000_000
+    caminho = zipar(tmp_path, corpo=_csv([b.COLUNAS]) + b"x" * gigante)
+    assert caminho.stat().st_size < 100_000
+    tracemalloc.start()
+    try:
+        with pytest.raises(b.BpsInvalido, match=f"^2026.csv, linha 2: passa de {licitacon.LIMITE_DA_LINHA} caracteres$") as erro:
+            ler(caminho)
+        assert tracemalloc.get_traced_memory()[1] < gigante // 3
+    finally:
+        tracemalloc.stop()
+    assert erro.value.__suppress_context__
+
+
+def test_teto_vale_para_o_cabecalho_e_conta_as_quebras_entre_aspas(tmp_path):
+    quebras = b'"\n";' * (licitacon.LIMITE_DA_LINHA // 2)
+    for corpo, linha in ((b"x" * (licitacon.LIMITE_DA_LINHA + 1), 1), (_csv([b.COLUNAS]) + quebras, 2)):
+        with pytest.raises(b.BpsInvalido, match=f"^2026.csv, linha {linha}: passa de"):
+            ler(zipar(tmp_path, corpo=corpo))
+
+
+def test_teto_e_por_linha_e_nao_pelo_arquivo(tmp_path, monkeypatch):
+    registros = [registro(numero, ds_observacao="PRIMEIRA\nSEGUNDA") for numero in range(1, 6)]
+    caminho = zipar(tmp_path, registros)
+    maior = max(len(_csv([linha]).decode("utf-8")) for linha in (b.COLUNAS, *registros))
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior)
+    assert len(ler(caminho)[0]) == 5
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior - 1)
+    with pytest.raises(b.BpsInvalido, match="passa de"):
+        ler(caminho)
 
 
 def test_zip_ruim(tmp_path, monkeypatch):
