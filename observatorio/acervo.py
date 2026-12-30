@@ -210,6 +210,13 @@ def basicos_mantidos(anterior: exportar.Anterior, pedidas: frozenset[int]) -> fr
     return basicos_com_nome(_mantidas(anterior, pedidas))
 
 
+def conferir_sobra(anterior: exportar.Anterior, pedidas: frozenset[int], ha_novos: bool) -> None:
+    """A coleta vazia tira a classe pedida, mas não pode deixar o acervo sem nenhum registro."""
+    if not ha_novos and not _mantidas(anterior, pedidas):
+        raise AcumuloInvalido("A coleta não trouxe nenhum registro, e a versão anterior não tem outra classe para manter: o acervo "
+                              "ficaria vazio")
+
+
 def _conferir_separacao(mantidas: list[dict], outras: list[dict], novas: set[int]) -> None:
     """Classe mantida não pode ter registro, PDM nem código em comum com o que é novo ou foi substituído."""
     em_conflito = {linha["classe"] for linha in mantidas} & novas
@@ -225,6 +232,7 @@ def _conferir_separacao(mantidas: list[dict], outras: list[dict], novas: set[int
 def acumular(tratados: exportar.Tratados, anterior: exportar.Anterior, cadastro: CadastroDoMes) -> exportar.Tratados:
     """A coleta nova mais as classes que ela não pediu, mantidas da versão anterior e conferidas com o cadastro da rodada."""
     pedidas = tratados.carga.classes
+    conferir_sobra(anterior, pedidas, bool(tratados.linhas))
     mantidas = [dict(linha) for linha in _mantidas(anterior, pedidas)]
     trocadas = [linha for linha in anterior.linhas if linha["classe"] in pedidas]
     _conferir_separacao(mantidas, tratados.linhas + trocadas, {linha["classe"] for linha in tratados.linhas})

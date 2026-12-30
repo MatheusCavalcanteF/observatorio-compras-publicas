@@ -30,7 +30,7 @@ from observatorio import acervo, cnpj, coletar, fornecedores, gerar, precos
 from observatorio.retiradas import Retiradas
 from tests import ficticio
 from tests.ficticio import registro
-from tests.test_observatorio_coletar import Fonte, _textos, _virar_byte, rodar
+from tests.test_observatorio_coletar import MATERIAIS, Fonte, _textos, _virar_byte, rodar
 
 RAIZ = Path(__file__).resolve().parent.parent
 MES = "2026-11"
@@ -914,6 +914,39 @@ def test_versao_anterior_adulterada_para_o_cruzamento_antes_da_coleta(linha_de_c
     saida = capsys.readouterr()
     assert saida.err and saida.out == "" and sem_identificador(saida.err)
     assert linha_de_comando.pedidos == [] and indice(cruzada) == antes
+
+
+@pytest.mark.parametrize("fonte", [lambda: Fonte(registros=[]),
+                                   lambda: Fonte(materiais=[{**material, "statusPdm": False} for material in MATERIAIS])],
+                         ids=["sem-registro", "sem-pdm-ativo"])
+def test_classe_que_voltou_vazia_passa_do_cadastro_aos_anexos(linha_de_comando, cruzada, tmp_path, capsys, fonte):
+    """A base tem as duas classes. A coleta nova pede só a 8110, que esvaziou: ela sai, e a 7510 é conferida e mantida."""
+    do_mes = ["--mes", MES, "--pasta", str(cruzada)]
+    primeira = ["--coleta", str(coletada(tmp_path / "coleta1", classes=[7510, 8110])), "--cnpj", str(cruzada)]
+    assert gerar.main([*primeira, "--saida", str(tmp_path / "site1")]) == 0
+    assert coletar.main(["preparar-release", "--site", str(tmp_path / "site1"), "--destino", str(tmp_path / "anexos1"), *primeira]) == 0
+    rodar(tmp_path / "coleta2", fonte(), classes=[8110])
+    nova = ["--coleta", str(tmp_path / "coleta2")]
+    com_base = [*nova, "--base-release", str(tmp_path / "anexos1")]
+    capsys.readouterr()
+
+    for passo in ("cruzar", "atualizar-socios"):
+        assert cnpj.main([passo, *do_mes, *nova]) == coletar.SAIDA_ERRO and "nenhum registro" in capsys.readouterr().err
+        assert cnpj.main([passo, *do_mes, *com_base]) == 0
+        assert json.loads(capsys.readouterr().out)["cnpjs_basicos"] == 3  # os que têm nome na 7510
+    opcoes = [*com_base, "--cnpj", str(cruzada)]
+    assert gerar.main([*opcoes, "--saida", str(tmp_path / "site2")]) == 0
+    assert coletar.main(["preparar-release", "--site", str(tmp_path / "site2"), "--destino", str(tmp_path / "anexos2"), *opcoes]) == 0
+    assert {linha["classe"] for linha in _linhas(tmp_path / "site2")} == {7510}
+
+
+@pytest.mark.parametrize("passo", ["cruzar", "atualizar-socios"])
+def test_cruzamento_recusa_a_coleta_vazia_que_esvaziaria_o_acervo(linha_de_comando, cruzada, versao, tmp_path, capsys, passo):
+    rodar(tmp_path / "coleta2", Fonte(registros=[]), classes=[7510])  # a única classe da versão anterior
+    opcoes = ["--mes", MES, "--pasta", str(cruzada), "--coleta", str(tmp_path / "coleta2"), "--base-release", str(versao)]
+    assert cnpj.main([passo, *opcoes]) == coletar.SAIDA_ERRO
+    saida = capsys.readouterr()
+    assert "ficaria vazio" in saida.err and saida.out == ""
 
 
 def test_carga_sem_nenhum_cnpj_nao_precisa_do_indice(linha_de_comando, tmp_path, capsys):

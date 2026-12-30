@@ -66,10 +66,9 @@ from investigacao import coleta
 from investigacao import privacidade as p
 from investigacao.coleta import Coletor, transporte_em_fluxo_urllib, transporte_urllib
 from investigacao.comum import PDM, PRECO_MATERIAL
-from investigacao.documento import cnpj_valido
 from investigacao.m05_precos import CriterioDesconhecido
 from investigacao.m15_cruzamento_do_cnpj import MedicaoInterrompida
-from observatorio import acervo, exportar, fornecedores, novidades, precos, retiradas
+from observatorio import acervo, exportar, fornecedores, novidades, perfil_fornecedor, precos, retiradas
 from observatorio.acervo import AcumuloInvalido, ReleaseInvalido, _natural
 
 VERSAO = 1
@@ -380,6 +379,10 @@ def _coletar_consulta(pasta: Path, consulta: Consulta, coletor: Coletor, avisar:
 
 # ---------- classes ----------
 
+def _codigo_valido(valor) -> bool:
+    return _natural(valor) and valor > 0
+
+
 def _materiais_da_classe(classe: int, coletor: Coletor) -> dict:
     """PDMs ativos da classe no catálogo. Os inativos ficam de fora e são contados; um deles pode ser pedido com --pdm.
 
@@ -399,7 +402,7 @@ def _materiais_da_classe(classe: int, coletor: Coletor) -> dict:
         elif total != primeiro_total:
             raise FonteMudou(mudou)
         for material in materiais:
-            if not isinstance(material, dict) or not _natural(material.get("codigoPdm")) \
+            if not isinstance(material, dict) or not _codigo_valido(material.get("codigoPdm")) \
                     or not isinstance(material.get("statusPdm"), bool) or material.get("codigoClasse") != classe:
                 _recusar(f"{onde}: há um material fora do formato ou de outra classe")
             (ativos if material["statusPdm"] else inativos).add(material["codigoPdm"])
@@ -414,7 +417,7 @@ def _materiais_da_classe(classe: int, coletor: Coletor) -> dict:
 
 def _codigos(nome: str, valores) -> set[int]:
     for valor in valores:
-        if not _natural(valor) or valor == 0:
+        if not _codigo_valido(valor):
             raise PedidoInvalido(f"{nome}: {valor!r} não é um código inteiro acima de zero")
     return set(valores)
 
@@ -428,7 +431,7 @@ def _ler_estado(pasta: Path) -> dict | None:
             _codigos(nome, estado["pedido"][nome])
         for lista in estado["classes"].values():
             _codigos("pdms", lista["pdms"])
-        certo = estado["versao"] == VERSAO
+        certo = estado["versao"] == VERSAO and all(isinstance(lista["coletada_em"], str) for lista in estado["classes"].values())
     except (KeyError, TypeError, AttributeError, PedidoInvalido):
         certo = False
     if not certo:
@@ -474,13 +477,17 @@ def coletar(pasta: Path = PASTA, classes=(), pdms=(), codigos=(), coletor: Colet
 
 
 def resumo_da_coleta(pasta: Path) -> dict:
-    """Contagens da pasta. `registros` conta linhas lidas: o mesmo registro em duas consultas conta duas vezes."""
+    """Contagens da pasta. `registros` conta linhas lidas: o mesmo registro em duas consultas conta duas vezes.
+
+    O início e o fim contam também a leitura da lista de materiais: uma classe sem PDM ativo não tem consulta nenhuma.
+    """
     estado = _ler_estado(pasta)
     if estado is None:
         raise ColetaIncompleta("A pasta não tem uma coleta")
     consultas = _consultas(estado)
     pontos = [ponto for consulta in consultas if (ponto := _ler_ponto(pasta, consulta))]
-    datas = [pagina["coletada_em"] for ponto in pontos for pagina in ponto["paginas"]]
+    datas = [*(lista["coletada_em"] for lista in estado["classes"].values()),
+             *(pagina["coletada_em"] for ponto in pontos for pagina in ponto["paginas"])]
     concluidas = sum(1 for ponto in pontos if ponto["concluida"])
     sem_lista = [classe for classe in estado["pedido"]["classes"] if str(classe) not in estado["classes"]]
     return {
@@ -495,8 +502,12 @@ def resumo_da_coleta(pasta: Path) -> dict:
         "coleta_inicio": min(datas, default=None), "coleta_fim": max(datas, default=None)}
 
 
-def carregar_carga(pasta: Path) -> exportar.Carga:
-    """A coleta pronta, conferida byte a byte com os checkpoints, na forma que a geração usa. Não usa a rede."""
+def carregar_carga(pasta: Path, permitir_vazia: bool = False) -> exportar.Carga:
+    """A coleta pronta, conferida byte a byte com os checkpoints, na forma que a geração usa. Não usa a rede.
+
+    Sem nenhum registro, ela só serve com `permitir_vazia`, para somar a uma versão anterior: a classe pedida que voltou
+    vazia sai do acervo, e as outras ficam. Quem recusa o acervo que ficaria vazio é `acervo.conferir_sobra`.
+    """
     pasta = Path(pasta)
     resumo = resumo_da_coleta(pasta)
     if resumo["classes_sem_lista"]:
@@ -504,7 +515,7 @@ def carregar_carga(pasta: Path) -> exportar.Carga:
     if not resumo["concluida"]:
         raise ColetaIncompleta(f"A coleta terminou {resumo['consultas_concluidas']} de {resumo['consultas']} consultas: rode a "
                                "coleta de novo para retomar")
-    if not resumo["registros"]:
+    if not resumo["registros"] and not permitir_vazia:
         raise ColetaIncompleta("A coleta terminou, mas não trouxe nenhum registro")
     lotes, totais = [], {"codigoPdm": {}, "codigoItemCatalogo": {}}
     for consulta in _consultas(_ler_estado(pasta)):
@@ -677,7 +688,8 @@ def _conferir_fornecedores(nome: str, tabela: pa.Table) -> None:
                             for coluna in ("fornecedor_classe", "fornecedor_documento", "fornecedor_nome"))))
     for classe, documento, razao_social in combinacoes:
         if classe == p.PESSOA_JURIDICA:
-            certo = bool(razao_social) and cnpj_valido(documento) and p.sinal_de_uma_pessoa(nome=razao_social) is None
+            certo = (isinstance(razao_social, str) and bool(razao_social.strip()) and perfil_fornecedor.codigo_valido(documento)
+                     and p.sinal_de_uma_pessoa(nome=razao_social) is None)
         else:
             certo = classe in p.MASCARADOS and documento is None and razao_social is None
         if not certo:

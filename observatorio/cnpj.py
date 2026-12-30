@@ -418,7 +418,9 @@ def basicos_da_carga(coleta: Path | None = None, base: Path | None = None) -> fr
     """
     from observatorio import gerar  # aqui dentro para a biblioteca não depender da geração
     anterior = coletar.carregar_base(base) if base else None
-    carga = coletar.carregar_carga(coleta) if coleta else gerar.carga_do_cache()
+    carga = coletar.carregar_carga(coleta, permitir_vazia=bool(base)) if coleta else gerar.carga_do_cache()
+    if anterior:
+        acervo.conferir_sobra(anterior, carga.classes, any(carga.lotes))
     basicos = _basicos(precos.juntar(carga.lotes)["registros"])
     return basicos | acervo.basicos_mantidos(anterior, carga.classes) if anterior else basicos
 
@@ -491,8 +493,8 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"{erro}. Rode o mesmo comando para continuar.", file=sys.stderr)
         return coletar.SAIDA_RETOMAVEL
     except (cliente.ErroDeColeta, fornecedores.CruzamentoIncompleto, coletar.PedidoInvalido, coletar.ColetaIncompleta,
-            coletar.ColetaCorrompida, coletar.ReleaseInvalido, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida,
-            precos.ContratoInvalido, CriterioDesconhecido) as erro:
+            coletar.ColetaCorrompida, coletar.ReleaseInvalido, acervo.AcumuloInvalido, exportar.ConciliacaoAberta,
+            exportar.DadoPessoalNaSaida, precos.ContratoInvalido, CriterioDesconhecido) as erro:
         print(f"{'Fonte bloqueada: ' if isinstance(erro, cliente.FonteBloqueada) else ''}{erro}", file=sys.stderr)
         return coletar.SAIDA_ERRO
     print(json.dumps(resumo, ensure_ascii=False, indent=1))

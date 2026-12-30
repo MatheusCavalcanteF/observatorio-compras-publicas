@@ -23,7 +23,7 @@ from observatorio import acervo, coletar, exportar, fornecedores, gerar, precos,
 from observatorio.retiradas import NENHUMA, Retiradas
 from tests import ficticio
 from tests.ficticio import registro
-from tests.test_observatorio_coletar import Fonte, _refazer_indices, _virar_byte, gravar, ler, rodar
+from tests.test_observatorio_coletar import MATERIAIS, Fonte, _refazer_indices, _virar_byte, gravar, ler, rodar
 from tests.test_observatorio_site import Leitor
 
 A, B = 7510, 8110
@@ -670,6 +670,53 @@ def test_comandos_acumulam_da_coleta_por_classe_a_versao(tmp_path, capsys):
                   "--coleta", str(tmp_path / "coleta2"), "--sem-cadastro"]
     assert coletar.main(argumentos) == coletar.SAIDA_ERRO and "outra versão anterior" in capsys.readouterr().err
     assert not (tmp_path / "anexos3").exists()
+
+
+VAZIAS = {
+    "sem-registro": lambda: Fonte(registros=[]),
+    "sem-pdm-ativo": lambda: Fonte(materiais=[{**material, "statusPdm": False} for material in MATERIAIS]),
+    "fora-do-catalogo": lambda: Fonte(materiais=[])}
+
+
+@pytest.mark.parametrize("fonte", VAZIAS.values(), ids=VAZIAS)
+def test_comandos_tiram_a_classe_que_voltou_vazia_e_mantem_a_outra(tmp_path, a_mais_b, fonte):
+    rodar(tmp_path / "coleta", fonte(), classes=[B])
+    da_rodada = ["--coleta", str(tmp_path / "coleta"), "--sem-cadastro", "--base-release", str(a_mais_b.anexos)]
+    assert gerar.main([*da_rodada, "--saida", str(tmp_path / "site")]) == 0
+    preparar = ["preparar-release", "--site", str(tmp_path / "site"), "--destino", str(tmp_path / "anexos"), *da_rodada]
+    assert coletar.main(preparar) == 0 and coletar.main(["verificar-release", str(tmp_path / "anexos")]) == 0
+    assert set(linhas_de(tmp_path / "anexos")) == {r["idItemCompra"] for r in REGISTROS_DE_A}
+    assert (tmp_path / "site/material/500.html").exists() and not (tmp_path / "site/material/600.html").exists()
+    nova = ler(tmp_path / "site/dados/novidades.json")["entradas"][0]
+    assert ([c["classe"] for c in nova["classes_que_sairam"]], nova["classes_mantidas"]) == ([B], [A])
+    assert nova["atualizado_em"] == coletar.resumo_da_coleta(tmp_path / "coleta")["coleta_fim"]
+    assert set(coletar.carregar_base(tmp_path / "anexos").origens) == {A}  # e a versão serve de base para a seguinte
+
+
+@pytest.mark.parametrize("fonte", VAZIAS.values(), ids=VAZIAS)
+def test_coleta_vazia_nao_esvazia_o_acervo(tmp_path, so_a, fonte, capsys):
+    """A única classe da base voltou vazia: não sobra o que publicar, e o site anterior fica como estava."""
+    rodar(tmp_path / "coleta", fonte(), classes=[A])
+    da_rodada = ["--coleta", str(tmp_path / "coleta"), "--sem-cadastro", "--base-release", str(so_a.anexos)]
+    anterior = Path(shutil.copytree(so_a.site, tmp_path / "site"))
+    antes = dados(anterior)
+    with pytest.raises(acervo.AcumuloInvalido, match="ficaria vazio"):
+        gerar.main([*da_rodada, "--saida", str(anterior)])
+    assert dados(anterior) == antes
+    preparar = ["preparar-release", "--site", str(anterior), "--destino", str(tmp_path / "anexos"), *da_rodada]
+    assert coletar.main(preparar) == coletar.SAIDA_ERRO and "ficaria vazio" in capsys.readouterr().err
+    assert {caminho.name for caminho in tmp_path.iterdir()} == {"coleta", "site"}
+
+
+@pytest.mark.parametrize("fonte", VAZIAS.values(), ids=VAZIAS)
+def test_coleta_vazia_sem_versao_anterior_continua_recusada(tmp_path, fonte, capsys):
+    rodar(tmp_path / "coleta", fonte(), classes=[B])
+    da_rodada = ["--coleta", str(tmp_path / "coleta"), "--sem-cadastro"]
+    with pytest.raises(coletar.ColetaIncompleta, match="nenhum registro"):
+        gerar.main([*da_rodada, "--saida", str(tmp_path / "site")])
+    preparar = ["preparar-release", "--site", str(tmp_path / "site"), "--destino", str(tmp_path / "anexos"), *da_rodada]
+    assert coletar.main(preparar) == coletar.SAIDA_ERRO and "nenhum registro" in capsys.readouterr().err
+    assert {caminho.name for caminho in tmp_path.iterdir()} == {"coleta"}
 
 
 def test_coleta_diz_quais_classes_foram_pedidas_inteiras(tmp_path):

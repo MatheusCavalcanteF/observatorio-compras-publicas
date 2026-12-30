@@ -133,8 +133,10 @@ sócios. O que eles trazem fica em `dados/`, fora do Git:
 
 A geração não usa a rede: se um fornecedor da coleta não está no índice, ela para e mostra o
 comando a rodar. Se a Receita publica outra versão dos arquivos do mês, o índice é refeito inteiro.
-`preparar-release` precisa das mesmas opções da geração. Sem os arquivos do CNPJ, `--sem-cadastro`
-no lugar de `--cnpj` gera o site com todos os fornecedores sem nome.
+`preparar-release` precisa das mesmas opções de dados e de mascaramento da geração: `--coleta`, `--cnpj` ou
+`--sem-cadastro`, `--base-release` e `--retiradas`. As outras, como `--ipca`, `--anp` e `--canal`, são só da
+geração. Sem os arquivos do CNPJ, `--sem-cadastro` no lugar de `--cnpj` gera o site com todos os
+fornecedores sem nome.
 
 Para somar a coleta às classes de uma versão já publicada, baixe os anexos dela numa pasta e use
 `--base-release` com essa pasta, igual nos três comandos:
@@ -170,7 +172,9 @@ A página de metodologia mostra dois endereços, passados à geração. Os dois 
 - `--canal-retirada`: formulário privado para pedir a retirada de um dado pessoal. Sem ele, e com
   as issues em `--canal`, a página avisa que é uma versão de trabalho.
 
-Ela traz também a seção `metodologia.html#licencas`, listando apenas as fontes oficiais usadas na
+`--responsavel`, opcional, diz na mesma página quem mantém o site, numa linha de até 200 caracteres.
+
+A metodologia traz também a seção `metodologia.html#licencas`, listando apenas as fontes oficiais usadas na
 geração com link para a ficha de cada conjunto no `dados.gov.br` (conferência de 29/12/2026:
 Compras.gov.br e Cadastro do CNPJ sob `Creative Commons Attribution`, IPCA do IBGE sob
 `Other (Public Domain)`, e série de combustíveis da ANP sob `Creative Commons Attribution` na ficha
@@ -209,6 +213,9 @@ O recorte por código e unidade combina região, datas e quantidades com limites
 só exclui a compra se aquele filtro estiver ativo. As medianas usam preços da época. A comparação por UASG
 aplica o mesmo recorte aos pares e exclui preços com unidade duvidosa.
 
+O material com mais de 20 combinações de código e unidade tem uma página para cada uma, e a dele detalha só as 20 com mais
+registros.
+
 ### Órgãos e órgãos parecidos
 
 Cada geração grava também o índice das unidades compradoras (`orgaos.html` e `dados/orgaos.json`) e, para
@@ -222,9 +229,9 @@ algarismos, porque vira nome de arquivo.
   da mesma esfera no Brasil; se ainda faltar, não há comparação. A página e o arquivo dizem qual grupo
   foi usado.
 - **O próprio órgão nunca entra** na mediana dos pares.
-- **Quais preços entram:** os das estatísticas em que a unidade não deixa dúvida. Ficam fora o registro
-  sem unidade, o que tem a marca de unidade a conferir e a embalagem sem a capacidade. É mais rígido que
-  a página do material, porque aqui o órgão pode ter um preço só.
+- **Quais preços entram:** os das estatísticas em que a unidade não deixa dúvida. A embalagem sem a
+  capacidade ou sem a medida já fica fora das estatísticas da página do material. Aqui saem também o
+  registro sem unidade e o que tem a marca de unidade a conferir, porque o órgão pode ter um preço só.
 - **Dois avisos.** Se o terceiro quartil dos pares passa de 5 vezes o primeiro, eles já não informam a
   mesma coisa, e a razão não é calculada. Se a razão é de 10 vezes ou mais, para cima ou para baixo, ela
   sai com "confira a unidade". As medianas continuam na página nos dois casos.
@@ -237,16 +244,17 @@ algarismos, porque vira nome de arquivo.
 
 Cada geração grava também `fornecedores.html` e `dados/fornecedores.json`, com as pessoas jurídicas que aparecem com nome, e, para
 cada uma, a página `fornecedor/<cnpj>.html` e o arquivo `dados/fornecedor/<cnpj>.json`: o que foi comprado dela, por quem, em que
-estados e as compras recentes, com o link para o registro original. As tabelas de fornecedores dos materiais e dos órgãos levam
-a essas páginas.
+estados e as compras recentes, com o link para o registro original. As páginas dos materiais e dos órgãos mostram o fornecedor só pelo
+CNPJ, com o link para a página dele.
 
 - **Só tem página a pessoa jurídica confirmada** no cadastro do CNPJ. Pessoa física, empresário individual, MEI e empresa de uma pessoa
   só não têm página, entrada no índice nem arquivo. Quem pediu a retirada também não, e sem o cadastro a lista sai vazia.
 - **A lista não é a de todos os fornecedores**, e a página diz isso com números: quantos registros e quantos fornecedores há em cada
   classe sem nome. Se parte dos registros vem de uma versão anterior, o número de fornecedores sai como desconhecido.
 - **Dois preços lado a lado:** a mediana do fornecedor e a de todos, no mesmo código e na mesma unidade. A de todos é a da página do
-  material e inclui os preços dele. As duas são da época, e com `--ipca` a corrigida vai em letra menor. Sem a unidade completa, a
-  de todos não aparece.
+  material e inclui os preços dele. As duas são da época, e com `--ipca` a corrigida vai em letra menor. Sem a unidade
+  informada, só a de todos não aparece. Na embalagem sem a capacidade ou sem a medida não aparece nenhuma das duas, porque o preço fica
+  fora das contas.
 - **Sem ordem de tamanho ou de preço.** As listas seguem o alfabeto. O site não calcula razão, posição, nota nem soma de valores por
   fornecedor.
 - **Fora dos buscadores.** A lista `fornecedores.html` e cada `fornecedor/<cnpj>.html` levam `<meta name="robots" content="noindex">`,
@@ -388,8 +396,8 @@ site usa isso, e a medição mostra por quê.**
 ### Sanções a fornecedores
 
 `observatorio/sancoes.py` lê os dois cadastros de sanções da CGU, o CEIS e o CNEP, e diz onde a data de cada compra cai em relação
-às datas da sanção: `vigente_na_compra`, `anterior_a_compra`, `posterior_a_compra` ou `sem_data_fim`. **Nenhuma página do site usa
-isso ainda.**
+às datas da sanção: `vigente_na_compra`, `anterior_a_compra`, `posterior_a_compra`, `sem_data_fim` ou `sem_data_da_compra`. **Nenhuma
+página do site usa isso ainda.**
 
 ```
 .venv/Scripts/python -m investigacao.m21_sancoes_fornecedores baixar
@@ -544,7 +552,7 @@ Antes da primeira publicação, em Settings do repositório:
 
 1. em Pages, escolha GitHub Actions como origem;
 2. em Secrets and variables > Actions > Variables, crie `CANAL_URL` e `CANAL_RETIRADA_URL`. `URL_BASE`, com o endereço público do
-   site, é opcional e deixa absolutos os links do feed de novidades.
+   site, é opcional e deixa absolutos os links do feed de novidades. `RESPONSAVEL`, também opcional, é o texto de `--responsavel`.
 
 Sem os dois endereços, o fluxo recusa publicar o site. `CANAL_RETIRADA_URL` também é recusado se
 estiver no GitHub, porque lá o pedido ficaria público. No ensaio, sem `CANAL_URL`, valem as issues

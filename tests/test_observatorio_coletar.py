@@ -141,6 +141,17 @@ def test_catalogo_que_ignora_o_filtro_de_classe_interrompe(tmp_path):
     assert fonte.pedidos == [("classe-8110", 1)]
 
 
+@pytest.mark.parametrize("ativo", [True, False])
+def test_catalogo_com_pdm_zero_e_recusado_antes_de_gravar_a_classe(tmp_path, ativo):
+    """Zero não é código de PDM. Gravado no estado, a pasta inteira deixaria de abrir."""
+    fonte = Fonte(materiais=[*MATERIAIS, {"codigoPdm": 0, "codigoClasse": 8110, "statusPdm": ativo}])
+    with pytest.raises(precos.ContratoInvalido, match="classe 8110, página 1"):
+        rodar(tmp_path / "c", fonte, classes=[8110])
+    assert ler(tmp_path / "c" / "estado.json")["classes"] == {}
+    fonte.materiais = MATERIAIS
+    assert rodar(tmp_path / "c", fonte)["concluida"] is True  # a pasta continua boa, e a retomada lê a classe de novo
+
+
 @pytest.mark.parametrize("pedido", [{}, {"pdms": [0]}, {"pdms": [-5]}, {"codigos": ["100"]}, {"classes": [True]}, {"pdms": [1.5]}])
 def test_pedido_vazio_ou_com_codigo_invalido_e_recusado(tmp_path, pedido):
     fonte = Fonte()
@@ -463,6 +474,54 @@ def test_carga_recusa_coleta_sem_nenhum_registro(tmp_path):
     rodar(tmp_path / "c", Fonte(), pdms=[601])
     with pytest.raises(coletar.ColetaIncompleta, match="nenhum registro"):
         coletar.carregar_carga(tmp_path / "c")
+
+
+def _sem_pdm_ativo() -> Fonte:
+    return Fonte(materiais=[{**material, "statusPdm": False} for material in MATERIAIS])
+
+
+def test_classe_sem_pdm_ativo_tem_as_datas_da_lista_de_materiais(tmp_path):
+    resumo = rodar(tmp_path / "c", _sem_pdm_ativo(), classes=[8110])
+    lida_em = ler(tmp_path / "c" / "estado.json")["classes"]["8110"]["coletada_em"]
+    assert (resumo["concluida"], resumo["consultas"], resumo["registros"]) == (True, 0, 0)
+    assert (resumo["coleta_inicio"], resumo["coleta_fim"]) == (lida_em, lida_em)
+
+
+def test_datas_da_coleta_juntam_as_listas_de_materiais_e_as_consultas(tmp_path):
+    rodar(tmp_path / "c", Fonte(), classes=[7510, 8110])
+    estado = ler(tmp_path / "c" / "estado.json")
+    estado["classes"]["7510"]["coletada_em"] = "2020-01-01T00:00:00Z"
+    estado["classes"]["8110"]["coletada_em"] = "2099-01-01T00:00:00Z"
+    gravar(tmp_path / "c" / "estado.json", estado)
+    resumo = coletar.resumo_da_coleta(tmp_path / "c")
+    assert (resumo["coleta_inicio"], resumo["coleta_fim"]) == ("2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z")
+
+
+@pytest.mark.parametrize("quando", [None, 5])
+def test_estado_sem_a_hora_da_lista_de_materiais_e_recusado(tmp_path, quando):
+    rodar(tmp_path / "c", Fonte(), classes=[8110])
+    estado = ler(tmp_path / "c" / "estado.json")
+    estado["classes"]["8110"]["coletada_em"] = quando
+    gravar(tmp_path / "c" / "estado.json", estado)
+    with pytest.raises(coletar.ColetaCorrompida, match="estado"):
+        coletar.resumo_da_coleta(tmp_path / "c")
+
+
+@pytest.mark.parametrize("fonte", [lambda: Fonte(registros=[]), _sem_pdm_ativo], ids=["sem-registro", "sem-pdm-ativo"])
+def test_coleta_vazia_so_e_carregada_com_permissao(tmp_path, fonte):
+    rodar(tmp_path / "c", fonte(), classes=[8110])
+    with pytest.raises(coletar.ColetaIncompleta, match="nenhum registro"):
+        coletar.carregar_carga(tmp_path / "c")
+    carga = coletar.carregar_carga(tmp_path / "c", permitir_vazia=True)
+    assert carga.classes == {8110} and not any(carga.lotes)
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", quando) for quando in (carga.coleta_inicio, carga.coleta_fim))
+
+
+def test_permitir_coleta_vazia_nao_aceita_coleta_incompleta(tmp_path):
+    with pytest.raises(coleta.TetoAtingido):
+        rodar(tmp_path / "c", Fonte(registros=[]), teto=1, classes=[8110])
+    with pytest.raises(coletar.ColetaIncompleta, match="0 de 2"):
+        coletar.carregar_carga(tmp_path / "c", permitir_vazia=True)
 
 
 def _mudar_ponto(pasta, **campos):
@@ -805,6 +864,10 @@ def test_indices_refeitos_sem_mudanca_continuam_validos(anexos):
     ({"fornecedor_classe": p.PESSOA_FISICA}, exportar.DadoPessoalNaSaida),              # classe mascarada com nome e CNPJ
     ({"fornecedor_nome": "33.444.555 FULANA DE EXEMPLO"}, exportar.DadoPessoalNaSaida),  # forma de firma individual
     ({"fornecedor_documento": "33444555000100"}, exportar.DadoPessoalNaSaida),          # não é CNPJ válido
+    ({"fornecedor_documento": site.cnpj(ficticio.DISTRIBUIDORA)}, exportar.DadoPessoalNaSaida),  # com pontuação
+    ({"fornecedor_documento": "12abc34501de35"}, exportar.DadoPessoalNaSaida),          # válido, mas em minúsculas
+    ({"fornecedor_nome": "   "}, exportar.DadoPessoalNaSaida),
+    ({"fornecedor_nome": None}, exportar.DadoPessoalNaSaida),
     ({"fornecedor_classe": "outra classe", "fornecedor_nome": None, "fornecedor_documento": None}, exportar.DadoPessoalNaSaida),
     ({"preco": 1.0}, exportar.ConciliacaoAberta),
     ({"registro": 2}, exportar.ConciliacaoAberta),
@@ -815,6 +878,12 @@ def test_verificacao_confere_o_conteudo_e_nao_so_o_hash(anexos, campos, erro):
     with pytest.raises(erro) as parada:
         coletar.verificar_release(anexos)
     assert ficticio.CPF not in str(parada.value) and "FULANA" not in str(parada.value)
+
+
+def test_verificacao_aceita_cnpj_alfanumerico_em_maiusculas(anexos):
+    _trocar_valor(anexos / "classe-7510-2026.parquet", 1, fornecedor_documento="12ABC34501DE35")
+    _refazer_indices(anexos)
+    assert coletar.verificar_release(anexos)["registros"] == 61
 
 
 def test_verificacao_recusa_coluna_a_mais(anexos):

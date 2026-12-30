@@ -97,7 +97,7 @@ def entrada(coleta: Path | None = None, sem_cadastro: bool = False, cnpj: Path |
         raise coletar.PedidoInvalido("--cnpj e --sem-cadastro não podem ser usados juntos: um pede o cruzamento, o outro o dispensa")
     anterior = coletar.carregar_base(base) if base else None
     acervo.conferir_retiradas(anterior, pedidos)
-    carga = coletar.carregar_carga(coleta) if coleta else carga_do_cache()
+    carga = coletar.carregar_carga(coleta, permitir_vazia=bool(base)) if coleta else carga_do_cache()
     if sem_cadastro:
         return carga, fornecedores.SEM_CADASTRO, anterior
     registros = precos.juntar(carga.lotes)["registros"]
