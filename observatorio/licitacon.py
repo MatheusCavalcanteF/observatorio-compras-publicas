@@ -186,6 +186,20 @@ def com_teto(texto: TextIO, nome: str, separador: str = ",") -> Iterator[tuple[i
         yield leitor.line_num, campos
 
 
+class LinhasComTeto:
+    """As linhas de `com_teto` na forma do csv.reader: a iteração dá só os campos, e `line_num` diz onde termina a última lida."""
+
+    def __init__(self, texto: TextIO, nome: str, separador: str = ","):
+        self._linhas, self.line_num = com_teto(texto, nome, separador), 0
+
+    def __iter__(self) -> LinhasComTeto:
+        return self
+
+    def __next__(self) -> list[str]:
+        self.line_num, campos = next(self._linhas)
+        return campos
+
+
 def linhas(pacote: zipfile.ZipFile, tabela: str) -> Iterator[tuple[int, list[str]]]:
     """Número da linha e campos de uma tabela, já depois do cabeçalho, conferido inteiro."""
     try:

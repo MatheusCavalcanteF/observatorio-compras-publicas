@@ -8,6 +8,7 @@ import random
 import re
 import socket
 import traceback
+import tracemalloc
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -18,7 +19,7 @@ from investigacao import m21_sancoes_fornecedores as m21
 from investigacao import privacidade as p
 from investigacao.coleta import Coletor, carregar_catalogo
 from investigacao.comum import PASTA_DADOS, PASTA_RESULTADOS
-from observatorio import exportar, fornecedores, precos
+from observatorio import exportar, fornecedores, licitacon, precos
 from observatorio import referencias as ref
 from observatorio import sancoes as s
 from tests import ficticio
@@ -208,6 +209,51 @@ def test_erro_original_nao_aparece_no_rastro(tmp_path):
         list(s.ler_sancoes(caminho))
     assert isinstance(erro.value.__context__, UnicodeDecodeError) and erro.value.__suppress_context__
     assert "SECRETA" not in "".join(traceback.format_exception(erro.value))
+
+
+@pytest.mark.parametrize("cadastro", s.CADASTROS)
+def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(tmp_path, cadastro):
+    gigante = 30_000_000
+    corpo = csv_de([linha(cadastro=cadastro)], cadastro) + SEGREDO.encode("cp1252") + b"x" * gigante
+    caminho = zipar(tmp_path / "x.zip", {f"20261224_{cadastro}.csv": corpo})
+    assert caminho.stat().st_size < 100_000
+    tracemalloc.start()
+    try:
+        with pytest.raises(s.SancaoInvalida, match=f"^{cadastro}, linha 3: passa de {licitacon.LIMITE_DA_LINHA} caracteres$") as erro:
+            list(s.ler_sancoes(caminho))
+        assert tracemalloc.get_traced_memory()[1] < gigante // 3
+    finally:
+        tracemalloc.stop()
+    assert erro.value.__suppress_context__ and "SECRETA" not in "".join(traceback.format_exception(erro.value, limit=0))
+
+
+def test_teto_vale_para_o_cabecalho_e_conta_as_quebras_entre_aspas(tmp_path):
+    """Também na medição 21, que lê o arquivo pela mesma porta."""
+    quebras = b'"\n";' * (licitacon.LIMITE_DA_LINHA // 2)
+    for corpo, numero in ((b"x" * (licitacon.LIMITE_DA_LINHA + 1), 1), (csv_de([linha()]) + quebras, 3)):
+        caminho = zipar(tmp_path / "x.zip", {"20261224_CEIS.csv": corpo})
+        with pytest.raises(s.SancaoInvalida, match=f"^CEIS, linha {numero}: passa de"):
+            list(s.ler_sancoes(caminho))
+        with pytest.raises(s.SancaoInvalida, match=f"^CEIS, linha {numero}: passa de"):
+            m21.descrever_linhas(caminho)
+
+
+def test_teto_e_por_linha_e_nao_pelo_arquivo(tmp_path, monkeypatch):
+    linhas = [linha(numero, **{"OBSERVAÇÕES": "PRIMEIRA\nSEGUNDA"}) for numero in range(1, 6)]
+    caminho, cabecalho = arquivo(tmp_path, linhas), len(csv_de([]))
+    maior = max(cabecalho, *(len(csv_de([campos])) - cabecalho for campos in linhas))
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior)
+    assert len(list(s.ler_sancoes(caminho))) == 5
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior - 1)
+    with pytest.raises(s.SancaoInvalida, match="passa de"):
+        list(s.ler_sancoes(caminho))
+
+
+def test_numero_da_linha_conta_as_quebras_dentro_de_um_campo(tmp_path):
+    """É a linha do arquivo, a que um editor mostra, e não a ordem do registro."""
+    caminho = arquivo(tmp_path, [linha(1, **{"OBSERVAÇÕES": "PRIMEIRA\nSEGUNDA"}), linha(2, **{"CATEGORIA DA SANÇÃO": "nova"})])
+    with pytest.raises(s.SancaoInvalida, match="^CEIS, linha 4: CATEGORIA"):
+        list(s.ler_sancoes(caminho))
 
 
 def test_sancao_de_um_dia_so(tmp_path):

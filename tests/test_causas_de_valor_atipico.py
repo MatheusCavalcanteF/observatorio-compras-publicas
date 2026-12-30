@@ -69,6 +69,41 @@ def test_registro_original_sem_item_devolve_none():
     assert causas.registro_original(MedicaoFalsa({}), registro()) is None
 
 
+class MedicaoComStatus:
+    """Responde por endereço com (status, corpo); o endereço que não está na lista responde 404."""
+
+    def __init__(self, respostas: dict[str, tuple[int, bytes]]):
+        self.respostas, self.pedidos = respostas, []
+
+    def obter(self, base, parametros=None):
+        self.pedidos.append(base)
+        status, corpo = self.respostas.get(base, (404, b""))
+        return Resposta(url=base, status=status, corpo=corpo, coletado_em="2026-11-25T00:00:00Z", do_cache=True)
+
+
+@pytest.mark.parametrize("resposta", [(200, b""), (200, b'{"resultado": []}'), (200, b'{"resultado": null}'), (204, b""), (404, b""),
+                                      (404, b'{"resultado": [{"idCompraItem": "x"}]}')])
+def test_resposta_sem_itens_e_lista_vazia_e_segue_para_o_legado(resposta):
+    m = MedicaoComStatus({causas.ITEM_POR_ID: resposta})
+    assert causas.itens_da_resposta(m, causas.ITEM_POR_ID, {}) == []
+    m.pedidos.clear()
+    assert causas.registro_original(m, registro()) is None and m.pedidos == [causas.ITEM_POR_ID, causas.ITENS_DE_PREGAO_LEGADO]
+
+
+@pytest.mark.parametrize("status", [0, 400, 429, 500, 503])
+def test_falha_da_consulta_interrompe_e_nao_vira_item_ausente(status):
+    for corpo in (b"", b'{"resultado": []}', b"<html>erro</html>"):
+        m = MedicaoComStatus({causas.ITEM_POR_ID: (status, corpo)})
+        with pytest.raises(RuntimeError, match=f"^Resposta {status} em {causas.ITEM_POR_ID}$"):
+            causas.itens_da_resposta(m, causas.ITEM_POR_ID, {})
+        m.pedidos.clear()
+        with pytest.raises(RuntimeError, match=f"^Resposta {status} "):
+            causas.registro_original(m, registro())
+        assert m.pedidos == [causas.ITEM_POR_ID]  # não procura no legado o que a outra consulta deixou de responder
+    with pytest.raises(RuntimeError, match=f"^Resposta {status} "):
+        causas.registro_original(MedicaoComStatus({causas.ITENS_DE_PREGAO_LEGADO: (status, b"")}), registro())
+
+
 def test_resultado_nao_depende_da_ordem_nem_do_preco_em_conferencia():
     sem_resultado = {"idCompraItem": ITEM, "valorUnitarioResultado": None}
     com_resultado = {"idCompraItem": ITEM, "quantidadeResultado": 2, "valorUnitarioResultado": 70., "codItemCatalogo": 100}

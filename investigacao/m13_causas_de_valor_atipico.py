@@ -259,7 +259,13 @@ def numero(valor) -> float | None:
 
 
 def itens_da_resposta(m: Medicao, base: str, parametros: dict) -> list[dict]:
+    """Os itens de uma consulta por identificador.
+
+    200 sem itens, 204 e 404 dizem que não há item lá. Outro status é falha da consulta e interrompe a medição.
+    """
     resposta = m.obter(base, parametros)
+    if resposta.status not in (200, 204, 404):
+        raise RuntimeError(f"Resposta {resposta.status} em {resposta.url}")
     if resposta.status != 200 or not resposta.corpo:
         return []
     corpo = resposta.json()

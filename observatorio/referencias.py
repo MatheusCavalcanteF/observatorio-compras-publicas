@@ -72,6 +72,7 @@ from investigacao import coleta, estatistica
 from investigacao.coleta import Coletor
 from investigacao.comum import em_pasta_versionada
 from investigacao.texto import sem_acentos
+from observatorio import licitacon
 
 LIMITE_ABERTO = 1_000_000_000  # bytes de um arquivo já descompactado: o maior das duas fontes tem 73 milhões
 MINIMO_DE_POSTOS = 5  # com menos, mediana e quartis são quase o preço de um posto
@@ -332,7 +333,9 @@ def _dia(texto: str, onde: str) -> date:
 
 
 @contextmanager
-def _csv_da_anp(caminho: Path) -> Iterator[Iterator[list[str]]]:
+def _csv_da_anp(caminho: Path) -> Iterator[licitacon.LinhasComTeto]:
+    """As linhas do CSV, desde o cabeçalho e sem guardar nenhuma. O teto por linha é o do leitor do LicitaCon."""
+    nome = Path(caminho).name
     try:
         if zipfile.is_zipfile(caminho):
             with zipfile.ZipFile(caminho) as pacote:
@@ -340,10 +343,12 @@ def _csv_da_anp(caminho: Path) -> Iterator[Iterator[list[str]]]:
                 if len(membros) != 1 or not membros[0].filename.lower().endswith(".csv") or membros[0].file_size > LIMITE_ABERTO:
                     _recusar("O zip da ANP não tem um CSV só, de tamanho razoável")
                 with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
-                    yield csv.reader(texto, delimiter=";", strict=True)
+                    yield licitacon.LinhasComTeto(texto, nome, ";")
         else:
             with Path(caminho).open(encoding="utf-8-sig", newline="") as texto:
-                yield csv.reader(texto, delimiter=";", strict=True)
+                yield licitacon.LinhasComTeto(texto, nome, ";")
+    except licitacon.LicitaconInvalido as erro:
+        _recusar(str(erro))
     except OSError:
         _recusar("O arquivo da ANP não pôde ser lido")
     except (UnicodeDecodeError, csv.Error, zipfile.BadZipFile):

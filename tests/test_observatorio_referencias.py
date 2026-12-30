@@ -3,6 +3,8 @@ import csv
 import io
 import json
 import math
+import traceback
+import tracemalloc
 import zipfile
 from dataclasses import replace
 from datetime import date
@@ -13,6 +15,7 @@ import pytest
 from investigacao import m20_referencias as m20
 from investigacao.coleta import Coletor
 from investigacao.comum import PASTA_DADOS, em_pasta_versionada
+from observatorio import licitacon
 from observatorio import referencias as ref
 
 # ---------- fábricas ----------
@@ -195,6 +198,57 @@ def test_semestre_vem_num_zip_de_um_csv_so(tmp_path):
     for nome in ("dois.zip", "outro.zip"):
         with pytest.raises(ref.ReferenciaInvalida, match="um CSV só"):
             list(ref.ler_anp([tmp_path / nome]))
+
+
+def gravar_anp(caminho, corpo: bytes):
+    """O CSV solto ou dentro de um zip, conforme a extensão."""
+    if caminho.suffix != ".zip":
+        caminho.write_bytes(corpo)
+        return caminho
+    with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as pacote:
+        pacote.writestr("precos.csv", corpo)
+    return caminho
+
+
+@pytest.mark.parametrize("nome", ["mes.csv", "semestre.zip"])
+def test_linha_sem_quebra_acima_do_teto_para_sem_encher_a_memoria(tmp_path, nome):
+    gigante = 30_000_000
+    caminho = gravar_anp(tmp_path / nome, csv_da_anp([linha_da_anp()]) + b"SEGREDO" + b"x" * gigante)
+    assert caminho.suffix == ".csv" or caminho.stat().st_size < 100_000
+    tracemalloc.start()
+    try:
+        with pytest.raises(ref.ReferenciaInvalida, match=f"^{nome}, linha 3: passa de {licitacon.LIMITE_DA_LINHA} caracteres$") as erro:
+            list(ref.ler_anp([caminho]))
+        assert tracemalloc.get_traced_memory()[1] < gigante // 3
+    finally:
+        tracemalloc.stop()
+    assert erro.value.__suppress_context__ and "SEGREDO" not in "".join(traceback.format_exception(erro.value, limit=0))
+
+
+@pytest.mark.parametrize("nome", ["mes.csv", "semestre.zip"])
+def test_teto_vale_para_o_cabecalho_e_conta_as_quebras_entre_aspas(tmp_path, nome):
+    quebras = b'"\n";' * (licitacon.LIMITE_DA_LINHA // 2)
+    for corpo, linha in ((b"x" * (licitacon.LIMITE_DA_LINHA + 1), 1), (csv_da_anp([linha_da_anp()]) + quebras, 3)):
+        with pytest.raises(ref.ReferenciaInvalida, match=f"^{nome}, linha {linha}: passa de"):
+            list(ref.ler_anp([gravar_anp(tmp_path / nome, corpo)]))
+
+
+def test_teto_e_por_linha_e_nao_pelo_arquivo(tmp_path, monkeypatch):
+    linhas = [linha_da_anp(dia=f"{dia}/11/2026") for dia in range(10, 15)]
+    caminho = arquivo(tmp_path, linhas)
+    maior = max(map(len, caminho.read_bytes().decode("utf-8-sig").splitlines(keepends=True)))
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior)
+    assert len(list(ref.ler_anp([caminho]))) == 5
+    monkeypatch.setattr(licitacon, "LIMITE_DA_LINHA", maior - 1)
+    with pytest.raises(ref.ReferenciaInvalida, match="passa de"):
+        list(ref.ler_anp([caminho]))
+
+
+def test_numero_da_linha_conta_as_quebras_dentro_de_um_campo(tmp_path):
+    """É a linha do arquivo, a que um editor mostra, e não a ordem do registro."""
+    caminho = arquivo(tmp_path, [linha_da_anp(Bandeira="DUAS\nLINHAS"), linha_da_anp(dia="11/11/2026", preco="-")])
+    with pytest.raises(ref.ReferenciaInvalida, match="^mes.csv, linha 4: o preço"):
+        list(ref.ler_anp([caminho]))
 
 
 def test_a_mesma_coleta_nao_conta_duas_vezes(tmp_path):

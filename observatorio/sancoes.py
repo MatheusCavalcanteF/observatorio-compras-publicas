@@ -62,6 +62,7 @@ from typing import NamedTuple
 from investigacao.comum import em_pasta_versionada
 from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cpf
 from investigacao.privacidade import FORMA_DE_CPF, PESSOA_JURIDICA, sinal_de_uma_pessoa
+from observatorio import licitacon
 from observatorio.referencias import _sem_chave_repetida, integro, ler_manifesto
 
 LIMITE_ABERTO = 300_000_000  # bytes do CSV já descompactado: o maior dos dois tem 33 milhões
@@ -149,8 +150,11 @@ class Sancao(NamedTuple):
 # ---------- leitura ----------
 
 @contextmanager
-def abrir(caminho: Path) -> Iterator[tuple[str, str, Iterator[list[str]]]]:
-    """O cadastro, a data de referência e as linhas do CSV, já depois do cabeçalho e sem guardar nenhuma."""
+def abrir(caminho: Path) -> Iterator[tuple[str, str, licitacon.LinhasComTeto]]:
+    """O cadastro, a data de referência e as linhas do CSV, já depois do cabeçalho e sem guardar nenhuma.
+
+    O teto por linha é o do leitor do LicitaCon.
+    """
     try:
         with zipfile.ZipFile(caminho) as pacote:
             membros = [membro for membro in pacote.infolist() if not membro.is_dir()]
@@ -160,10 +164,12 @@ def abrir(caminho: Path) -> Iterator[tuple[str, str, Iterator[list[str]]]]:
                 _recusar("O zip não tem um CSV só, com o nome esperado, sem senha e de tamanho razoável")
             referencia = _dia(f"{nome[1][6:]}/{nome[1][4:6]}/{nome[1][:4]}", "nome do CSV")
             with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="cp1252", newline="") as texto:
-                linhas = csv.reader(texto, delimiter=";", strict=True)
+                linhas = licitacon.LinhasComTeto(texto, nome[2], ";")
                 if tuple(next(linhas, ())) != CABECALHO[nome[2]]:
                     _recusar(f"{nome[2]}: o cabeçalho não é o esperado")
                 yield nome[2], referencia, linhas
+    except licitacon.LicitaconInvalido as erro:
+        _recusar(str(erro))
     except OSError:
         _recusar("O arquivo de sanções não pôde ser lido")
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):

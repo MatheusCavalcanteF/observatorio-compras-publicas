@@ -9,6 +9,7 @@ import random
 import pytest
 
 from investigacao import m19_classificacao as m19
+from investigacao.coleta import Resposta
 from observatorio import classificar as c
 
 PNEU, PAPEL, CANETA, LEITE = 2610, 7530, 7510, 8910
@@ -659,6 +660,42 @@ def test_item_de_outro_sistema_com_codigo_fica_fora_dos_sem_codigo(monkeypatch, 
 # ---------- conferência à mão ----------
 
 NOMES = {PNEU: "PNEUS", PAPEL: "PAPÉIS", CANETA: "ARTIGOS PARA ESCRITÓRIO", LEITE: "LATICÍNIOS"}
+
+
+class MedicaoFalsa:
+    def __init__(self, status, corpo=b""):
+        self.status, self.corpo = status, corpo
+
+    def obter(self, base, parametros=None):
+        return Resposta(url=base, status=self.status, corpo=self.corpo, coletado_em="2026-11-25T00:00:00Z", do_cache=True)
+
+
+@pytest.fixture
+def pesquisa(monkeypatch):
+    """Um registro sorteado da pesquisa de preços, que a medição procura no módulo de contratações."""
+    registro = {"idCompraItem": "0700140590042202500001", "codigoClasse": CANETA}
+    monkeypatch.setattr(m19.m16, "ler_registros", lambda m: {"registros": {1: registro}})
+    monkeypatch.setattr(m19.m13, "populacao", lambda m: [])
+    monkeypatch.setattr(m19.m13, "sortear", lambda populacao, multiplo: [{"registro": registro}])
+    return registro["idCompraItem"]
+
+
+def test_item_sem_codigo_da_pesquisa_ganha_a_classe_dela(pesquisa):
+    bruto = {"idCompraItem": pesquisa, "codItemCatalogo": None, "idCompra": pesquisa[:-5], "numeroControlePNCPCompra": "a",
+             "descricaoResumida": "Caneta"}
+    achado, = m19.itens_achados_na_pesquisa(MedicaoFalsa(200, json.dumps({"resultado": [bruto]}).encode("utf-8")), [])
+    assert (achado["id"], achado["classe"]) == (pesquisa, CANETA)
+
+
+@pytest.mark.parametrize("status", [200, 204, 404])
+def test_pesquisa_sem_item_no_modulo_nao_acha_nada(pesquisa, status):
+    assert m19.itens_achados_na_pesquisa(MedicaoFalsa(status), []) == []
+
+
+@pytest.mark.parametrize("status", [0, 429, 500, 503])
+def test_falha_da_consulta_interrompe_a_medicao(pesquisa, status):
+    with pytest.raises(RuntimeError, match=f"^Resposta {status} "):
+        m19.itens_achados_na_pesquisa(MedicaoFalsa(status), [])
 
 
 def material(numero, texto, compra="compra-a", codigo=None, unidade="UN"):
