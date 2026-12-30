@@ -116,6 +116,8 @@ def baixar(pasta: Path, coletor: Coletor | None = None) -> None:
 def descrever_bytes(caminho: Path) -> dict:
     with zipfile.ZipFile(caminho) as pacote:
         membro, = pacote.infolist()
+        if membro.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise MedicaoParada(f"{caminho.name}: não é um zip íntegro")
         bruto = pacote.read(membro)
     try:
         bruto.decode("utf-8")

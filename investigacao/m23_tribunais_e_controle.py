@@ -215,6 +215,8 @@ def _csv_do_zip(caminho: Path, separador: str) -> Iterator[tuple[str, list[str]]
                 raise MedicaoParada(f"{caminho.name}: não tem um arquivo só")
             if membros[0].file_size > licitacon.LIMITE_ABERTO or membros[0].flag_bits & 1:
                 raise MedicaoParada(f"{caminho.name}: tem senha ou é grande demais")
+            if membros[0].compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise MedicaoParada(f"{caminho.name}: não é um zip íntegro") from None
             with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
                 for numero, campos in licitacon.com_teto(texto, caminho.name, separador):
                     yield f"{caminho.name}, linha {numero}", campos

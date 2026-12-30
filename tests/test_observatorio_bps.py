@@ -13,6 +13,7 @@ import pytest
 from investigacao.comum import PASTA_RESULTADOS
 from observatorio import bps as b
 from observatorio import licitacon
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 from tests.ficticio import CPF, DISTRIBUIDORA, HOSTIL, INDUSTRIA, NOMES_SECRETOS, PALAVRAS_SECRETAS
 
 PACIENTE = f"Compra para o paciente {NOMES_SECRETOS['pf']}, CPF {CPF}"
@@ -236,6 +237,13 @@ def test_zip_ruim(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "LIMITE_ABERTO", 10)
     with pytest.raises(b.BpsInvalido, match="grande demais"):
         ler(certo)
+
+
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_zip_em_outro_metodo_e_recusado_sem_abrir(tmp_path, monkeypatch, metodo, estragado):
+    caminho = zipar(tmp_path, [registro()])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado))
+    conferir_recusa(monkeypatch, lambda: ler(caminho), b.BpsInvalido, "^O arquivo do BPS não é um zip íntegro$", [CPF, *PALAVRAS_SECRETAS])
 
 
 def test_o_zip_nao_pode_estar_em_pasta_versionada():

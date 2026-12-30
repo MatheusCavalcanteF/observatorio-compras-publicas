@@ -124,6 +124,8 @@ def _abrir(caminho: Path) -> Iterator[tuple[str, zipfile.ZipFile]]:
                 _recusar("O zip do BPS não tem um CSV só, com o ano no nome")
             if membros[0].file_size > LIMITE_ABERTO or membros[0].flag_bits & 1:
                 _recusar(f"{membros[0].filename}: tem senha ou é grande demais")
+            if membros[0].compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                _recusar("O arquivo do BPS não é um zip íntegro")
             yield membros[0].filename, pacote
     except OSError:
         _recusar("O zip do BPS não pôde ser lido")

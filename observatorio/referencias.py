@@ -346,6 +346,8 @@ def _csv_da_anp(caminho: Path) -> Iterator[licitacon.LinhasComTeto]:
                 if len(membros) != 1 or not membros[0].filename.lower().endswith(".csv") or membros[0].file_size > LIMITE_ABERTO \
                         or membros[0].flag_bits & 1:
                     _recusar("O zip da ANP não tem um CSV só, sem senha e de tamanho razoável")
+                if membros[0].compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    _recusar("O arquivo da ANP não é um zip íntegro")
                 with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="utf-8-sig", newline="") as texto:
                     yield licitacon.LinhasComTeto(texto, nome, ";")
         else:
@@ -580,6 +582,8 @@ class Planilha:
             _recusar("O arquivo não é uma planilha XLSX de tamanho razoável")
         if any(membro.flag_bits & 1 for membro in pacote.infolist()):
             _recusar("A planilha tem conteúdo protegido por senha")
+        if any(membro.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for membro in pacote.infolist()):
+            _recusar("O arquivo não é uma planilha XLSX válida")
         relacoes = _elementos(pacote, "xl/_rels/workbook.xml.rels", _PACOTE + "Relationship")
         destinos = {relacao.get("Id"): relacao.get("Target", "") for relacao in relacoes}
         self.folhas = {}

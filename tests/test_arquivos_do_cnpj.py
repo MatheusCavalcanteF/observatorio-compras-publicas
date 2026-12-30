@@ -6,6 +6,7 @@ import zipfile
 import pytest
 
 from investigacao import m14_arquivos_do_cnpj as m14
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 
 TOKEN = "Ab12Cd34Ef56Gh7"
 PASTA = m14.endereco_webdav(TOKEN, "Dados/Cadastros/CNPJ")
@@ -230,6 +231,13 @@ def test_zip_de_naturezas_corrompido_vira_listagem_invalida():
     for corrompido in (crc_errado, deflate_quebrado, tamanho_falso):
         with pytest.raises(m14.ListagemInvalida, match="ilegível"):
             m14.ler_naturezas(corrompido)
+
+
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_tabela_em_outro_metodo_e_recusada_sem_abrir(monkeypatch, metodo, estragado):
+    dados = recomprimir(zip_com("n.csv", b'"2135";"SEGREDO"\r\n' * 50), metodo, estragado)
+    conferir_recusa(monkeypatch, lambda: m14.ler_naturezas(dados), m14.ListagemInvalida, "^Naturezas.zip ilegível: método de compressão fora do padrão$",
+                    ["SEGREDO"])
 
 
 def test_membro_maior_que_o_limite_e_recusado_mesmo_com_tamanho_falso(monkeypatch):

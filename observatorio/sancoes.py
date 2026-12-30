@@ -162,6 +162,8 @@ def abrir(caminho: Path) -> Iterator[tuple[str, str, licitacon.LinhasComTeto]]:
             # O tamanho declarado limita a leitura: o zipfile para nele, e um que não seja o verdadeiro falha na conferência do CRC.
             if nome is None or membros[0].file_size > LIMITE_ABERTO or membros[0].flag_bits & 1:
                 _recusar("O zip não tem um CSV só, com o nome esperado, sem senha e de tamanho razoável")
+            if membros[0].compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                _recusar("O arquivo de sanções não é um zip íntegro")
             referencia = _dia(f"{nome[1][6:]}/{nome[1][4:6]}/{nome[1][:4]}", "nome do CSV")
             with pacote.open(membros[0]) as bruto, io.TextIOWrapper(bruto, encoding="cp1252", newline="") as texto:
                 linhas = licitacon.LinhasComTeto(texto, nome[2], ";")

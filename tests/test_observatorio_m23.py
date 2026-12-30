@@ -18,6 +18,7 @@ from investigacao.comum import PASTA_RESULTADOS
 from observatorio import classificar, licitacon, servicos
 from observatorio import sancoes as s
 from observatorio.referencias import ler_manifesto
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 from tests.ficticio import CPF, DISTRIBUIDORA, NOMES_SECRETOS, PALAVRAS_SECRETAS
 from tests.test_observatorio_licitacon import item, licitacao, zipar
 from tests.test_observatorio_sancoes import arquivo as arquivo_do_ceis
@@ -169,6 +170,15 @@ def test_zip_de_sp_com_senha_grande_demais_ou_estragado(tmp_path, monkeypatch):
         ler(caminho)
 
 
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_zip_de_sp_em_outro_metodo_e_recusado_sem_abrir(tmp_path, monkeypatch, metodo, estragado):
+    colunas = ["Código do Ajuste", "CNPJ da empresa contratada", "Nome da empresa contratada"]
+    caminho = zip_de_sp(tmp_path, colunas, [["1", CPF, NOMES_SECRETOS["pf"]]])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado))
+    conferir_recusa(monkeypatch, lambda: m23.descrever_ajustes(caminho, m23.Pessoas()), m23.MedicaoParada, "^sp.zip: não é um zip íntegro$",
+                    [CPF, *PALAVRAS_SECRETAS])
+
+
 @pytest.mark.parametrize("linha", ["x" * (licitacon.LIMITE_DA_LINHA + 1), '"\n";' * (licitacon.LIMITE_DA_LINHA // 2)], ids=["sem quebra", "entre aspas"])
 def test_linha_gigante_do_zip_de_sp(tmp_path, linha):
     caminho = tmp_path / "sp.zip"
@@ -273,6 +283,17 @@ def test_tabela_extra_do_rs_tem_os_mesmos_limites(tmp_path, monkeypatch, nome):
         pacote.getinfo(nome).flag_bits |= 1
         with pytest.raises(licitacon.LicitaconInvalido, match=f"^{nome}: tem senha ou é grande demais"):
             list(m23._tabela(pacote, nome))
+
+
+@pytest.mark.parametrize("nome", ["pessoas.csv", "evento_lic.csv"])
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_tabela_extra_do_rs_em_outro_metodo_e_recusada_sem_abrir(tmp_path, monkeypatch, nome, metodo, estragado):
+    """As três tabelas do leitor estão certas: a recusa é a da tabela que só a medição lê."""
+    caminho = zipar(tmp_path, [item()], evento_lic=f"A\n{CPF}\n".encode())
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado, nome))
+    with licitacon.abrir(caminho) as pacote:
+        conferir_recusa(monkeypatch, lambda: list(m23._tabela(pacote, nome)), licitacon.LicitaconInvalido, f"^{nome}: não está num zip íntegro$",
+                        [CPF, *PALAVRAS_SECRETAS])
 
 
 # ---------- TCU ----------

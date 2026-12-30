@@ -166,6 +166,8 @@ def conferir_membro(pacote: zipfile.ZipFile, tabela: str) -> None:
     membro = pacote.getinfo(tabela)
     if membro.file_size > LIMITE_ABERTO or membro.flag_bits & 1:
         _recusar(f"{tabela}: tem senha ou é grande demais")
+    if membro.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        _recusar(f"{tabela}: não está num zip íntegro")
 
 
 def com_teto(texto: TextIO, nome: str, separador: str = ",") -> Iterator[tuple[int, list[str]]]:

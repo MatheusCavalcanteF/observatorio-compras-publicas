@@ -23,6 +23,7 @@ from observatorio import exportar, fornecedores, licitacon, precos
 from observatorio import referencias as ref
 from observatorio import sancoes as s
 from tests import ficticio
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 from tests.ficticio import DISTRIBUIDORA, INDUSTRIA
 
 SEGREDO = "FULANA SECRETA DE EXEMPLO"
@@ -331,6 +332,14 @@ def test_arquivo_corrompido(tmp_path):
             list(s.ler_sancoes(tmp_path / nome))
     with pytest.raises(s.SancaoInvalida, match="não pôde ser lido"):
         list(s.ler_sancoes(tmp_path / "nada.zip"))
+
+
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_zip_em_outro_metodo_e_recusado_sem_abrir(tmp_path, monkeypatch, metodo, estragado):
+    caminho = arquivo(tmp_path, [linha(), pessoa_fisica()])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado))
+    conferir_recusa(monkeypatch, lambda: list(s.ler_sancoes(caminho)), s.SancaoInvalida, "^O arquivo de sanções não é um zip íntegro$",
+                    [SEGREDO, ficticio.CPF])
 
 
 @pytest.mark.parametrize("estrago", [lambda c: c.replace("PREFEITURA DE  EXEMPLO".encode(), b"\x81"), lambda c: c + b'"aberta',
@@ -663,6 +672,14 @@ def test_descricao_dos_arquivos_em_contagens(tmp_path):
     assert de_cnpj["linhas_com_11_digitos_no_formato_de_cpf_por_coluna"] == {"NÚMERO DO PROCESSO": 1}
     assert "SECRETA" not in json.dumps(dados, ensure_ascii=False) and ficticio.CPF not in json.dumps(dados)
     assert m21.descrever_bytes(caminho)["fim_de_linha"] == "CRLF" and m21.descrever_bytes(caminho)["e_utf8"] is False
+
+
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_descricao_dos_bytes_recusa_outro_metodo_sem_abrir(tmp_path, monkeypatch, metodo, estragado):
+    caminho = arquivo(tmp_path, [linha(), pessoa_fisica()])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado))
+    conferir_recusa(monkeypatch, lambda: m21.descrever_bytes(caminho), m21.MedicaoParada, "^20261224_CEIS.zip: não é um zip íntegro$",
+                    [SEGREDO, ficticio.CPF])
 
 
 def test_cnpj_escrito_de_dois_jeitos_e_um_so(tmp_path):

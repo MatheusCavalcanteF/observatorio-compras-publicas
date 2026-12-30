@@ -12,6 +12,7 @@ import pytest
 
 from investigacao.comum import PASTA_RESULTADOS
 from observatorio import licitacon as l
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 from tests.ficticio import CPF, DISTRIBUIDORA, NOMES_SECRETOS, PALAVRAS_SECRETAS
 
 LINK = "https://portal.tce.rs.gov.br/aplicprod/f?p=50500:4:::NO::P4_ID_LICITACAO,P4_PAG_RETORNO,F50500_CD_ORGAO:1,2,3&cs=1aB_c-D"
@@ -263,6 +264,14 @@ def test_zip_ruim(tmp_path, monkeypatch):
     monkeypatch.setattr(l, "LIMITE_ABERTO", 10)
     with pytest.raises(l.LicitaconInvalido, match="grande demais"):
         ler(certo)
+
+
+@pytest.mark.parametrize("tabela", [l.LICITACAO, l.LOTE, l.ITEM])
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_tabela_em_outro_metodo_e_recusada_sem_abrir(tmp_path, monkeypatch, tabela, metodo, estragado):
+    caminho = zipar(tmp_path, [item(DS_ITEM=NOMES_SECRETOS["pf"])])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado, tabela))
+    conferir_recusa(monkeypatch, lambda: ler(caminho), l.LicitaconInvalido, f"^{tabela}: não está num zip íntegro$", [CPF, *PALAVRAS_SECRETAS])
 
 
 def _corpo_do_item(linha: bytes) -> bytes:

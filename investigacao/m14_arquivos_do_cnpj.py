@@ -210,7 +210,7 @@ def ler_tabela(corpo: bytes, nome: str) -> list[dict]:
     vírgula, em latin-1. `nome` é o nome do arquivo, usado nas mensagens.
 
     O tamanho declarado no zip pode ser falso, então a leitura para em LIMITE_TABELA + 1 bytes. Zip
-    corrompido, compressão desconhecida, CRC errado, membro cifrado ou CSV ilegível viram
+    corrompido, compressão que não seja STORED nem DEFLATED, CRC errado, membro cifrado ou CSV ilegível viram
     ListagemInvalida.
     """
     try:
@@ -218,6 +218,8 @@ def ler_tabela(corpo: bytes, nome: str) -> list[dict]:
             membros = arquivo.infolist()
             conteudo = None
             if len(membros) == 1 and membros[0].file_size <= LIMITE_TABELA:
+                if membros[0].compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise ListagemInvalida(f"{nome} ilegível: método de compressão fora do padrão")
                 with arquivo.open(membros[0]) as membro:
                     conteudo = membro.read(LIMITE_TABELA + 1)
     except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as erro:

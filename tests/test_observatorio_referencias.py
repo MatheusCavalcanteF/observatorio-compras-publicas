@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import lzma
 import math
 import os
 import random
@@ -19,6 +20,7 @@ from investigacao.coleta import Coletor
 from investigacao.comum import PASTA_DADOS, em_pasta_versionada
 from observatorio import licitacon
 from observatorio import referencias as ref
+from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 
 # ---------- fábricas ----------
 
@@ -246,6 +248,21 @@ def test_zip_da_anp_corrompido_e_recusado(tmp_path, estrago):
     assert recusa_limpa(erro)
 
 
+def test_o_lzma_estragado_dos_testes_levanta_o_erro_que_nao_pode_escapar():
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w") as pacote:
+        pacote.writestr("a.csv", b"SEGREDO" * 100)
+    with zipfile.ZipFile(io.BytesIO(recomprimir(saida.getvalue(), zipfile.ZIP_LZMA, estragado=True))) as pacote, pytest.raises(lzma.LZMAError):
+        pacote.read("a.csv")
+
+
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_zip_da_anp_em_outro_metodo_e_recusado_sem_abrir(tmp_path, monkeypatch, metodo, estragado):
+    caminho = gravar_anp(tmp_path / "semestre.zip", csv_da_anp([linha_da_anp()]))
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado))
+    conferir_recusa(monkeypatch, lambda: list(ref.ler_anp([caminho])), ref.ReferenciaInvalida, "^O arquivo da ANP não é um zip íntegro$", ["SEGREDO"])
+
+
 def test_zip_da_anp_que_acaba_no_meio_da_leitura_e_recusado(tmp_path):
     caminho = tmp_path / "semestre.zip"
     with zipfile.ZipFile(caminho, "w") as pacote:
@@ -385,6 +402,14 @@ def test_planilha_da_cmed_corrompida_e_recusada(tmp_path, membro, estrago):
     with pytest.raises(ref.ReferenciaInvalida, match="não é uma planilha XLSX válida") as erro:
         ref.ler_cmed(caminho)
     assert recusa_limpa(erro)
+
+
+@pytest.mark.parametrize("membro", ["xl/workbook.xml", "xl/worksheets/sheet2.xml", None])
+@pytest.mark.parametrize("metodo, estragado", FORA_DO_CONTRATO)
+def test_planilha_com_membro_em_outro_metodo_e_recusada_sem_abrir(tmp_path, monkeypatch, membro, metodo, estragado):
+    caminho = lista_da_cmed(tmp_path / "x.xlsx", [remedio(PRODUTO="SEGREDO")])
+    caminho.write_bytes(recomprimir(caminho.read_bytes(), metodo, estragado, membro))
+    conferir_recusa(monkeypatch, lambda: ref.ler_cmed(caminho), ref.ReferenciaInvalida, "^O arquivo não é uma planilha XLSX válida$", ["SEGREDO"])
 
 
 def test_planilha_que_acaba_no_meio_da_leitura_e_recusada(tmp_path):
