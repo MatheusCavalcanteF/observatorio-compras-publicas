@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
+from decimal import Decimal
 
 from investigacao import estatistica, privacidade, texto
 from investigacao.amostra import SEMENTE, gerador
@@ -71,6 +72,12 @@ def total_de(m: Medicao, codigo: int, tipo: str = "codigoItemCatalogo") -> int:
                                        "pagina": 1, "tamanhoPagina": 500})["totalRegistros"])
 
 
+def _capacidade_por_extenso(capacidade: float) -> str:
+    """A capacidade com todos os algarismos, sem potência de dez nem zero sobrando: 10, 0.5, 1234567."""
+    texto_da_capacidade = f"{Decimal(repr(float(capacidade))):f}"
+    return texto_da_capacidade.rstrip("0").rstrip(".") if "." in texto_da_capacidade else texto_da_capacidade
+
+
 def unidade_de(registro: dict) -> str:
     """Unidade de fornecimento: sigla, capacidade e unidade de medida. Sem a medida, a capacidade maior que 1 continua no nome
     ("CX 50"), para que caixas de tamanhos diferentes não fiquem no mesmo grupo."""
@@ -78,9 +85,9 @@ def unidade_de(registro: dict) -> str:
     capacidade = registro.get("capacidadeUnidadeFornecimento") or 0
     medida = texto.normalizar_unidade(registro.get("siglaUnidadeMedida"))
     if capacidade and medida:
-        return f"{sigla} {capacidade:g} {medida}"
+        return f"{sigla} {_capacidade_por_extenso(capacidade)} {medida}"
     if capacidade > 1 and sigla:
-        return f"{sigla} {capacidade:g}"
+        return f"{sigla} {_capacidade_por_extenso(capacidade)}"
     return " ".join(parte for parte in (sigla, medida) if parte) or "SEM UNIDADE"
 
 

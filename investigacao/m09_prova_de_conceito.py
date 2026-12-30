@@ -104,15 +104,16 @@ def reais(valor: float, casas_a_mais: int = 0) -> str:
 
 
 def rotulos_distintos(valores: list[float], formatar=reais) -> list[str]:
-    """O texto de cada limite das barras. Só os que ficariam iguais, sendo valores diferentes, ganham casas até se distinguir."""
-    textos, por_texto = {valor: formatar(valor) for valor in valores}, defaultdict(list)
-    for valor, texto in textos.items():
-        por_texto[texto].append(valor)
-    for iguais in por_texto.values():
-        casas = 0
-        while len({textos[valor] for valor in iguais}) < len(iguais):
-            casas += 1
-            textos.update({valor: formatar(valor, casas) for valor in iguais})
+    """O texto de cada limite das barras. Só os que ficariam iguais, sendo valores diferentes, ganham casas até se distinguir.
+
+    A cada casa a mais, todos os textos são comparados de novo: o que saiu de um grupo pode ficar igual ao de outro.
+    """
+    textos, casas = {valor: formatar(valor) for valor in valores}, Counter()
+    while len(set(textos.values())) < len(textos):
+        vezes = Counter(textos.values())
+        for valor in [valor for valor, texto in textos.items() if vezes[texto] > 1]:
+            casas[valor] += 1
+            textos[valor] = formatar(valor, casas[valor])
     return [textos[valor] for valor in valores]
 
 

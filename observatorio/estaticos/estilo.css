@@ -42,7 +42,7 @@ p { margin: 0 0 .9rem; }
 li + li { margin-top: .35rem; }
 a { color: var(--link); text-underline-offset: .15em; }
 code { font-size: .9em; overflow-wrap: anywhere; }
-a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible, .rolagem:focus-visible {
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .rolagem:focus-visible {
   outline: 3px solid var(--serie1); outline-offset: 2px; border-radius: 2px; }
 .guia { font-size: 1.125rem; }
 .nota, .procedencia { color: var(--texto2); font-size: .9375rem; }
@@ -150,4 +150,4 @@ figcaption { color: var(--texto2); font-size: .875rem; }
 .filtros select, .filtros input { display: block; width: 100%; min-width: 0; min-height: 44px; font: inherit;
   background: var(--fundo); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: .25rem; padding: .4rem; }
 .filtros [role="status"] { font-weight: bold; font-variant-numeric: tabular-nums; }
-@media print { .topo nav, .topo button, .busca, .equivalente > summary { display: none; } }
+@media print { .topo nav, .topo button, .busca, .filtros, .equivalente > summary { display: none; } }

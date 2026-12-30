@@ -2,7 +2,7 @@
 import pytest
 
 from investigacao.m05_precos import (MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, CriterioDesconhecido,
-                                     classe_do_criterio, descrever)
+                                     classe_do_criterio, descrever, unidade_de)
 
 
 def registro(numero: int, preco: float, desconto: float = 0.0, criterio="1") -> dict:
@@ -98,3 +98,24 @@ def test_maior_desconto_sem_grupo_comparavel_nao_quebra():
     assert todos["unidades"] == [] and todos["valores_atipicos"] == 0
     assert todos["maior_desconto_fora_da_faixa_dos_demais"] == 0
     assert todos["se_incluir_criterio_nao_confirmado"]["maior_grupo"] is None
+
+
+def embalagem(capacidade, medida="UI") -> dict:
+    return {"siglaUnidadeFornecimento": "FR", "capacidadeUnidadeFornecimento": capacidade, "siglaUnidadeMedida": medida}
+
+
+@pytest.mark.parametrize("capacidade,escrita", [
+    (10.0, "10"), (10, "10"), (0.5, "0.5"), (1.0, "1"), (13.5, "13.5"), (100.0, "100"), (500.0, "500"), (100000.0, "100000"),
+    (999999.0, "999999"), (1000000.0, "1000000"), (1000001.0, "1000001"), (1200000.0, "1200000"), (1234567.0, "1234567"),
+    (1234568, "1234568"), (1234.5678, "1234.5678"), (0.0001, "0.0001"), (0.00001, "0.00001"), (1e22, "1" + "0" * 22)])
+def test_capacidade_sai_inteira_e_sem_potencia_de_dez(capacidade, escrita):
+    assert unidade_de(embalagem(capacidade)) == f"FR {escrita} UI"
+    if capacidade > 1:  # sem a medida, só a capacidade maior que 1 vai no nome
+        assert unidade_de(embalagem(capacidade, medida=None)) == f"FR {escrita}"
+
+
+@pytest.mark.parametrize("menor,maior", [(1234567.0, 1234568.0), (1000000.0, 1000001.0), (1234.567, 1234.568)])
+def test_capacidades_diferentes_nao_caem_no_mesmo_grupo(menor, maior):
+    registros = [registro(numero, 6.0) | embalagem(capacidade) for numero, capacidade in enumerate((menor, maior) * 5)]
+    resumo = descrever(registros)
+    assert resumo["unidades_distintas"] == 2 and [unidade["n"] for unidade in resumo["unidades"]] == [5, 5]

@@ -67,6 +67,13 @@ def test_zero_e_ausencia_nao_se_confundem(valor):
     assert linha["uasg"] == "000123" and linha["uf"] is None and linha["data"] is None
 
 
+def test_unidade_da_linha_traz_a_capacidade_inteira():
+    linhas = [precos.normalizar(registro(chave, siglaUnidadeFornecimento="FR", capacidadeUnidadeFornecimento=capacidade, siglaUnidadeMedida="UI"))
+              for chave, capacidade in enumerate((1200000.0, 1234567.0, 1234568.0), 1)]
+    assert [(linha["unidade"], linha["capacidade"]) for linha in linhas] == [
+        ("FR 1200000 UI", 1200000.0), ("FR 1234567 UI", 1234567.0), ("FR 1234568 UI", 1234568.0)]
+
+
 @pytest.mark.parametrize("hora", ["", "T10:00", "T02:00:00.000Z", "T23:59:59.9999999-03:00"])
 def test_dia_da_compra_e_o_da_fonte(hora):
     linha = precos.normalizar(registro(1, dataCompra="2024-02-29" + hora, estado="DF"))

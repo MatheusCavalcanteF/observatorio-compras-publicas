@@ -604,6 +604,44 @@ def test_continuacao_de_listagem_com_etag_fraco_e_recusada():
         arq.conferir_cabecalhos(resposta, entrada(etag=FRACO), 100)
 
 
+FORTE_COM_W = '"W/abc123"'  # as aspas por fora: o etag é forte, e W/ faz parte do texto dele
+
+
+@pytest.mark.parametrize("cabecalho,lido,fraco", [
+    ('"abc123"', "abc123", False), ("abc123", "abc123", False), (FORTE_COM_W, "W/abc123", False), ('"w/abc123"', "w/abc123", False),
+    (FRACO, FRACO, True), ('w/"abc123"', FRACO, True), (' W/"abc123" ', FRACO, True), ("W/abc123", FRACO, True),
+    ('W/"W/abc123"', 'W/"W/abc123"', True), ('""', None, False), ('W/""', None, False), ("", None, False), (None, None, False)])
+def test_etag_do_cabecalho_guarda_se_e_forte_ou_fraco(cabecalho, lido, fraco):
+    assert arq.normalizar_etag(cabecalho) == lido and arq.etag_fraco(lido) is fraco
+
+
+@pytest.mark.parametrize("ler", [lambda *a: arq.baixar_arquivo(*a[:3], a[3]), lambda *a: arq.ler_sem_gravar(*a[:3], _contar_linhas)[1]],
+                         ids=["baixar", "sem-gravar"])
+def test_etag_forte_que_comeca_por_w_e_continuado(tmp_path, ler):
+    comeco = (200, {**COMECO[1], "ETag": FORTE_COM_W}, COMECO[2])
+    coletor, falso = novo(tmp_path, [comeco, continuacao(ETag=FORTE_COM_W)])
+    da_lista = entrada(etag=arq.normalizar_etag(FORTE_COM_W))
+    assert ler(coletor, URL, da_lista, tmp_path / "cnpj")["tentativas"] == 2 and falso.pedidos == [None, "bytes=100-"]
+
+
+def test_parcial_de_etag_forte_que_comeca_por_w_e_aproveitado(tmp_path):
+    pasta, da_lista = tmp_path / "cnpj", entrada(etag="W/abc123")
+    pasta.mkdir()
+    (pasta / PARCIAL).write_bytes(ZIP[:100])
+    (pasta / MARCA).write_text(json.dumps({"etag": "W/abc123", "bytes": TOTAL}), encoding="utf-8")
+    coletor, falso = novo(tmp_path, [continuacao(ETag=FORTE_COM_W)])
+    assert arq.baixar_arquivo(coletor, URL, da_lista, pasta)["tentativas"] == 1 and falso.pedidos == ["bytes=100-"]
+
+
+@pytest.mark.parametrize("da_resposta,da_listagem", [
+    (FORTE_COM_W, '"abc123"'), ('"abc123"', FORTE_COM_W), (FORTE_COM_W, FRACO), (FRACO, FORTE_COM_W)])
+def test_etag_forte_que_comeca_por_w_nao_e_o_mesmo_sem_o_w(tmp_path, da_resposta, da_listagem):
+    coletor, falso = novo(tmp_path, [ok(etag=da_resposta)])
+    with pytest.raises(arq.DownloadInvalido, match="mudou depois da listagem"):
+        arq.baixar_arquivo(coletor, URL, entrada(etag=arq.normalizar_etag(da_listagem)), tmp_path / "cnpj")
+    assert falso.chamadas == 1 and pasta_vazia(tmp_path / "cnpj") == []
+
+
 @DOS_DOIS_JEITOS
 def test_arquivo_inteiro_sem_etag_no_lugar_da_continuacao_perde_a_confirmacao(tmp_path, ler):
     """O começo tinha o etag, mas o servidor ignorou o Range, mandou tudo de novo sem ele e caiu: esses bytes não se emendam."""

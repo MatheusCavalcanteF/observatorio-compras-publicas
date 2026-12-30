@@ -595,6 +595,15 @@ def test_preco_na_pagina(valor, texto):
     assert site.preco(valor) == texto
 
 
+def test_estilo_marca_o_foco_de_todo_controle_e_tira_os_filtros_da_impressao():
+    estilo = (site.ESTATICOS / "estilo.css").read_text(encoding="utf-8")
+    foco = re.search(r"([^{}]*)\{\s*outline: 3px solid", estilo)[1]
+    assert {seletor.strip() for seletor in foco.split(",")} == {
+        *(f"{marca}:focus-visible" for marca in ("a", "button", "input", "select", "summary")), ".rolagem:focus-visible"}
+    ocultos = re.search(r"@media print \{([^{}]*)\{\s*display: none;", estilo)[1]
+    assert {seletor.strip() for seletor in ocultos.split(",")} == {".topo nav", ".topo button", ".busca", ".filtros", ".equivalente > summary"}
+
+
 def test_preco_pequeno_com_casas_a_mais_e_rotulos_proximos():
     assert site.preco(0.00001234567, 1) == "R$ 0,0000123"
     assert site.preco(0.00001234567, 2) == "R$ 0,00001235"

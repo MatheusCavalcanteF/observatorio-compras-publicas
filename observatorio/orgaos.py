@@ -30,6 +30,7 @@ costuma ser outra, como a caixa lançada como peça sem que nenhuma marca a alca
 - o terceiro quartil dos pares passa de FAIXA_MAXIMA vezes o primeiro: eles já não informam a mesma coisa, a mediana cai entre
   dois preços diferentes, e a razão não é calculada;
 - a razão é de DIFERENCA_A_CONFERIR vezes ou mais, para cima ou para baixo: ela aparece, com o aviso para conferir a unidade.
+  Se não couber num float, fica só o aviso.
 
 As duas medianas ficam à vista nos dois casos. Não há nota, faixa de bom ou ruim nem ordem por preço: as listas seguem o
 alfabeto.
@@ -40,6 +41,7 @@ a coleta nova mudaria de sentido entre uma publicação e outra.
 """
 from __future__ import annotations
 
+import math
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
@@ -173,6 +175,8 @@ def _razao(mediana: float, pares: dict) -> tuple[float | None, str | None]:
     if pares["q3"] > FAIXA_MAXIMA * pares["q1"]:
         return None, FAIXA_LARGA
     razao = round(mediana / pares["mediana"], 4)  # o aviso vale para o número que sai: 1,40 por 0,14 não dá 10 em binário
+    if not math.isfinite(razao):  # passa do maior float, e o JSON não tem infinito
+        return None, CONFERIR
     return razao, CONFERIR if razao >= DIFERENCA_A_CONFERIR or razao <= 1 / DIFERENCA_A_CONFERIR else None
 
 

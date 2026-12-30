@@ -342,6 +342,19 @@ def test_preco_quase_zero_dos_pares_nao_para_a_geracao(tmp_path):
     assert publicar(tmp_path, carga(registros, A), cadastro()).medidas["conciliacao"]["fechou"] is True
 
 
+def test_razao_que_nao_cabe_num_numero_nao_e_calculada(tmp_path):
+    """1e300 dividido por 1e-20 passa do maior número de ponto flutuante, e o JSON não tem infinito. O aviso para conferir continua."""
+    registros = compras(ORGAO, 1, [1e300] * 20) + pares_de(5, (1e-20, 1e-20))
+    feito = comparacao(registros)
+    assert (feito["mediana"], feito["pares"]["mediana"]) == (1e300, 1e-20)
+    assert (feito["razao"], feito["aviso"]) == (None, "confira a unidade")
+    json.dumps(feito, allow_nan=False)
+    rodada = publicar(tmp_path, carga(registros, A), cadastro())
+    assert do_orgao(rodada)["comparacoes"][0]["razao"] is None and indice_de(rodada)["avisos"]["confira a unidade"] == 1
+    pagina = html_do(rodada)
+    assert "não calculada<br>" in pagina and ">confira a unidade</a>" in pagina
+
+
 @pytest.mark.parametrize("alto,razao,aviso", [(50.0, 1.0, None), (50.1, None, "faixa dos pares larga demais")])
 def test_pares_que_nao_informam_a_mesma_coisa_nao_dao_razao(tmp_path, alto, razao, aviso):
     """Metade deles lança a peça a 10 e metade a caixa a 50: a mediana cai entre as duas e não é o preço de nenhuma."""

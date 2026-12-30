@@ -6,8 +6,10 @@ import re
 
 import pytest
 
+from investigacao import estatistica
 from investigacao import m09_prova_de_conceito as prova
 from investigacao.m05_precos import CriterioDesconhecido
+from observatorio import site
 
 ATAQUE = '<script>alert("x")</script>'
 
@@ -154,3 +156,22 @@ def test_registro_repetido_do_mesmo_item_vira_uma_linha():
                  registro(1, precoUnitario=6.0, dataHoraAtualizacaoItem="2026-02-01T00:00:00")]
     linhas = prova.preparar(repetidos)
     assert len(linhas) == 1 and linhas[0]["preco"] == 6.0
+
+
+@pytest.mark.parametrize("formatar", [prova.reais, site.preco])
+def test_rotulo_que_ganha_casas_nao_repete_o_de_outro_grupo(formatar):
+    """Com quatro casas, 0,0229453 e 0,0229547 estão em grupos diferentes; com cinco, os dois viram 0,02295."""
+    cortes = estatistica.limites_das_faixas(0.022888909, 0.023077479, 20)
+    rotulos = prova.rotulos_distintos(cortes, formatar)
+    assert len(cortes) == len(set(cortes)) == len(set(rotulos)) == 21
+    valores = [float(rotulo.removeprefix("R$ ").replace(",", ".")) for rotulo in rotulos]
+    assert valores == sorted(valores)
+    # O valor repetido fica com o mesmo texto, e a ordem da entrada não muda o texto de ninguém.
+    assert prova.rotulos_distintos(cortes[::-1] + cortes, formatar) == rotulos[::-1] + rotulos
+
+
+@pytest.mark.parametrize("formatar", [prova.reais, site.preco])
+def test_so_o_rotulo_que_ainda_repete_ganha_mais_casas(formatar):
+    assert prova.rotulos_distintos([10.0, 10.0011, 10.0012, 10.0012, 10.004, 11.0], formatar) == [
+        "R$ 10,000", "R$ 10,0011", "R$ 10,0012", "R$ 10,0012", "R$ 10,004", "R$ 11,00"]
+    assert prova.rotulos_distintos([], formatar) == []

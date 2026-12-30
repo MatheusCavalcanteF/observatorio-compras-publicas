@@ -43,8 +43,8 @@ def test_listagem_le_pastas_e_arquivos_sem_a_propria_pasta():
 
 @pytest.mark.parametrize("na_listagem,lido", [
     ("&quot;abc123&quot;", "abc123"), ("abc123", "abc123"), ("W/&quot;abc123&quot;", 'W/"abc123"'), (" W/&quot;abc123&quot; ", 'W/"abc123"'),
-    ("&quot;&quot;", None), ("W/&quot;&quot;", None), ("", None),
-], ids=["forte", "sem-aspas", "fraco", "fraco-com-espaco", "vazio", "fraco-vazio", "ausente"])
+    ("&quot;W/abc123&quot;", "W/abc123"), ("&quot;&quot;", None), ("W/&quot;&quot;", None), ("", None),
+], ids=["forte", "sem-aspas", "fraco", "fraco-com-espaco", "forte-que-comeca-por-w", "vazio", "fraco-vazio", "ausente"])
 def test_etag_da_listagem_fica_sem_aspa_solta_e_o_fraco_continua_marcado(na_listagem, lido):
     corpo = listagem(resposta(BASE, pasta=True), resposta(BASE + "a.zip", tamanho=1, etag=na_listagem))
     assert m14.ler_listagem(corpo, PASTA)[0]["etag"] == lido

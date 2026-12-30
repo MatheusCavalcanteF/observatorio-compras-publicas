@@ -130,22 +130,28 @@ def ja_baixado(entrada: dict, registro: dict | None, pasta: Path) -> bool:
     return sha256_do_arquivo(destino) == registro["sha256"]
 
 
-def etag_fraco(etag: str | None) -> bool:
-    return etag is not None and etag.strip()[:2].upper() == "W/"
+def normalizar_etag(cabecalho: str | None) -> str | None:
+    """O etag como veio na resposta ou na listagem: `abc` para o forte e `W/"abc"` para o fraco.
 
-
-def _etiqueta(etag: str | None) -> str:
-    """O texto do etag, sem as aspas e sem a marca de fraco."""
-    etag = (etag or "").strip()
-    return (etag[2:] if etag_fraco(etag) else etag).strip('"')
-
-
-def normalizar_etag(etag: str | None) -> str | None:
-    """`abc` para o etag forte e `W/"abc"` para o fraco. As aspas do fraco o separam de um forte cujo texto comece com W/."""
-    etiqueta = _etiqueta(etag)
+    Só aqui o W/ do começo basta para ser fraco, com ou sem aspas depois dele. Em `"W/abc"`, com as aspas por fora, ele faz
+    parte do texto de um etag forte, que sai como `W/abc`. O resultado não deve passar por aqui de novo.
+    """
+    cabecalho = (cabecalho or "").strip()
+    fraco = cabecalho[:2].upper() == "W/"
+    etiqueta = (cabecalho[2:] if fraco else cabecalho).strip('"')
     if not etiqueta:
         return None
-    return f'W/"{etiqueta}"' if etag_fraco(etag) else etiqueta
+    return f'W/"{etiqueta}"' if fraco else etiqueta
+
+
+def etag_fraco(etag: str | None) -> bool:
+    """Se o etag, já normalizado, é fraco. As aspas o separam do forte cujo texto começa com W/."""
+    return etag is not None and etag.startswith('W/"') and etag.endswith('"')
+
+
+def _etiqueta(etag: str) -> str:
+    """O texto do etag já normalizado, sem a marca de fraco."""
+    return etag[3:-1] if etag_fraco(etag) else etag
 
 
 def conferir_cabecalhos(resposta, entrada: dict, inicio: int = 0) -> None:
