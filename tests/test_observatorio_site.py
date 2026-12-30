@@ -11,9 +11,9 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from investigacao import privacidade as p
-from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA
-from observatorio import exportar, gerar, precos, site
+from investigacao import estatistica, privacidade as p
+from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, rotulos_distintos
+from observatorio import exportar, fornecedores, gerar, precos, site
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_prova_de_conceito import palavras_com_prefixo
@@ -539,10 +539,73 @@ def test_nenhuma_palavra_de_juizo_no_site_nem_no_codigo(paginas):
 
 
 @pytest.mark.parametrize("valor,texto", [
-    (None, "sem preço"), (0.0, "R$ 0,00"), (0.5, "R$ 0,50"), (0.1234, "R$ 0,1234"), (0.00001, "R$ 0,00001"), (12.0, "R$ 12,00"),
+    (None, "sem preço"), (0.0, "R$ 0,00"), (-0.0, "R$ 0,00"), (0.5, "R$ 0,50"), (-0.5, "R$ -0,50"),
+    (0.1234, "R$ 0,1234"), (0.00006, "R$ 0,00006"), (-0.00006, "R$ -0,00006"), (0.00001, "R$ 0,00001"),
+    (0.00001234567, "R$ 0,000012"), (-1e-9, "R$ -1,00 × 10⁻⁹"), (12.0, "R$ 12,00"), (-12.0, "R$ -12,00"),
     (1234.5, "R$ 1.234,50")])
 def test_preco_na_pagina(valor, texto):
     assert site.preco(valor) == texto
+
+
+def test_preco_pequeno_com_casas_a_mais_e_rotulos_proximos():
+    assert site.preco(0.00001234567, 1) == "R$ 0,0000123"
+    assert site.preco(0.00001234567, 2) == "R$ 0,00001235"
+    for par in (
+        [0.00001, 0.00001000001],
+        [0.00001, 0.00001 + 1e-15],
+        [0.0000999999, 0.0001000001],
+        [1.0, 1.00000000001],
+        [1e-100, 1.00000000001e-100],
+    ):
+        rotulos = rotulos_distintos(par, site.preco)
+        assert len(rotulos) == len(set(rotulos)) == 2
+        assert all(not fornecedores._FORMA_DE_CPF.search(rotulo) for rotulo in rotulos), rotulos
+
+
+@pytest.mark.parametrize("valor,texto", [
+    (None, ""), (0, "0"), (0.0, "0"), (-0.0, "0"), (1, "1"), (1.0, "1"), (1000, "1.000"), (1000.0, "1.000"),
+    (1.5, "1,5"), (-0.5, "-0,5"), (0.0005, "0,0005"), (0.123456, "0,123456"),
+    (1 / 2048, "0,000488"), (-1 / 2048, "-0,000488"), (1e-11, "1,00 × 10⁻¹¹"), (-1e-11, "-1,00 × 10⁻¹¹")])
+def test_numero_na_pagina(valor, texto):
+    assert site.numero(valor) == texto
+
+
+def test_geracao_completa_com_decimais_de_onze_casas_e_histograma_pequeno(tmp_path):
+    registros = [
+        registro(1, precoUnitario=0.00001234567, quantidade=10.0),
+        registro(2, precoUnitario=0.000015, quantidade=1 / 2048),
+        registro(3, precoUnitario=0.000018, quantidade=1e-11),
+    ] + [
+        registro(4 + i, precoUnitario=0.00001 + i * 0.0000005, quantidade=5.0)
+        for i in range(21)
+    ]
+    carga = exportar.Carga([registros], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z")
+    saida = tmp_path / "site"
+    medidas = gerar.gerar(carga, ficticio.cadastro(), saida)
+    assert medidas["registros"] == 24 and medidas["conciliacao"]["fechou"] is True
+
+    linhas_csv = {
+        int(linha["registro"]): linha
+        for linha in csv.DictReader(
+            io.StringIO((saida / "dados" / "csv" / "500.csv").read_text(encoding="utf-8-sig"), newline=""),
+            delimiter=";",
+        )
+    }
+    assert linhas_csv[1]["preco_unitario"] == "0,00001234567"
+    assert linhas_csv[2]["quantidade"] == "0,00048828125"
+    assert linhas_csv[3]["quantidade"] == "0,00000000001"
+
+    html = (saida / "material" / "500.html").read_text(encoding="utf-8")
+    assert "R$ 0,000012" in html and "0,00001234567" not in html
+    assert "0,000488" in html and "0,00048828125" not in html
+    assert "1,00 × 10⁻¹¹" in html and "0,00000000001" not in html
+    assert not re.search(r"R\$ 0,[0-9]{10,}", html)
+
+    limites = estatistica.limites_das_faixas(0.00001, 0.00002, 20)
+    rotulos = rotulos_distintos(limites, site.preco)
+    assert len(rotulos) == len(set(rotulos)) == 21
+    assert all(not re.search(r"0,[0-9]{10,}", rotulo) for rotulo in rotulos)
+    assert all(not fornecedores._FORMA_DE_CPF.search(rotulo) for rotulo in rotulos)
 
 
 def test_ancora_do_grupo_e_unica_mesmo_com_unidades_parecidas(tmp_path):

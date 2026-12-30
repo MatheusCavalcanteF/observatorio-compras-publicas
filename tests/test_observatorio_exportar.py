@@ -228,6 +228,15 @@ CPF_PONTUADO = f"{ficticio.CPF[:3]}.{ficticio.CPF[3:6]}.{ficticio.CPF[6:9]}-{fic
     ("a.json", json.dumps({"marca": f"{ficticio.CPF}.50"})),        # e só vale nos campos de soma
     ("a.csv", f"a;b\r\n1;{MEI_PONTUADO}\r\n"),
     ("a.csv", f'a;b\r\n1;"{NOME}"\r\n'),
+    ("a.csv", "marca;descricao;orgao\r\n0,12345678901;item;orgao\r\n"),
+    ("a.csv", "marca;descricao;orgao\r\nitem;12345678901;orgao\r\n"),
+    ("a.csv", "marca;descricao;orgao\r\nitem;desc;0,12345678901\r\n"),
+    ("a.csv", "preco_unitario;quantidade;preco_corrigido_ipca\r\n12345678901;1;1,0\r\n"),
+    ("a.csv", "preco_unitario;quantidade;preco_corrigido_ipca\r\n1,0;12345678901;1,0\r\n"),
+    ("a.csv", "preco_unitario;quantidade;preco_corrigido_ipca\r\n1,0;1,0;12345678901\r\n"),
+    ("a.csv", "preco_unitario;quantidade\r\n0,12345678901 extra;1\r\n"),
+    ("a.csv", "preco_unitario;quantidade\r\n1,0;2,0;0,12345678901\r\n"),   # célula extra além do cabeçalho
+    ("a.csv", "preco_unitario;12345678901\r\n1,0;2,0\r\n"),              # cabeçalho sempre varrido
     ("a.html", f"<p>{NOME}</p>"),
     ("a.html", "<p><b>Fulana</b> Secreta <i>de</i> Exemplo</p>"),
     ("a.html", "<p>Ful&#97;na Secreta de Exemplo</p>"),
@@ -265,7 +274,12 @@ def test_varredura_aceita_o_que_pode_sair(tmp_path):
     resumo = "a" * 26 + "12345678901" + "b" * 27
     (tmp_path / "manifesto.json").write_text(json.dumps({"sha256": resumo, "compra": "07001405900422025"}), encoding="utf-8")
     (tmp_path / "a.html").write_text(f"<p>CNPJ {ficticio.DISTRIBUIDORA}</p><p>Fulana</p><p>Secreta</p>", encoding="utf-8")
-    assert exportar.varrer(tmp_path, GUARDA) == 2
+    (tmp_path / "a.csv").write_text(
+        "preco_unitario;quantidade;preco_corrigido_ipca;marca\r\n"
+        "0,00001234567;0,00048828125;0,00000000001;MARCA\r\n",
+        encoding="utf-8-sig",
+    )
+    assert exportar.varrer(tmp_path, GUARDA) == 3
 
 
 def test_varredura_le_a_letra_menor_da_celula_em_outra_linha(tmp_path):

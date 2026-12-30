@@ -166,6 +166,8 @@ GUARDA = f.Guarda(
     ("11.222.333/0001-" + ficticio.SLU[-2:], "documento"),
     (ficticio.PASSAPORTE.lower(), "documento"),
     ("12345678909", "documento"),                           # qualquer coisa com a forma de CPF, mesmo desconhecida
+    ("0,12345678901", "documento"),
+    ("1,12345678901", "documento"),
     ("11.222.333", "raiz de CNPJ"),
     ("07001405900422025", None), (ficticio.DISTRIBUIDORA, None),
 ])

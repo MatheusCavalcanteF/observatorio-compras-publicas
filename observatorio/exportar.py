@@ -86,6 +86,10 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 # Uma soma de R$ 10 bilhões tem 11 algarismos antes do ponto, o tamanho de um CPF. A exceção exige a parte decimal.
 _SOMA = re.compile(r"-?[0-9]+\.[0-9]+")
 CAMPOS_DE_SOMA = ("valor", "valor_de_entrada", "valor_gravado")
+# No CSV, preços e quantidades com muitas casas decimais podem ter 11 algarismos após a vírgula. A exceção vale só
+# nas colunas numéricas conhecidas e exige a vírgula decimal: inteiros de 11 dígitos e textos continuam sendo varridos.
+_DECIMAL_BRASILEIRO = re.compile(r"-?[0-9]+,[0-9]+")
+COLUNAS_DECIMAIS_DO_CSV = frozenset(("preco_unitario", "quantidade", "preco_corrigido_ipca"))
 
 
 class ConciliacaoAberta(RuntimeError):
@@ -725,6 +729,21 @@ def _textos_do_xml(texto: str):
     yield texto  # o que a leitura descarta, como um comentário
 
 
+def _textos_do_csv(texto: str):
+    """Células do CSV. Nas colunas numéricas decimais conhecidas, ignora só números decimais com vírgula."""
+    leitor = csv.reader(io.StringIO(texto, newline=""), delimiter=";")
+    cabecalho = next(leitor, None)
+    if cabecalho is None:
+        return
+    yield from cabecalho
+    decimais = {indice for indice, coluna in enumerate(cabecalho) if coluna in COLUNAS_DECIMAIS_DO_CSV}
+    for linha in leitor:
+        for indice, celula in enumerate(linha):
+            if indice in decimais and _DECIMAL_BRASILEIRO.fullmatch(celula):
+                continue
+            yield celula
+
+
 def textos_do_arquivo(caminho: Path):
     """Todos os textos de um arquivo gerado, valor a valor, como quem abre o arquivo leria."""
     if caminho.suffix == ".parquet":
@@ -737,7 +756,7 @@ def textos_do_arquivo(caminho: Path):
     if caminho.suffix == ".json":
         yield from _valores_do_json(json.loads(texto))
     elif caminho.suffix == ".csv":
-        yield from (celula for linha in csv.reader(io.StringIO(texto, newline=""), delimiter=";") for celula in linha)
+        yield from _textos_do_csv(texto)
     elif caminho.suffix == ".html":
         yield from _textos_do_html(texto)
     elif caminho.suffix == ".xml":

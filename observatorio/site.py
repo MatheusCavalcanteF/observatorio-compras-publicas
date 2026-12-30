@@ -24,7 +24,8 @@ from xml.etree import ElementTree
 
 from investigacao import privacidade as p
 from investigacao.estatistica import MINIMO_PARA_REGRA, distancia, limites_das_faixas
-from investigacao.m09_prova_de_conceito import DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, inteiro, potencia_no_eixo, reais, rotulos_distintos
+from investigacao.m09_prova_de_conceito import (DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, _mantissa_e_potencia,
+                                                inteiro, potencia_no_eixo, rotulos_distintos)
 from investigacao.texto import escapar_html as e
 from investigacao.texto import sem_acentos, url_segura
 from observatorio import novidades, orgaos, precos
@@ -65,17 +66,31 @@ CAUSAS = (
 
 # ---------- formatos ----------
 
+def _potencia_de_dez(valor: float, casas: int = 2) -> str:
+    """Notação científica em português, pulando 11 casas decimais para nunca formar 11 algarismos seguidos."""
+    if casas >= 11:
+        casas += 1
+    return " × ".join(_mantissa_e_potencia(valor, casas))
+
+
 def preco(valor: float | None, casas_a_mais: int = 0) -> str:
-    """Reais com duas casas; abaixo de R$ 1, até quatro, sem zeros sobrando; os extremos, em potência de dez."""
+    """Reais com duas casas; abaixo de R$ 1, até seis, sem zeros sobrando; os extremos, em potência de dez."""
     if valor is None:
         return "sem preço"
-    if 0 < abs(valor) < 0.0001:
-        return f"R$ {decimal_brasileiro(valor)}" if round(valor, 6) else reais(valor, casas_a_mais)
-    texto = reais(valor, casas_a_mais)
-    if abs(valor) < 1:
+    modulo = abs(valor)
+    if modulo == 0:
+        return "R$ 0,00"
+    if modulo >= 1e15 or not round(valor, 6):
+        return f"R$ {_potencia_de_dez(valor, 2 + casas_a_mais)}"
+    casas_base = 2 if modulo >= 1 else 4 if modulo >= 0.0001 else 6
+    casas = casas_base + casas_a_mais
+    if casas >= 10:
+        return f"R$ {_potencia_de_dez(valor, 2 + casas_a_mais)}"
+    texto = f"{valor:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    if modulo < 1:
         inteira, decimais = texto.rsplit(",", 1)
         texto = f"{inteira},{decimais.rstrip('0').ljust(2, '0')}"
-    return texto
+    return f"R$ {texto}"
 
 
 def preco_no_eixo(valor: float) -> str:
@@ -86,8 +101,14 @@ def preco_no_eixo(valor: float) -> str:
 def numero(valor: float | None) -> str:
     if valor is None:
         return ""
-    inteira, _, decimais = decimal_brasileiro(valor).partition(",")
-    return inteiro(inteira) + (f",{decimais}" if decimais else "")
+    if valor == 0:
+        return "0"
+    arredondado = round(valor, 6)
+    if not arredondado:
+        return _potencia_de_dez(valor)
+    sinal = "-" if arredondado < 0 else ""
+    inteira, _, decimais = decimal_brasileiro(abs(arredondado)).partition(",")
+    return sinal + inteiro(inteira) + (f",{decimais}" if decimais else "")
 
 
 def data(valor: str | None) -> str:
