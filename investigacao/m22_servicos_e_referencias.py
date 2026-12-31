@@ -222,7 +222,12 @@ def sondar(pasta: Path, coletor: Coletor | None = None) -> dict[str, dict]:
         feitas[nome] = {"endereco": endereco, "status": status, "redireciona_para": destino, "para_o_proprio_endereco": destino == endereco,
                         "manda_cookie": "set-cookie" in minusculos if da_rede else None, "recusado_pelo_cliente": recusa}
         pasta.mkdir(parents=True, exist_ok=True)
-        caminho.write_text(json.dumps(feitas, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        provisorio = caminho.with_suffix(".tmp")
+        try:
+            provisorio.write_text(json.dumps(feitas, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+            provisorio.replace(caminho)
+        finally:
+            provisorio.unlink(missing_ok=True)
     return feitas
 
 

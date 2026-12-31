@@ -1,5 +1,6 @@
 """Preços de referência da ANP e da CMED: contratos, agregação, limites, comparação e a medição 20. Sem rede, com dados fictícios."""
 import csv
+import hashlib
 import io
 import json
 import lzma
@@ -896,6 +897,47 @@ def test_manifesto_que_nao_da_para_ler_e_recusado_e_o_ausente_e_vazio(tmp_path, 
 def test_entrada_do_manifesto_sem_sha256_em_texto_nao_e_integra(tmp_path, entrada):
     (tmp_path / "a.csv").write_bytes(b"conteudo")
     assert ref.integro(tmp_path, "a.csv", {"a.csv": entrada}) is False
+
+
+def anp_com_manifesto(pasta, **troca) -> list[str]:
+    """Um CSV da ANP que dá resumo, com o SHA-256 certo no manifesto. Em `troca`, None tira o campo."""
+    conteudo = csv_da_anp([linha_da_anp(posto=posto(n)) for n in range(ref.MINIMO_DE_POSTOS)])
+    (pasta / "mes.csv").write_bytes(conteudo)
+    dados = {"url": URL, "bytes": len(conteudo), "sha256": hashlib.sha256(conteudo).hexdigest(), "coletado_em": "2026-12-25T05:00:00Z",
+             "tipo": "text/csv", "segundos": 0.1, **troca}
+    manifesto = {"mes.csv": {campo: valor for campo, valor in dados.items() if valor is not None}}
+    (pasta / ref.MANIFESTO).write_text(json.dumps(manifesto), encoding="utf-8")
+    return ["mes.csv"]
+
+
+PROCEDENCIA_INVALIDA = [
+    {"url": None}, {"bytes": None}, {"coletado_em": None}, {"url": None, "bytes": None, "coletado_em": None},
+    {"url": "https://exemplo.org/SEGREDO.csv"}, {"url": "http://www.gov.br/SEGREDO.csv"}, {"url": "https://www.gov.br.exemplo.org/SEGREDO"},
+    {"url": ["SEGREDO"]}, {"bytes": 0}, {"bytes": -1}, {"bytes": True}, {"bytes": 10.0}, {"bytes": "SEGREDO"}, {"coletado_em": "SEGREDO"},
+    {"coletado_em": "2026-12-25"}, {"coletado_em": 20261225}]
+
+
+@pytest.mark.parametrize("troca", PROCEDENCIA_INVALIDA, ids=str)
+def test_resumir_recusa_procedencia_incompleta_ou_fora_do_contrato_antes_de_ler(tmp_path, monkeypatch, troca):
+    nomes = anp_com_manifesto(tmp_path, **troca)
+    monkeypatch.setattr(ref, "ler_anp", lambda *_: pytest.fail("leu o CSV"))
+    with pytest.raises(ref.ReferenciaInvalida, match="manifesto") as erro:
+        ref.resumir_da_anp(tmp_path, nomes)
+    assert recusa_limpa(erro)
+
+
+def test_serie_resumida_de_um_manifesto_completo_abre_depois_de_gravada(tmp_path):
+    feita = ref.resumir_da_anp(tmp_path, anp_com_manifesto(tmp_path))
+    ref.salvar_anp(feita, tmp_path / "anp.json")
+    assert ref.carregar_anp(tmp_path / "anp.json") == feita
+
+
+@pytest.mark.parametrize("troca", [{"url": "https://exemplo.org/SEGREDO.csv"}, {"bytes": 0}, {"a_mais": "SEGREDO"}], ids=str)
+def test_montar_recusa_arquivo_que_a_leitura_da_serie_recusaria(troca):
+    procedencia = {"arquivo": "mes.csv", "url": URL, "bytes": 10, "sha256": "0" * 64, "coletado_em": "2026-12-25T05:00:00Z", **troca}
+    with pytest.raises(ref.ReferenciaInvalida, match="de onde") as erro:
+        ref.montar_anp(resumir([6.5] * ref.MINIMO_DE_POSTOS).values(), [procedencia])
+    assert recusa_limpa(erro)
 
 
 # ---------- medição 20 ----------

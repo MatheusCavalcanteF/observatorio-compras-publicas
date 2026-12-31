@@ -63,7 +63,7 @@ from investigacao.comum import em_pasta_versionada
 from investigacao.documento import cnpj_valido, normalizar_documento, tem_formato_de_cpf
 from investigacao.privacidade import FORMA_DE_CPF, PESSOA_JURIDICA, sinal_de_uma_pessoa
 from observatorio import licitacon
-from observatorio.referencias import _sem_chave_repetida, integro, ler_manifesto
+from observatorio.referencias import MANIFESTO, ReferenciaInvalida, _sem_chave_repetida, integro, ler_manifesto
 
 LIMITE_ABERTO = 300_000_000  # bytes do CSV já descompactado: o maior dos dois tem 33 milhões
 CEIS, CNEP = "CEIS", "CNEP"
@@ -286,7 +286,11 @@ def _serie(sancoes: Iterable[Sancao], arquivos: Iterable[dict]) -> SerieDeSancoe
 
 def montar(pasta: Path, nomes: Iterable[str]) -> SerieDeSancoes:
     """A série feita com zips já baixados, um por cadastro, conferidos com o manifesto da pasta. Não usa a rede."""
-    pasta, nomes, manifesto = Path(pasta), sorted(nomes), ler_manifesto(pasta)
+    pasta, nomes = Path(pasta), sorted(nomes)
+    try:
+        manifesto = ler_manifesto(pasta)
+    except ReferenciaInvalida as erro:
+        _recusar(str(erro))
     if not nomes or not all(integro(pasta, nome, manifesto) for nome in nomes):
         _recusar("Falta um arquivo de sanções na pasta, ou ele não bate com o manifesto")
     sancoes, arquivos = [], []
@@ -296,8 +300,10 @@ def montar(pasta: Path, nomes: Iterable[str]) -> SerieDeSancoes:
             pass
         sancoes += ler_sancoes(pasta / nome, contagem)
         arquivos.append({"cadastro": cadastro, "arquivo": nome.rsplit("/", 1)[-1], "data_referencia": referencia,
-                         **{campo: manifesto[nome][campo] for campo in ("url", "bytes", "sha256", "coletado_em")},
+                         **{campo: manifesto[nome].get(campo) for campo in ("url", "bytes", "sha256", "coletado_em")},
                          "contagem": {motivo: contagem[motivo] for motivo in CONTAGENS}})
+        if not _arquivo_valido(arquivos[-1]):
+            _recusar(f"O {MANIFESTO} da pasta não diz direito de onde veio um arquivo de sanções")
     return _serie(sancoes, arquivos)
 
 

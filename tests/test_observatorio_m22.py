@@ -320,6 +320,27 @@ def test_sondas_registram_a_recusa_sem_contornar_nem_repetir(tmp_path):
     assert m22.sondar(pasta, fontes(tmp_path, chamadas)) == sondas and len(chamadas) == len(m22.SONDAS)
 
 
+@pytest.mark.parametrize("etapa", ["write_text", "replace"])
+def test_falha_ao_gravar_as_sondas_preserva_o_arquivo_e_nao_deixa_sobra(tmp_path, monkeypatch, etapa):
+    pasta, original = tmp_path / "servicos", getattr(Path, etapa)
+    destino = pasta / "sondas.json"
+    sondas = m22.sondar(pasta, fontes(tmp_path, []))
+    sondas.pop("consulta da FIPE por GET")
+    destino.write_text(json.dumps(sondas), encoding="utf-8")
+    antes = destino.read_bytes()
+
+    def falhar(caminho, *resto, **opcoes):
+        if caminho.parent != pasta:  # o registro de chamadas do coletor também é gravado, e essa gravação vale
+            return original(caminho, *resto, **opcoes)
+        if etapa == "write_text":
+            original(caminho, "metade", encoding="utf-8")
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, etapa, falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        m22.sondar(pasta, fontes(tmp_path, []))
+    assert destino.read_bytes() == antes and [item.name for item in pasta.iterdir()] == ["sondas.json"]
+
+
 def test_sondas_nao_vao_para_pasta_versionada():
     with pytest.raises(m22.MedicaoParada, match="dados/"):
         m22.sondar(PASTA_RESULTADOS, fontes(Path("."), []))

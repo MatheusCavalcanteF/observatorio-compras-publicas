@@ -379,6 +379,32 @@ def test_montar_confere_o_manifesto_e_os_cadastros(tmp_path):
         serie(tmp_path, pessoa_fisica())
 
 
+@pytest.mark.parametrize("conteudo", [b"", b'{"SECRETA": ', b'{"SECRETA": {}, "SECRETA": {}}', b'["SECRETA"]', b'{"SECRETA": "\xff"}',
+                                      b'{"20261224_CEIS.zip": "SECRETA"}'],
+                         ids=["vazio", "quebrado", "chave-repetida", "lista", "outra-codificacao", "entrada-em-texto"])
+def test_manifesto_corrompido_vira_erro_de_sancao(tmp_path, conteudo):
+    caminho = arquivo(tmp_path, [linha()])
+    (tmp_path / ref.MANIFESTO).write_bytes(conteudo)
+    with pytest.raises(s.SancaoInvalida, match="manifesto") as erro:
+        s.montar(tmp_path, [caminho.name])
+    assert erro.value.__cause__ is None and "SECRETA" not in "".join(traceback.format_exception(erro.value, limit=0))
+
+
+@pytest.mark.parametrize("troca", [
+    {"url": None}, {"bytes": None}, {"coletado_em": None}, {"url": None, "bytes": None, "coletado_em": None},
+    {"url": "https://exemplo.org/SECRETA"}, {"url": "http://portaldatransparencia.gov.br/SECRETA"}, {"url": ["SECRETA"]}, {"bytes": 0},
+    {"bytes": True}, {"bytes": "SECRETA"}, {"coletado_em": "SECRETA"}, {"coletado_em": "2026-12-25"}], ids=str)
+def test_montar_recusa_procedencia_incompleta_ou_fora_do_contrato(tmp_path, troca):
+    """O SHA-256 está certo: só a procedência recusa. Em `troca`, None tira o campo."""
+    nome, = com_manifesto(tmp_path, arquivo(tmp_path, [linha()]))
+    dados = {**ref.ler_manifesto(tmp_path)[nome], **troca}
+    manifesto = {nome: {campo: valor for campo, valor in dados.items() if valor is not None}}
+    (tmp_path / ref.MANIFESTO).write_text(json.dumps(manifesto), encoding="utf-8")
+    with pytest.raises(s.SancaoInvalida, match="manifesto") as erro:
+        s.montar(tmp_path, [nome])
+    assert erro.value.__cause__ is None and "SECRETA" not in "".join(traceback.format_exception(erro.value, limit=0))
+
+
 def refazer(conteudo: dict) -> dict:
     """O resumo criptográfico certo para um conteúdo mexido: só o contrato pode recusar."""
     campos = {campo: valor for campo, valor in conteudo.items() if campo != "sha256_conteudo"}

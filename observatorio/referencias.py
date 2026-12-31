@@ -500,6 +500,8 @@ def montar_anp(resumos: Iterable[ResumoDaAnp], arquivos: Iterable[dict]) -> Seri
     serie = SerieDaAnp({(r.mes, r.uf, r.produto): r for r in resumos if r.postos >= MINIMO_DE_POSTOS}, tuple(arquivos))
     if not serie.resumos or not serie.arquivos:
         _recusar("Os arquivos da ANP não deram nenhum resumo com postos suficientes")
+    if not all(map(_arquivo_valido, serie.arquivos)):
+        _recusar("A série da ANP não diz direito de onde veio")
     return serie
 
 
@@ -509,7 +511,9 @@ def resumir_da_anp(pasta: Path, nomes: Iterable[str]) -> SerieDaAnp:
     if not nomes or not all(integro(pasta, nome, manifesto) for nome in nomes):
         _recusar("Falta um arquivo da ANP na pasta, ou ele não bate com o manifesto")
     arquivos = [{"arquivo": nome.rsplit("/", 1)[-1],
-                 **{campo: manifesto[nome][campo] for campo in ("url", "bytes", "sha256", "coletado_em")}} for nome in nomes]
+                 **{campo: manifesto[nome].get(campo) for campo in ("url", "bytes", "sha256", "coletado_em")}} for nome in nomes]
+    if not all(map(_arquivo_valido, arquivos)):  # antes da leitura, que demora
+        _recusar(f"O {MANIFESTO} da pasta não diz direito de onde veio um arquivo da ANP")
     return montar_anp(agregar_anp(ler_anp(pasta / nome for nome in nomes)).values(), arquivos)
 
 
