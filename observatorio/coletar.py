@@ -136,8 +136,11 @@ def _recusar(mensagem: str, erro: type[Exception] = precos.ContratoInvalido):
 def _gravar_inteiro(caminho: Path, conteudo) -> None:
     """Grava o JSON ao lado e troca: uma queda no meio deixa o arquivo anterior."""
     provisorio = caminho.with_suffix(".tmp")
-    exportar.gravar_json(provisorio, conteudo)
-    provisorio.replace(caminho)
+    try:
+        exportar.gravar_json(provisorio, conteudo)
+        provisorio.replace(caminho)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 # ---------- pasta e cliente ----------

@@ -179,7 +179,12 @@ def trazer(pasta: Path, nome: str, endereco: str, coletor: Coletor, manifesto: d
     inicio = time.perf_counter()
     manifesto[nome] = {**baixar(coletor, endereco, pasta / nome), "segundos": round(time.perf_counter() - inicio, 2)}
     texto = json.dumps(manifesto, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
-    (pasta / MANIFESTO).write_text(texto, encoding="utf-8", newline="\n")
+    provisorio = (pasta / MANIFESTO).with_suffix(".tmp")
+    try:
+        provisorio.write_text(texto, encoding="utf-8", newline="\n")
+        provisorio.replace(pasta / MANIFESTO)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 # ---------- ANP: a página e os arquivos dela ----------

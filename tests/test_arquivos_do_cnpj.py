@@ -5,6 +5,7 @@ import zipfile
 
 import pytest
 
+from investigacao import arquivos_cnpj
 from investigacao import m14_arquivos_do_cnpj as m14
 from tests.compressao import FORA_DO_CONTRATO, conferir_recusa, recomprimir
 
@@ -279,3 +280,16 @@ def test_csv_ilegivel_na_tabela_vira_listagem_invalida():
 def test_tabela_com_codigo_repetido_ou_fora_do_padrao_e_recusada(conteudo):
     with pytest.raises(m14.ListagemInvalida):
         m14.ler_qualificacoes(zip_com("q.csv", conteudo))
+
+
+def test_falha_ao_gravar_o_manifesto_preserva_o_anterior_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    caminho = tmp_path / "manifesto.json"
+    arquivos_cnpj.gravar_manifesto(caminho, {"mes": "2026-10"})
+    antes = caminho.read_bytes()
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(arquivos_cnpj.os, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        arquivos_cnpj.gravar_manifesto(caminho, {"mes": "2026-11"})
+    assert [item.name for item in tmp_path.iterdir()] == ["manifesto.json"] and caminho.read_bytes() == antes

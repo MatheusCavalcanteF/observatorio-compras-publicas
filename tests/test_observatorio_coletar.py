@@ -244,6 +244,24 @@ def test_consulta_adulterada_nao_e_retomada(tmp_path):
         rodar(tmp_path / "c", fonte)
 
 
+@pytest.mark.parametrize("onde", ["escrita", "troca"])
+def test_falha_na_gravacao_preserva_o_arquivo_e_nao_deixa_sobra(tmp_path, monkeypatch, onde):
+    destino = tmp_path / "estado.json"
+    coletar._gravar_inteiro(destino, {"versao": 1})
+    antes = destino.read_bytes()
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+
+    def cortar(caminho, conteudo):
+        caminho.write_bytes(b'{"versao":')
+        raise OSError("disco cheio, arquivo em uso")
+    monkeypatch.setattr(*((Path, "replace", falhar) if onde == "troca" else (exportar, "gravar_json", cortar)))
+    with pytest.raises(OSError, match="em uso"):
+        coletar._gravar_inteiro(destino, {"versao": 2})
+    assert [item.name for item in tmp_path.iterdir()] == ["estado.json"] and destino.read_bytes() == antes
+
+
 def test_bloqueio_da_fonte_para_e_so_volta_com_ordem_explicita(tmp_path):
     fonte = Fonte()
     fonte.falhas[("pdm-500", 1)] = [429, 429, 429]

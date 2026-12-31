@@ -223,8 +223,11 @@ class Coletor:
         caminho = self._caminho_da_conta(dominio)
         caminho.parent.mkdir(parents=True, exist_ok=True)
         provisorio = caminho.with_suffix(".tmp")
-        provisorio.write_text(json.dumps(conta, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
-        provisorio.replace(caminho)
+        try:
+            provisorio.write_text(json.dumps(conta, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+            provisorio.replace(caminho)
+        finally:
+            provisorio.unlink(missing_ok=True)
 
     def orcamento(self) -> dict:
         """Uso do teto por fonte, só das fontes já chamadas."""

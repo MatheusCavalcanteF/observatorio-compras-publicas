@@ -200,7 +200,8 @@ def carregar(caminho: Path, referencia: str | None = None) -> Serie:
     except (ValueError, RecursionError):
         _recusar("o arquivo não é um JSON válido")
     try:
-        certo = (set(conteudo) == _CAMPOS and conteudo["versao"] == VERSAO and conteudo["fonte"] == FONTE and conteudo["endereco"] == ENDERECO
+        certo = (set(conteudo) == _CAMPOS and type(conteudo["versao"]) is int and conteudo["versao"] == VERSAO
+                 and conteudo["fonte"] == FONTE and conteudo["endereco"] == ENDERECO
                  and (conteudo["agregado"], conteudo["variavel"], conteudo["base"]) == (AGREGADO, VARIAVEL, BASE)
                  and _HORA.fullmatch(conteudo["coletado_em"]) and _SHA256.fullmatch(conteudo["sha256"]))
     except TypeError:

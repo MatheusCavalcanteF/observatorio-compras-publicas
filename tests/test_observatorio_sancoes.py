@@ -447,6 +447,19 @@ def test_nao_grava_em_pasta_versionada(tmp_path, onde):
         s.salvar(serie(tmp_path), tmp_path / "sancoes.csv")
 
 
+def test_falha_na_gravacao_da_serie_preserva_o_arquivo_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    feita, destino = serie(tmp_path), tmp_path / "saida" / "sancoes.json"
+    s.salvar(feita, destino)
+    antes = destino.read_bytes()
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        s.salvar(feita, destino)
+    assert [item.name for item in destino.parent.iterdir()] == ["sancoes.json"] and destino.read_bytes() == antes
+
+
 # ---------- datas ----------
 
 @pytest.mark.parametrize("compra,fim,esperada", [

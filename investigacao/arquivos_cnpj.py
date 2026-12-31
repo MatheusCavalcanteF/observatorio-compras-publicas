@@ -86,8 +86,11 @@ def gravar_manifesto(caminho: Path, manifesto: dict) -> None:
     """Grava por arquivo provisório e troca de nome: um download interrompido não corrompe o manifesto."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
     provisorio = caminho.with_name(caminho.name + ".tmp")
-    provisorio.write_text(json.dumps(manifesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    os.replace(provisorio, caminho)
+    try:
+        provisorio.write_text(json.dumps(manifesto, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        os.replace(provisorio, caminho)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 # Nome de arquivo da Receita: letras, dígitos, sublinhado e hífen, terminando em .zip. Sem pasta,

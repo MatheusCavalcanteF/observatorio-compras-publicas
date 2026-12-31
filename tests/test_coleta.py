@@ -1,6 +1,7 @@
 """Testes do cliente de coleta. Nenhum deles usa rede: o transporte é falso."""
 import http.client
 import json
+from pathlib import Path
 
 import pytest
 
@@ -91,6 +92,21 @@ def test_teto_e_separado_por_fonte(tmp_path):
         coletor.obter(URL, {"pagina": pagina})
     coletor.obter("https://outra.exemplo.gov.br/x")
     assert coletor.orcamento()["outra.exemplo.gov.br"]["requisicoes"] == 1
+
+
+def test_falha_ao_gravar_a_conta_preserva_a_anterior_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    coletor, falso = novo(tmp_path)
+    coletor.obter(URL, {"pagina": 1})
+    conta = tmp_path / "_orcamento" / "fonte.exemplo.gov.br.json"
+    antes = conta.read_bytes()
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        coletor.obter(URL, {"pagina": 2})
+    assert [item.name for item in conta.parent.iterdir()] == [conta.name] and conta.read_bytes() == antes
+    assert len(falso.chamadas) == 1  # sem a conta gravada, o pedido não sai
 
 
 def test_intervalo_minimo_entre_chamadas(tmp_path):

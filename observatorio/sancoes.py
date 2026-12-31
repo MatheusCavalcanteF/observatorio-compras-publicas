@@ -309,8 +309,11 @@ def salvar(serie: SerieDeSancoes, caminho: Path) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     provisorio = caminho.with_suffix(".tmp")
     texto = json.dumps(serie.conteudo, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    provisorio.write_text(texto + "\n", encoding="utf-8", newline="\n")
-    provisorio.replace(caminho)
+    try:
+        provisorio.write_text(texto + "\n", encoding="utf-8", newline="\n")
+        provisorio.replace(caminho)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 def _data_iso(texto) -> bool:

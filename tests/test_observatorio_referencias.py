@@ -841,6 +841,25 @@ def test_tamanho_declarado_com_espaco_em_volta_e_aceito(tmp_path):
     assert ref.baixar(coletor(tmp_path, {URL: (200, {"Content-Length": " 5 "}, [b"menos"])}), URL, tmp_path / "x.csv")["bytes"] == 5
 
 
+def test_falha_ao_gravar_o_manifesto_preserva_o_anterior_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    pasta, manifesto, trocar = tmp_path / "fonte", {}, Path.replace
+    cliente = coletor(tmp_path, {URL: b"conteudo"})
+    ref.trazer(pasta, "a.csv", URL, cliente, manifesto)
+    antes = (pasta / ref.MANIFESTO).read_bytes()
+    assert ref.ler_manifesto(pasta) == manifesto and b"\r" not in antes
+    assert sorted(item.name for item in pasta.iterdir()) == ["a.csv", ref.MANIFESTO]
+
+    def falhar(origem, destino):
+        if Path(destino).name == ref.MANIFESTO:  # o arquivo baixado também troca de nome, e essa troca vale
+            raise PermissionError("arquivo em uso")
+        return trocar(origem, destino)
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        ref.trazer(pasta, "b.csv", URL, cliente, manifesto)
+    assert (pasta / ref.MANIFESTO).read_bytes() == antes
+    assert sorted(item.name for item in pasta.iterdir()) == ["a.csv", "b.csv", ref.MANIFESTO]
+
+
 # ---------- medição 20 ----------
 
 SHPC = "/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc"

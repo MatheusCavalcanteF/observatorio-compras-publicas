@@ -173,7 +173,7 @@ def arquivo(pasta: Path, **mudancas) -> Path:
 
 
 @pytest.mark.parametrize("mudanca", [
-    {"versao": 2}, {"fonte": "outra"}, {"endereco": "https://exemplo.com/ipca"}, {"variavel": 63}, {"agregado": 7060}, {"base": "2020 = 100"},
+    {"versao": 2}, {"versao": True}, {"versao": 1.0}, {"fonte": "outra"}, {"endereco": "https://exemplo.com/ipca"}, {"variavel": 63}, {"agregado": 7060}, {"base": "2020 = 100"},
     {"coletado_em": "ontem"}, {"coletado_em": None}, {"sha256": "abc"}, {"sha256": ...}, {"extra": 1}, {"indices": ...}])
 def test_arquivo_sem_a_procedencia_certa_e_recusado(tmp_path, mudanca):
     with pytest.raises(ipca.IpcaInvalido, match="procedência"):
@@ -239,7 +239,21 @@ def test_fonte_que_falha_nao_troca_a_serie_que_ja_existe(tmp_path, ibge, capsys,
         assert ipca.main(["baixar", "--saida", str(saida), "--depois-de-bloqueio"]) == 0
 
 
-@pytest.mark.parametrize("teto", [0, -1, coleta.carregar_catalogo()["fontes"][ipca.DOMINIO]["teto"] + 1])
+def test_falha_na_gravacao_preserva_a_serie_e_nao_deixa_sobra(tmp_path, ibge, monkeypatch):
+    saida, trocar = arquivo(tmp_path), Path.replace
+    antes = saida.read_bytes()
+
+    def falhar(origem, destino):
+        if Path(destino) == saida.resolve():
+            raise PermissionError("arquivo em uso")
+        return trocar(origem, destino)
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        ipca.baixar(saida)
+    assert saida.read_bytes() == antes and not list(tmp_path.rglob("*.tmp"))
+
+
+@pytest.mark.parametrize("teto", [0, -1,coleta.carregar_catalogo()["fontes"][ipca.DOMINIO]["teto"] + 1])
 def test_teto_fora_da_faixa_e_recusado_antes_da_rede(tmp_path, ibge, capsys, teto):
     assert ipca.main(["baixar", "--saida", str(tmp_path / "ipca.json"), "--teto", str(teto)]) == coletar.SAIDA_ERRO
     assert "teto de requisições" in capsys.readouterr().err and ibge.pedidos == []
