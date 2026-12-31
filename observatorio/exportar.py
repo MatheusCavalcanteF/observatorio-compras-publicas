@@ -657,7 +657,7 @@ def conciliar(tratados: Tratados, pasta: Path) -> dict:
 # ---------- varredura de dado pessoal ----------
 
 class _TextoDoHtml(HTMLParser):
-    """Textos e atributos de uma página, já sem o escape. Texto partido por marcação sai em pedaços e junto.
+    """Textos e atributos de uma página, já sem o escape. Texto partido por marcação sai em pedaços e junto; o inteiro, uma vez.
 
     `small` conta como bloco porque nas tabelas ele ocupa outra linha. Emendado, "LTDA" e "CNPJ" viravam uma palavra só, e o nome da
     empresa deixava de ser reconhecido. As tabelas saem sem fechar célula nem linha: quem separa uma da outra é a abertura da
@@ -672,9 +672,9 @@ class _TextoDoHtml(HTMLParser):
         self.trechos, self._atual = [], []
 
     def _fechar_trecho(self):
-        if self._atual:
+        if len(self._atual) > 1:  # o de um pedaço só já entrou em `handle_data`
             self.trechos.append("".join(self._atual))
-            self._atual = []
+        self._atual = []
 
     def handle_starttag(self, tag, attrs):
         if tag in self.BLOCOS:

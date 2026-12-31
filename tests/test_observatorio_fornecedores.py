@@ -1,11 +1,14 @@
 """Mascaramento, contagem de fornecedores distintos e lista de quem fornece. Fornecedores fictícios, sem rede."""
 import itertools
+import random
+import re
 
 import pytest
 
 from investigacao import m15_cruzamento_do_cnpj as m15
 from investigacao import m16_fornecedores_da_pesquisa_de_precos as m16
 from investigacao import privacidade as p
+from investigacao.documento import normalizar_documento
 from observatorio import fornecedores as f
 from observatorio import precos
 from tests import ficticio
@@ -412,6 +415,156 @@ def test_guarda_com_documento_mascarado_na_fonte_e_cnpj_com_letras(texto, achado
 ])
 def test_nome_mascarado_so_passa_se_estiver_inteiro_dentro_de_um_exibido(exibidos, mascarado, texto, achado):
     assert f.Guarda(nomes_mascarados=[mascarado], nomes_exibidos=exibidos).achado(texto) == achado
+
+
+class Referencia:
+    """A regra da `Guarda` sem atalho nenhum: passa todas as expressões e compara cada posição do texto com todos os nomes.
+
+    `com` só junta os dados e refaz tudo, então não tem como mudar a original.
+    """
+
+    CAMPOS = ("nomes_mascarados", "documentos_mascarados", "nomes_exibidos", "raizes_retiradas", "filiais_sem_nome", "raizes_exibidas")
+
+    def __init__(self, **dados):
+        self.dados = {campo: [*dados.get(campo, ())] for campo in self.CAMPOS}
+        self.mascarados = self._nomes(variante for nome in self.dados["nomes_mascarados"] for variante in (
+            f._palavras(nome), f._sem_digitos_nas_pontas(f._palavras(nome)), f._sem_documento(nome)))
+        self.exibidos = self._nomes(f._palavras(nome) for nome in self.dados["nomes_exibidos"])
+        apontam = [(documento, forma) for documento, forma in self.dados["documentos_mascarados"] if f._aponta_alguem(documento)]
+        self.com_asteriscos = {documento for documento, _ in apontam if "*" in documento}
+        self.documentos = {documento for documento, _ in apontam if "*" not in documento} | {*self.dados["filiais_sem_nome"]}
+        self.retiradas = {*self.dados["raizes_retiradas"]}
+        self.raizes = self.retiradas | {documento[:8] for documento, forma in apontam if forma in m16.FORMAS_DE_CNPJ}
+        self.das_filiais = {documento[:8] for documento in self.dados["filiais_sem_nome"]} - {*self.dados["raizes_exibidas"]}
+
+    @staticmethod
+    def _nomes(listas) -> list[list[str]]:
+        return [palavras for palavras in listas if palavras and len("".join(palavras)) >= m16.TAMANHO_MINIMO_PARA_VARRER]
+
+    def com(self, **mais):
+        return Referencia(**{campo: [*self.dados[campo], *mais.get(campo, ())] for campo in self.CAMPOS})
+
+    @staticmethod
+    def tamanho_em(nomes: list[list[str]], palavras: list[str], inicio: int) -> int:
+        return max([len(nome) for nome in nomes
+                    if palavras[inicio:inicio + len(nome)] == nome and (len(nome) > 1 or len(palavras) == 1)], default=0)
+
+    def _secreta(self, raiz: str) -> bool:
+        return raiz in self.raizes or raiz in self.das_filiais
+
+    def _publico(self, cnpj: re.Match) -> bool:
+        raiz, documento = "".join(cnpj.groups()), normalizar_documento(cnpj[0])
+        return (raiz in self.dados["raizes_exibidas"] and p.cnpj_em_texto(documento) and not self._secreta(raiz)
+                and documento not in self.documentos)
+
+    def achado(self, texto: str) -> str | None:
+        maiusculo = texto.upper()
+        cnpjs = [*f._CNPJ_NO_TEXTO.finditer(maiusculo)]
+        publicos = [cnpj.span() for cnpj in cnpjs if self._publico(cnpj)]
+        if any(not any(inicio <= cpf.start() and cpf.end() <= fim for inicio, fim in publicos)
+               for cpf in p.FORMA_DE_CPF.finditer(maiusculo)):
+            return "documento"
+        if any(re.sub("[./-]", "", trecho) in self.documentos for trecho in f._DOCUMENTO.findall(maiusculo)):
+            return "documento"
+        if any(documento in normalizar_documento(maiusculo) for documento in self.com_asteriscos):
+            return "documento"
+        if any("".join(cnpj.groups()) in self.retiradas for cnpj in cnpjs):
+            return "documento"
+        if any(self._secreta(raiz.replace(".", "")) for raiz in f._RAIZ_PONTUADA.findall(maiusculo) + f._RAIZ_MISTA.findall(maiusculo)):
+            return "raiz de CNPJ"
+        palavras = f._palavras(texto)
+        fins = [i + self.tamanho_em(self.exibidos, palavras, i) for i in range(len(palavras))]
+        for i in range(len(palavras)):
+            tamanho = self.tamanho_em(self.mascarados, palavras, i)
+            if tamanho and i + tamanho > max(fins[:i + 1]):
+                return "nome"
+        return None
+
+
+SO_LETRAS = "PASSAPORTEXYZ"                       # documento estrangeiro sem algarismo nenhum
+DA_RETIRADA = ficticio.cnpj("45DEF6780001")
+CPF_EM_OUTRA_ESCRITA = "".join(chr(0x660 + int(algarismo)) for algarismo in ficticio.CPF)  # algarismos arábico-índicos
+VOCABULARIO = ("AUTO", "POSTO", "CENTRAL", "LTDA", "NORTE", "COMERCIO", "SUPERMERCADO")
+NOMES_SOBREPOSTOS = ("AUTO POSTO", "AUTO POSTO CENTRAL", "AUTO POSTO CENTRAL LTDA", "POSTO CENTRAL", "CENTRAL LTDA", "COMERCIO",
+                     "SUPERMERCADO", "SUPERMERCADO CENTRAL", "CENTRAL DISTRIBUIDORA", f"AUTO NORTE {ficticio.CPF} ME", "POSTO 1")
+SEGREDOS = {
+    "documentos_mascarados": [(SO_LETRAS, m16.OUTRO), ("***456789**", m16.MASCARADO_NA_FONTE), ("***ABCDEF**", m16.MASCARADO_NA_FONTE),
+                              ("***********", m16.MASCARADO_NA_FONTE), ("ESTRANGEIRO", m16.OUTRO), (ficticio.CPF, m16.CPF),
+                              (ficticio.SLU, m16.CNPJ_NUMERICO), (COM_LETRAS, m16.CNPJ_ALFANUMERICO), (RAIZ_DE_PALAVRA, m16.CNPJ_ALFANUMERICO)],
+    "raizes_retiradas": ["45DEF678", "22333444"],
+    "filiais_sem_nome": [ficticio.DISTRIBUIDORA, EXIBIDA_COM_LETRAS, TRES_LETRAS],
+    "raizes_exibidas": ["33444555", "ABC12345", "12A12345", "45DEF678"]}
+TRECHOS_COM_DOCUMENTO = (
+    SO_LETRAS, SO_LETRAS.lower(), "PASSAPORTE-XYZ", CPF_DA_FONTE, "***.ABC.DEF-**", "***", "***********", "ESTRANGEIRO",
+    ficticio.CPF, "123.456.789" + "-09", "123 456 789 01", CPF_EM_OUTRA_ESCRITA, "50 m²",
+    ficticio.SLU, pontuado(ficticio.SLU), "11.222.333", "11222333", COM_LETRAS, pontuado(COM_LETRAS).lower(), "12.ABC.345", "12abc345",
+    FILIAL_COM_LETRAS, RAIZ_DE_PALAVRA, "CO.MER.CIO", DA_RETIRADA, pontuado(DA_RETIRADA), "45.DEF.678", "22.333.444/0001-00",
+    ficticio.DISTRIBUIDORA, "33.444.555", ficticio.INDUSTRIA, EXIBIDA_COM_LETRAS, "98XYZ765", "98.XYZ.765", TRES_LETRAS, FILIAL_DE_TRES_LETRAS,
+    TERCEIRA_LETRA, "ABC12345", "2026-01-15", "12.345,67", "...")
+
+
+def _frase(sorteio: random.Random) -> str:
+    """Uma a oito palavras do vocabulário, às vezes com a pontuação, a caixa e o acento de um texto comum."""
+    palavras = [sorteio.choice((*VOCABULARIO, "Distribuidora", "comércio", "Pôsto")) for _ in range(sorteio.randint(1, 8))]
+    return sorteio.choice((" ", " ", ", ", "-")).join(palavras)
+
+
+def _conferir(guarda: f.Guarda, referencia: Referencia, textos: list[str]) -> set:
+    """A guarda e a referência dizem o mesmo de cada texto e de cada posição dele. Devolve o que foi achado."""
+    vistos = set()
+    for texto in textos:
+        esperado, palavras = referencia.achado(texto), f._palavras(texto)
+        assert guarda.achado(texto) == esperado, texto
+        for i in range(len(palavras)):
+            assert guarda._mascarados.tamanho_em(palavras, i) == referencia.tamanho_em(referencia.mascarados, palavras, i), (texto, i)
+            assert guarda._exibidos.tamanho_em(palavras, i) == referencia.tamanho_em(referencia.exibidos, palavras, i), (texto, i)
+        vistos.add(esperado)
+    return vistos
+
+
+@pytest.mark.parametrize("semente", range(40))
+def test_guarda_acha_os_mesmos_nomes_que_a_comparacao_com_todos(semente):
+    """Nomes que são prefixo, pedaço ou continuação uns dos outros, sorteados entre os mascarados e os exibidos."""
+    sorteio = random.Random(semente)
+    nomes = {campo: sorteio.sample(NOMES_SOBREPOSTOS, sorteio.randint(*quantos)) + [_frase(sorteio) for _ in range(3)]
+             for campo, quantos in (("nomes_mascarados", (3, 7)), ("nomes_exibidos", (1, 4)))}
+    textos = [*NOMES_SOBREPOSTOS, "", *(_frase(sorteio) for _ in range(150))]
+    assert _conferir(f.Guarda(**nomes), Referencia(**nomes), textos) >= {None, "nome"}
+
+
+@pytest.mark.parametrize("campos", [
+    campos for quantos in range(len(SEGREDOS) + 1) for campos in itertools.combinations(SEGREDOS, quantos)])
+def test_guarda_acha_os_mesmos_documentos_com_cada_combinacao_de_segredos(campos):
+    """Cada parte da guarda vazia ou não: o que uma dispensa de procurar não pode dispensar outra."""
+    dados = {"nomes_mascarados": ["AUTO POSTO CENTRAL"], "nomes_exibidos": ["AUTO POSTO CENTRAL LTDA"],
+             **{campo: SEGREDOS[campo] for campo in campos}}
+    textos = [molde.format(trecho) for trecho in TRECHOS_COM_DOCUMENTO
+              for molde in ("{}", "doc {}, de alguém", "({})", "X{}", "{}ME", "auto posto central {}", "Auto Posto Central Ltda {}")]
+    assert _conferir(f.Guarda(**dados), Referencia(**dados), textos) >= {None, "nome", "documento"}
+
+
+@pytest.mark.parametrize("semente", range(15))
+def test_guarda_com_mais_segredos_acha_o_mesmo_e_nao_muda_a_original(semente):
+    sorteio = random.Random(semente)
+
+    def parte() -> dict:
+        nomes = {campo: sorteio.sample(NOMES_SOBREPOSTOS, 3) + [_frase(sorteio)] for campo in ("nomes_mascarados", "nomes_exibidos")}
+        return nomes | {campo: sorteio.sample(valores, sorteio.randint(0, len(valores))) for campo, valores in SEGREDOS.items()}
+
+    inicial = parte()
+    textos = [*NOMES_SOBREPOSTOS, *TRECHOS_COM_DOCUMENTO, *(_frase(sorteio) for _ in range(60)),
+              *(f"{_frase(sorteio)} {sorteio.choice(TRECHOS_COM_DOCUMENTO)}" for _ in range(60))]
+    cadeia = [(f.Guarda(**inicial), Referencia(**inicial))]
+    for _ in range(3):
+        mais = {campo: valores for campo, valores in parte().items() if campo != "raizes_retiradas"}
+        cadeia.append(tuple(anterior.com(**mais) for anterior in cadeia[-1]))
+    cadeia.append(tuple(anterior.com(**mais) for anterior in cadeia[0]))  # outra a partir da mesma
+    for guarda, referencia in cadeia:  # conferidas só no fim: o que veio depois não pode aparecer nas de antes
+        _conferir(guarda, referencia, textos)
+
+
+def test_guarda_sem_segredo_nao_acha_nome():
+    assert _conferir(f.Guarda(), Referencia(), [*NOMES_SOBREPOSTOS, "", "...", "COMERCIO LTDA"]) == {None, "documento"}
 
 
 # ---------- quem fornece ----------

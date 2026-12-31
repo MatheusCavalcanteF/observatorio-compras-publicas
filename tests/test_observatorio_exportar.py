@@ -340,6 +340,14 @@ def test_fronteira_de_thead_e_tbody_fecha_o_trecho(marcacao):
     assert set(trechos) == {"123.456", "789-01"}
 
 
+@pytest.mark.parametrize("marcacao,trechos", [
+    ("<p>um</p><p>dois</p>", ["um", "dois"]),
+    ("<p title='dica'>um <b>dois</b> tres</p>", ["dica", "um ", "dois", " tres", "um dois tres"]),
+    ("solto", ["solto"]), ("um<b>dois</b>", ["um", "dois", "umdois"])])
+def test_texto_inteiro_sai_uma_vez_e_o_partido_sai_em_pedacos_e_junto(marcacao, trechos):
+    assert exportar._textos_do_html(marcacao) == trechos
+
+
 @pytest.mark.parametrize("celulas", [
     f"<th>{NOME}<td>1", f"<th>x<td>{NOME}<td>1", f"<th>x<td>{NOME}", "<th>x<td><b>Fulana</b> Secreta de Exemplo<tr><th>y",
     f"<th>{NOME}<small>CNPJ 33.444.555/0001-00</small><td>1", f"<th>x<small>{NOME}</small><td>1"])

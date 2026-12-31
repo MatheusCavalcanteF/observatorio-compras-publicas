@@ -176,25 +176,58 @@ class _Nomes:
     uma palavra. Com `sem_digitos_nas_pontas=True`, também guarda o nome sem algarismos no início ou
     no fim (padrão de MEI e empresário individual) e sem o CPF ou o CNPJ que vier nele, para que o nome
     sozinho não passe pela guarda.
+
+    Os nomes de duas palavras ou mais ficam numa árvore: cada nó leva da palavra seguinte ao próximo nó, e `_FIM` marca
+    onde um nome acaba. A busca anda uma vez pelo texto, sem comparar com cada nome que começa pela mesma palavra.
     """
 
-    def __init__(self, nomes, sem_digitos_nas_pontas: bool = False):
-        self.por_primeira: dict[str, set[tuple[str, ...]]] = defaultdict(set)
+    _FIM = ""  # nenhuma palavra é vazia
+
+    def __init__(self, nomes=(), sem_digitos_nas_pontas: bool = False):
+        self.unicos: set[str] = set()
+        self.arvore: dict[str, dict] = {}
         for nome in nomes:
             base = _palavras(nome)
             variantes = [base]
             if sem_digitos_nas_pontas:
                 variantes += [_sem_digitos_nas_pontas(base), _sem_documento(nome)]
-            for lista in variantes:
-                palavras = tuple(lista)
-                if palavras and len("".join(palavras)) >= m16.TAMANHO_MINIMO_PARA_VARRER:
-                    self.por_primeira[palavras[0]].add(palavras)
+            for palavras in variantes:
+                if len("".join(palavras)) < m16.TAMANHO_MINIMO_PARA_VARRER:
+                    continue
+                if len(palavras) == 1:
+                    self.unicos.add(palavras[0])
+                    continue
+                no = self.arvore
+                for palavra in palavras:
+                    no = no.setdefault(palavra, {})
+                no[self._FIM] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self.unicos or self.arvore)
+
+    def unir(self, outros: _Nomes) -> _Nomes:
+        """Outra lista, com os nomes das duas. Os nós são copiados: nenhuma das duas muda nem divide um nó com a nova."""
+        juntos = _Nomes()
+        juntos.unicos = self.unicos | outros.unicos
+        a_copiar = [(self.arvore, juntos.arvore), (outros.arvore, juntos.arvore)]
+        while a_copiar:
+            de, para = a_copiar.pop()
+            for palavra, no in de.items():
+                a_copiar.append((no, para.setdefault(palavra, {})))
+        return juntos
 
     def tamanho_em(self, palavras: list[str], inicio: int) -> int:
         """Quantas palavras tem o nome mais longo que começa em `inicio`; 0 se nenhum."""
-        return max((len(nome) for nome in self.por_primeira.get(palavras[inicio], ())
-                    if (len(nome) > 1 or len(palavras) == 1)
-                    and tuple(palavras[inicio:inicio + len(nome)]) == nome), default=0)
+        if len(palavras) == 1:
+            return int(palavras[inicio] in self.unicos)
+        no, tamanho = self.arvore, 0
+        for posicao in range(inicio, len(palavras)):
+            no = no.get(palavras[posicao])
+            if no is None:
+                break
+            if self._FIM in no:
+                tamanho = posicao - inicio + 1
+        return tamanho
 
 
 def _aponta_alguem(documento: str) -> bool:
@@ -238,9 +271,8 @@ class Guarda:
         """Outra guarda, com tudo o que esta conhece e mais o que é dado."""
         outra = Guarda(nomes_mascarados, documentos_mascarados, nomes_exibidos, filiais_sem_nome=set(filiais_sem_nome),
                        raizes_exibidas=raizes_exibidas)
-        for meus, dela in ((self._mascarados, outra._mascarados), (self._exibidos, outra._exibidos)):
-            for primeira, nomes in meus.por_primeira.items():
-                dela.por_primeira[primeira] |= nomes
+        outra._mascarados = self._mascarados.unir(outra._mascarados)
+        outra._exibidos = self._exibidos.unir(outra._exibidos)
         outra._documentos |= self._documentos
         outra._com_asteriscos |= self._com_asteriscos
         outra._raizes |= self._raizes
@@ -279,26 +311,43 @@ class Guarda:
 
         Um nome mascarado que está inteiro dentro do nome de um fornecedor exibido não conta: o texto ali é o
         nome de quem pode aparecer. Se passa do fim dele, conta.
+
+        Só é procurado o que pode estar ali: CPF, CNPJ e raiz sem pontos têm sempre algarismo, e o que a guarda não conhece não
+        aparece. O documento de outra forma e a raiz com pontos podem ser só de letras e não dependem de haver algarismo.
         """
         maiusculo = texto.upper()
-        if self._traz_cpf(maiusculo) or any(
-                re.sub(r"[./-]", "", trecho) in self._documentos for trecho in _DOCUMENTO.findall(maiusculo)):
+        tem_digito, tem_raizes = any(caractere.isdigit() for caractere in maiusculo), bool(self._raizes or self._raizes_das_filiais)
+        if tem_digito and self._traz_cpf(maiusculo):
+            return "documento"
+        if self._documentos and any(re.sub(r"[./-]", "", trecho) in self._documentos for trecho in _DOCUMENTO.findall(maiusculo)):
             return "documento"
         if self._com_asteriscos and "*" in maiusculo:
             sem_pontuacao = normalizar_documento(maiusculo)
             if any(documento in sem_pontuacao for documento in self._com_asteriscos):
                 return "documento"
-        if self._retiradas and any("".join(raiz) in self._retiradas for raiz in _CNPJ_NO_TEXTO.findall(maiusculo)):
+        if self._retiradas and tem_digito and any("".join(raiz) in self._retiradas for raiz in _CNPJ_NO_TEXTO.findall(maiusculo)):
             return "documento"
-        if any(self._raiz_secreta(raiz.replace(".", "")) for raiz in _RAIZ_PONTUADA.findall(maiusculo)) \
-                or any(self._raiz_secreta(raiz) for raiz in _RAIZ_MISTA.findall(maiusculo)):
+        if tem_raizes and "." in maiusculo \
+                and any(self._raiz_secreta(raiz.replace(".", "")) for raiz in _RAIZ_PONTUADA.findall(maiusculo)):
             return "raiz de CNPJ"
-        palavras, fim_do_exibido = _palavras(texto), 0
+        if tem_raizes and tem_digito and any(self._raiz_secreta(raiz) for raiz in _RAIZ_MISTA.findall(maiusculo)):
+            return "raiz de CNPJ"
+        return "nome" if self._mascarados and self._traz_nome_fora_dos_exibidos(_palavras(texto)) else None
+
+    def _traz_nome_fora_dos_exibidos(self, palavras: list[str]) -> bool:
+        """Algum nome mascarado passa do fim de todos os exibidos que começam nele ou antes. Os exibidos só são procurados
+        quando há um mascarado a cobrir, e cada posição uma vez só."""
+        exibido_ate = fim_do_exibido = 0  # os exibidos que começam antes de `exibido_ate` já estão em `fim_do_exibido`
         for i in range(len(palavras)):
-            fim_do_exibido = max(fim_do_exibido, i + self._exibidos.tamanho_em(palavras, i))
-            if i + self._mascarados.tamanho_em(palavras, i) > max(fim_do_exibido, i):
-                return "nome"
-        return None
+            tamanho = self._mascarados.tamanho_em(palavras, i)
+            if not tamanho or i + tamanho <= fim_do_exibido:
+                continue
+            for k in range(exibido_ate, i + 1):
+                fim_do_exibido = max(fim_do_exibido, k + self._exibidos.tamanho_em(palavras, k))
+            exibido_ate = i + 1
+            if i + tamanho > fim_do_exibido:
+                return True
+        return False
 
 
 # ---------- classe e nome de cada fornecedor ----------
