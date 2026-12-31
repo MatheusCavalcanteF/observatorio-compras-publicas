@@ -15,6 +15,7 @@ from observatorio.retiradas import Retiradas
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, cadastro, carga, publicar, segredos_em
+from tests.test_observatorio_nomes_nulos import enderecos_ao_digitar
 from tests.test_observatorio_site import FIM_DA_CELULA, Leitor
 
 ORGAO, COLETA = "100001", {A: "2026-11-13T04:14:12Z", B: "2026-11-13T04:14:12Z"}
@@ -671,3 +672,30 @@ def test_pagina_do_orgao_desambigua_ancoras_colidentes_e_material_dividido(tmp_p
     # Chamada direta sem `destinos` mantém o fallback por `ancora()`.
     direto = site.pagina_do_orgao(do_orgao(rodada))
     assert "../material/500.html#codigo-100-cx-10" in direto
+
+
+# ---------- filtro de órgãos no navegador ----------
+
+_DOM_ORGAOS = """
+const linhas = ["UNIDADE MODELO", "OUTRA UNIDADE"].map(nome => ({hidden: false, cells: [{textos: [nome]}]}));
+const pecas = {busca: {value: ""}, situacao: {textContent: ""}, "caixa-de-busca": {hidden: true}};
+globalThis.NodeFilter = {SHOW_TEXT: 4};
+globalThis.document = {
+  getElementById: id => pecas[id],
+  querySelectorAll: () => linhas,
+  createTreeWalker(celula) {
+    let i = -1;
+    return {nextNode: () => ++i < celula.textos.length, get currentNode() { return {data: celula.textos[i]}; }};
+  },
+};
+"""
+
+
+@pytest.mark.parametrize("endereco, digitados, esperado", [
+    ("/orgaos.html#lista", [" "], [["/orgaos.html#lista", 0]] * 2),
+    ("/orgaos.html#lista", ["modelo", ""], [["/orgaos.html#lista", 0], ["/orgaos.html?q=modelo#lista", 1], ["/orgaos.html#lista", 2]]),
+    ("/orgaos.html?q=modelo#lista", [""], [["/orgaos.html?q=modelo#lista", 1], ["/orgaos.html#lista", 2]]),
+    ("/orgaos.html", ["modelo", ""], [["/orgaos.html", 0], ["/orgaos.html?q=modelo", 1], ["/orgaos.html", 2]]),
+])
+def test_filtro_de_orgaos_preserva_a_ancora_do_endereco(endereco, digitados, esperado):
+    assert enderecos_ao_digitar("orgaos.js", _DOM_ORGAOS, endereco, digitados) == esperado

@@ -18,6 +18,7 @@ from tests.test_observatorio_acervo import A, B, REGISTROS_DE_A, REGISTROS_DE_B,
 from tests.test_observatorio_anp_no_site import compra as de_combustivel
 from tests.test_observatorio_anp_no_site import serie as serie_da_anp
 from tests.test_observatorio_ipca import serie as serie_do_ipca
+from tests.test_observatorio_nomes_nulos import enderecos_ao_digitar
 from tests.test_observatorio_site import FIM_DA_CELULA, Leitor
 
 DA_INDUSTRIA = {"niFornecedor": INDUSTRIA, "nomeFornecedor": "INDUSTRIA EXEMPLO S/A"}
@@ -721,6 +722,17 @@ def test_filtro_de_fornecedores_aceita_cnpj_alfanumerico_e_mantem_busca_por_nome
         assert resultado["situacao"] == ""
     elif not esperados:
         assert "Nenhum fornecedor" in resultado["situacao"]
+
+
+@pytest.mark.parametrize("endereco, digitados, esperado", [
+    ("/fornecedores.html#lista", [" "], [["/fornecedores.html#lista", 0]] * 2),
+    ("/fornecedores.html#lista", ["modelo", ""], [["/fornecedores.html#lista", 0], ["/fornecedores.html?q=modelo#lista", 1], ["/fornecedores.html#lista", 2]]),
+    ("/fornecedores.html?q=modelo#lista", [""], [["/fornecedores.html?q=modelo#lista", 1], ["/fornecedores.html#lista", 2]]),
+    ("/fornecedores.html", ["modelo", ""], [["/fornecedores.html", 0], ["/fornecedores.html?q=modelo", 1], ["/fornecedores.html", 2]]),
+])
+def test_filtro_de_fornecedores_preserva_a_ancora_do_endereco(endereco, digitados, esperado):
+    pagina = f"const CONSULTA = '', LINHAS = {json.dumps(_FORNECEDORES_EXEMPLO)};\n{_DOM_FORNECEDORES}"
+    assert enderecos_ao_digitar("fornecedores.js", pagina, endereco, digitados) == esperado
 
 
 def test_pagina_do_fornecedor_desambigua_ancoras_colidentes_e_material_dividido(tmp_path, monkeypatch):

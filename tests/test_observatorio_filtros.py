@@ -129,3 +129,76 @@ def test_codigo_irregular_conta_como_um_par_sem_expor_identificador(tmp_path, es
     assert "12345" not in json.dumps(linhas)
     resumo = indicadores(linhas, orgao=ORGAO)
     assert "R$ 52,00 (5 órgãos, 10 preços)" in resumo and "variam muito" in resumo
+
+
+# ---------- carga dos filtros no navegador ----------
+
+PAINEL_DE_MENTIRA = """
+const lista = () => ({opcoes: [], add(o) { this.opcoes.push(o); }, replaceChildren(...o) { this.opcoes = o; },
+                      get selectedIndex() { return this.opcoes.length ? 0 : -1; }});
+globalThis.Option = function (texto) { this.texto = texto; };
+globalThis.FormData = function () {
+  return Object.entries({regiao: "", de: "", ate: "", minimo: "", maximo: "", orgao: ""});
+};
+const form = Object.assign(new EventTarget(), {hidden: true, elements: {grupo: lista(), orgao: lista()}, checkValidity: () => true});
+const saida = {textContent: "Carregando preços…"};
+const painel = Object.assign(new EventTarget(), {
+  hidden: true, open: false, dataset: {pdm: "500", quartis: "5", pares: "5", precos: "10", faixa: "5"},
+  querySelector: seletor => seletor === "form" ? form : saida,
+});
+globalThis.document = {querySelectorAll: () => [painel]};
+const avisos = [];  // o que estava escrito na hora de cada pedido
+globalThis.fetch = async () => {
+  avisos.push(saida.textContent);
+  const [status, corpo] = RESPOSTAS.shift();
+  if (!status) throw new TypeError("rede indisponível");
+  return {ok: status === 200, json: async () => corpo};
+};
+"""
+# Os movimentos de um passo acontecem com a resposta ainda pendente. O estado é anotado depois que ela chega.
+MOVER_E_MOSTRAR = """
+(async () => {
+  const estados = [];
+  for (const passo of PASSOS) {
+    for (const aberto of passo) { painel.open = aberto; painel.dispatchEvent(new Event("toggle")); }
+    await new Promise(setImmediate);
+    estados.push({pedidos: avisos.length, escondido: form.hidden, saida: saida.textContent,
+                  grupos: form.elements.grupo.opcoes.map(o => o.texto)});
+  }
+  console.log(JSON.stringify({estados, avisos}));
+})();
+"""
+ABRIR, FECHAR = True, False
+LINHA = [10, "PA", "2026-03-01", 100, ORGAO, "F", "PA"]
+CERTA = [200, {"filtros": [[100, "CX 50 UN", [LINHA]], [101, "UN", [LINHA]]]}]
+GRUPOS = ["100 · CX 50 UN", "101 · UN"]
+
+
+def mover_painel(respostas: list, passos: list[list[bool]]) -> dict:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("O teste do código do navegador exige Node")
+    js = f"const RESPOSTAS = {json.dumps(respostas)}, PASSOS = {json.dumps(passos)};\n{PAINEL_DE_MENTIRA}"
+    js += (site.ESTATICOS / "filtros.js").read_text(encoding="utf-8") + MOVER_E_MOSTRAR
+    return json.loads(subprocess.run([node, "-"], input=js, encoding="utf-8", capture_output=True, check=True).stdout)
+
+
+@pytest.mark.parametrize("falha", [
+    [0, None], [500, None], [200, {"filtros": []}], [200, {}], [200, {"filtros": "texto"}],
+    [200, {"filtros": [[100, "CX 50 UN", [LINHA]], None]}],
+], ids=["rede", "http-500", "vazio", "sem-filtros", "nao-e-lista", "quebra-no-meio"])
+def test_falha_ao_carregar_filtros_permite_tentar_de_novo(falha):
+    resultado = mover_painel([falha, CERTA], [[ABRIR], [FECHAR], [ABRIR], [FECHAR, ABRIR]])
+    falhou, fechado, carregado, reaberto = resultado["estados"]
+    assert (falhou["pedidos"], falhou["escondido"]) == (1, True)
+    assert "Não foi possível carregar os filtros" in falhou["saida"]
+    assert fechado == falhou
+    assert (carregado["pedidos"], carregado["escondido"], carregado["grupos"]) == (2, False, GRUPOS)
+    assert "Preços no recorte: 1." in carregado["saida"]
+    assert reaberto == carregado
+    assert "Não foi possível" not in resultado["avisos"][1]  # o erro anterior some enquanto a nova tentativa espera
+
+
+def test_reabrir_com_a_resposta_pendente_nao_repete_o_pedido_nem_as_opcoes():
+    estado, = mover_painel([CERTA, CERTA], [[ABRIR, FECHAR, ABRIR]])["estados"]
+    assert (estado["pedidos"], estado["escondido"], estado["grupos"]) == (1, False, GRUPOS)

@@ -29,8 +29,10 @@
   function filtrar() {
     var digitado = campo.value.trim(), quantas = 0,
       palavras = comparavel(digitado).split(" ").filter(Boolean).map(function (palavra) { return " " + palavra; });
-    var endereco = digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname;
-    try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    if (digitado || location.search) {
+      var endereco = (digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname) + (location.hash || "");
+      try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    }
     linhas.forEach(function (item) {
       var casa = palavras.every(function (palavra) { return item.texto.indexOf(palavra) >= 0; });
       item.linha.hidden = !casa;

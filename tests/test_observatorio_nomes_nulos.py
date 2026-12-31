@@ -219,8 +219,33 @@ globalThis.document = {getElementById: nome => pecas[nome], createElement: eleme
 globalThis.location = {search: "?q=" + encodeURIComponent(DIGITADO), pathname: "/"};
 globalThis.history = {replaceState() {}};
 globalThis.fetch = async () => ({ok: true, json: async () => ({materiais: MATERIAIS})});
+"""
+MOSTRAR_ACHADOS = """
 setTimeout(() => console.log(JSON.stringify({situacao: pecas.situacao.textContent,
   achados: pecas.achados.filhos.map(li => li.filhos[0].filhos.map(f => f.textContent))})), 20);
+"""
+
+# O endereço é um URL de verdade: o que `replaceState` recebe é resolvido como no navegador. A espera da digitação não conta.
+ENDERECO_DE_MENTIRA = """
+const trocas = [];
+let digitar = null;
+globalThis.location = new URL(ENDERECO);
+globalThis.history = {replaceState(_, __, novo) { trocas.push(novo); globalThis.location = new URL(novo, location); }};
+globalThis.setTimeout = f => { f(); return 1; };
+globalThis.clearTimeout = () => {};
+pecas.busca.addEventListener = (_, f) => { digitar = f; };
+"""
+DIGITAR_E_MOSTRAR = """
+(async () => {
+  const passos = [];
+  const anotar = async () => {
+    await new Promise(setImmediate);
+    passos.push([location.pathname + location.search + location.hash, trocas.length]);
+  };
+  await anotar();
+  for (const texto of DIGITADOS) { pecas.busca.value = texto; digitar(); await anotar(); }
+  console.log(JSON.stringify(passos));
+})();
 """
 
 
@@ -228,8 +253,18 @@ def buscar(digitado: str, materiais: list[dict]) -> dict:
     node = shutil.which("node")
     if not node:
         pytest.skip("O teste do código do navegador exige Node")
-    js = f"const DIGITADO = {json.dumps(digitado)}, MATERIAIS = {json.dumps(materiais)};\n{PAGINA_DE_MENTIRA}"
+    js = f"const DIGITADO = {json.dumps(digitado)}, MATERIAIS = {json.dumps(materiais)};\n{PAGINA_DE_MENTIRA}{MOSTRAR_ACHADOS}"
     js += (site.ESTATICOS / "busca.js").read_text(encoding="utf-8")
+    return json.loads(subprocess.run([node, "-"], input=js, encoding="utf-8", capture_output=True, check=True).stdout)
+
+
+def enderecos_ao_digitar(script: str, pagina: str, endereco: str, digitados: list[str]) -> list[list]:
+    """O endereço e quantas vezes ele já foi trocado, ao abrir a página e depois de cada texto digitado. `pagina` monta `pecas`."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("O teste do código do navegador exige Node")
+    js = f"const ENDERECO = {json.dumps('https://exemplo.test' + endereco)}, DIGITADOS = {json.dumps(digitados)};\n{pagina}{ENDERECO_DE_MENTIRA}"
+    js += (site.ESTATICOS / script).read_text(encoding="utf-8") + DIGITAR_E_MOSTRAR
     return json.loads(subprocess.run([node, "-"], input=js, encoding="utf-8", capture_output=True, check=True).stdout)
 
 
@@ -246,3 +281,15 @@ def test_busca_mostra_o_codigo_de_quem_nao_tem_nome():
 
 def test_busca_nao_acha_o_nulo_como_palavra():
     assert buscar("null", DO_INDICE)["achados"] == []
+
+
+@pytest.mark.parametrize("endereco, digitados, esperado", [
+    ("/index.html#conteudo", [], [["/index.html#conteudo", 0]]),
+    ("/index.html", ["  "], [["/index.html", 0]] * 2),
+    ("/index.html#conteudo", ["zinco", ""], [["/index.html#conteudo", 0], ["/index.html?q=zinco#conteudo", 1], ["/index.html#conteudo", 2]]),
+    ("/index.html?q=zinco#conteudo", [""], [["/index.html?q=zinco#conteudo", 1], ["/index.html#conteudo", 2]]),
+    ("/index.html", ["zinco", ""], [["/index.html", 0], ["/index.html?q=zinco", 1], ["/index.html", 2]]),
+])
+def test_busca_preserva_a_ancora_do_endereco(endereco, digitados, esperado):
+    pagina = f"const DIGITADO = '', MATERIAIS = {json.dumps(DO_INDICE)};\n{PAGINA_DE_MENTIRA}"
+    assert enderecos_ao_digitar("busca.js", pagina, endereco, digitados) == esperado

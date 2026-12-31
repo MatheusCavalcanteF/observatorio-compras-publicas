@@ -37,8 +37,10 @@
     var digitado = campo.value.trim(), quantas = 0, seguido = junto(digitado.replace(/^cnpj[\s:.-]*/i, "")),
       buscarCnpj = pareceCnpj(digitado, seguido),
       palavras = comparavel(digitado).split(" ").filter(Boolean).map(function (palavra) { return " " + palavra; });
-    var endereco = digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname;
-    try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    if (digitado || location.search) {
+      var endereco = (digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname) + (location.hash || "");
+      try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    }
     linhas.forEach(function (item) {
       var casa = (buscarCnpj && item.cnpj.indexOf(seguido) === 0) ||
         palavras.every(function (palavra) { return item.texto.indexOf(palavra) >= 0; });

@@ -44,8 +44,10 @@
 
   function mostrar() {
     var digitado = campo.value.trim(), palavras = comparavel(digitado).split(/\s+/).filter(Boolean);
-    var endereco = digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname;
-    try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    if (digitado || location.search) {
+      var endereco = (digitado ? "?q=" + encodeURIComponent(digitado) : location.pathname) + (location.hash || "");
+      try { history.replaceState(null, "", endereco); } catch (erro) { /* endereço local não aceita, só não compartilha */ }
+    }
     lista.replaceChildren();
     if (!palavras.length) { situacao.textContent = ""; return; }
     var achados = materiais.filter(function (material) { return casa(material, palavras); });
