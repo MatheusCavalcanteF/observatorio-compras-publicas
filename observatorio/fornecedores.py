@@ -247,6 +247,9 @@ class Guarda:
     pode sair; a raiz é a da empresa e só é segredo enquanto nenhuma filial dela aparece com nome (`raizes_exibidas`).
     Quem monta a guarda aplica o mesmo aos nomes (`_segredos_da_filial`).
 
+    `nomes_exibidos` são os dos fornecedores que aparecem e os dos órgãos compradores, que são públicos: há escola com o nome de
+    uma pessoa que também é o de um fornecedor.
+
     O documento que a fonte já entrega com asteriscos fica à parte (`_com_asteriscos`): o asterisco faz parte dele, e nos outros
     é só o que está em volta.
     """
@@ -309,8 +312,8 @@ class Guarda:
     def achado(self, texto: str) -> str | None:
         """O que vazou num texto pronto ("nome", "documento" ou "raiz de CNPJ"), ou None.
 
-        Um nome mascarado que está inteiro dentro do nome de um fornecedor exibido não conta: o texto ali é o
-        nome de quem pode aparecer. Se passa do fim dele, conta.
+        Um nome mascarado que está inteiro dentro do nome de um fornecedor exibido ou de um órgão comprador não
+        conta: o texto ali é o nome de quem pode aparecer. Se passa do fim dele, conta.
 
         Só é procurado o que pode estar ali: CPF, CNPJ e raiz sem pontos têm sempre algarismo, e o que a guarda não conhece não
         aparece. O documento de outra forma e a raiz com pontos podem ser só de letras e não dependem de haver algarismo.
@@ -510,7 +513,8 @@ def identificar(registros: dict[int, dict], cadastro: CadastroDoMes = SEM_CADAST
     segredos |= {nome for _, nomes in mascarados_por_raiz.values() for nome in nomes}
     for documento, (_, nomes) in filiais.items():
         segredos |= _segredos_da_filial(grupos[documento]["nomes"], nomes, documento[:8] in raizes_exibidas, nomes_exibidos)
-    guarda = Guarda(segredos, documentos_mascarados, nomes_exibidos, retiradas.raizes, filiais, raizes_exibidas)
+    orgaos = {str(registro.get("nomeUasg") or "") for registro in registros.values()}
+    guarda = Guarda(segredos, documentos_mascarados, nomes_exibidos | orgaos, retiradas.raizes, filiais, raizes_exibidas)
     return Fornecedores(publicos, de_registro, nomes_mascarados, guarda, mascarados_por_raiz, filiais)
 
 
@@ -645,7 +649,8 @@ def mascarar_mantidas(mantidas: list[dict], distintos: dict[tuple[int, str], dic
             filiais.add(documento)
             segredos |= _segredos_da_filial(proprios, fornecedores.filiais_sem_nome[documento][1], documento[:8] in exibidas,
                                             nomes_exibidos)
-    guarda = fornecedores.guarda.com(segredos, documentos, nomes_exibidos, filiais, exibidas)
+    orgaos = {linha["nome_da_unidade_compradora"] or "" for linha in mantidas}  # os da coleta nova a guarda já conhece
+    guarda = fornecedores.guarda.com(segredos, documentos, nomes_exibidos | orgaos, filiais, exibidas)
     marcas = 0
     for linha in [*mantidas, *novas]:
         if marca_identifica(linha["marca"], nomes_da_linha.get(linha["registro"]), guarda, documento_da_linha.get(linha["registro"])) \

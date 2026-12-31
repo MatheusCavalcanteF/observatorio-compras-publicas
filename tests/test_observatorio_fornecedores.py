@@ -309,6 +309,19 @@ def test_guarda_reconhece_nome_e_documento_mascarados(texto, achado):
     assert GUARDA.achado(texto) == GUARDA.com().achado(texto) == achado
 
 
+def test_nome_de_mascarado_dentro_do_nome_do_orgao_comprador_nao_e_vazamento():
+    """A escola que homenageia alguém pode ter o nome de um fornecedor, e o do órgão é público. Fora dele, o nome continua em segredo."""
+    nome = ficticio.NOMES_SECRETOS["pf"]
+    escola = f"Associação da Escola {nome} da Vila Exemplo"
+    linhas, fornecedores = tratar([registro(1, nomeUasg=escola, marca=escola), registro(2, marca=nome.title()),
+                                   registro(3, niFornecedor=ficticio.CPF, nomeFornecedor=nome)])
+    guarda = fornecedores.guarda
+    assert guarda.achado(escola) is guarda.achado(f"{escola}, UASG 070014") is guarda.com().achado(escola) is None
+    for texto in (nome, f"venda de {nome}", f"Escola {nome}", f"{escola} {nome}"):
+        assert guarda.achado(texto) == guarda.com().achado(texto) == "nome", texto
+    assert linhas[1]["marca"] is linhas[2]["marca"] is None  # na marca, o nome sai mesmo que seja o do órgão
+
+
 FORMAS_DE_CPF = (
     "12345678909", "123456789-09", "123456789/09", "123456789–09", "123456789—09", "123456789 - 09",
     "123.456.789" + "-09", "123.456.789/09", "123.456.789.09", "123.456.789 - 09", "123.456.789–09", "123.456.789 — 09", "123.456.789\u201109",

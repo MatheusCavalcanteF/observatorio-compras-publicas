@@ -483,6 +483,18 @@ def test_nome_mantido_que_contem_o_de_um_mascarado_nao_para_a_geracao(tmp_path):
     assert linhas_de(segunda.anexos)[1]["fornecedor_nome"] == nome
 
 
+def test_orgao_com_o_nome_de_um_mascarado_nao_para_a_geracao(tmp_path):
+    """O órgão pode estar na parte mantida, na coleta nova ou nas duas. O nome só sai dentro do nome dele."""
+    escola = f"ESCOLA {ficticio.NOMES_SECRETOS['pf']}"
+    base = publicar(tmp_path / "1", carga([registro(1, nomeUasg=escola)], A), cadastro())
+    for numero, novos in enumerate((REGISTROS_DE_B, [*REGISTROS_DE_B, de_b(209, nomeUasg=escola)]), start=2):
+        rodada = publicar(tmp_path / str(numero), carga(novos, B), cadastro(), base.anexos)
+        assert escola in (rodada.site / "dados/csv/500.csv").read_text(encoding="utf-8")
+        for caminho in (a for a in rodada.site.rglob("*") if a.suffix in (".csv", ".html", ".json", ".xml")):
+            texto = caminho.read_text(encoding="utf-8").upper().replace(escola, "")
+            assert not any(palavra in texto for palavra in ficticio.PALAVRAS_SECRETAS), caminho.name
+
+
 def test_rodada_sem_cadastro_so_tira_o_nome_de_quem_ela_traz(tmp_path, so_a):
     segunda = publicar(tmp_path, carga(REGISTROS_DE_B, B), fornecedores.SEM_CADASTRO, so_a.anexos)
     linhas = linhas_de(segunda.anexos)
