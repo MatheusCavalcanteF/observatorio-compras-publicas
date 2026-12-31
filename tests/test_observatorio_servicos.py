@@ -3,12 +3,13 @@ import copy
 import json
 import socket
 import traceback
+from pathlib import Path
 
 import pytest
 
 from investigacao.comum import PASTA_DADOS, PASTA_RESULTADOS
 from investigacao.texto import normalizar_unidade
-from observatorio import servicos as s
+from observatorio import precos, servicos as s
 from tests.ficticio import CPF, NOMES_SECRETOS, PALAVRAS_SECRETAS
 
 UASG = "012345"
@@ -89,11 +90,20 @@ def test_campo_novo_e_ignorado():
     ("dataCompra", "2026-02-30"), ("dataCompra", "10/03/2026"), ("dataCompra", "20260310"), ("dataCompra", None), ("dataCompra", "2026-03-10\n"),
     ("precoUnitario", None), ("precoUnitario", "10.0"), ("precoUnitario", -0.01), ("precoUnitario", float("nan")), ("precoUnitario", float("inf")),
     ("precoUnitario", True), ("quantidade", None), ("quantidade", -1), ("percentualMaiorDesconto", None), ("percentualMaiorDesconto", "0"),
-    ("estado", "sp"), ("estado", None), ("esfera", 1), ("nomeUnidadeMedida", 3), ("nomeUnidadeMedida", "UNIDADE INVENTADA"),
+    ("estado", "sp"), ("estado", None), ("estado", "ZZ"), ("estado", "XX"), ("estado", ["SP"]),
+    ("esfera", 1), ("nomeUnidadeMedida", 3), ("nomeUnidadeMedida", "UNIDADE INVENTADA"),
     ("criterioJulgamento", "7"), ("criterioJulgamento", 1), ("criterioJulgamento", None)])
 def test_valor_fora_do_contrato_para_a_leitura(campo, valor):
     with pytest.raises(s.ServicoInvalido, match=rf"^Registro 1: {campo} fora do contrato$"):
         s.normalizar(registro(**{campo: valor}))
+
+
+def test_aceita_as_27_ufs_e_o_exterior():
+    lugares = "AC AL AM AP BA CE DF ES EX GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO".split()
+    assert [s.normalizar(registro(estado=uf)).uf for uf in lugares] == lugares
+    lidos = [preco(chave, uf=uf) for chave, uf in enumerate(lugares)]
+    assert [linha.uf for linha in s.montar(lidos, [consulta(lidos=28)]).precos] == lugares
+    assert s.UFS == precos._LUGARES == set(lugares)  # a mesma lista dos materiais
 
 
 @pytest.mark.parametrize("fonte", [None, [], "x", {}, {"idItemCompra": "1"}, {"idItemCompra": True}, {"idItemCompra": -1}])
@@ -205,6 +215,18 @@ def test_serie_nao_vai_para_pasta_versionada(destino):
     assert not destino.exists()
 
 
+def test_falha_na_gravacao_da_serie_preserva_o_arquivo_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    destino = tmp_path / "servicos.json"
+    destino.write_text("antigo", encoding="utf-8")
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        s.salvar(serie(), destino)
+    assert [arquivo.name for arquivo in tmp_path.iterdir()] == ["servicos.json"] and destino.read_text(encoding="utf-8") == "antigo"
+
+
 def test_serie_so_vai_para_json(tmp_path):
     with pytest.raises(ValueError, match="json"):
         s.salvar(serie(), tmp_path / "servicos.csv")
@@ -219,6 +241,7 @@ def test_serie_so_vai_para_json(tmp_path):
     ([preco(1), preco(1)], [consulta(lidos=2)], "repetido"), ([preco()], [consulta(99)], "nenhuma consulta pediu"),
     ([preco()], [consulta(lidos=2)], "quantidade de registros"), ([preco()], [consulta(), consulta()], "quantidade de registros"),
     ([preco(quantidade="50")], [consulta()], "fora do contrato"), ([preco(uf="sp")], [consulta()], "fora do contrato"),
+    ([preco(uf="ZZ")], [consulta()], "fora do contrato"), ([preco(uf=["SP"])], [consulta()], "fora do contrato"),
     ([preco(uasg="999999")], [consulta()], "fora do contrato"), ([preco(criterio="x")], [consulta()], "fora do contrato"),
     ([preco(unidade="x")], [consulta()], "fora do contrato"), ([preco(unidade=["UNIDADE"])], [consulta()], "fora do contrato"),
     ([preco(data="2026-13-01")], [consulta()], "fora do contrato"), ([preco(valor=float("nan"))], [consulta()], "fora do contrato")])
@@ -245,6 +268,14 @@ def test_arquivo_mexido_e_recusado(tmp_path, caminho, valor):
     destino = tmp_path / "servicos.json"
     destino.write_text(json.dumps(_alterar(serie().conteudo, caminho, valor)), encoding="utf-8")
     with pytest.raises(s.ServicoInvalido):
+        s.carregar(destino)
+
+
+@pytest.mark.parametrize("uf", ["ZZ", "XX"])
+def test_arquivo_com_uf_que_nao_existe_e_recusado_mesmo_com_o_resumo_certo(tmp_path, uf):
+    destino = tmp_path / "servicos.json"
+    destino.write_text(json.dumps(s.SerieDeServicos((preco(uf=uf),), (consulta(),)).conteudo), encoding="utf-8")
+    with pytest.raises(s.ServicoInvalido, match="registro fora do contrato"):
         s.carregar(destino)
 
 

@@ -58,6 +58,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from investigacao.comum import em_pasta_versionada
 from investigacao.texto import sem_acentos
 
 FORMATO = 3  # o 1 não tinha a consulta, e o 2 guardava o nome do catálogo sem "de", "com" e "sem"
@@ -355,11 +356,17 @@ def _sem_inferencia(registro: dict) -> dict:
 # ---------- arquivo do modelo ----------
 
 def gravar(modelo: Modelo, caminho: Path) -> None:
-    caminho = Path(caminho)
+    """Grava o modelo em `dados/` ou fora de qualquer repositório, porque ele guarda texto de item. A gravação é inteira ou nenhuma."""
+    caminho = Path(caminho).resolve()
+    if em_pasta_versionada(caminho):
+        raise ValueError("O modelo vai para um arquivo em dados/ ou fora de qualquer repositório")
     caminho.parent.mkdir(parents=True, exist_ok=True)
     provisorio = caminho.with_name(caminho.name + ".parcial")
-    provisorio.write_text(modelo.texto(), encoding="utf-8", newline="\n")
-    provisorio.replace(caminho)
+    try:
+        provisorio.write_text(modelo.texto(), encoding="utf-8", newline="\n")
+        provisorio.replace(caminho)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 def _sem_chave_repetida(pares: list[tuple[str, object]]) -> dict:

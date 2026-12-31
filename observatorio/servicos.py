@@ -52,7 +52,7 @@ from investigacao.comum import em_pasta_versionada
 from investigacao.estatistica import MINIMO_PARA_REGRA, resumo
 from investigacao.m05_precos import MAIOR_DESCONTO, NAO_CONFIRMADO, PRECO_UNITARIO, CriterioDesconhecido, classe_do_criterio
 from investigacao.texto import normalizar_unidade
-from observatorio.referencias import _sem_chave_repetida
+from observatorio.referencias import UFS as UFS_DO_BRASIL, _sem_chave_repetida
 
 FONTE = "Compras.gov.br, dados abertos, pesquisa de preços de serviços"
 
@@ -94,12 +94,14 @@ MOTIVOS = (*CRITERIOS[1:], SEM_PRECO, SEM_UNIDADE, UNIDADE_QUE_NAO_MEDE, QUANTID
 POUCOS_PRECOS, POUCAS_COMPRAS = "poucos preços", "poucas compras"
 VARIA_ENTRE_PRECOS, VARIA_ENTRE_COMPRAS = "varia demais entre os preços", "varia demais entre as compras"
 
+# EX é o exterior, como nos materiais: a fonte traz compras de órgãos federais fora do país.
+UFS = UFS_DO_BRASIL | {"EX"}
+
 VERSAO_FORMATO = 1
 _CAMPOS_DA_SERIE = {"versao_formato", "fonte", "consultas", "precos", "sha256_conteudo"}
 _CAMPOS_DA_CONSULTA = {"codigo", "url", "coletado_em", "sha256", "registros_na_fonte", "registros_lidos"}
 _COMPRA = re.compile(r"[0-9]{16,17}")
 _UASG = re.compile(r"[0-9]{6}")
-_UF = re.compile(r"[A-Z]{2}")
 _DIA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _HORA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -150,6 +152,10 @@ def _casa(desenho: re.Pattern, valor) -> bool:
     return isinstance(valor, str) and desenho.fullmatch(valor) is not None
 
 
+def _uf(valor) -> bool:
+    return isinstance(valor, str) and valor in UFS
+
+
 def normalizar(registro: dict) -> PrecoDeServico:
     """O registro da fonte, conferido e só com o que serve à comparação."""
     if not isinstance(registro, dict) or not _natural(registro.get("idItemCompra")):
@@ -170,7 +176,7 @@ def normalizar(registro: dict) -> PrecoDeServico:
     exigir(_dia(registro["dataCompra"]), "dataCompra")
     for campo in ("precoUnitario", "quantidade", "percentualMaiorDesconto"):
         exigir(_numero(registro[campo]), campo)
-    exigir(_casa(_UF, registro["estado"]), "estado")
+    exigir(_uf(registro["estado"]), "estado")
     exigir(registro["esfera"] is None or isinstance(registro["esfera"], str), "esfera")
     exigir(registro["nomeUnidadeMedida"] is None or isinstance(registro["nomeUnidadeMedida"], str), "nomeUnidadeMedida")
     unidade = normalizar_unidade(registro["nomeUnidadeMedida"]) or None
@@ -280,7 +286,7 @@ def _consulta_valida(consulta) -> bool:
 def _preco_valido(preco: PrecoDeServico) -> bool:
     return (_natural(preco.registro) and _natural(preco.codigo) and _dia(preco.data) and _numero(preco.preco) and _numero(preco.quantidade)
             and _casa(_UASG, preco.uasg) and isinstance(preco.compra, str) and len(preco.compra) == 17 and _casa(_COMPRA, preco.compra)
-            and preco.compra.startswith(preco.uasg) and _casa(_UF, preco.uf) and (preco.esfera is None or isinstance(preco.esfera, str))
+            and preco.compra.startswith(preco.uasg) and _uf(preco.uf) and (preco.esfera is None or isinstance(preco.esfera, str))
             and (preco.unidade is None or (isinstance(preco.unidade, str) and preco.unidade in UNIDADES))
             and preco.criterio in CRITERIOS)
 
@@ -314,8 +320,11 @@ def salvar(serie: SerieDeServicos, caminho: Path) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     provisorio = caminho.with_suffix(".tmp")
     texto = json.dumps(serie.conteudo, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    provisorio.write_text(texto + "\n", encoding="utf-8", newline="\n")
-    provisorio.replace(caminho)
+    try:
+        provisorio.write_text(texto + "\n", encoding="utf-8", newline="\n")
+        provisorio.replace(caminho)
+    finally:
+        provisorio.unlink(missing_ok=True)
 
 
 def carregar(caminho: Path) -> SerieDeServicos:

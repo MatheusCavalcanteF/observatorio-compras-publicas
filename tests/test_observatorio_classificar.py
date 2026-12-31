@@ -5,9 +5,11 @@ import io
 import json
 import math
 import random
+from pathlib import Path
 
 import pytest
 
+from investigacao import comum
 from investigacao import m19_classificacao as m19
 from investigacao.coleta import Resposta
 from observatorio import classificar as c
@@ -260,6 +262,43 @@ def test_ida_e_volta_pelo_arquivo(modelo, tmp_path):
     conteudo = (tmp_path / "modelo.json").read_bytes()
     assert conteudo == modelo.texto().encode("utf-8") and b"\r" not in conteudo
     assert [arquivo.name for arquivo in tmp_path.iterdir()] == ["modelo.json"]
+
+
+@pytest.mark.parametrize("onde", ["modelo.json", "docs/modelo.json", "build/modelo.json", "dados/../docs/modelo.json"])
+def test_modelo_nao_vai_para_pasta_versionada(modelo, onde):
+    destino = (comum.PASTA_DADOS.parent / onde).resolve()
+    havia_pasta = destino.parent.exists()
+    with pytest.raises(ValueError, match="dados/"):
+        c.gravar(modelo, comum.PASTA_DADOS.parent / onde)
+    assert not destino.exists() and not destino.with_name("modelo.json.parcial").exists() and destino.parent.exists() == havia_pasta
+
+
+def test_modelo_nao_vai_para_outro_repositorio(modelo, tmp_path):
+    (tmp_path / ".git").mkdir()
+    with pytest.raises(ValueError, match="dados/"):
+        c.gravar(modelo, tmp_path / "a" / "modelo.json")
+    assert [arquivo.name for arquivo in tmp_path.iterdir()] == [".git"]
+
+
+def test_modelo_pode_ir_para_dados(modelo, tmp_path, monkeypatch):
+    """Um projeto de mentira, para o teste não escrever na pasta `dados/` de verdade."""
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(comum, "PASTA_DADOS", tmp_path / "dados")
+    destino = tmp_path / "dados" / "derivado" / "modelo.json"
+    c.gravar(modelo, destino)
+    assert c.carregar(destino).versao == modelo.versao and [arquivo.name for arquivo in destino.parent.iterdir()] == ["modelo.json"]
+
+
+def test_falha_na_gravacao_do_modelo_preserva_o_arquivo_e_nao_deixa_sobra(modelo, tmp_path, monkeypatch):
+    destino = tmp_path / "modelo.json"
+    destino.write_text("antigo", encoding="utf-8")
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        c.gravar(modelo, destino)
+    assert [arquivo.name for arquivo in tmp_path.iterdir()] == ["modelo.json"] and destino.read_text(encoding="utf-8") == "antigo"
 
 
 def _trocar(campo, valor):

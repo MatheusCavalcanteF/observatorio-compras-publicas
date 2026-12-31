@@ -11,6 +11,7 @@ import tracemalloc
 import zipfile
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 import pytest
@@ -657,6 +658,22 @@ def gravar_e_ler(resumos, caminho) -> ref.SerieDaAnp:
     procedencia = {"arquivo": "mes.csv", "url": URL, "bytes": 10, "sha256": "0" * 64, "coletado_em": "2026-12-25T05:00:00Z"}
     ref.salvar_anp(ref.montar_anp(resumos.values(), [procedencia]), caminho)
     return ref.carregar_anp(caminho)
+
+
+def test_falha_na_gravacao_da_anp_preserva_o_arquivo_e_nao_deixa_sobra(tmp_path, monkeypatch):
+    (tmp_path / "fonte").mkdir()
+    linhas = [linha_da_anp(posto=posto(n)) for n in range(ref.MINIMO_DE_POSTOS)]
+    resumos = ref.agregar_anp(ref.ler_anp([arquivo(tmp_path / "fonte", linhas)]))
+    destino = tmp_path / "saida" / "anp.json"
+    gravar_e_ler(resumos, destino)
+    antes = destino.read_bytes()
+
+    def falhar(*_):
+        raise PermissionError("arquivo em uso")
+    monkeypatch.setattr(Path, "replace", falhar)
+    with pytest.raises(PermissionError, match="em uso"):
+        gravar_e_ler(resumos, destino)
+    assert [item.name for item in destino.parent.iterdir()] == ["anp.json"] and destino.read_bytes() == antes
 
 
 @pytest.mark.parametrize("texto,valor", [("0,00004", 0.00004), ("0,00005", 0.00005)])
