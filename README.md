@@ -557,3 +557,8 @@ Antes da primeira publicação, em Settings do repositório:
 Sem os dois endereços, o fluxo recusa publicar o site. `CANAL_RETIRADA_URL` também é recusado se
 estiver no GitHub, porque lá o pedido ficaria público. No ensaio, sem `CANAL_URL`, valem as issues
 do repositório.
+
+## Licença
+
+O código está sob a [licença MIT](LICENSE). Os dados não entram nela: cada fonte tem a própria licença, e a página de
+metodologia do site lista as das fontes usadas em cada geração.
