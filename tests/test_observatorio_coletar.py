@@ -1227,6 +1227,13 @@ def test_cada_job_tem_so_a_permissao_que_usa(jobs):
     assert all(re.search(r"^    timeout-minutes: \d+$", job, re.MULTILINE) for job in jobs.values())
 
 
+def test_construcao_tem_folga_de_tempo_e_a_publicacao_continua_curta(jobs):
+    limites = {nome: [int(n) for n in re.findall(r"^    timeout-minutes: (\d+)$", job, re.MULTILINE)] for nome, job in jobs.items()}
+    construir, = limites.pop("construir")
+    assert 180 <= construir <= 360  # 360 é o teto de um job no GitHub Actions
+    assert limites == {"publicar_pages": [15], "publicar_release": [15]}
+
+
 def test_publicar_depende_da_construcao_e_da_trava(jobs):
     for nome, trava in (("publicar_pages", "inputs.publicar_site"), ("publicar_release", "inputs.publicar_release")):
         assert f"    needs: construir\n    if: {trava}\n" in jobs[nome]

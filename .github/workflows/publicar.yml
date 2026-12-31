@@ -69,7 +69,8 @@ concurrency:
 jobs:
   construir:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # Só o download e o cruzamento do CNPJ na Receita podem passar de 1h15, e ainda somam com a coleta e a ANP.
+    timeout-minutes: 180
     permissions:
       contents: read
     env:
