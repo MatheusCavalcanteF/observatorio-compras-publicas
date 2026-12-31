@@ -841,23 +841,61 @@ def test_tamanho_declarado_com_espaco_em_volta_e_aceito(tmp_path):
     assert ref.baixar(coletor(tmp_path, {URL: (200, {"Content-Length": " 5 "}, [b"menos"])}), URL, tmp_path / "x.csv")["bytes"] == 5
 
 
-def test_falha_ao_gravar_o_manifesto_preserva_o_anterior_e_nao_deixa_sobra(tmp_path, monkeypatch):
-    pasta, manifesto, trocar = tmp_path / "fonte", {}, Path.replace
+@pytest.mark.parametrize("etapa", ["write_text", "replace"])
+def test_falha_ao_gravar_o_manifesto_preserva_o_anterior_e_nao_deixa_sobra(tmp_path, monkeypatch, etapa):
+    """O arquivo baixado sai junto: sem estar no manifesto, ele faria a execução seguinte parar."""
+    pasta, manifesto, original = tmp_path / "fonte", {}, getattr(Path, etapa)
     cliente = coletor(tmp_path, {URL: b"conteudo"})
     ref.trazer(pasta, "a.csv", URL, cliente, manifesto)
     antes = (pasta / ref.MANIFESTO).read_bytes()
     assert ref.ler_manifesto(pasta) == manifesto and b"\r" not in antes
     assert sorted(item.name for item in pasta.iterdir()) == ["a.csv", ref.MANIFESTO]
 
-    def falhar(origem, destino):
-        if Path(destino).name == ref.MANIFESTO:  # o arquivo baixado também troca de nome, e essa troca vale
+    def falhar(caminho, *resto, **opcoes):
+        if caminho.stem == Path(ref.MANIFESTO).stem:  # o arquivo baixado também troca de nome, e essa troca vale
             raise PermissionError("arquivo em uso")
-        return trocar(origem, destino)
-    monkeypatch.setattr(Path, "replace", falhar)
-    with pytest.raises(PermissionError, match="em uso"):
-        ref.trazer(pasta, "b.csv", URL, cliente, manifesto)
-    assert (pasta / ref.MANIFESTO).read_bytes() == antes
-    assert sorted(item.name for item in pasta.iterdir()) == ["a.csv", "b.csv", ref.MANIFESTO]
+        return original(caminho, *resto, **opcoes)
+    with monkeypatch.context() as troca:
+        troca.setattr(Path, etapa, falhar)
+        with pytest.raises(PermissionError, match="em uso"):
+            ref.trazer(pasta, "b.csv", URL, cliente, manifesto)
+    assert (pasta / ref.MANIFESTO).read_bytes() == antes and list(manifesto) == ["a.csv"]
+    assert sorted(item.name for item in pasta.iterdir()) == ["a.csv", ref.MANIFESTO]
+
+    ref.trazer(pasta, "b.csv", URL, cliente, manifesto)
+    assert sorted(manifesto) == ["a.csv", "b.csv"] and ref.ler_manifesto(pasta) == manifesto
+    assert all(ref.integro(pasta, nome, manifesto) for nome in manifesto)
+
+
+@pytest.mark.parametrize("conteudo", [
+    b"", b'{"SEGREDO": ', b'{"SEGREDO": {}, "SEGREDO": {}}', b'{"a.csv": {"SEGREDO": 1, "SEGREDO": 2}}', b'["SEGREDO"]', b"null", b'"SEGREDO"',
+    b'{"a.csv": "SEGREDO"}', b'{"a.csv": null}', b'{"a.csv": {}, "b.csv": ["SEGREDO"]}', b'{"SEGREDO": "\xff"}', b"[" * 100_000],
+    ids=["vazio", "quebrado", "chave-repetida", "chave-repetida-na-entrada", "lista", "nulo", "texto", "entrada-em-texto", "entrada-nula",
+         "entrada-em-lista", "outra-codificacao", "aninhado"])
+def test_manifesto_fora_do_formato_e_recusado_sem_mostrar_o_conteudo(tmp_path, conteudo):
+    (tmp_path / ref.MANIFESTO).write_bytes(conteudo)
+    with pytest.raises(ref.ReferenciaInvalida, match="manifesto") as erro:
+        ref.ler_manifesto(tmp_path)
+    assert recusa_limpa(erro)
+
+
+def test_manifesto_que_nao_da_para_ler_e_recusado_e_o_ausente_e_vazio(tmp_path, monkeypatch):
+    assert ref.ler_manifesto(tmp_path) == ref.ler_manifesto(tmp_path / "nada") == {}
+    (tmp_path / ref.MANIFESTO).write_text("{}", encoding="utf-8")
+    assert ref.ler_manifesto(tmp_path) == {}
+
+    def falhar(*_, **__):
+        raise PermissionError("SEGREDO")
+    monkeypatch.setattr(Path, "read_text", falhar)
+    with pytest.raises(ref.ReferenciaInvalida, match="manifesto") as erro:
+        ref.ler_manifesto(tmp_path)
+    assert recusa_limpa(erro)
+
+
+@pytest.mark.parametrize("entrada", [{}, {"url": URL}, {"sha256": None}, {"sha256": 1}, {"sha256": ["0" * 64]}, None, "texto", ["sha256"]])
+def test_entrada_do_manifesto_sem_sha256_em_texto_nao_e_integra(tmp_path, entrada):
+    (tmp_path / "a.csv").write_bytes(b"conteudo")
+    assert ref.integro(tmp_path, "a.csv", {"a.csv": entrada}) is False
 
 
 # ---------- medição 20 ----------

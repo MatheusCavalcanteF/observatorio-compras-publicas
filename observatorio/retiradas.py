@@ -131,7 +131,7 @@ def carregar(caminho: Path) -> Retiradas:
         _recusar("não é um JSON válido em UTF-8 ou tem uma chave repetida")
     if not isinstance(conteudo, dict) or set(conteudo) != {"versao", "pedidos"} or not isinstance(conteudo["pedidos"], list):
         _recusar("precisa ter só os campos versao e pedidos, e pedidos é uma lista")
-    if conteudo["versao"] != VERSAO or isinstance(conteudo["versao"], bool):
+    if type(conteudo["versao"]) is not int or conteudo["versao"] != VERSAO:
         _recusar(f"não é da versão {VERSAO} do formato")
     raizes, registros = set(), set()
     for i, pedido in enumerate(conteudo["pedidos"], 1):

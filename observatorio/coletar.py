@@ -289,7 +289,8 @@ def _ler_ponto(pasta: Path, consulta: Consulta) -> dict | None:
     ponto = _ler_objeto(caminho, ColetaCorrompida, f"O checkpoint de {consulta.nome}")
     try:
         total, tamanho, paginas = ponto["total"], ponto["tamanho_da_pagina"], ponto["paginas"]
-        certo = (ponto["versao"] == VERSAO and (ponto["tipo"], ponto["codigo"]) == (consulta.tipo, consulta.codigo)
+        certo = (type(ponto["versao"]) is int and ponto["versao"] == VERSAO
+                 and (ponto["tipo"], ponto["codigo"]) == (consulta.tipo, consulta.codigo)
                  and _natural(total) and _natural(tamanho) and tamanho > 0 and len(paginas) > 0
                  and all(pagina["pagina"] == i and pagina["registros"] == _registros_na_pagina(total, tamanho, i)
                          and _natural(pagina["bytes"]) and isinstance(pagina["coletada_em"], str)
@@ -434,7 +435,8 @@ def _ler_estado(pasta: Path) -> dict | None:
             _codigos(nome, estado["pedido"][nome])
         for lista in estado["classes"].values():
             _codigos("pdms", lista["pdms"])
-        certo = estado["versao"] == VERSAO and all(isinstance(lista["coletada_em"], str) for lista in estado["classes"].values())
+        certo = (type(estado["versao"]) is int and estado["versao"] == VERSAO
+                 and all(isinstance(lista["coletada_em"], str) for lista in estado["classes"].values()))
     except (KeyError, TypeError, AttributeError, PedidoInvalido):
         certo = False
     if not certo:
@@ -738,7 +740,7 @@ def verificar_release(pasta_release: Path) -> dict:
     """
     pasta = Path(pasta_release)
     indice = _ler_objeto(pasta / INDICE, ReleaseInvalido, f"O índice {INDICE}")
-    if indice.get("versao") != VERSAO_DO_INDICE:
+    if type(indice.get("versao")) is not int or indice["versao"] != VERSAO_DO_INDICE:
         raise ReleaseInvalido(f"O índice não é do formato {VERSAO_DO_INDICE}: prepare a versão de novo com o programa atual")
     por_origem = _arquivos_declarados(indice, "origem")
     por_nome = _arquivos_declarados(indice, "arquivo")

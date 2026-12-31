@@ -575,6 +575,20 @@ def test_carga_recusa_coleta_corrompida(pronta, estrago):
         coletar.carregar_carga(pronta)
 
 
+@pytest.mark.parametrize("versao", [True, 1.0, 2, "1", None])
+def test_versao_do_checkpoint_e_do_estado_tem_de_ser_o_inteiro(pronta, versao):
+    """Em Python, True e 1.0 são iguais a 1, mas o programa nunca grava assim."""
+    certo = ler(pronta / "consultas" / "pdm-500.json")["versao"]
+    _mudar_ponto(pronta, versao=versao)
+    with pytest.raises(coletar.ColetaCorrompida, match="checkpoint de pdm-500"):
+        coletar.carregar_carga(pronta)
+    _mudar_ponto(pronta, versao=certo)
+    coletar.carregar_carga(pronta)
+    gravar(pronta / "estado.json", {**ler(pronta / "estado.json"), "versao": versao})
+    with pytest.raises(coletar.ColetaCorrompida, match="estado"):
+        coletar.carregar_carga(pronta)
+
+
 # ---------- geração a partir da coleta ----------
 
 def test_geracao_completa_a_partir_da_coleta(pronta, tmp_path):
@@ -856,6 +870,13 @@ def _indice_com(pasta: Path, **campos) -> None:
 def test_verificacao_pega_release_adulterado(anexos, estrago):
     estrago(anexos)
     with pytest.raises(coletar.ReleaseInvalido):
+        coletar.verificar_release(anexos)
+
+
+@pytest.mark.parametrize("versao", [True, 1.0, float(coletar.VERSAO_DO_INDICE), str(coletar.VERSAO_DO_INDICE), None])
+def test_versao_do_indice_tem_de_ser_o_inteiro(anexos, versao):
+    _indice_com(anexos, versao=versao)
+    with pytest.raises(coletar.ReleaseInvalido, match="não é do formato"):
         coletar.verificar_release(anexos)
 
 

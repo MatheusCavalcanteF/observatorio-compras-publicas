@@ -561,6 +561,8 @@ def _primeiro_sem_nome(conteudo: dict, **campos) -> None:
     lambda b: _mudar_complemento(b, 1, fornecedor_ressalva="FULANA"),
     lambda b: _mudar_complemento(b, 35, fornecedor_ressalva=p.RESSALVA_SEM_NOME_NO_CADASTRO),  # ressalva em quem não tem nome
     lambda b: _mudar_classes(b, lambda c: c.update(versao=2)),
+    lambda b: _mudar_classes(b, lambda c: c.update(versao=True)),
+    lambda b: _mudar_classes(b, lambda c: c.update(versao=1.0)),
     lambda b: _mudar_classes(b, lambda c: c.pop("retiradas")),
     lambda b: _mudar_classes(b, lambda c: c.update(retiradas="não")),
     lambda b: _mudar_classes(b, lambda c: c.update(classes=[])),

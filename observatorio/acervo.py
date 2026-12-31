@@ -125,7 +125,7 @@ def _ler_classes(conteudo: dict) -> tuple[dict[int, exportar.Origem], dict[tuple
     """As origens por classe e os distintos sem nome por grupo, com a forma de cada campo conferida."""
     origens, distintos = {}, defaultdict(dict)
     try:
-        if conteudo["versao"] != VERSAO or not isinstance(conteudo["retiradas"], bool):
+        if type(conteudo["versao"]) is not int or conteudo["versao"] != VERSAO or not isinstance(conteudo["retiradas"], bool):
             raise ValueError
         for item in conteudo["classes"]:
             certo = (_natural(item["classe"]) and item["classe"] not in origens and isinstance(item["fonte"], str)

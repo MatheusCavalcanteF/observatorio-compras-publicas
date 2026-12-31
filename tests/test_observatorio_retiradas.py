@@ -96,6 +96,7 @@ INVALIDOS = {
     "vazio": "", "quebrado": f'{{"versao": 1, "pedidos": [{{"cnpjs": ["{DISTRIBUIDORA}"]', "lista": f'["{DISTRIBUIDORA}"]',
     "aninhado": "[" * 100_000,
     "sem-versao": {"pedidos": []}, "outra-versao": {"versao": 2, "pedidos": []}, "versao-logica": {"versao": True, "pedidos": []},
+    "versao-quebrada": {"versao": 1.0, "pedidos": []},
     "sem-pedidos": {"versao": 1}, "campo-a-mais": {"versao": 1, "pedidos": [], DISTRIBUIDORA: 1},
     "pedidos-em-objeto": {"versao": 1, "pedidos": {"cnpjs": [DISTRIBUIDORA]}},
     "pedido-em-texto": {"versao": 1, "pedidos": [DISTRIBUIDORA]},

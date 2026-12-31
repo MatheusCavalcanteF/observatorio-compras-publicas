@@ -156,35 +156,52 @@ MANIFESTO = "manifesto.json"
 
 
 def ler_manifesto(pasta: Path) -> dict[str, dict]:
-    """O que já foi baixado para a pasta: endereço, tamanho, SHA-256 e hora de cada arquivo."""
+    """O que já foi baixado para a pasta: endereço, tamanho, SHA-256 e hora de cada arquivo. Sem manifesto, nada foi."""
     caminho = Path(pasta) / MANIFESTO
-    return json.loads(caminho.read_text(encoding="utf-8")) if caminho.is_file() else {}
+    if not caminho.is_file():
+        return {}
+    try:
+        manifesto = json.loads(caminho.read_text(encoding="utf-8"), object_pairs_hook=_sem_chave_repetida)
+    except OSError:
+        _recusar(f"O {MANIFESTO} da pasta não pôde ser lido")
+    except (ValueError, RecursionError):
+        _recusar(f"O {MANIFESTO} da pasta não é um JSON válido ou tem uma chave repetida")
+    if not isinstance(manifesto, dict) or not all(isinstance(nome, str) and isinstance(dados, dict) for nome, dados in manifesto.items()):
+        _recusar(f"O {MANIFESTO} da pasta não tem o formato esperado")
+    return manifesto
 
 
 def integro(pasta: Path, nome: str, manifesto: dict[str, dict]) -> bool:
-    caminho = Path(pasta) / nome
-    if nome not in manifesto or not caminho.is_file():
+    caminho, dados = Path(pasta) / nome, manifesto.get(nome)
+    if not isinstance(dados, dict) or not isinstance(dados.get("sha256"), str) or not caminho.is_file():
         return False
     with caminho.open("rb") as arquivo:
-        return hashlib.file_digest(arquivo, "sha256").hexdigest() == manifesto[nome]["sha256"]
+        return hashlib.file_digest(arquivo, "sha256").hexdigest() == dados["sha256"]
 
 
 def trazer(pasta: Path, nome: str, endereco: str, coletor: Coletor, manifesto: dict[str, dict]) -> None:
-    """Baixa o arquivo que ainda não está na pasta e atualiza o manifesto. O que está e bate com ele não é pedido de novo."""
+    """Baixa o arquivo que ainda não está na pasta e atualiza o manifesto. O que está e bate com ele não é pedido de novo.
+
+    Se o manifesto não puder ser gravado, o arquivo sai da pasta e `manifesto` fica como estava: a execução seguinte o baixa de novo.
+    """
     pasta = Path(pasta)
     if integro(pasta, nome, manifesto):
         return
     if (pasta / nome).exists():
         _recusar(f"{nome} não bate com o manifesto: mova o arquivo ou use outra pasta")
     inicio = time.perf_counter()
-    manifesto[nome] = {**baixar(coletor, endereco, pasta / nome), "segundos": round(time.perf_counter() - inicio, 2)}
-    texto = json.dumps(manifesto, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
+    entrada = {**baixar(coletor, endereco, pasta / nome), "segundos": round(time.perf_counter() - inicio, 2)}
     provisorio = (pasta / MANIFESTO).with_suffix(".tmp")
     try:
-        provisorio.write_text(texto, encoding="utf-8", newline="\n")
+        novo = {**manifesto, nome: entrada}
+        provisorio.write_text(json.dumps(novo, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         provisorio.replace(pasta / MANIFESTO)
+    except BaseException:  # também a interrupção pelo teclado
+        (pasta / nome).unlink(missing_ok=True)
+        raise
     finally:
         provisorio.unlink(missing_ok=True)
+    manifesto[nome] = entrada
 
 
 # ---------- ANP: a página e os arquivos dela ----------
