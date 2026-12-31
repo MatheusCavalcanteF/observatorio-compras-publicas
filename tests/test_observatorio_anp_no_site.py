@@ -17,6 +17,7 @@ from tests.ficticio import registro
 from tests.test_observatorio_acervo import cadastro
 from tests.test_observatorio_ipca import serie as serie_do_ipca
 from tests.test_observatorio_referencias import SHPC, arquivo, coletor, csv_da_anp, linha_da_anp, pagina, posto
+from tests.test_observatorio_site import FIM_DA_CELULA
 
 GASOLINA, DIESEL_S10, DIESEL, GLP = 461506, 461548, 477915, 461652
 
@@ -501,8 +502,9 @@ def test_bloco_da_pagina(sites):
     for texto in ("Referência de varejo (ANP)", "gasolina comum, por litro", "Não é teto, nem preço de atacado, nem de licitação",
                   "<dd>1,06</dd>", "1,04 e 1,08", "6 de 7", "R$ 6,00", "Sem referência: 1 de mês e UF com menos de 5 postos pesquisados",
                   "de 10/2026 a 11/2026, baixada em 25/12/2026", "12 postos e 36 coletas",
-                  '<th scope="row">11/2026</th>', '../metodologia.html#anp'):
+                  '../metodologia.html#anp'):
         assert texto in gasolina, texto
+    assert re.search(r'<th scope="row">11/2026' + FIM_DA_CELULA, gasolina)
     assert "IPCA" not in gasolina and "sem correção pelo IPCA" in blocos(sites, True)["codigo-461506-l"]
     for nome in ("codigo-461506-sem-unidade", "codigo-461652-bj-45-kg"):
         assert "não corresponde à que a ANP pesquisa" in por_grupo[nome] and "<dl" not in por_grupo[nome]
@@ -563,7 +565,9 @@ def test_muitas_referencias_nao_enchem_a_pagina():
     grupo, = comparar([compra(n, dataCompra=f"{r.mes}-10") for n, r in enumerate(resumos, 1)], serie(*resumos))
     texto = site._referencia_de_varejo(grupo, serie(*resumos).procedencia(), False)
     assert len(grupo["referencias"]) == 48 and texto.count("<tr>") == 1 + site.REFERENCIAS_NA_PAGINA
-    assert "As 30 mais recentes de 48; todas no JSON" in texto and "12/2026" in texto and "01/2023</th>" not in texto
+    assert "As 30 mais recentes de 48; todas no JSON" in texto
+    meses = re.findall(r'<th scope="row">(.*?)' + FIM_DA_CELULA, texto)
+    assert len(meses) == site.REFERENCIAS_NA_PAGINA and "12/2026" in meses and "01/2023" not in meses
 
 
 def test_nenhum_arquivo_do_site_diz_qual_posto_foi_pesquisado(tmp_path):

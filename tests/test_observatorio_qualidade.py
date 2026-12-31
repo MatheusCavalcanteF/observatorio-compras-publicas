@@ -12,7 +12,7 @@ from observatorio.retiradas import Retiradas
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import (A, B, REGISTROS_DE_A, REGISTROS_DE_B, cadastro, carga, de_b, linhas_de, publicar, segredos_em)
-from tests.test_observatorio_site import Leitor
+from tests.test_observatorio_site import FIM_DA_CELULA, Leitor
 
 FRASE = ("Este indicador mede a qualidade dos dados publicados na fonte (preenchimento e usabilidade das unidades e critérios), nunca a "
          "conduta do órgão comprador.")
@@ -224,7 +224,7 @@ def test_nome_da_classe_vem_de_quem_o_traz(tmp_path):
                       registro(3, nomeClasse="NOME ANTIGO", dataCompra="2025-01-01")])
     assert feito["por_classe"][0]["nome"] == "ARTIGOS DE EXEMPLO"
     gerar.gerar(carga([registro(1, nomeClasse=None)], A), cadastro(), tmp_path / "s")
-    assert f'<th scope="row">{A}, sem nome</th>' in (tmp_path / "s" / "qualidade.html").read_text(encoding="utf-8")
+    assert re.search(rf'<th scope="row">{A}, sem nome{FIM_DA_CELULA}', (tmp_path / "s" / "qualidade.html").read_text(encoding="utf-8"))
 
 
 # ---------- versão anterior, retiradas e cadastro ----------
@@ -352,7 +352,7 @@ def test_graficos_mostram_as_contagens_do_arquivo(tudo, pagina):
     for rotulo, parte in (("Preço unitário", geral["criterio"]["preco_unitario"]), ("Utilizável", geral["unidade"]["utilizavel"]),
                           ("Marca", geral["campos"]["marca"])):
         assert f"<title>{rotulo}: {parte['registros']} de {total} registros</title>" in pagina
-        assert re.search(rf'<th scope="row">{rotulo}</th><td class="num">{parte["registros"]}</td><td class="num">{total}</td>', pagina)
+        assert re.search(rf'<th scope="row">{rotulo}<td class="num">{parte["registros"]}<td class="num">{total}{FIM_DA_CELULA}', pagina)
     largura = re.search(r'd="M0 24h([0-9.]+)q[^"]*"><title>Preço unitário', pagina)
     assert float(largura[1]) + 4 == pytest.approx(geral["criterio"]["preco_unitario"]["registros"] / total * site.LARGURA, abs=0.1)
 
@@ -366,7 +366,7 @@ def test_percentual_nao_arredonda_para_tudo_nem_para_nada(parte, total, texto):
 
 def nomes_da_tabela(pagina: str, titulo: str) -> list[str]:
     tabela = pagina[pagina.index(f"<h2>{titulo}</h2>"):]
-    return re.findall(r'<th scope="row">(.*?)</th>', tabela[:tabela.index("</table>")])
+    return re.findall(r'<th scope="row">(.*?)' + FIM_DA_CELULA, tabela[:tabela.index("</table>")])
 
 
 def test_nenhuma_lista_e_ordenada_por_resultado(tmp_path, monkeypatch):

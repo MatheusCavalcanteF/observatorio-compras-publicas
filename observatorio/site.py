@@ -231,12 +231,14 @@ def tabela(cabecalho: list[str], linhas: list[list[str]], legenda: str, numerica
         nomes = ["num"] * (indice in numericas) + ["texto"] * (indice in texto)
         return f' class="{" ".join(nomes)}"' if nomes else ""
 
-    topo = "".join(f'<th scope="col"{marca(i)}>{e(nome)}</th>' for i, nome in enumerate(cabecalho))
-    corpo = "".join("<tr>" + "".join(f'<th scope="row"{marca(i)}>{celula}</th>' if i == 0 else f"<td{marca(i)}>{celula}</td>"
-                                     for i, celula in enumerate(linha)) + "</tr>" for linha in linhas)
+    # Sem </th>, </td> e </tr>: no HTML5 esses fechamentos são opcionais (§13.1.2.4) e o DOM é o mesmo.
+    # São muitos bytes a menos nas milhares de páginas.
+    topo = "".join(f'<th scope="col"{marca(i)}>{e(nome)}' for i, nome in enumerate(cabecalho))
+    corpo = "".join("<tr>" + "".join(f'<th scope="row"{marca(i)}>{celula}' if i == 0 else f"<td{marca(i)}>{celula}"
+                                     for i, celula in enumerate(linha)) for linha in linhas)
     return (f'<div class="rolagem" role="region" tabindex="0" aria-label="{e(legenda)}">'
             f'<table{f" class={chr(34)}{classe}{chr(34)}" if classe else ""}><caption>{e(legenda)}</caption>'
-            f"<thead><tr>{topo}</tr></thead><tbody>{corpo}</tbody></table></div>")
+            f"<thead><tr>{topo}</thead><tbody>{corpo}</tbody></table></div>")
 
 
 def equivalente(conteudo: str) -> str:

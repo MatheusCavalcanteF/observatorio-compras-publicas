@@ -15,7 +15,7 @@ from observatorio.retiradas import Retiradas
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, cadastro, carga, publicar, segredos_em
-from tests.test_observatorio_site import Leitor
+from tests.test_observatorio_site import FIM_DA_CELULA, Leitor
 
 ORGAO, COLETA = "100001", {A: "2026-11-13T04:14:12Z", B: "2026-11-13T04:14:12Z"}
 DA_INDUSTRIA = {"niFornecedor": ficticio.INDUSTRIA, "nomeFornecedor": "INDUSTRIA EXEMPLO S/A"}
@@ -317,7 +317,7 @@ def test_valor_atipico_continua_na_conta_e_a_pagina_avisa(tmp_path):
     assert feito["aviso"] == "confira a unidade"
     pagina = html_do(publicar(tmp_path, carga(registros, A), cadastro()))
     assert '<a class="selo atipico" href="../metodologia.html#valor-atipico">1 valor atípico</a>' in pagina
-    assert '>20,00<br><a class="selo" href="../metodologia.html#orgaos">confira a unidade</a></td>' in pagina
+    assert re.search(r'>20,00<br><a class="selo" href="\.\./metodologia\.html#orgaos">confira a unidade</a>' + FIM_DA_CELULA, pagina)
 
 
 @pytest.mark.parametrize("do_orgao_,razao,aviso", [
@@ -629,7 +629,7 @@ def test_lista_inteira_esta_na_pagina_sem_script(tmp_path):
     assert '<div class="busca" role="search" id="caixa-de-busca" hidden>' in lista
     assert "UNIDADE 100001" in lista and "UNIDADE 100002" in lista and "<tr hidden" not in lista
     # O filtro lê só as quatro primeiras colunas: "20" não pode achar quem tem 20 registros.
-    assert re.findall(r'<th scope="col"[^>]*>(.*?)</th>', lista)[:4] == ["Unidade compradora", "Esfera", "UF", "Município"]
+    assert re.findall(r'<th scope="col"[^>]*>(.*?)' + FIM_DA_CELULA, lista)[:4] == ["Unidade compradora", "Esfera", "UF", "Município"]
     assert "COLUNAS_COM_TEXTO = 4" in (site.ESTATICOS / "orgaos.js").read_text(encoding="utf-8")
     for caminho in rodada.site.rglob("*.html"):
         raiz = "../" if caminho.parent != rodada.site else ""
@@ -655,7 +655,7 @@ def test_pagina_do_orgao_desambigua_ancoras_colidentes_e_material_dividido(tmp_p
         monkeypatch.setattr(site, "DETALHES_NA_PAGINA", limite)
         rodada = publicar(pasta, carga(registros, A), cadastro())
         pagina = html_do(rodada)
-        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small></th>', pagina)
+        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small>' + FIM_DA_CELULA, pagina)
         por_unidade = {unidade: destino for destino, unidade in links}
         assert por_unidade == {
             "CX/10": "../material/500.html#codigo-100-cx-10",

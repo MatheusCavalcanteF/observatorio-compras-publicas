@@ -14,7 +14,7 @@ from observatorio import gerar, novidades, site
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, cadastro, carga, publicar
-from tests.test_observatorio_site import Leitor, conferir_politica
+from tests.test_observatorio_site import FIM_DA_CELULA, Leitor, conferir_politica
 
 UASG, VENDEDOR = "100001", ficticio.DISTRIBUIDORA
 SEM_NOMES = dict.fromkeys(("nomePdm", "nomeClasse", "descricaoItem", "nomeUasg", "nomeOrgao"))
@@ -122,13 +122,13 @@ def test_o_codigo_fica_no_lugar_do_nome_que_a_fonte_nao_traz(sem_nenhum):
     assert titulos(texto_de(sem_nenhum, f"orgao/{UASG}.html")) == (f"UASG {UASG}: compras e preços | {site.NOME}", f"UASG {UASG}")
     assert f"Classe {A}; material (PDM) 500." in texto_de(sem_nenhum, "material/500.html")
     for nome in ("index.html", "materiais.html"):
-        assert f'<a href="material/500.html">Material 500</a></th><td class="texto">Classe {A}</td>' in texto_de(sem_nenhum, nome)
+        assert re.search(rf'<a href="material/500\.html">Material 500</a><td class="texto">Classe {A}{FIM_DA_CELULA}', texto_de(sem_nenhum, nome))
     for nome in (f"orgao/{UASG}.html", f"fornecedor/{VENDEDOR}.html"):  # na tabela de preços e na de compras recentes
         conteudo = texto_de(sem_nenhum, nome)
         assert '#codigo-100-cx-50-un">Material 500</a>' in conteudo and 'href="../material/600.html">Material 600</a>' in conteudo
     for nome, raiz in (("orgaos.html", ""), ("qualidade.html", ""), (f"fornecedor/{VENDEDOR}.html", "../")):
         assert f'<a href="{raiz}orgao/{UASG}.html">UASG {UASG}</a>' in texto_de(sem_nenhum, nome), nome
-    assert f'<th scope="row" class="texto">{A}</th>' in texto_de(sem_nenhum, "dados.html")
+    assert re.search(rf'<th scope="row" class="texto">{A}{FIM_DA_CELULA}', texto_de(sem_nenhum, "dados.html"))
 
 
 def test_o_feed_diz_a_classe_so_pelo_codigo(sem_nenhum):
@@ -203,7 +203,7 @@ def test_classe_mantida_sem_nome(tmp_path):
     rodada = publicar(tmp_path / "ab", carga([r for r in todos if r["codigoClasse"] == B], B, dia="2026-12-20"), cadastro("2026-12"), base.anexos)
     conferir_paginas(rodada.site)
     classes = texto_de(rodada.site, "dados.html").split('<h2 id="classes">')[1].split("</table>")[0]
-    assert re.findall(r'<th scope="row" class="texto">(.*?)</th>', classes) == [str(A), f"{B}, MINERAIS"]
+    assert re.findall(r'<th scope="row" class="texto">(.*?)' + FIM_DA_CELULA, classes) == [str(A), f"{B}, MINERAIS"]
     assert not NULO_ESCRITO.search(texto_de(rodada.site, "feed.xml"))
 
 

@@ -18,7 +18,7 @@ from tests.test_observatorio_acervo import A, B, REGISTROS_DE_A, REGISTROS_DE_B,
 from tests.test_observatorio_anp_no_site import compra as de_combustivel
 from tests.test_observatorio_anp_no_site import serie as serie_da_anp
 from tests.test_observatorio_ipca import serie as serie_do_ipca
-from tests.test_observatorio_site import Leitor
+from tests.test_observatorio_site import FIM_DA_CELULA, Leitor
 
 DA_INDUSTRIA = {"niFornecedor": INDUSTRIA, "nomeFornecedor": "INDUSTRIA EXEMPLO S/A"}
 DO_MEI = {"niFornecedor": ficticio.MEI, "nomeFornecedor": f"66.777.888 {ficticio.NOMES_SECRETOS['mei']}"}
@@ -160,7 +160,7 @@ def test_indice_conta_todos_os_registros_e_quem_esta_sem_nome(tudo):
     assert set(por_classe) == set(p.MASCARADOS) and sum(f["registros"] for f in indice["fornecedores"]) == indice["registros_com_nome"]
     pagina = html(tudo, "fornecedores.html")
     tabela = pagina[pagina.index("Registros desta carga, pela classe do fornecedor</caption>"):pagina.index("<h2>")]
-    linhas = dict(re.findall(r'<th scope="row">(.*?)</th><td class="num">([0-9.]+)<small>[^<]*%</small></td>', tabela))
+    linhas = dict(re.findall(r'<th scope="row">(.*?)<td class="num">([0-9.]+)<small>[^<]*%</small>' + FIM_DA_CELULA, tabela))
     assert linhas == {"pessoa jurídica, com nome nesta lista": str(indice["registros_com_nome"]), **{c: str(n) for c, n in por_classe.items()}}
     assert perfil.QUEM_ENTRA in pagina and "esta lista não é a de todos os fornecedores" in pagina
 
@@ -315,8 +315,9 @@ def test_esfera_desconhecida_nao_se_mistura_com_a_nao_informada(tmp_path):
     registros = vendas(1, [10.0], esfera="O") + vendas(2, [10.0], "100002", esfera=None) + vendas(3, [10.0], "100003", esfera="M")
     pagina = pagina_de(publicar(tmp_path, carga(registros, A), cadastro()))
     tabela = pagina[pagina.index("Esfera do órgão que comprou</caption>"):pagina.index("<h2>Compras recentes</h2>")]
-    assert re.findall(r'<th scope="row">(.*?)</th>', tabela) == ["Municipal", "O", "não informada"]
-    assert "<small>100001</small></th><td>O</td>" in pagina and "<small>100002</small></th><td>não informada</td>" in pagina
+    assert re.findall(r'<th scope="row">(.*?)' + FIM_DA_CELULA, tabela) == ["Municipal", "O", "não informada"]
+    for uasg, esfera in (("100001", "O"), ("100002", "não informada")):
+        assert re.search(f"<small>{uasg}</small><td>{esfera}{FIM_DA_CELULA}", pagina)
 
 
 def test_sem_unidade_nao_ha_mediana_de_todos(tmp_path):
@@ -455,7 +456,7 @@ def test_tabelas_de_fornecedores_levam_a_pagina_so_de_quem_tem_nome(tmp_path):
         assert re.findall(r'<a href="../fornecedor/(\w+)\.html">CNPJ (.*?)</a>', parte) == [
             (DISTRIBUIDORA, site.cnpj(DISTRIBUIDORA)), (INDUSTRIA, site.cnpj(INDUSTRIA))]
         for classe in (p.MEI, p.PESSOA_FISICA):
-            assert re.search(rf'<th scope="row">{classe}(?: \(1\))?</th>', parte)
+            assert re.search(rf'<th scope="row">{classe}(?: \(1\))?{FIM_DA_CELULA}', parte)
 
 
 def test_todo_link_das_paginas_existe_ate_o_trecho(tudo):
@@ -477,7 +478,8 @@ def test_orgao_sem_pagina_aparece_sem_link(tmp_path):
     rodada = publicar(tmp_path, carga(registros, A), cadastro())
     pagina = pagina_de(rodada)
     assert '<a href="../orgao/100001.html">UNIDADE 100001</a><small>100001</small>' in pagina
-    assert '<th scope="row">UNIDADE 100002<small>100002</small></th>' in pagina and '<th scope="row">UNIDADE 10-3<small>10-3</small></th>' in pagina
+    for uasg in ("100002", "10-3"):
+        assert re.search(f'<th scope="row">UNIDADE {uasg}<small>{uasg}</small>{FIM_DA_CELULA}', pagina)
     assert not (rodada.site / "orgao" / "100002.html").exists()
 
 
@@ -558,7 +560,7 @@ def test_lista_inteira_esta_na_pagina_sem_script(tudo):
     for identificador in re.findall(r'getElementById\("(.*?)"\)', script):
         assert f'id="{identificador}"' in pagina
     assert "linha.cells[0]" in script
-    assert re.search(r'<th scope="row"><a href="fornecedor/\w+\.html">.*?</a><small>CNPJ [0-9./-]+</small></th>', lista)
+    assert re.search(r'<th scope="row"><a href="fornecedor/\w+\.html">.*?</a><small>CNPJ [0-9./-]+</small>' + FIM_DA_CELULA, lista)
 
 
 @pytest.mark.parametrize("onde", ["dados/fornecedores.json", f"dados/fornecedor/{DISTRIBUIDORA}.json", "fornecedores.html",
@@ -592,9 +594,9 @@ def test_marca_que_repete_a_razao_social_so_aparece_na_pagina_do_fornecedor(tmp_
     gerar.gerar(carga(vendas(1, [10.0] * 20, marca=marca), A), cadastro(), tmp_path / "site")
     for nome in ("material/500.html", "orgao/100001.html"):
         pagina = (tmp_path / "site" / nome).read_text(encoding="utf-8")
-        assert len(re.findall(rf"<td[^>]*>{na_pagina}</td>", pagina)) == 20 and (marca == na_pagina or marca not in pagina)
+        assert len(re.findall(rf"<td[^>]*>{na_pagina}{FIM_DA_CELULA}", pagina)) == 20 and (marca == na_pagina or marca not in pagina)
     dele = (tmp_path / f"site/fornecedor/{DISTRIBUIDORA}.html").read_text(encoding="utf-8")
-    assert len(re.findall(rf"<td[^>]*>{re.escape(marca)}</td>", dele)) == 20
+    assert len(re.findall(rf"<td[^>]*>{re.escape(marca)}{FIM_DA_CELULA}", dele)) == 20
     dados = json.loads((tmp_path / "site/dados/pdm/500.json").read_text(encoding="utf-8"))
     assert {compra["marca"] for codigo in dados["codigos"] for unidade in codigo["unidades"] for compra in unidade["compras_recentes"]} == {marca}
 
@@ -733,7 +735,7 @@ def test_pagina_do_fornecedor_desambigua_ancoras_colidentes_e_material_dividido(
         rodada = publicar(pasta, carga(registros, A), cadastro())
         pagina = (rodada.site / "fornecedor" / f"{DISTRIBUIDORA}.html").read_text(encoding="utf-8")
         material = (rodada.site / "material" / "500.html").read_text(encoding="utf-8")
-        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small></th>', pagina)
+        links = re.findall(r'<th scope="row"><a href="([^"]+)">MATERIAL DE EXEMPLO</a><small>100, ([^<]+)</small>' + FIM_DA_CELULA, pagina)
         por_unidade = {unidade: destino for destino, unidade in links}
         assert por_unidade == {
             "CX/10": "../material/500.html#codigo-100-cx-10",

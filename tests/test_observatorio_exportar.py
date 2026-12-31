@@ -321,6 +321,44 @@ def test_varredura_acha_o_nome_antes_e_dentro_da_letra_menor(tmp_path, celula):
         exportar.varrer(tmp_path, GUARDA)
 
 
+@pytest.mark.parametrize("linhas", [
+    "<tr><td>123<td>456<td>789<td>01", "<tr><th>123<th>456<th>789<th>01", "<tr><td>123<tr><td>456<tr><td>789<tr><td>01"])
+def test_varredura_separa_celulas_e_linhas_sem_fechamento(tmp_path, linhas):
+    """Emendados, os algarismos de células vizinhas formariam um CPF. Dentro de uma célula só, partidos por marcação, formam."""
+    pagina = tmp_path / "a.html"
+    pagina.write_text(f"<table><thead><tr><th>A</thead><tbody>{linhas}</tbody></table>", encoding="utf-8")
+    assert exportar.varrer(tmp_path, GUARDA) == 1
+    pagina.write_text("<table><tbody><tr><td>1<td>123<b>456</b>78901<td>2</tbody></table>", encoding="utf-8")
+    with pytest.raises(exportar.DadoPessoalNaSaida, match="documento"):
+        exportar.varrer(tmp_path, GUARDA)
+
+
+@pytest.mark.parametrize("marcacao", ["<tr><th>123.456</thead>789-01", "<tr><td>123.456</tbody>789-01", "123.456<thead>789-01",
+                                      "123.456<tbody>789-01"])
+def test_fronteira_de_thead_e_tbody_fecha_o_trecho(marcacao):
+    trechos = exportar._textos_do_html(marcacao)
+    assert set(trechos) == {"123.456", "789-01"}
+
+
+@pytest.mark.parametrize("celulas", [
+    f"<th>{NOME}<td>1", f"<th>x<td>{NOME}<td>1", f"<th>x<td>{NOME}", "<th>x<td><b>Fulana</b> Secreta de Exemplo<tr><th>y",
+    f"<th>{NOME}<small>CNPJ 33.444.555/0001-00</small><td>1", f"<th>x<small>{NOME}</small><td>1"])
+def test_varredura_acha_o_nome_mascarado_em_celula_sem_fechamento(tmp_path, celulas):
+    (tmp_path / "a.html").write_text(f"<table><tbody><tr>{celulas}</tbody></table>", encoding="utf-8")
+    with pytest.raises(exportar.DadoPessoalNaSaida, match="nome"):
+        exportar.varrer(tmp_path, GUARDA)
+
+
+@pytest.mark.parametrize("celulas", [
+    f"<th>{NOME} COMERCIO LTDA<small>CNPJ 33.444.555/0001-00</small><td>MARCA<td>1", f"<th>x<td>{NOME} COMERCIO LTDA<td>MARCA",
+    f"<th>{NOME} COMERCIO LTDA<tr><th>MARCA"])
+def test_varredura_reconhece_a_razao_social_exibida_em_celula_sem_fechamento(tmp_path, celulas):
+    """Emendada à célula seguinte, "LTDAMARCA" esconderia a razão social, e o nome dentro dela pararia a geração."""
+    guarda = Guarda([NOME], [], [f"{NOME} COMERCIO LTDA"])
+    (tmp_path / "a.html").write_text(f"<table><tbody><tr>{celulas}</tbody></table>", encoding="utf-8")
+    assert exportar.varrer(tmp_path, guarda) == 1
+
+
 def test_varredura_nao_para_em_numero_nem_em_palavra_comum(tmp_path):
     """Entre os mascarados há um CNPJ de raiz igual a uma palavra e outro de raiz igual ao número de um registro."""
     guarda = Guarda([], [(ficticio.cnpj("COMERCIO0001"), m16.CNPJ_ALFANUMERICO), (ficticio.MEI, m16.CNPJ_NUMERICO),

@@ -20,6 +20,9 @@ from tests.test_prova_de_conceito import palavras_com_prefixo
 
 VAZIOS = {"meta", "link", "input", "br", "hr", "img"}
 CANAL = "https://exemplo.org/avisos"
+# As tabelas do site saem sem </th>, </td> e </tr>: a célula vai até a célula ou linha seguinte, ou até o fim do bloco.
+FIM_DA_CELULA = r"(?=<t[hdr][ >]|</t(?:head|body)>)"
+FIM_DA_LINHA = r"(?=<tr[ >]|</t(?:head|body)>)"
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +50,10 @@ def paginas(pasta) -> dict[str, str]:
 
 
 class Leitor(HTMLParser):
-    """Marcações, atributos e texto de uma página; confere se tudo o que abre fecha."""
+    """Marcações, atributos e texto de uma página; confere se tudo o que abre fecha.
+
+    Só célula e linha de tabela podem ficar sem fechamento, e só onde o HTML5 as fecha sozinho.
+    """
 
     def __init__(self, conteudo: str):
         super().__init__(convert_charrefs=True)
@@ -58,7 +64,18 @@ class Leitor(HTMLParser):
         self.close()
         assert not self.abertas
 
+    def _fechar_implicitas(self, *tags):
+        for tag in tags:
+            if self.abertas and self.abertas[-1] == tag:
+                self.abertas.pop()
+
     def handle_starttag(self, tag, attrs):
+        if tag in ("td", "th"):
+            self._fechar_implicitas("td", "th")
+            assert self.abertas and self.abertas[-1] == "tr"
+        elif tag == "tr":
+            self._fechar_implicitas("td", "th", "tr")
+            assert self.abertas and self.abertas[-1] in ("thead", "tbody")
         self.marcas.append((tag, dict(attrs)))
         if tag not in VAZIOS:
             self.abertas.append(tag)
@@ -67,6 +84,8 @@ class Leitor(HTMLParser):
         self.marcas.append((tag, dict(attrs)))
 
     def handle_endtag(self, tag):
+        if tag in ("thead", "tbody"):
+            self._fechar_implicitas("td", "th", "tr")
         assert self.abertas and self.abertas.pop() == tag
 
     def handle_data(self, dados):
@@ -133,7 +152,7 @@ def test_vazamento_para_a_geracao_antes_da_troca(tmp_path, monkeypatch):
 def test_quem_fornece_na_pagina_traz_fornecedores_distintos_e_parcela(paginas):
     texto = paginas["material/500.html"]
     lista = texto[texto.index("<h4>Quem fornece</h4>"):texto.index("<h4>Por estado</h4>")]
-    linhas = re.findall(r'<th scope="row">(.*?)</th><td class="num">(.*?)</td><td class="num">(.*?)</td>', lista)
+    linhas = re.findall(r'<th scope="row">(.*?)<td class="num">(.*?)<td class="num">(.*?)' + FIM_DA_CELULA, lista)
     # 54 preços: 3 pessoas jurídicas com nome e 13 fornecedores mascarados.
     assert linhas[0] == (f'<a href="../fornecedor/{ficticio.DISTRIBUIDORA}.html">CNPJ {site.cnpj(ficticio.DISTRIBUIDORA)}</a>', "34", "63,0%")
     assert linhas[1][0].startswith(f'<a href="../fornecedor/{ficticio.INDUSTRIA}.html">CNPJ ') and linhas[1][1] == "5"
@@ -391,8 +410,33 @@ def test_todo_grafico_tem_nome_e_tabela_equivalente(paginas):
 def test_tabela_da_distribuicao_soma_os_precos_do_grafico(paginas):
     conteudo = paginas["material/500.html"]
     tabela = conteudo[conteudo.index("Preços por faixa"):]
-    linhas = re.findall(r'<td class="num">(\d+)</td><td class="num">(\d+)</td></tr>', tabela[:tabela.index("</table>")])
+    linhas = re.findall(r'<td class="num">(\d+)<td class="num">(\d+)' + FIM_DA_LINHA, tabela[:tabela.index("</table>")])
     assert (sum(int(a) for a, _ in linhas), sum(int(b) for _, b in linhas)) == (51, 3)
+
+
+def test_tabela_sai_sem_os_fechamentos_opcionais_e_com_as_mesmas_celulas():
+    cabecalho = ["Órgão & UF", "Preços", "Marca"]
+    linhas = [['<a href="x.html">A</a><small>1</small>', "10", "X &amp; Y"], ["B", "", "<b>Z</b>"], ["C", "30", ""]]
+    tabela = site.tabela(cabecalho, linhas, 'Preços "por" órgão', (1,), "larga", (0, 2))
+    assert not re.search(r"</t[hdr]\b", tabela)
+    assert tabela.startswith('<div class="rolagem" role="region" tabindex="0" aria-label="Preços &quot;por&quot; órgão"><table class="larga">'
+                             "<caption>Preços &quot;por&quot; órgão</caption><thead><tr><th ")
+    assert tabela.endswith("</tbody></table></div>")
+    for marca in ("<thead>", "</thead><tbody><tr>", "</tbody>", "</table>"):
+        assert tabela.count(marca) == 1, marca
+    classes = [' class="texto"', ' class="num"', ' class="texto"']
+    esperadas = [[("th", ' scope="col"' + classe, site.e(nome)) for classe, nome in zip(classes, cabecalho)]]
+    esperadas += [[("th", ' scope="row"' + classes[0], linha[0]), *(("td", *par) for par in zip(classes[1:], linha[1:]))] for linha in linhas]
+    lidas = [re.findall(r"<(t[hd])\b([^>]*)>(.*?)(?=<t[hd]\b|$)", linha) for linha in re.findall(r"<tr>(.*?)" + FIM_DA_LINHA, tabela)]
+    assert lidas == esperadas
+    leitor = Leitor(tabela)
+    assert [marca for marca, _ in leitor.marcas if marca in ("tr", "th", "td")] == ["tr", *["th"] * 3, *["tr", "th", "td", "td"] * 3]
+    assert "".join(leitor.texto) == 'Preços "por" órgão' "Órgão & UFPreçosMarca" "A110X & Y" "BZ" "C30"
+
+
+def test_nenhuma_pagina_traz_os_fechamentos_opcionais(paginas):
+    assert sum(conteudo.count("<table") for conteudo in paginas.values()) > 10
+    assert not [nome for nome, conteudo in paginas.items() if re.search(r"</t[hdr]\b", conteudo)]
 
 
 def test_selos_levam_a_explicacao(tmp_path, monkeypatch):

@@ -23,6 +23,7 @@ from observatorio import exportar, precos, servicos, site
 from tests import test_prova_de_conceito
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, REGISTROS_DE_B, cadastro, carga, publicar
+from tests.test_observatorio_site import FIM_DA_CELULA
 
 ORGAOS = [str(300001 + i) for i in range(6)]
 INVALIDOS = [None, 0.0, -10.0, math.nan, math.inf, -math.inf, True, False]
@@ -410,7 +411,7 @@ def test_barras_e_tabela_distinguem_as_faixas(valores):
     titulos = re.findall(r"<title>(R\$ [^:<]*) a (R\$ [^:<]*): 10 preços", do_site + da_medicao)
     assert len(titulos) == 4 and all(inicio != fim for inicio, fim in titulos)
     for inicio, fim in titulos[:2]:
-        assert f"{inicio} a {fim}</t" in do_site[do_site.index("<table"):]
+        assert re.search(re.escape(f">{inicio} a {fim}") + FIM_DA_CELULA, do_site[do_site.index("<table"):])
 
 
 @pytest.mark.parametrize("valores", [[40e6] * 10 + [45e6] * 10, [10.0] * 10 + [10.5] * 10, [1e13] * 10 + [1.2e13] * 10, [1.0] * 10 + [1000.0] * 10])

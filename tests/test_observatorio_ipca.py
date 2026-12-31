@@ -20,7 +20,7 @@ from tests.ficticio import registro
 from tests.test_observatorio_acervo import (A, B, REGISTROS_DE_A, REGISTROS_DE_B, cadastro, carga, dados, linhas_de, publicar, segredos_em)
 from tests.test_observatorio_coletar import Fonte, rodar
 from tests.test_observatorio_orgaos import ORGAO, compras, pares_de
-from tests.test_observatorio_site import Leitor
+from tests.test_observatorio_site import FIM_DA_CELULA, FIM_DA_LINHA, Leitor
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -369,7 +369,7 @@ def test_pagina_do_material_mostra_os_dois_valores_e_o_que_ficou_de_fora(com_ipc
     assert "Preços corrigidos pelo IPCA para <strong>11/2026</strong>, ao lado dos valores da época" in texto
     assert ("De 57 preços usados nas contas, 53 têm correção. Os outros continuam só com o valor da época: 2 de mês posterior ao último IPCA "
             "divulgado e 2 sem data da compra.") in texto
-    assert '<th scope="col" class="num">Mediana corrigida (11/2026)</th>' in texto
+    assert re.search(r'<th scope="col" class="num">Mediana corrigida \(11/2026\)' + FIM_DA_CELULA, texto)
     assert "<h4>Corrigidos pelo IPCA para 11/2026</h4>" in texto and "<dt>Mediana da época</dt>" in texto and "<dt>Mediana corrigida</dt>" in texto
     corrigida = ler(com_ipca, "pdm/500.json")["codigos"][0]["unidades"][0]["corrigido"]["resumo"]["mediana"]
     assert f"<dt>Mediana corrigida</dt><dd>{site.preco(corrigida)}</dd>" in texto
@@ -381,9 +381,9 @@ def test_grafico_mensal_tem_as_duas_linhas_a_legenda_e_a_tabela(com_ipca):
     assert re.findall(r'<polyline class="([^"]*)"', evolucao) == ["linha epoca", "linha"]
     assert '<p class="legenda"><span>corrigida pelo IPCA para 11/2026</span><span class="epoca">valor da época</span></p>' in evolucao
     assert "corrigida pelo IPCA para 11/2026</title>" in evolucao and "A linha cinza é a mediana em valores da época" in evolucao
-    cabecalho = re.findall(r'<th scope="col"[^>]*>(.*?)</th>', evolucao)
+    cabecalho = re.findall(r'<th scope="col"[^>]*>(.*?)' + FIM_DA_CELULA, evolucao)
     assert cabecalho == ["Mês", "Preços", "1º quartil", "Mediana", "3º quartil", "1º quartil corrigido", "Mediana corrigida", "3º quartil corrigido"]
-    dezembro, = re.findall(r'<tr><th scope="row">12/2026</th>(.*?)</tr>', evolucao)
+    dezembro, = re.findall(r'<tr><th scope="row">12/2026(<td.*?)' + FIM_DA_LINHA, evolucao)
     assert dezembro.count("sem correção") == 3
 
 
@@ -592,13 +592,13 @@ def test_orgao_que_so_tem_compra_sem_correcao(tmp_path):
     texto = " ".join(pagina(pasta, f"orgao/{ORGAO}.html").split())
     assert "Fora da comparação: 20 registros sem correção pelo IPCA, por ser de mês posterior ao último divulgado ou não ter data" in texto
     # O preço é comparável, só não tem correção ainda.
-    assert '<td class="num">sem correção pelo IPCA</td>' in texto and "sem preço comparável" not in texto
+    assert re.search('<td class="num">sem correção pelo IPCA' + FIM_DA_CELULA, texto) and "sem preço comparável" not in texto
 
 
 def test_orgao_sem_preco_unitario_continua_sem_preco_comparavel(tmp_path):
     registros = compras(ORGAO, 1, [30.0] * 20, criterioJulgamento="D")
     pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
-    assert '<td class="num">sem preço comparável</td>' in pagina(pasta, f"orgao/{ORGAO}.html")
+    assert re.search('<td class="num">sem preço comparável' + FIM_DA_CELULA, pagina(pasta, f"orgao/{ORGAO}.html"))
 
 
 def test_pagina_do_orgao_diz_que_a_comparacao_e_corrigida(tmp_path):
