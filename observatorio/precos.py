@@ -3,7 +3,8 @@
 A chave de um registro é `idItemCompra`. `idCompraItem` identifica o item da compra e se repete
 quando o item tem mais de um fornecedor, então não serve de chave. O número da compra são os 17
 primeiros dígitos de `idCompraItem`, como texto: o campo `idCompra` da fonte vem como número e
-perde o zero à esquerda (medição 13).
+perde o zero à esquerda (medição 13). Os cinco últimos são o número do item. Quando ele passa de
+99.999 e não cabe, a fonte escreve `0000*` no lugar (seis registros de laticínios, em 31/12/2026).
 
 Registro fora do contrato interrompe o tratamento com `ContratoInvalido`, e critério de julgamento
 fora da lista conhecida, com `CriterioDesconhecido`. As mensagens trazem a chave do registro e o
@@ -63,6 +64,8 @@ _DATA_HORA = re.compile(
 # EX é o exterior: a fonte traz compras de órgãos federais fora do país.
 _LUGARES = frozenset({*UFS, "EX"})
 _ITEM = re.compile(r"[0-9]{22}")
+_ITEM_ESTOURADO = re.compile(r"([0-9]{17})0000\*")
+MAIOR_ITEM = 99_999  # o que cabe nas cinco posições
 _PDM = re.compile(r"[0-9]{1,10}")
 
 
@@ -121,6 +124,19 @@ def _data(registro: dict) -> str | None:
     return valor[:10]
 
 
+def _item(registro: dict) -> str:
+    """O identificador do item, como a fonte o escreve. Com asterisco no fim, só se os outros campos confirmam o estouro: o
+    número do item não cabe em cinco posições, e `idCompra` é a mesma compra."""
+    item = registro.get("idCompraItem")
+    if isinstance(item, str):
+        if _ITEM.fullmatch(item):
+            return item
+        estourado, numero, compra = _ITEM_ESTOURADO.fullmatch(item), registro.get("numeroItemCompra"), registro.get("idCompra")
+        if estourado and type(numero) is int and numero > MAIOR_ITEM and type(compra) is int and compra == int(estourado[1]):
+            return item
+    _recusar(registro, "idCompraItem", "não tem 22 dígitos")
+
+
 def normalizar(registro: dict) -> dict:
     """A linha do esquema para um registro da fonte, ainda sem as marcas e sem o fornecedor.
 
@@ -133,9 +149,7 @@ def normalizar(registro: dict) -> dict:
     except ValueError as erro:
         raise ContratoInvalido(str(erro)) from None
     capacidade = _numero(registro, "capacidadeUnidadeFornecimento")  # antes de `unidade_de`, que conta com um número
-    item = registro.get("idCompraItem")
-    if not isinstance(item, str) or not _ITEM.fullmatch(item):
-        _recusar(registro, "idCompraItem", "não tem 22 dígitos")
+    item = _item(registro)
     pdm = str(registro.get("codigoPdm") if registro.get("codigoPdm") is not None else "").strip()
     if not _PDM.fullmatch(pdm):
         _recusar(registro, "codigoPdm", "não é um código numérico")

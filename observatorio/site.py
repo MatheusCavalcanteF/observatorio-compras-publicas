@@ -960,7 +960,7 @@ def pagina_dos_materiais(indice: dict) -> str:
 
 
 COLUNAS_EXPLICADAS = {
-    "registro": "Chave única do registro na fonte", "item": "Identificador do item de compra",
+    "registro": "Chave única do registro na fonte", "item": "Identificador do item de compra; termina em * quando o número do item passa de 99.999",
     "compra": "Número da compra, com 17 dígitos; é o que abre o registro original", "codigo": "Código do material no catálogo",
     "pdm": "Padrão descritivo do material, que reúne códigos parecidos", "classe": "Classe do catálogo", "data": "Data da compra",
     "preco": "Preço unitário informado", "quantidade": "Quantidade informada",

@@ -968,7 +968,7 @@ fontes oficiais ──> coleta (agendada, com cache) ──> dados brutos, fora 
 | Campo | Origem | Observação |
 |---|---|---|
 | `registro` | `idItemCompra` | Chave única do registro na pesquisa de preços (`idCompraItem` se repete quando o item tem mais de um fornecedor) |
-| `item` | `idCompraItem` | Identificador do item de compra |
+| `item` | `idCompraItem` | Identificador do item de compra; termina em `*` quando o número do item passa de 99.999 |
 | `compra` | os 17 primeiros dígitos de `idCompraItem` | O campo `idCompra` vem como número e perde o zero à esquerda quando a UASG começa com zero (070014 vira 70014) [m13] |
 | `codigo`, `pdm`, `classe` | catálogo de materiais | Informados pelo órgão. Código inferido, quando existir, fica em coluna separada |
 | `data` | `dataCompra` | |

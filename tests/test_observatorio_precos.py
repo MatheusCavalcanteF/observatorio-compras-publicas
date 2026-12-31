@@ -59,6 +59,32 @@ def test_registro_fora_do_contrato_interrompe(campo, valor):
         precos.normalizar(registro(1, **{campo: valor}))
 
 
+ESTOURADO = {"idCompraItem": "070014059004220250000*", "idCompra": 7001405900422025, "numeroItemCompra": 460395}
+
+
+def test_item_com_numero_acima_de_99999_entra_com_a_compra_certa():
+    """O número do item tem cinco posições no identificador. Quando não cabe, a fonte escreve 0000* no lugar dele."""
+    linha = precos.normalizar(registro(1, **ESTOURADO))
+    assert (linha["item"], linha["compra"]) == ("070014059004220250000*", "07001405900422025")
+    assert precos.normalizar(registro(1, **{**ESTOURADO, "numeroItemCompra": 100000}))["compra"] == "07001405900422025"
+
+
+@pytest.mark.parametrize("campos", [
+    {"numeroItemCompra": 99999}, {"numeroItemCompra": None}, {"numeroItemCompra": "460395"}, {"numeroItemCompra": True},
+    {"idCompra": 7001405900422026}, {"idCompra": None}, {"idCompra": "07001405900422025"},
+    {"idCompraItem": "070014059004220250001*"}, {"idCompraItem": "07001405900422025*****"}, {"idCompraItem": "070014059004220250000*\n"},
+    {"idCompraItem": "07001405900422025000*"}, {"idCompraItem": "07001405900422025000**"},
+])
+def test_asterisco_no_item_so_vale_quando_os_outros_campos_confirmam_o_estouro(campos):
+    with pytest.raises(precos.ContratoInvalido, match="idCompraItem"):
+        precos.normalizar(registro(1, **{**ESTOURADO, **campos}))
+
+
+def test_asterisco_sem_o_numero_do_item_e_recusado():
+    with pytest.raises(precos.ContratoInvalido, match="idCompraItem"):
+        precos.normalizar(registro(1, idCompraItem=ESTOURADO["idCompraItem"]))
+
+
 @pytest.mark.parametrize("valor", [None, 0.0, 1.5])
 def test_zero_e_ausencia_nao_se_confundem(valor):
     linha = precos.normalizar(registro(1, precoUnitario=valor, quantidade=valor, capacidadeUnidadeFornecimento=valor,
