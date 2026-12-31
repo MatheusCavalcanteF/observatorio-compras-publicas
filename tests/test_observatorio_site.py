@@ -583,6 +583,21 @@ def test_canal_hibrido_separa_erro_publico_de_retirada_privada(pasta, tmp_path):
     assert f'href="{issues}"' in html and f'href="{formulario}"' in html and "ainda não publicada" not in html
 
 
+def test_endereco_longo_do_formulario_nao_vira_texto_nem_estoura_a_tela(pasta):
+    """O endereço de um formulário tem mais de 80 caracteres sem ponto de quebra: escrito por extenso, alargava a página no celular."""
+    formulario = "https://formularios.exemplo.org/d/e/" + "x" * 60 + "/viewform"
+    manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
+                              for n in ("manifesto", "conciliacao"))
+    for canal in ("https://github.com/exemplo/repo/issues", None):
+        html = site.pagina_da_metodologia(manifesto, conciliacao, canal, formulario)
+        texto = " ".join(re.sub(r"<[^>]+>", "", html).split())
+        assert f'href="{formulario}"' in html
+        assert "em canal privado, use este formulário, em formularios.exemplo.org." in texto and "x" * 60 not in texto
+    estilo = (site.ESTATICOS / "estilo.css").read_text(encoding="utf-8")
+    corpo = re.search(r"^body \{([^}]*)\}", estilo, re.M)[1]
+    assert "overflow-wrap: break-word" in corpo
+
+
 def test_responsavel_opcional_aparece_escapado_na_metodologia(pasta, tmp_path):
     manifesto, conciliacao = (json.loads((pasta / "dados" / f"{n}.json").read_text(encoding="utf-8"))
                               for n in ("manifesto", "conciliacao"))

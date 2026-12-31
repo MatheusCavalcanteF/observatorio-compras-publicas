@@ -1,15 +1,21 @@
 # Observatório de Compras Públicas
 
-Nome provisório. Projeto em construção: ainda não há site publicado.
+**No ar desde 31/12/2026:** <https://matheuscavalcantef.github.io/observatorio-compras-publicas/>
 
-A primeira versão vai mostrar preços de materiais com código de catálogo comprados pelo
-Compras.gov.br, o sistema de compras do governo federal, que também atende parte dos estados
-e municípios. Para cada item, ela vai responder a duas perguntas: esse preço faz sentido perto
-do que outros órgãos pagaram, e quem forneceu.
+O site mostra preços de materiais com código de catálogo comprados pelo Compras.gov.br, o
+sistema de compras do governo federal, que também atende parte dos estados e municípios. Para
+cada item, ele ajuda a responder a duas perguntas: esse preço faz sentido perto do que outros
+órgãos pagaram, e quem forneceu.
 
-Ela não vai cobrir as compras feitas em outros sistemas, que são a maior parte das
-municipais: essas ficam para fases seguintes, descritas em `docs/plano.md`. Também não vai cobrir
-serviços, porque quase nenhum preço de serviço se compara com outro do mesmo código.
+A primeira carga tem 148.826 registros de 33 materiais, em cinco classes do catálogo: gasolina,
+diesel e outros combustíveis (9130 e 9140), papel para higiene (8540), café, chá e chocolate (8955)
+e bebidas não alcoólicas (8960). São compras de dezembro de 2021 a dezembro de 2026. Os mesmos
+dados, em Parquet e com os fornecedores já mascarados, estão nas
+[versões do repositório](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/releases).
+
+O site não cobre as compras feitas em outros sistemas, que são a maior parte das municipais:
+essas ficam para fases seguintes, descritas em `docs/plano.md`. Também não cobre serviços, porque
+quase nenhum preço de serviço se compara com outro do mesmo código.
 
 ## O que existe hoje
 

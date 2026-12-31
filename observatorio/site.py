@@ -1585,10 +1585,16 @@ def _link_canal(url: str) -> str:
     return f'<a href="{e(url)}" rel="noopener noreferrer">{e(url.removeprefix("https://"))}</a>'
 
 
+def _link_formulario(url: str) -> str:
+    """Só o domínio: o endereço de um formulário é um código comprido, que não diz nada a quem lê."""
+    dominio = url.removeprefix("https://").split("/")[0]
+    return f'<a href="{e(url)}" rel="noopener noreferrer">este formulário, em {e(dominio)}</a>'
+
+
 def _canal(canal: str | None, canal_retirada: str | None = None) -> str:
     if canal and canal_retirada:
         return (f"<p>Para reportar erro nos dados ou no código, use {_link_canal(canal)}.</p>"
-                f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_canal(canal_retirada)}.</p>")
+                f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_formulario(canal_retirada)}.</p>")
     if canal:
         if _CANAL_PUBLICO.match(canal):
             return (f"<p>Para reportar erro nos dados ou no código, use {_link_canal(canal)}.</p>"
@@ -1596,7 +1602,7 @@ def _canal(canal: str | None, canal_retirada: str | None = None) -> str:
                     "retirada de dado entra aqui antes da publicação.</p>")
         return f"<p>Escreva em {_link_canal(canal)}.</p>"
     if canal_retirada:
-        return (f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_canal(canal_retirada)}.</p>"
+        return (f"<p>Para pedir a retirada de um dado seu em canal privado, use {_link_formulario(canal_retirada)}.</p>"
                 '<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O endereço para reportar erros entra aqui '
                 "antes da publicação.</p>")
     return ('<p class="aviso">Esta é uma versão de trabalho, ainda não publicada. O endereço para os avisos entra aqui antes da '

@@ -20,7 +20,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-padding-top: 1rem; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font: 1rem/1.55 var(--corpo); }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 1rem/1.55 var(--corpo); overflow-wrap: break-word; }
 [hidden] { display: none !important; }
 
 .pular { position: absolute; left: -999rem; }
