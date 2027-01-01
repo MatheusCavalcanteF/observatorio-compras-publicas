@@ -130,7 +130,7 @@ def test_pagina_do_material_avisa_no_resumo_no_detalhe_e_na_compra(rodada):
 def test_fornecedor_e_orgao_tambem_avisam(rodada):
     do_fornecedor = texto_de(rodada, f"fornecedor/{ficticio.DISTRIBUIDORA}.html")
     assert do_fornecedor.count(">dois patamares</a>") == 1 and do_fornecedor.count(">faixa larga</a>") == 1
-    itens = json.loads((rodada.site / f"dados/fornecedor/{ficticio.DISTRIBUIDORA}.json").read_text(encoding="utf-8"))["itens"]
+    itens = ficticio.ficha(rodada.tratados, "fornecedor", ficticio.DISTRIBUIDORA)["itens"]
     assert [item["de_todos"].get("aviso") for item in itens] == [precos.DOIS_PATAMARES, precos.FAIXA_LARGA, None]
 
 

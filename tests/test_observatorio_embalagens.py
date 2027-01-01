@@ -6,6 +6,7 @@ import json
 import pytest
 
 from observatorio import orgaos, precos
+from tests import ficticio
 from tests.ficticio import DISTRIBUIDORA, registro
 from tests.test_observatorio_acervo import A, B, REGISTROS_DE_B, cadastro, carga, publicar
 
@@ -96,9 +97,9 @@ def test_na_comparacao_entre_orgaos_a_duvida_e_da_unidade():
 def test_caixas_de_50_e_de_10_nao_dividem_uma_mediana(tmp_path, de_50, de_10, nomes, motivo):
     rodada = publicar(tmp_path, carga(seis_orgaos(unidade(*de_50), unidade(*de_10)), A), cadastro())
     grupos = {grupo["unidade"]: grupo for grupo in unidades_de(rodada)}
-    dele = ler(rodada, f"fornecedor/{DISTRIBUIDORA}.json")
+    dele = ficticio.ficha(rodada.tratados, "fornecedor", DISTRIBUIDORA)
     assert sorted(grupos) == nomes and sum(grupo["registros"] for grupo in grupos.values()) == dele["registros"] == 120
-    assert all(c["razao"] is None for uasg in ORGAOS for c in ler(rodada, f"orgao/{uasg}.json")["comparacoes"])
+    assert all(c["razao"] is None for uasg in ORGAOS for c in ficticio.ficha(rodada.tratados, "orgao", uasg)["comparacoes"])
 
     # Nenhum registro some, com ou sem motivo.
     linhas = list(csv.DictReader(io.StringIO((rodada.site / "dados/csv/500.csv").read_text(encoding="utf-8-sig")), delimiter=";"))
@@ -122,7 +123,7 @@ def test_mesma_caixa_continua_comparada(tmp_path):
     rodada = publicar(tmp_path, carga([{**r, "precoUnitario": 10.0} for r in seis_orgaos(unidade("CX", 10, "UN"), unidade("CX", 10, "UN"))], A), cadastro())
     grupo, = unidades_de(rodada)
     assert (grupo["resumo"]["precos"], grupo["resumo"]["mediana"], grupo["fora_das_estatisticas"]) == (120, 10.0, {})
-    assert [c["razao"] for uasg in ORGAOS for c in ler(rodada, f"orgao/{uasg}.json")["comparacoes"]] == [1.0] * 6
+    assert [c["razao"] for uasg in ORGAOS for c in ficticio.ficha(rodada.tratados, "orgao", uasg)["comparacoes"]] == [1.0] * 6
 
 
 def test_a_versao_publicada_volta_com_a_mesma_regra(tmp_path):

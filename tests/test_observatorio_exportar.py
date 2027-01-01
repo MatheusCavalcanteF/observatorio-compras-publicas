@@ -24,8 +24,8 @@ def tratados():
 
 
 @pytest.fixture
-def gravado(tratados, tmp_path):
-    exportar.gravar_dados(tratados, tmp_path)
+def gravado(tratados, tmp_path, tmp_path_factory):
+    exportar.gravar_dados(tratados, tmp_path, tmp_path_factory.mktemp("fichas"))
     return tmp_path
 
 
@@ -189,7 +189,7 @@ def test_conciliacao_fecha_por_pdm_em_registros_e_em_valor(gravado):
 def test_conciliacao_nao_fecha_quando_o_tratamento_muda_um_registro(tratados, tmp_path, campo, valor):
     next(linha for linha in tratados.linhas if linha["registro"] == 1)[campo] = valor
     with pytest.raises(exportar.ConciliacaoAberta):
-        exportar.gravar_dados(tratados, tmp_path)
+        exportar.gravar_dados(tratados, tmp_path, tmp_path / "fichas")
     assert ler(tmp_path / "dados" / "conciliacao.json")["fechou"] is False
     assert not (tmp_path / "dados" / "manifesto.json").exists()
 
@@ -199,7 +199,7 @@ def test_conciliacao_nao_fecha_quando_falta_ou_sobra_linha_no_parquet(tratados, 
     for nome, muda in (("falta", lambda linhas: linhas[1:]), ("sobra", lambda linhas: linhas + linhas[:1])):
         monkeypatch.setattr(exportar, "gravar_parquet", lambda pasta, linhas: original(pasta, muda(linhas)))
         with pytest.raises(exportar.ConciliacaoAberta, match="1 PDM"):
-            exportar.gravar_dados(tratados, tmp_path / nome)
+            exportar.gravar_dados(tratados, tmp_path / nome, tmp_path / "fichas")
 
 
 def test_soma_da_conciliacao_e_exata():
@@ -279,9 +279,9 @@ def test_varredura_le_o_parquet(tmp_path, coluna):
 def test_soma_acima_de_dez_bilhoes_nao_e_tomada_por_cpf(tmp_path):
     carga = exportar.Carga([[registro(1, precoUnitario=123.45, quantidade=1e8)]], "2026-11-13T00:00:00Z", "2026-11-13T00:00:00Z")
     tratados = exportar.tratar(carga, ficticio.cadastro())
-    conciliacao = exportar.gravar_dados(tratados, tmp_path)
+    conciliacao = exportar.gravar_dados(tratados, tmp_path / "site", tmp_path / "fichas")
     assert len(conciliacao["valor_gravado"].split(".")[0]) == 11
-    assert exportar.varrer(tmp_path, tratados.fornecedores.guarda) == 11
+    assert exportar.varrer(tmp_path / "site", tratados.fornecedores.guarda) == 10
 
 
 def test_varredura_aceita_o_que_pode_sair(tmp_path):

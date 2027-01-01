@@ -27,7 +27,7 @@ from tests.test_observatorio_coletar import MATERIAIS, Fonte, _refazer_indices, 
 from tests.test_observatorio_site import Leitor
 
 A, B = 7510, 8110
-Rodada = namedtuple("Rodada", "site anexos medidas")
+Rodada = namedtuple("Rodada", "site anexos medidas tratados")
 
 
 @pytest.fixture(autouse=True)
@@ -69,8 +69,9 @@ def publicar(pasta: Path, da_coleta: exportar.Carga, do_mes: fornecedores.Cadast
     """Uma rodada inteira: gera o site e prepara a versão, somando à base se houver uma."""
     anterior = coletar.carregar_base(base) if base else None
     medidas = gerar.gerar(da_coleta, do_mes, pasta / "site", anterior=anterior, pedidos=pedidos)
-    coletar.preparar_release(pasta / "site", pasta / "anexos", gerar.tratar(da_coleta, do_mes, anterior, pedidos))
-    return Rodada(pasta / "site", pasta / "anexos", medidas)
+    tratados = gerar.tratar(da_coleta, do_mes, anterior, pedidos)
+    coletar.preparar_release(pasta / "site", pasta / "anexos", tratados)
+    return Rodada(pasta / "site", pasta / "anexos", medidas, tratados)
 
 
 @pytest.fixture(scope="module")
@@ -660,7 +661,7 @@ def test_conciliacao_nao_fecha_se_a_parte_mantida_muda(tmp_path, so_a):
     tratados = gerar.tratar(carga(REGISTROS_DE_B, B), cadastro(), coletar.carregar_base(so_a.anexos))
     next(linha for linha in tratados.linhas if linha["registro"] == 1)["preco"] = 11.01
     with pytest.raises(exportar.ConciliacaoAberta, match="500"):
-        exportar.gravar_dados(tratados, tmp_path)
+        exportar.gravar_dados(tratados, tmp_path / "site", tmp_path / "fichas")
 
 
 # ---------- linha de comando ----------

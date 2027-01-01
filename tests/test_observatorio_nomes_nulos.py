@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from observatorio import gerar, novidades, site
+from observatorio import exportar, gerar, novidades, site
 from tests import ficticio
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, cadastro, carga, publicar
@@ -46,6 +46,10 @@ def registros(sem_nome=()) -> list[dict]:
 TODOS = range(1, 34)
 SO_ZINCO_TEM_NOME = range(1, 31)
 OS_PRIMEIROS = (1, 25, 26, 31)  # o 25 é o único do código 101: o nome do material só está nos registros do 100
+
+
+def tratados(sem_nome=()) -> exportar.Tratados:
+    return gerar.tratar(carga(registros(sem_nome), A, B), cadastro())
 
 
 def gerar_em(pasta: Path, sem_nome=(), detalhes: int = site.DETALHES_NA_PAGINA) -> Path:
@@ -143,7 +147,7 @@ def test_material_sem_nome_vai_para_o_fim_da_lista(tmp_path):
 
 def test_os_dados_guardam_a_falta_do_nome(sem_nenhum):
     assert {(m["nome"], m["nome_da_classe"]) for m in dados(sem_nenhum, "indice")["materiais"]} == {(None, None)}
-    material, orgao = dados(sem_nenhum, "pdm/500"), dados(sem_nenhum, f"orgao/{UASG}")
+    material, orgao = dados(sem_nenhum, "pdm/500"), ficticio.ficha(tratados(TODOS), "orgao", UASG)
     assert (material["nome"], material["nome_da_classe"], material["codigos"][0]["descricao"], orgao["nome"]) == (None,) * 4
 
 
@@ -167,10 +171,10 @@ def test_material_usa_o_nome_que_a_classe_tem_em_outro_material(tmp_path):
     assert dados(pasta, "pdm/600")["nome_da_classe"] == "MINERAIS" and dados(pasta, "pdm/600")["nome"] is None
 
 
-def test_orgao_e_fornecedor_usam_o_nome_que_o_material_tem_em_outro_codigo(sem_os_primeiros, com_todos):
+def test_orgao_e_fornecedor_usam_o_nome_que_o_material_tem_em_outro_codigo():
     """O único registro do código 101 não traz o nome do material, que está nos do código 100."""
-    for nome, lista in ((f"orgao/{UASG}", "comparacoes"), (f"fornecedor/{VENDEDOR}", "itens")):
-        resumo, completo = dados(sem_os_primeiros, nome), dados(com_todos, nome)
+    for tipo, quem, lista in (("orgao", UASG, "comparacoes"), ("fornecedor", VENDEDOR, "itens")):
+        resumo, completo = (ficticio.ficha(tratados(sem_nome), tipo, quem) for sem_nome in (OS_PRIMEIROS, ()))
         assert resumo[lista] == completo[lista]
         assert [c["material"] for c in resumo["compras_recentes"]] == [c["material"] for c in completo["compras_recentes"]]
         assert any(c["codigo"] == 101 for c in resumo["compras_recentes"])

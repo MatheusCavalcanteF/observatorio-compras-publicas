@@ -20,7 +20,7 @@ from investigacao import estatistica, m03_amostra_itens, m05_precos, m20_referen
 from investigacao import m09_prova_de_conceito as prova
 from investigacao import m22_servicos_e_referencias as m22
 from observatorio import exportar, precos, servicos, site
-from tests import test_prova_de_conceito
+from tests import ficticio, test_prova_de_conceito
 from tests.ficticio import registro
 from tests.test_observatorio_acervo import A, B, REGISTROS_DE_B, cadastro, carga, publicar
 from tests.test_observatorio_site import FIM_DA_CELULA
@@ -504,7 +504,8 @@ def test_site_com_120_compras_iguais_nao_mostra_valor_atipico(tmp_path, preco, t
     assert grupo["resumo"]["precos"] == 120 and grupo["valores_atipicos"] == 0  # zero, e não None: o grupo é avaliado
     assert grupo["faixa_da_regra"] == [preco, preco]
     for uasg in ORGAOS:
-        comparacao, = dados[f"dados/orgao/{uasg}.json"]["comparacoes"]
+        dados[uasg] = ficticio.ficha(rodada.tratados, "orgao", uasg)
+        comparacao, = dados[uasg]["comparacoes"]
         assert (comparacao["precos"], comparacao["valores_atipicos"]) == (20, 0)
     assert {valor for conteudo in dados.values() for valor in campos(conteudo, "valores_atipicos")} == {0}
     assert {valor for conteudo in dados.values() for valor in campos(conteudo, "valor_atipico") if not isinstance(valor, str)} == {False}

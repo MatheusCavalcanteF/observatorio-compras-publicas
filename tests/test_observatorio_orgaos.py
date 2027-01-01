@@ -54,7 +54,7 @@ def comparacao(registros: list[dict], uasg: str = ORGAO, codigo: int = 100) -> d
 
 
 def do_orgao(rodada, uasg: str = ORGAO) -> dict:
-    return json.loads((rodada.site / "dados" / "orgao" / f"{uasg}.json").read_text(encoding="utf-8"))
+    return ficticio.ficha(rodada.tratados, "orgao", uasg)
 
 
 def html_do(rodada, uasg: str = ORGAO) -> str:
@@ -74,7 +74,6 @@ def test_so_tem_pagina_quem_tem_o_minimo_de_registros(tmp_path):
     registros = compras("100001", 1, VINTE) + compras("100002", 100, VINTE[:19])
     rodada = publicar(tmp_path, carga(registros, A), cadastro())
     assert {a.name for a in (rodada.site / "orgao").iterdir()} == {"100001.html"}
-    assert {a.name for a in (rodada.site / "dados" / "orgao").iterdir()} == {"100001.json"}
     indice = indice_de(rodada)
     assert (indice["unidades_compradoras"], [o["uasg"] for o in indice["orgaos"]], indice["minimo_de_registros"]) == (2, ["100001"], 20)
     lista = " ".join((rodada.site / "orgaos.html").read_text(encoding="utf-8").split())
@@ -83,7 +82,7 @@ def test_so_tem_pagina_quem_tem_o_minimo_de_registros(tmp_path):
 
 def test_sem_nenhum_orgao_com_registros_suficientes_o_indice_diz(tmp_path):
     rodada = publicar(tmp_path, carga([registro(1)], A), cadastro())
-    assert list((rodada.site / "orgao").iterdir()) == [] and not (rodada.site / "dados" / "orgao").exists()
+    assert list((rodada.site / "orgao").iterdir()) == []
     assert "Nenhuma unidade tem página nesta carga" in (rodada.site / "orgaos.html").read_text(encoding="utf-8")
 
 
@@ -109,7 +108,7 @@ def test_codigo_adulterado_no_indice_para_antes_de_virar_caminho(tmp_path):
     caminho = rodada.site / "dados" / "orgaos.json"
     caminho.write_text(caminho.read_text(encoding="utf-8").replace('"uasg":"100001"', '"uasg":"../../dados/manifesto"'), encoding="utf-8")
     with pytest.raises(ValueError, match="código fora do formato"):
-        site.gerar_site(rodada.site)
+        site.gerar_site(rodada.site, tmp_path / "fichas")
 
 
 def test_nome_e_lugar_sao_os_da_compra_mais_recente():
@@ -405,15 +404,13 @@ def test_enquadramento_abre_o_indice_e_a_pagina_e_esta_na_metodologia(tmp_path):
     assert frase in secao and "5 órgãos e 10 preços" in " ".join(secao.split()) and "O próprio órgão fica fora dos pares" in secao
 
 
-def test_pagina_corta_a_tabela_longa_e_o_arquivo_traz_tudo(tmp_path, monkeypatch):
-    registros = compras(ORGAO, 1, VINTE, nomePdm="ZINCO") + compras(ORGAO, 100, [1.0, 2.0], codigoItemCatalogo=101, codigoPdm=501, nomePdm="AREIA") \
-        + compras(ORGAO, 200, [1.0], codigoItemCatalogo=102, codigoPdm=502, nomePdm="MADEIRA")
-    monkeypatch.setattr(site, "COMPARACOES_NA_PAGINA", 2)
-    rodada = publicar(tmp_path, carga(registros, A), cadastro())
-    pagina = html_do(rodada)
-    tabela = pagina[pagina.index("Os 2 com mais registros, de 3; o arquivo traz todos"):]
-    assert re.findall(r'<a href="../material/[0-9]+\.html#[^"]*">(.*?)</a>', tabela[:tabela.index("</table>")]) == ["AREIA", "ZINCO"]
-    assert len(do_orgao(rodada)["comparacoes"]) == 3
+def test_pagina_traz_a_tabela_inteira_por_mais_longa_que_seja(tmp_path):
+    """Não há outro arquivo com a lista completa: o que a página cortasse só se acharia refazendo a conta a partir do Parquet."""
+    registros = [r for n in range(260) for r in compras(ORGAO, n + 1, [10.0], codigoItemCatalogo=1000 + n)]
+    pagina = html_do(publicar(tmp_path, carga(registros, A), cadastro()))
+    tabela = pagina[pagina.index("em ordem alfabética do material</caption>"):]
+    codigos = re.findall(r"<small>(1[0-9]{3}), ", tabela[:tabela.index("</table>")])
+    assert sorted(map(int, codigos)) == list(range(1000, 1260)) and "com mais registros" not in pagina
 
 
 # ---------- fornecedores ----------
@@ -501,7 +498,7 @@ def test_sem_o_cadastro_ninguem_tem_nome_e_os_precos_nao_mudam(tmp_path):
     assert segredos_em(tmp_path / "s", ("DISTRIBUIDORA", "INDUSTRIA")) == []
 
 
-@pytest.mark.parametrize("onde", ["dados/orgaos.json", "dados/orgao/100001.json", "orgaos.html", "orgao/100001.html"])
+@pytest.mark.parametrize("onde", ["dados/orgaos.json", "orgaos.html", "orgao/100001.html"])
 @pytest.mark.parametrize("segredo", [ficticio.NOMES_SECRETOS["mei"], ficticio.MEI, ficticio.CPF])
 def test_varredura_le_os_arquivos_e_as_paginas_dos_orgaos(tmp_path, monkeypatch, onde, segredo):
     if onde.endswith(".json"):
@@ -509,7 +506,7 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_orgaos(tmp_path, monkeypatch,
 
         def com_vazamento(*argumentos):
             indice, resumos = original(*argumentos)
-            (indice if onde == "dados/orgaos.json" else resumos[ORGAO])["extra"] = [segredo]
+            indice["extra"] = [segredo]
             return indice, resumos
         monkeypatch.setattr(orgaos, "calcular", com_vazamento)
     else:
@@ -519,6 +516,18 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_orgaos(tmp_path, monkeypatch,
     with pytest.raises(exportar.DadoPessoalNaSaida, match=re.escape(onde)) as erro:
         gerar.gerar(carga(MISTOS, A), cadastro(), tmp_path / "site")
     assert segredo not in str(erro.value) and list(tmp_path.iterdir()) == []
+
+
+def test_o_que_a_pagina_do_orgao_nao_mostra_nao_sai_em_lugar_nenhum(tmp_path, monkeypatch):
+    original = orgaos.calcular
+
+    def com_sobra(*argumentos):
+        indice, resumos = original(*argumentos)
+        resumos[ORGAO]["extra"] = ["SO NA FICHA"]
+        return indice, resumos
+    monkeypatch.setattr(orgaos, "calcular", com_sobra)
+    rodada = publicar(tmp_path, carga(MISTOS, A), cadastro())
+    assert do_orgao(rodada)["extra"] == ["SO NA FICHA"] and segredos_em(tmp_path, ("SO NA FICHA",)) == []
 
 
 # ---------- qualidade, compras e procedência ----------
@@ -576,11 +585,13 @@ def test_procedencia_do_orgao_cobre_as_classes_dele(tmp_path, antes, depois):
 
 # ---------- arquivos e segurança ----------
 
-def test_arquivos_entram_no_manifesto_e_ficam_fora_dos_anexos(tmp_path):
+def test_indice_entra_no_manifesto_e_as_fichas_ficam_fora_do_site(tmp_path):
     rodada = publicar(tmp_path, carga(MISTOS, A), cadastro())
     no_manifesto = {a["arquivo"]: a for a in json.loads((rodada.site / "dados/manifesto.json").read_text(encoding="utf-8"))["arquivos"]}
-    for nome, registros in (("dados/orgaos.json", None), ("dados/orgao/100001.json", 20)):
-        assert no_manifesto[nome]["sha256"] == exportar.sha256(rodada.site / nome) and no_manifesto[nome].get("registros") == registros
+    assert no_manifesto["dados/orgaos.json"]["sha256"] == exportar.sha256(rodada.site / "dados/orgaos.json")
+    assert {a.name for a in (rodada.site / "dados").iterdir() if a.is_dir()} == {"csv", "parquet", "pdm"}
+    assert {nome for nome in no_manifesto if "orgao" in nome or "fornecedor" in nome} == {"dados/orgaos.json", "dados/fornecedores.json"}
+    assert {a.name for a in tmp_path.iterdir()} == {"site", "anexos"}
     assert not [a.name for a in rodada.anexos.iterdir() if "orgao" in a.name]
     assert coletar.verificar_release(rodada.anexos)["registros"] == 20 and rodada.medidas["conciliacao"]["fechou"] is True
 
@@ -588,7 +599,7 @@ def test_arquivos_entram_no_manifesto_e_ficam_fora_dos_anexos(tmp_path):
 def test_mesma_carga_da_os_mesmos_bytes_em_qualquer_ordem(tmp_path):
     registros = MISTOS + pares_de(6) + NA_OUTRA_CLASSE
     uma, outra = (publicar(tmp_path / nome, carga(lista, A, B), cadastro()) for nome, lista in (("1", registros), ("2", registros[::-1])))
-    for nome in ("dados/orgaos.json", "dados/orgao/100001.json", "orgaos.html", "orgao/100001.html"):
+    for nome in ("dados/orgaos.json", "orgaos.html", "orgao/100001.html"):
         assert (uma.site / nome).read_bytes() == (outra.site / nome).read_bytes()
 
 

@@ -7,15 +7,16 @@ Dentro da pasta do site, em `dados/`:
 - `csv/<pdm>.csv`: as compras do material para abrir em planilha, até LINHAS_NO_CSV;
 - `indice.json`: o índice da busca;
 - `qualidade.json`: o indicador de qualidade dos dados publicados (`qualidade.py`);
-- `orgaos.json` e `orgao/<uasg>.json`: o índice das unidades compradoras e o que a página de cada uma mostra, com a
-  comparação com órgãos parecidos (`orgaos.py`);
-- `fornecedores.json` e `fornecedor/<cnpj>.json`: o índice das pessoas jurídicas que aparecem com nome, com a contagem de quem não
-  aparece, e o que a página de cada uma mostra (`perfil_fornecedor.py`);
+- `orgaos.json`: o índice das unidades compradoras (`orgaos.py`);
+- `fornecedores.json`: o índice das pessoas jurídicas que aparecem com nome, com a contagem de quem não aparece (`perfil_fornecedor.py`);
 - `novidades.json`: o que mudou em cada publicação, com o histórico da versão anterior (`novidades.py`);
 - `ipca.json`: a série usada para corrigir os preços, só na geração com `--ipca` (`ipca.py`);
 - `anp.json`: os resumos dos preços de bomba, só na geração com `--anp` (`referencias.py`);
 - `conciliacao.json`: por PDM, registros e valor (preço vezes quantidade) antes e depois;
 - `manifesto.json`: tamanho e SHA-256 de cada um dos arquivos acima.
+
+Fora da pasta do site ficam as fichas, `orgao/<uasg>.json` e `fornecedor/<cnpj>.json`: o que a página de cada um mostra. Elas só servem
+para montar as páginas e não são publicadas, porque repetiriam o que está nelas e no Parquet.
 
 Três conferências param a geração: a conciliação que não fecha, um nome ou documento de fornecedor
 mascarado em qualquer arquivo e o site maior que o teto. Os arquivos não trazem a hora em que foram
@@ -388,26 +389,25 @@ def _procedencia_das_linhas(linhas: list[dict], tratados: Tratados) -> dict:
             **({"cadastros_do_cnpj": sorted(cadastros - {None})} if len(cadastros) > 1 else {}), "periodo": _periodo(linhas)}
 
 
-def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, de_onde: dict) -> dict[Path, int]:
-    """O índice e um arquivo por unidade compradora com página. Devolve os registros de cada arquivo."""
+def gravar_orgaos(tratados: Tratados, coleta_de: dict[int, str], pasta: Path, fichas: Path, de_onde: dict) -> set[str]:
+    """O índice, no site, e uma ficha por unidade compradora com página. Devolve os códigos delas."""
     indice, resumos = orgaos.calcular(tratados.linhas, coleta_de, tratados.ipca)
     gravar_json(pasta / "dados" / "orgaos.json", {**de_onde, **indice})
-    registros_de, linhas_de = {}, qualidade.agrupar(tratados.linhas, "uasg")
+    linhas_de = qualidade.agrupar(tratados.linhas, "uasg")
     for uasg, resumo in resumos.items():
         if not orgaos.codigo_valido(uasg):
             raise ValueError("Há uma unidade compradora com código fora do formato")
-        destino, linhas = pasta / "dados" / "orgao" / f"{uasg}.json", linhas_de[uasg]
-        gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
+        linhas = linhas_de[uasg]
+        gravar_json(fichas / "orgao" / f"{uasg}.json", {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
             _compra_com_o_material(linha, ("orgao", "municipio", "uf", "esfera"), tratados.nomes_dos_materiais)
             for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
-        registros_de[destino] = len(linhas)
-    return registros_de
+    return set(resumos)
 
 
 # ---------- fornecedores com nome ----------
 
-def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: Path, de_onde: dict) -> dict[Path, int]:
-    """O índice e um arquivo por fornecedor com nome. `com_pagina` são as unidades compradoras com arquivo próprio.
+def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: Path, fichas: Path, de_onde: dict) -> None:
+    """O índice, no site, e uma ficha por fornecedor com nome. `com_pagina` são as unidades compradoras com página própria.
 
     Quantos fornecedores distintos estão sem nome só se sabe quando não há classe mantida: a versão anterior não guarda o identificador
     de quem está sem nome (`acervo.py`).
@@ -416,14 +416,12 @@ def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: 
     sem_nome = None if ha_mantidas else Counter(publico["classe"] for publico in tratados.fornecedores.publicos)
     indice, resumos = perfil_fornecedor.calcular(tratados.linhas, com_pagina, sem_nome, tratados.ipca)
     gravar_json(pasta / "dados" / "fornecedores.json", {**de_onde, **indice})
-    registros_de, linhas_de = {}, perfil_fornecedor.com_nome(tratados.linhas)
+    linhas_de = perfil_fornecedor.com_nome(tratados.linhas)
     for documento, resumo in resumos.items():
-        destino, linhas = pasta / "dados" / "fornecedor" / f"{documento}.json", linhas_de[documento]
-        gravar_json(destino, {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
+        linhas = linhas_de[documento]
+        gravar_json(fichas / "fornecedor" / f"{documento}.json", {**_procedencia_das_linhas(linhas, tratados), **resumo, "compras_recentes": [
             _compra_com_o_material(linha, ("fornecedor",), tratados.nomes_dos_materiais)
             for linha in _recentes(linhas)[:COMPRAS_RECENTES]]})
-        registros_de[destino] = len(linhas)
-    return registros_de
 
 
 # ---------- CSV ----------
@@ -511,8 +509,11 @@ def _filtros(linhas: list[dict], locais: dict) -> list:
     return saida
 
 
-def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
-    """Grava tudo de `dados/`, confere a conciliação e fecha com o manifesto. Devolve a conciliação."""
+def gravar_dados(tratados: Tratados, pasta: Path, fichas: Path) -> dict:
+    """Grava tudo de `dados/`, confere a conciliação e fecha com o manifesto. Devolve a conciliação.
+
+    `fichas` é uma pasta fora de `pasta`, só para `site.gerar_site`: o que está nela não vai para o site nem para o manifesto.
+    """
     por_pdm = defaultdict(list)
     for linha in tratados.linhas:
         por_pdm[linha["pdm"]].append(linha)
@@ -539,9 +540,7 @@ def gravar_dados(tratados: Tratados, pasta: Path) -> dict:
     gravar_json(pasta / "dados" / "indice.json", {**de_onde, "registros": len(tratados.linhas), "materiais": materiais})
     coleta_de = {classe: origem.coleta_fim for classe, origem in tratados.origens.items()}
     gravar_json(pasta / "dados" / "qualidade.json", {**de_onde, **qualidade.calcular(tratados.linhas, coleta_de)})
-    dos_orgaos = gravar_orgaos(tratados, coleta_de, pasta, de_onde)
-    registros_de.update(dos_orgaos)
-    registros_de.update(gravar_fornecedores(tratados, {caminho.stem for caminho in dos_orgaos}, pasta, de_onde))
+    gravar_fornecedores(tratados, gravar_orgaos(tratados, coleta_de, pasta, fichas, de_onde), pasta, fichas, de_onde)
     gravar_json(pasta / "dados" / "novidades.json", novidades.montar(tratados))
     if tratados.ipca:
         gravar_json(pasta / "dados" / "ipca.json", tratados.ipca.publicavel())

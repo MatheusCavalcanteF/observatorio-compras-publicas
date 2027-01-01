@@ -692,8 +692,8 @@ já liberou. Com o cache e o cadastro de 2026-11, são 1.383 CNPJs, em 4.012 dos
 - **O que a página não faz.** Não há razão entre as medianas, posição, nota nem soma de preço vezes quantidade: um engano de unidade num
   registro só mudaria o total. As listas seguem o alfabeto. Sanções e concentração ficam fora até as decisões pendentes da seção
   seguinte.
-- **Tamanho.** As páginas e os arquivos somam 14 MB, cerca de 10 kB por fornecedor. O índice tem 370 kB, porque a lista inteira está na
-  página, para funcionar sem script. Com dezenas de milhares de fornecedores ela vai precisar ser dividida.
+- **Tamanho.** As páginas e os arquivos de dados que iam ao lado delas somavam 14 MB, cerca de 10 kB por fornecedor. O índice
+  tem 370 kB, porque a lista inteira está na página, para funcionar sem script. Com dezenas de milhares de fornecedores ela vai precisar ser dividida.
 - **O que não mudou.** O Parquet, o CSV, a conciliação e os anexos de versão são os mesmos com ou sem as páginas.
 - **Fora dos buscadores.** Decisão de 25/12/2026: as páginas individuais (`fornecedor/<cnpj>.html`) levam `<meta name="robots" content="noindex">`,
   porque a razão social de uma limitada pode ter o sobrenome dos sócios. Em 29/12/2026 o mesmo `noindex` foi estendido para a lista
@@ -1115,6 +1115,10 @@ O que isso decide:
   de 26/11/2026). Só vai para lá dado já mascarado; a coleta bruta nunca sai da minha máquina
   ou do executor do Actions. Pelo limite de 2 GiB por anexo, mesmo o acervo inteiro no limite
   superior da estimativa (405 MB em Parquet) caberia num anexo só.
+- **O que pesa de verdade, medido em 01/01/2027.** Com sete classes e 285 mil registros, o site no ar tinha 564 MB. Com mais duas, um
+  ensaio sem publicar chegou a 848 MB, e a trava parou a geração. Os resumos em JSON de cada órgão e de cada fornecedor somavam 126 MB,
+  nenhuma página os lia, e quase tudo neles já estava na página. Deixaram de ser publicados: hoje são arquivos de trabalho, apagados no fim
+  da geração. As páginas de 62 órgãos e de 7 fornecedores, que mostravam só as 200 linhas com mais registros, passaram a trazer a lista inteira.
 
 ## Decisões de 25 de novembro de 2026
 

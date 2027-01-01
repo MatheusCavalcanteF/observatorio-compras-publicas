@@ -226,15 +226,14 @@ registros.
 ### Órgãos e órgãos parecidos
 
 Cada geração grava também o índice das unidades compradoras (`orgaos.html` e `dados/orgaos.json`) e, para
-cada uma com 20 registros ou mais, a página `orgao/<uasg>.html` e o arquivo `dados/orgao/<uasg>.json`.
+cada uma com 20 registros ou mais, a página `orgao/<uasg>.html`.
 A página traz o que a unidade comprou, a mediana dos preços dela ao lado da de órgãos parecidos, de quem
 comprou, a qualidade dos dados publicados e as compras recentes. O código UASG precisa ter seis
 algarismos, porque vira nome de arquivo.
 
 - **Órgãos parecidos** são as outras unidades compradoras da mesma esfera e da mesma UF que compraram o
   mesmo código na mesma unidade de fornecimento. São precisos 5 órgãos e 10 preços. Se faltar, valem os
-  da mesma esfera no Brasil; se ainda faltar, não há comparação. A página e o arquivo dizem qual grupo
-  foi usado.
+  da mesma esfera no Brasil; se ainda faltar, não há comparação. A página diz qual grupo foi usado.
 - **O próprio órgão nunca entra** na mediana dos pares.
 - **Quais preços entram:** os das estatísticas em que a unidade não deixa dúvida. A embalagem sem a
   capacidade ou sem a medida já fica fora das estatísticas da página do material. Aqui saem também o
@@ -250,7 +249,7 @@ algarismos, porque vira nome de arquivo.
 ### Fornecedores com nome
 
 Cada geração grava também `fornecedores.html` e `dados/fornecedores.json`, com as pessoas jurídicas que aparecem com nome, e, para
-cada uma, a página `fornecedor/<cnpj>.html` e o arquivo `dados/fornecedor/<cnpj>.json`: o que foi comprado dela, por quem, em que
+cada uma, a página `fornecedor/<cnpj>.html`: o que foi comprado dela, por quem, em que
 estados e as compras recentes, com o link para o registro original. As páginas dos materiais e dos órgãos mostram o fornecedor só pelo
 CNPJ, com o link para a página dele.
 
@@ -268,8 +267,8 @@ CNPJ, com o link para a página dele.
   porque a razão social de uma limitada pode ter o sobrenome dos sócios. As outras páginas aparecem normalmente. É um pedido aos
   buscadores, não um bloqueio.
 
-Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros. Elas somam 14 MB com os
-arquivos, cerca de 10 kB por fornecedor. O site inteiro fica em 38,6 MB, com o teto em 800 MB.
+Com o cache da investigação e o cadastro de 2026-11, são 1.383 páginas para 4.012 dos 15.005 registros, com cerca de 10 kB cada uma.
+O teto do site inteiro é de 800 MB.
 
 ### Avisos de novos dados
 

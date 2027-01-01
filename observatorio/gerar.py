@@ -27,7 +27,8 @@ oficial delas e a prévia do link, e saem o `sitemap.xml` e a `404.html`. Sem el
 
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
-versão anterior. Se algo falha, a versão anterior continua como estava.
+versão anterior. Se algo falha, a versão anterior continua como estava. As fichas de onde saem as páginas de órgão e de
+fornecedor ficam em outra pasta temporária, apagada no fim.
 
 A pasta de saída precisa ser nova, estar vazia ou ter só um site gerado aqui: com qualquer outro arquivo ao lado, nada é trocado. Ela
 também não pode ser um link, a raiz do disco, conter o repositório nem se misturar com uma das entradas.
@@ -317,16 +318,17 @@ def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Pa
                  "responsavel": site.responsavel_valido(responsavel),
                  "verificacao_google": site.verificacao_valida(verificacao_google)}
     tratados = replace(tratar(carga, cadastro, anterior, pedidos), ipca=serie, anp=anp)
-    nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
+    nova, fichas = (saida.with_name(f"{saida.name}.{papel}-{os.getpid()}") for papel in ("nova", "fichas"))
     nova.mkdir(parents=True)
     try:
-        conciliacao = exportar.gravar_dados(tratados, nova)
-        paginas = site.gerar_site(nova, canal, **{nome: valor for nome, valor in opcionais.items() if valor is not None})
+        conciliacao = exportar.gravar_dados(tratados, nova, fichas)
+        paginas = site.gerar_site(nova, fichas, canal, **{nome: valor for nome, valor in opcionais.items() if valor is not None})
         varridos = exportar.varrer(nova, tratados.fornecedores.guarda)
         medidas = medir(tratados, conciliacao, nova, paginas, varridos, teto)
         _trocar(nova, saida)
     finally:
         shutil.rmtree(nova, ignore_errors=True)
+        shutil.rmtree(fichas, ignore_errors=True)
     return medidas
 
 

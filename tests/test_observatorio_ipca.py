@@ -344,7 +344,7 @@ def test_sem_a_serie_o_site_nao_fala_de_ipca(sem_ipca):
         if caminho.suffix in (".html", ".json", ".csv"):
             texto = caminho.read_text(encoding="utf-8").replace("corrigidos_pelo_ipca", "")
             assert "ipca" not in texto.lower(), caminho.name
-    assert ler(sem_ipca, "orgao/070014.json")["valores"] == {"corrigidos_pelo_ipca": False, "referencia": None}
+    assert ler(sem_ipca, "orgaos.json")["valores"] == {"corrigidos_pelo_ipca": False, "referencia": None}
     assert "sem correção pela inflação" in pagina(sem_ipca, "orgao/070014.html") and "sem correção pela inflação" in pagina(sem_ipca, "metodologia.html")
 
 
@@ -540,7 +540,7 @@ def test_classe_mantida_e_corrigida_de_novo_com_a_serie_da_rodada(tmp_path, da_b
     anterior = coletar.carregar_base(tmp_path / "a1")
     gerado(tmp_path / "s2", carga(REGISTROS_DE_B, B), com=serie(), anterior=anterior)
     gerado(tmp_path / "d", carga(REGISTROS_DE_A + REGISTROS_DE_B, A, B), com=serie())
-    for nome in ("dados/pdm/500.json", "dados/pdm/600.json", "dados/csv/500.csv", "dados/ipca.json", "material/500.html", "dados/orgao/070014.json"):
+    for nome in ("dados/pdm/500.json", "dados/pdm/600.json", "dados/csv/500.csv", "dados/ipca.json", "material/500.html", "orgao/070014.html"):
         assert (tmp_path / "s2" / nome).read_bytes() == (tmp_path / "d" / nome).read_bytes(), nome
     assert ler(tmp_path / "s2", "conciliacao.json")["fechou"] is True
     # E a rodada seguinte pode dispensar a série.
@@ -619,7 +619,7 @@ def test_pagina_do_orgao_diz_que_a_comparacao_e_corrigida(tmp_path):
     registros = compras(ORGAO, 1, [30.0] * 20) + pares_de(5)
     pasta, _ = gerado(tmp_path / "s", carga(registros, A), com=serie())
     valores = {"corrigidos_pelo_ipca": True, "referencia": "2026-11"}
-    assert ler(pasta, "orgaos.json")["valores"] == ler(pasta, f"orgao/{ORGAO}.json")["valores"] == valores
+    assert ler(pasta, "orgaos.json")["valores"] == valores
     texto = " ".join(pagina(pasta, f"orgao/{ORGAO}.html").split())
     assert 'estão <a href="../metodologia.html#ipca">corrigidos pelo IPCA</a> para <strong>11/2026</strong>' in texto
     assert "<small>R$ 30,00 na época</small><small>20 preços, 15/01/2026 a 15/06/2026</small>" in texto and "sem correção pela inflação" not in texto

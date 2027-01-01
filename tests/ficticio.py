@@ -2,10 +2,12 @@
 
 Os nomes e documentos daqui foram inventados. Os CNPJs têm dígito verificador certo porque a regra confere.
 """
+import json
+import tempfile
 from pathlib import Path
 
 from investigacao.documento import digitos_verificadores_cnpj
-from observatorio.exportar import Carga
+from observatorio.exportar import Carga, Tratados, gravar_dados
 from observatorio.fornecedores import CadastroDoMes
 
 ATAQUE = '<script>alert("x")</script>'
@@ -16,6 +18,13 @@ FORMULA = '=HYPERLINK("http://exemplo.com";"abra")'
 def texto_do_arquivo(caminho: Path) -> str:
     """O arquivo do site como texto. Da imagem, os bytes um a um: quem procura um segredo procura nela também."""
     return caminho.read_bytes().decode("latin-1") if caminho.suffix == ".png" else caminho.read_text(encoding="utf-8")
+
+
+def ficha(tratados: Tratados, tipo: str, codigo: str) -> dict:
+    """De onde sai a página de um órgão ou de um fornecedor. A geração apaga as fichas no fim, e aqui elas são gravadas de novo."""
+    with tempfile.TemporaryDirectory() as pasta:
+        gravar_dados(tratados, Path(pasta) / "site", Path(pasta) / "fichas")
+        return json.loads((Path(pasta) / "fichas" / tipo / f"{codigo}.json").read_text(encoding="utf-8"))
 
 
 def cnpj(base12: str) -> str:

@@ -3,6 +3,7 @@ import json
 import re
 import socket
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -57,7 +58,7 @@ def indice_de(rodada) -> dict:
 
 
 def arquivo_de(rodada, documento: str = DISTRIBUIDORA) -> dict:
-    return json.loads((rodada.site / "dados" / "fornecedor" / f"{documento}.json").read_text(encoding="utf-8"))
+    return ficticio.ficha(rodada.tratados, "fornecedor", documento)
 
 
 def html(rodada, nome: str) -> str:
@@ -69,10 +70,9 @@ def pagina_de(rodada, documento: str = DISTRIBUIDORA) -> str:
 
 
 def quem_tem_pagina(rodada) -> set[str]:
-    """Os três lugares em que um fornecedor existe têm de ter as mesmas empresas."""
+    """Os dois lugares em que um fornecedor existe têm de ter as mesmas empresas."""
     paginas = {caminho.stem for caminho in (rodada.site / "fornecedor").glob("*")}
-    arquivos = {caminho.stem for caminho in (rodada.site / "dados" / "fornecedor").glob("*")}
-    assert paginas == arquivos == {f["cnpj"] for f in indice_de(rodada)["fornecedores"]}
+    assert paginas == {f["cnpj"] for f in indice_de(rodada)["fornecedores"]}
     assert paginas == set(re.findall(r'href="fornecedor/([^"]*)\.html"', html(rodada, "fornecedores.html")))
     return paginas
 
@@ -175,7 +175,7 @@ def test_quem_nao_tem_nome_nao_aponta_ninguem(tudo):
 def test_sem_o_cadastro_a_lista_sai_vazia_e_a_pagina_diz_por_que(tmp_path):
     rodada = publicar(tmp_path, carga(REGISTROS_DE_A, A), fornecedores.SEM_CADASTRO)
     indice, pagina = indice_de(rodada), html(rodada, "fornecedores.html")
-    assert quem_tem_pagina(rodada) == set() and not (rodada.site / "fornecedor").exists() and not (rodada.site / "dados" / "fornecedor").exists()
+    assert quem_tem_pagina(rodada) == set() and not (rodada.site / "fornecedor").exists()
     assert (indice["registros_com_nome"], indice["registros_sem_nome"]) == (0, indice["registros"]) and rodada.medidas["fornecedores_com_pagina"] == 0
     assert "foi gerada sem o cadastro do CNPJ" in pagina and "caixa-de-busca" not in pagina and "fornecedores.js" not in pagina
     assert "fornecedor/" not in html(rodada, "material/500.html") and segredos_em(tmp_path, ("DISTRIBUIDORA", DISTRIBUIDORA)) == []
@@ -363,8 +363,8 @@ def test_ipca_acrescenta_a_corrigida_sem_mexer_na_da_epoca(tmp_path):
     serie = serie_do_ipca()
     for nome, da_vez in (("sem", None), ("com", serie)):
         gerar.gerar(carga(registros, A), cadastro(), tmp_path / nome, serie=da_vez)
-    sem, com = (json.loads((tmp_path / nome / "dados" / "fornecedor" / f"{DISTRIBUIDORA}.json").read_text(encoding="utf-8"))["itens"][0]
-                for nome in ("sem", "com"))
+    tratados = gerar.tratar(carga(registros, A), cadastro())
+    sem, com = (ficticio.ficha(replace(tratados, ipca=da_vez), "fornecedor", DISTRIBUIDORA)["itens"][0] for da_vez in (None, serie))
     for lado in ("do_fornecedor", "de_todos"):
         assert {campo: com[lado][campo] for campo in sem[lado]} == sem[lado] and "mediana_corrigida" not in sem[lado]
     corrigido = round(serie.corrigir(100.0, "2024-11-10"), 6)
@@ -389,7 +389,7 @@ def test_anp_nao_muda_nada_nos_fornecedores(tmp_path):
     for nome, anp in (("sem", None), ("com", serie_da_anp())):
         gerar.gerar(exportar.Carga([registros], "2026-12-20T04:06:22Z", "2026-12-20T04:14:12Z"), cadastro(), tmp_path / nome, anp=anp)
     assert b"Refer" in (tmp_path / "com" / "material" / "19737.html").read_bytes()
-    for nome in ("dados/fornecedores.json", f"dados/fornecedor/{DISTRIBUIDORA}.json", "fornecedores.html", f"fornecedor/{DISTRIBUIDORA}.html"):
+    for nome in ("dados/fornecedores.json", "fornecedores.html", f"fornecedor/{DISTRIBUIDORA}.html"):
         assert (tmp_path / "sem" / nome).read_bytes() == (tmp_path / "com" / nome).read_bytes()
 
 
@@ -412,17 +412,14 @@ def test_listas_seguem_o_alfabeto_e_nunca_o_tamanho_nem_o_preco(tmp_path):
         f["nome"] for f in indice_de(rodada)["fornecedores"]]
 
 
-def test_lista_longa_e_cortada_na_pagina_e_inteira_no_arquivo(tmp_path, monkeypatch):
-    registros = [r for n, (nome, quantos) in enumerate((("ZINCO", 3), ("AREIA", 1), ("MADEIRA", 2)))
-                 for r in vendas(100 * n + 1, [10.0] * quantos, f"10000{n}", codigoPdm=501 + n, nomePdm=nome, codigoItemCatalogo=101 + n)]
-    monkeypatch.setattr(site, "ITENS_NA_PAGINA", 2)
-    monkeypatch.setattr(site, "COMPRADORES_NA_PAGINA", 1)
-    rodada = publicar(tmp_path, carga(registros, A), cadastro())
-    pagina = pagina_de(rodada)
-    tabela = pagina[pagina.index("2 com mais registros, de 3, em ordem alfabética; o arquivo traz todos</caption>"):]
-    assert re.findall(r'<a href="../material/[0-9]+\.html#[^"]*">(.*?)</a>', tabela[:tabela.index("</table>")]) == ["MADEIRA", "ZINCO"]
-    assert "1 com mais registros, de 3, em ordem alfabética" in pagina and "UNIDADE 100000" in pagina
-    assert (len(arquivo_de(rodada)["itens"]), len(arquivo_de(rodada)["compradores"])) == (3, 3)
+def test_listas_longas_saem_inteiras_na_pagina(tmp_path):
+    """Não há outro arquivo com a lista completa: o que a página cortasse só se acharia refazendo a conta a partir do Parquet."""
+    registros = [r for n in range(260) for r in vendas(n + 1, [10.0], str(100001 + n), codigoItemCatalogo=1000 + n)]
+    pagina = pagina_de(publicar(tmp_path, carga(registros, A), cadastro()))
+    itens, compradores = (trecho[:trecho.index("</table>")] for trecho in (
+        pagina[pagina.index("em ordem alfabética do material</caption>"):], pagina[pagina.index("Unidades compradoras, em ordem alfabética</caption>"):]))
+    assert sorted(map(int, re.findall(r"<small>(1[0-9]{3}), ", itens))) == list(range(1000, 1260))
+    assert sorted(map(int, re.findall(r"UNIDADE ([0-9]{6})", compradores))) == list(range(100001, 100261)) and "com mais registros" not in pagina
 
 
 JUIZO = re.compile(r"\b(?:ranking|melhor(?:es)?|pior(?:es)?|líder(?:es)?|vencedor\w*|ganhador\w*|campe\w+|top [0-9]+|"
@@ -440,7 +437,7 @@ def test_nenhuma_palavra_de_ordem_ou_juizo(tudo):
 
 
 def test_sancao_e_concentracao_ficam_fora(tudo):
-    for nome in ("fornecedores.html", f"fornecedor/{DISTRIBUIDORA}.html", "dados/fornecedores.json", f"dados/fornecedor/{DISTRIBUIDORA}.json"):
+    for nome in ("fornecedores.html", f"fornecedor/{DISTRIBUIDORA}.html", "dados/fornecedores.json"):
         assert not re.search(r"\bCEIS\b|\bCNEP\b|sanç|concentraç|parcela dos", (tudo.site / nome).read_text(encoding="utf-8"), re.I)
 
 
@@ -519,7 +516,7 @@ def test_indice_adulterado_nao_vira_caminho(tmp_path, cnpj):
     indice["fornecedores"][0]["cnpj"] = cnpj
     caminho.write_text(json.dumps(indice), encoding="utf-8")
     with pytest.raises(ValueError, match="sem CNPJ válido"):
-        site.gerar_site(tmp_path / "s")
+        site.gerar_site(tmp_path / "s", tmp_path / "fichas")
 
 
 # ---------- segurança ----------
@@ -564,8 +561,7 @@ def test_lista_inteira_esta_na_pagina_sem_script(tudo):
     assert re.search(r'<th scope="row"><a href="fornecedor/\w+\.html">.*?</a><small>CNPJ [0-9./-]+</small>' + FIM_DA_CELULA, lista)
 
 
-@pytest.mark.parametrize("onde", ["dados/fornecedores.json", f"dados/fornecedor/{DISTRIBUIDORA}.json", "fornecedores.html",
-                                  f"fornecedor/{DISTRIBUIDORA}.html"])
+@pytest.mark.parametrize("onde", ["dados/fornecedores.json", "fornecedores.html", f"fornecedor/{DISTRIBUIDORA}.html"])
 @pytest.mark.parametrize("segredo", [ficticio.NOMES_SECRETOS["mei"], ficticio.MEI, site.cnpj(ficticio.SLU), ficticio.CPF])
 def test_varredura_le_os_arquivos_e_as_paginas_dos_fornecedores(tmp_path, monkeypatch, onde, segredo):
     registros = [*vendas(1, [10.0] * 2), registro(37, **DO_MEI),
@@ -575,7 +571,7 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_fornecedores(tmp_path, monkey
 
         def com_vazamento(*argumentos):
             indice, resumos = original(*argumentos)
-            (indice if onde == "dados/fornecedores.json" else resumos[DISTRIBUIDORA])["extra"] = [segredo]
+            indice["extra"] = [segredo]
             return indice, resumos
         monkeypatch.setattr(perfil, "calcular", com_vazamento)
     else:
@@ -585,6 +581,18 @@ def test_varredura_le_os_arquivos_e_as_paginas_dos_fornecedores(tmp_path, monkey
     with pytest.raises(exportar.DadoPessoalNaSaida, match=re.escape(onde)) as erro:
         gerar.gerar(carga(registros, A), cadastro(), tmp_path / "site")
     assert segredo not in str(erro.value) and list(tmp_path.iterdir()) == []
+
+
+def test_o_que_a_pagina_do_fornecedor_nao_mostra_nao_sai_em_lugar_nenhum(tmp_path, monkeypatch):
+    original = perfil.calcular
+
+    def com_sobra(*argumentos):
+        indice, resumos = original(*argumentos)
+        resumos[DISTRIBUIDORA]["extra"] = ["SO NA FICHA"]
+        return indice, resumos
+    monkeypatch.setattr(perfil, "calcular", com_sobra)
+    rodada = publicar(tmp_path, carga(vendas(1, [10.0] * 2), A), cadastro())
+    assert arquivo_de(rodada)["extra"] == ["SO NA FICHA"] and segredos_em(tmp_path, ("SO NA FICHA",)) == []
 
 
 @pytest.mark.parametrize("marca,na_pagina", [
@@ -614,21 +622,18 @@ def test_empresa_com_o_nome_de_um_mascarado_no_dela_nao_para_a_geracao(tmp_path)
 
 # ---------- arquivos ----------
 
-def test_arquivos_entram_no_manifesto_e_ficam_fora_dos_anexos(tudo):
+def test_indice_entra_no_manifesto_e_as_fichas_ficam_fora_do_site(tudo):
     no_manifesto = {a["arquivo"]: a for a in json.loads((tudo.site / "dados/manifesto.json").read_text(encoding="utf-8"))["arquivos"]}
-    esperados = {"dados/fornecedores.json": None, **{f"dados/fornecedor/{f['cnpj']}.json": f["registros"] for f in indice_de(tudo)["fornecedores"]}}
-    assert {nome for nome in no_manifesto if "fornecedor" in nome} == set(esperados)
-    for nome, registros in esperados.items():
-        assert no_manifesto[nome].get("registros") == registros and no_manifesto[nome]["sha256"] == exportar.sha256(tudo.site / nome)
-        assert no_manifesto[nome]["bytes"] == (tudo.site / nome).stat().st_size
+    nome = "dados/fornecedores.json"
+    assert {arquivo for arquivo in no_manifesto if "fornecedor" in arquivo} == {nome} and not (tudo.site / "dados" / "fornecedor").exists()
+    assert no_manifesto[nome]["sha256"] == exportar.sha256(tudo.site / nome) and no_manifesto[nome]["bytes"] == (tudo.site / nome).stat().st_size
     assert not [a.name for a in tudo.anexos.iterdir() if "fornecedor" in a.name]
     assert coletar.verificar_release(tudo.anexos)["registros"] == tudo.medidas["registros"] and tudo.medidas["conciliacao"]["fechou"] is True
 
 
 def test_mesma_carga_da_os_mesmos_bytes_em_qualquer_ordem(tmp_path, tudo):
     outra = publicar(tmp_path, carga((REGISTROS_DE_A + REGISTROS_DE_B)[::-1], A, B), cadastro())
-    for nome in ("fornecedores.html", "dados/fornecedores.json", *(f"{pasta}/{documento}{formato}" for documento in (DISTRIBUIDORA, INDUSTRIA)
-                                                                   for pasta, formato in (("fornecedor", ".html"), ("dados/fornecedor", ".json")))):
+    for nome in ("fornecedores.html", "dados/fornecedores.json", *(f"fornecedor/{documento}.html" for documento in (DISTRIBUIDORA, INDUSTRIA))):
         assert (tudo.site / nome).read_bytes() == (outra.site / nome).read_bytes()
 
 

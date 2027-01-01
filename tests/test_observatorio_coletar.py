@@ -951,7 +951,7 @@ def anexos_com_tres_letras(tmp_path) -> Path:
 def test_geracao_e_versao_com_cnpj_de_tres_letras_e_onze_algarismos(anexos_com_tres_letras, tmp_path):
     pasta = tmp_path / "site"
     for documento in (TRES_LETRAS, FILIAL_DE_TRES_LETRAS):
-        assert (pasta / "fornecedor" / f"{documento}.html").is_file() and (pasta / "dados" / "fornecedor" / f"{documento}.json").is_file()
+        assert (pasta / "fornecedor" / f"{documento}.html").is_file()
     textos = {sufixo: [texto for arquivo in pasta.rglob(f"*{sufixo}") for texto in exportar.textos_do_arquivo(arquivo)]
               for sufixo in (".html", ".json", ".csv", ".parquet")}
     for sufixo, trechos in textos.items():

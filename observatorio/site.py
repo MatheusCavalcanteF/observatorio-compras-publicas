@@ -48,9 +48,6 @@ MAIORES_NA_INICIAL = 12
 MESES_NO_GRAFICO = 3
 PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
 COMPRADORAS_NA_PAGINA = 100  # as com mais registros; o JSON traz todas as que têm o mínimo
-COMPARACOES_NA_PAGINA = 200  # as com mais registros; o JSON do órgão traz todas
-ITENS_NA_PAGINA = 200  # códigos e unidades de um fornecedor, os com mais registros; o JSON dele traz todos
-COMPRADORES_NA_PAGINA = 200  # unidades que compraram de um fornecedor, as com mais registros; o JSON dele traz todas
 DETALHES_NA_PAGINA = 20  # combinações de código e unidade de um material, as com mais registros; acima disso, cada uma tem a própria página
 UNIDADE_NO_ENDERECO = 120  # caracteres; com o material, o código e o desempate, o nome do arquivo fica longe do limite de 255 bytes
 REFERENCIAS_NA_PAGINA = 30  # as dos meses mais recentes; o JSON do material traz todas
@@ -1453,11 +1450,6 @@ def pagina_do_orgao(orgao: dict, destinos: Mapping[tuple[str, int, str], str] | 
     nome = nome_da_unidade_compradora(uasg, orgao["nome"])
     onde = " / ".join(parte for parte in (orgao["municipio"], orgao["uf"]) if parte)
     esfera = ESFERAS.get(orgao["esfera"])
-    comparacoes = sorted(orgao["comparacoes"], key=lambda c: -c["registros"])[:COMPARACOES_NA_PAGINA]
-    mostradas = {(c["codigo"], c["unidade"]) for c in comparacoes}
-    comparacoes = [c for c in orgao["comparacoes"] if (c["codigo"], c["unidade"]) in mostradas]  # de volta à ordem alfabética
-    legenda = ("Preço por código e unidade de fornecimento, em ordem alfabética do material" if len(comparacoes) == len(orgao["comparacoes"]) else
-               f'Os {inteiro(len(comparacoes))} com mais registros, de {inteiro(len(orgao["comparacoes"]))}; o arquivo traz todos')
     com_pares = sum(1 for c in orgao["comparacoes"] if c["pares"] and c["pares"]["mediana"] is not None)
     recentes = [(compra, _partes_da_compra(compra)) for compra in orgao["compras_recentes"]]
     compras = [[partes["quando"], f'<a href="../material/{e(compra["pdm"])}.html">{e(nome_do_material(compra["pdm"], compra["material"]))}</a>'
@@ -1470,8 +1462,8 @@ def pagina_do_orgao(orgao: dict, destinos: Mapping[tuple[str, int, str], str] | 
 <p class="procedencia">Unidade compradora (UASG) {e(uasg)}{f", esfera {e(esfera.lower())}" if esfera else ", esfera não informada"}{f", {e(onde)}" if onde else ""}.
 {plural(total, "registro", "registros")} de {plural(orgao["materiais"], "material", "materiais")}, em
 {plural(orgao["compras"], "compra", "compras")}.</p>
-<p>Baixar: <a href="../dados/orgao/{e(uasg)}.json" download>resumo em JSON</a>. Todos os registros estão no Parquet de cada classe, em
-<a href="../dados.html">Baixar dados</a>.</p>
+<p>Para baixar, todos os registros estão no Parquet de cada classe, em <a href="../dados.html">Baixar dados</a>. Os desta unidade têm
+{e(uasg)} na coluna <code>uasg</code>.</p>
 
 <h2>Preços e órgãos parecidos</h2>
 <p>Comparamos apenas preços do mesmo código de material e da mesma unidade de fornecimento.
@@ -1484,7 +1476,8 @@ do órgão dividida pela dos pares: 1,00 quer dizer medianas iguais. {_valores_d
 suficientes.</p>
 {_fora_da_comparacao(orgao["comparacoes"])}
 {tabela(["Material", "Registros", "Mediana do órgão", "Mediana dos pares", "Metade dos pares fica entre", "Razão", "Grupo de pares"],
-        [_linha_da_comparacao(c, orgao["esfera"], destinos) for c in comparacoes], legenda, (1, 2, 3, 4, 5), "medidas")}
+        [_linha_da_comparacao(c, orgao["esfera"], destinos) for c in orgao["comparacoes"]],
+        "Preço por código e unidade de fornecimento, em ordem alfabética do material", (1, 2, 3, 4, 5), "medidas")}
 
 <h2>De quem comprou</h2>
 {_fornecedores_do_orgao(orgao["fornecedores"], total)}
@@ -1568,26 +1561,13 @@ def _linha_do_item(item: dict, referencia: str | None,
             _mediana_e_quantos(dele, referencia) + " ".join(selos), geral]
 
 
-def _os_com_mais_registros(lista: list[dict], quantos: int) -> list[dict]:
-    """Corta a lista longa sem mudar a ordem: ficam os que têm mais registros, ainda em ordem alfabética."""
-    escolhidos = sorted(range(len(lista)), key=lambda posicao: (-lista[posicao]["registros"], posicao))[:quantos]
-    return [lista[posicao] for posicao in sorted(escolhidos)]
-
-
-def _legenda_da_lista(mostrados: list, todos: list, inteira: str) -> str:
-    return inteira if len(mostrados) == len(todos) else \
-        f"{inteiro(len(mostrados))} com mais registros, de {inteiro(len(todos))}, em ordem alfabética; o arquivo traz todos"
-
-
 def pagina_do_fornecedor(fornecedor: dict, destinos: Mapping[tuple[str, int, str], str] | None = None) -> str:
     nome, total, referencia = fornecedor["nome"], fornecedor["registros"], fornecedor["valores"]["referencia"]
     numeros = [("Registros", inteiro(total)), ("Preços usados nas contas", inteiro(fornecedor["precos"])),
                ("Materiais", inteiro(fornecedor["materiais"])), ("Unidades compradoras", inteiro(fornecedor["orgaos"])),
                ("Estados", inteiro(fornecedor["ufs"]))]
-    itens = _os_com_mais_registros(fornecedor["itens"], ITENS_NA_PAGINA)
-    compradores = _os_com_mais_registros(fornecedor["compradores"], COMPRADORES_NA_PAGINA)
     linhas_dos_compradores = [[_comprador(c["uasg"], c["nome"], "../", c["pagina"]), _esfera(c["esfera"]),
-                               e(c["uf"] or "não informada"), inteiro(c["registros"])] for c in compradores]
+                               e(c["uf"] or "não informada"), inteiro(c["registros"])] for c in fornecedor["compradores"]]
     sem_codigo = fornecedor["registros_sem_comprador"]
     compras = []
     for compra in fornecedor["compras_recentes"]:
@@ -1607,19 +1587,19 @@ def pagina_do_fornecedor(fornecedor: dict, destinos: Mapping[tuple[str, int, str
 <p class="procedencia">CNPJ {e(fornecedor["cnpj_formatado"])}. Cada filial tem o próprio CNPJ e a própria página.</p>
 {ressalva}<dl class="numeros">{"".join(f"<div><dt>{rotulo}</dt><dd>{valor}</dd></div>" for rotulo, valor in numeros)}</dl>
 {_fora_das_estatisticas(fornecedor["fora_das_estatisticas"])}
-<p>Baixar: <a href="../dados/fornecedor/{e(fornecedor["cnpj"])}.json" download>resumo em JSON</a>. Todos os registros estão no Parquet de
-cada classe, em <a href="../dados.html">Baixar dados</a>.</p>
+<p>Para baixar, todos os registros estão no Parquet de cada classe, em <a href="../dados.html">Baixar dados</a>. Os deste fornecedor têm
+{e(fornecedor["cnpj"])} na coluna <code>fornecedor_documento</code>.</p>
 
 <h2>O que forneceu</h2>
 <p>A mediana de todos é a da página do material: o mesmo código e a mesma unidade, com os preços de todos os fornecedores, incluídos os
 deste. {valores} <a href="../metodologia.html#paginas-de-fornecedor">O que a tabela diz e o que não diz</a>.</p>
-{tabela(["Material", "Registros", "Mediana deste fornecedor", "Mediana de todos"], [_linha_do_item(item, referencia, destinos) for item in itens],
-        _legenda_da_lista(itens, fornecedor["itens"], "Por código e unidade, em ordem alfabética do material"), (1, 2, 3), "compacta")}
+{tabela(["Material", "Registros", "Mediana deste fornecedor", "Mediana de todos"],
+        [_linha_do_item(item, referencia, destinos) for item in fornecedor["itens"]],
+        "Por código e unidade, em ordem alfabética do material", (1, 2, 3), "compacta")}
 
 <h2>Quem comprou</h2>
 {tabela(["Unidade compradora", "Esfera", "UF", "Registros"], linhas_dos_compradores,
-        _legenda_da_lista(compradores, fornecedor["compradores"], "Unidades compradoras, em ordem alfabética"), (3,),
-        "compacta") if compradores else ""}
+        "Unidades compradoras, em ordem alfabética", (3,), "compacta") if fornecedor["compradores"] else ""}
 {f'<p class="nota">{plural(sem_codigo, "registro não informa", "registros não informam")} a unidade compradora.</p>' if sem_codigo else ""}
 <div class="par"><div>{tabela(["UF", "Registros"], [[e(uf["uf"] or "não informada"), inteiro(uf["registros"])] for uf in fornecedor["por_uf"]],
                               "Estado do órgão que comprou", (1,))}</div>
@@ -2107,9 +2087,9 @@ def _ler(caminho: Path):
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
-def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None,
+def gerar_site(pasta: Path, fichas: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None,
                responsavel: str | None = None, verificacao_google: str | None = None) -> int:
-    """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas.
+    """Escreve as páginas ao lado de `dados/`, lendo só o que está lá e em `fichas`. Devolve o número de páginas.
 
     Com `url_base`, as páginas que os buscadores podem ler ganham o endereço oficial e a prévia de link, e saem o mapa do site e a página
     de endereço errado. Os links entre as páginas continuam relativos.
@@ -2145,12 +2125,12 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
     for orgao in dos_orgaos["orgaos"]:
         if not orgaos.codigo_valido(orgao["uasg"]):
             raise ValueError("O índice traz uma unidade compradora com código fora do formato")
-        paginas[f'orgao/{orgao["uasg"]}.html'] = pagina_do_orgao(_ler(dados / "orgao" / f'{orgao["uasg"]}.json'), **opcoes_de_destino)
+        paginas[f'orgao/{orgao["uasg"]}.html'] = pagina_do_orgao(_ler(fichas / "orgao" / f'{orgao["uasg"]}.json'), **opcoes_de_destino)
     for fornecedor in dos_fornecedores["fornecedores"]:
         if not perfil.codigo_valido(fornecedor["cnpj"]):
             raise ValueError("O índice traz um fornecedor sem CNPJ válido")
         paginas[f'fornecedor/{fornecedor["cnpj"]}.html'] = pagina_do_fornecedor(
-            _ler(dados / "fornecedor" / f'{fornecedor["cnpj"]}.json'), **opcoes_de_destino)
+            _ler(fichas / "fornecedor" / f'{fornecedor["cnpj"]}.json'), **opcoes_de_destino)
     if verificacao_google:
         paginas["index.html"] = _na_cabeca(paginas["index.html"], f'<meta name="google-site-verification" content="{e(verificacao_google)}">\n')
     if url_base:

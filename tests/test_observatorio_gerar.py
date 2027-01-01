@@ -95,8 +95,6 @@ def test_site_completo_com_ipca_anp_e_combinacoes_divididas_e_substituido(tmp_pa
     medidas = gerar.gerar(completa, ficticio.cadastro(), pasta, serie=serie, anp=anp)
     assert (pasta / "dados" / "ipca.json").is_file()
     assert (pasta / "dados" / "anp.json").is_file()
-    assert any((pasta / "dados" / "orgao").glob("*.json"))
-    assert any((pasta / "dados" / "fornecedor").glob("*.json"))
     assert any((pasta / "orgao").glob("*.html"))
     assert any((pasta / "fornecedor").glob("*.html"))
     assert any((pasta / "material").glob("500-*.html"))
@@ -125,6 +123,20 @@ def test_geracao_anterior_e_trocada_e_a_falha_no_meio_a_preserva(pronto, tmp_pat
     with pytest.raises(RuntimeError, match="interrupção"):
         gerar.gerar(ficticio.carga(), ficticio.cadastro(), pronto)
     assert retrato(pronto) == trocado and [caminho.name for caminho in tmp_path.iterdir()] == ["site"]
+
+
+def test_site_de_antes_com_um_json_por_orgao_ainda_pode_ser_trocado(tmp_path):
+    """Até janeiro de 2027 as fichas iam para `dados/` e para o manifesto. Gerar por cima de um site desses leva os arquivos embora."""
+    pasta = tmp_path / "site"
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), pasta)
+    antigo, caminho = pasta / "dados" / "orgao" / "100001.json", pasta / "dados" / "manifesto.json"
+    antigo.parent.mkdir()
+    antigo.write_text("{}", encoding="utf-8")
+    manifesto = json.loads(caminho.read_text(encoding="utf-8"))
+    manifesto["arquivos"].append({"arquivo": "dados/orgao/100001.json", "bytes": 2, "sha256": exportar.sha256(antigo)})
+    caminho.write_text(json.dumps(manifesto), encoding="utf-8")
+    gerar.gerar(ficticio.carga(), ficticio.cadastro(), pasta)
+    assert (pasta / "index.html").is_file() and not antigo.parent.exists() and [a.name for a in tmp_path.iterdir()] == ["site"]
 
 
 def test_pasta_vazia_e_caminho_relativo_servem(tmp_path, monkeypatch):

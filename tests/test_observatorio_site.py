@@ -138,8 +138,8 @@ def test_vazamento_para_a_geracao_antes_da_troca(tmp_path, monkeypatch):
     antes = resumos(saida)
     original = site.gerar_site
 
-    def com_vazamento(pasta, canal):
-        quantas = original(pasta, canal)
+    def com_vazamento(pasta, fichas, canal):
+        quantas = original(pasta, fichas, canal)
         (pasta / "extra.html").write_text(f"<p>{ficticio.NOMES_SECRETOS['mei']}</p>", encoding="utf-8")
         return quantas
 

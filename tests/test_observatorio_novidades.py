@@ -238,7 +238,7 @@ def test_site_nao_e_montado_com_um_historico_adulterado(tmp_path):
     conteudo["entradas"][0]["registros"] += 1
     gravar(caminho, conteudo)
     with pytest.raises(novidades.NovidadesInvalidas):
-        site.gerar_site(tmp_path / "s")
+        site.gerar_site(tmp_path / "s", tmp_path / "fichas")
 
 
 @pytest.mark.parametrize("conteudo", [None, [], "x", {}, {"entradas": []}])

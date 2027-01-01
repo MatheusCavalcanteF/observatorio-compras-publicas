@@ -2,11 +2,12 @@
 import json
 import re
 import socket
+from dataclasses import replace
 
 import pytest
 
 from observatorio import exportar, gerar, precos
-from tests.ficticio import DISTRIBUIDORA, registro
+from tests.ficticio import DISTRIBUIDORA, ficha, registro
 from tests.test_observatorio_acervo import A, cadastro, carga
 from tests.test_observatorio_ipca import serie
 
@@ -24,13 +25,14 @@ def sem_rede(monkeypatch):
 
 
 def gerado(pasta, preco: float, com_ipca: bool, data: str = MES_DE_REFERENCIA) -> tuple[dict, dict[str, str]]:
-    """Seis órgãos com 20 compras cada, todas da distribuidora e pelo mesmo preço. Devolve os preços dos três JSON e as três páginas."""
+    """Seis órgãos com 20 compras cada, todas da distribuidora e pelo mesmo preço. Devolve os preços do JSON e das duas fichas e as três páginas."""
     registros = [registro(1 + 20 * i + j, codigoUasg=uasg, nomeUasg=f"UNIDADE {uasg}", precoUnitario=preco, dataCompra=data)
                  for i, uasg in enumerate(ORGAOS) for j in range(20)]
-    gerar.gerar(carga(registros, A), cadastro(), pasta, serie=serie() if com_ipca else None)
-    lidos = {nome: json.loads((pasta / "dados" / f"{nome}.json").read_text(encoding="utf-8"))
-             for nome in ("pdm/500", f"orgao/{ORGAOS[0]}", f"fornecedor/{DISTRIBUIDORA}")}
-    do_material, do_orgao, do_fornecedor = lidos.values()
+    com = serie() if com_ipca else None
+    gerar.gerar(carga(registros, A), cadastro(), pasta, serie=com)
+    tratados = replace(gerar.tratar(carga(registros, A), cadastro()), ipca=com)
+    do_material = json.loads((pasta / "dados" / "pdm" / "500.json").read_text(encoding="utf-8"))
+    do_orgao, do_fornecedor = ficha(tratados, "orgao", ORGAOS[0]), ficha(tratados, "fornecedor", DISTRIBUIDORA)
     grupo, (comparacao,), (item,) = do_material["codigos"][0]["unidades"][0], do_orgao["comparacoes"], do_fornecedor["itens"]
     pares, lados = comparacao["pares"], (item["do_fornecedor"], item["de_todos"])
     na_comparacao = [comparacao["mediana"], pares["q1"], pares["mediana"], pares["q3"]]  # corrigidos, se há a série
