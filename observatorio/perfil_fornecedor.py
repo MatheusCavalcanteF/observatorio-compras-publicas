@@ -13,7 +13,8 @@ fornecedores. Numa classe mantida de uma versão anterior, quem está sem nome n
 
 Preços. Para cada código de catálogo e unidade de fornecimento, a mediana dos preços do fornecedor fica ao lado da mediana de todos
 os preços do grupo, que é a mesma da página do material e inclui os dele. As duas são da época. Com a série do IPCA, a corrigida
-vai junto, sem trocar nenhuma. Só entra o preço que as estatísticas usam (`precos.comparavel`). Na embalagem
+vai junto, sem trocar nenhuma. Quando a mediana de todos junta preços distantes (`precos.dispersao`), ela leva o `aviso`. Só entra o
+preço que as estatísticas usam (`precos.comparavel`). Na embalagem
 ambígua não há mediana nenhuma. Sem unidade informada, não há como dizer que ela é a mesma, e a mediana de todos não aparece.
 
 Não há razão entre as medianas, soma de valores nem ordem por preço ou por tamanho: as listas seguem o alfabeto. O preço vezes a
@@ -87,6 +88,13 @@ def _medianas(linhas: list[dict], serie: Serie | None) -> dict | None:
     return medidas
 
 
+def _de_todos(linhas: list[dict], serie: Serie | None) -> dict | None:
+    """As medianas do grupo inteiro e, se houver, o aviso de que elas juntam preços distantes."""
+    medidas = _medianas(linhas, serie)
+    aviso = precos.dispersao([linha["preco"] for linha in linhas if precos.comparavel(linha)]).get("aviso")
+    return {**medidas, "aviso": aviso} if aviso else medidas
+
+
 def _item(linhas: list[dict], de_todos: dict | None, serie: Serie | None, nomes: dict[str, str | None]) -> dict:
     """Um código numa unidade de fornecimento: os preços do fornecedor e os de todos. `nomes` são os dos materiais."""
     primeira, dele = linhas[0], _medianas(linhas, serie)
@@ -131,7 +139,7 @@ def calcular(linhas: list[dict], com_pagina: Collection[str], sem_nome: dict[str
     ou é None quando não dá para saber.
     """
     grupos = com_nome(linhas)
-    de_todos = {grupo: _medianas(do_grupo, serie) for grupo, do_grupo in precos.por_grupo(linhas).items()}
+    de_todos = {grupo: _de_todos(do_grupo, serie) for grupo, do_grupo in precos.por_grupo(linhas).items()}
     lugar_de = {uasg: {"nome": qualidade.mais_recente(grupo, "nome_da_unidade_compradora"), "esfera": qualidade.mais_recente(grupo, "esfera"),
                        "uf": qualidade.mais_recente(grupo, "uf")}
                 for uasg, grupo in qualidade.agrupar(linhas, "uasg").items() if uasg is not None}

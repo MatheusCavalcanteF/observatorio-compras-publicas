@@ -24,7 +24,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from investigacao import privacidade as p
-from investigacao.estatistica import MINIMO_PARA_REGRA, distancia, limites_das_faixas
+from investigacao.estatistica import MINIMO_PARA_REGRA, distancia, limites_das_faixas, razao_finita
 from investigacao.m09_prova_de_conceito import (DOMINIO_DA_COMPRA, ESFERAS, MINIMO_POR_MES, _mantissa_e_potencia,
                                                 inteiro, potencia_no_eixo, rotulos_distintos)
 from investigacao.texto import escapar_html as e
@@ -543,6 +543,8 @@ def _partes_da_compra(compra: dict) -> dict[str, str]:
         selos.append(selo("unidade a conferir", "unidade-a-conferir"))
     if compra["criterio"] != precos.PRECO_UNITARIO:
         selos.append(selo(compra["criterio"], "criterio"))
+    if compra.get("outro_patamar"):
+        selos.append(selo("outro patamar", "patamares"))
     fornecedor = compra.get("fornecedor")
     quem = "" if fornecedor is None else (_pelo_cnpj(fornecedor["documento"]) if fornecedor["classe"] == p.PESSOA_JURIDICA
                                           else e(fornecedor["classe"]))
@@ -631,6 +633,35 @@ def _numeros(grupo: dict, referencia: str | None = None) -> str:
                   ("Unidade a conferir", inteiro(grupo["unidades_a_conferir"]), "")]
     return '<dl class="numeros">' + "".join(f"<div{classe}><dt>{nome}</dt><dd>{e(valor)}</dd></div>"
                                             for nome, valor, classe in itens) + "</dl>"
+
+
+def _vezes(razao: float) -> str:
+    """Quantas vezes, sem casas a partir de dez e sem zero sobrando."""
+    return f"{inteiro(round(razao)) if razao >= 9.95 else numero(round(razao, 1))} vezes"
+
+
+def _aviso_da_dispersao(grupo: dict) -> str:
+    """Por que a mediana do grupo pode não servir: os preços estão em dois patamares, ou a faixa deles é larga demais."""
+    aviso, dois, resumo = grupo.get("aviso"), grupo.get("patamares"), grupo["resumo"]
+    como = '<a href="../metodologia.html#patamares">Como o aviso é calculado</a>.</p>'
+    if aviso == precos.DOIS_PATAMARES:
+        baixo, alto = dois["baixo"], dois["alto"]
+        razao = razao_finita(alto["mediana"], baixo["mediana"])
+        return (f'<p class="aviso"><strong>Dois patamares de preço:</strong> {inteiro(baixo["precos"])} preços em torno de '
+                f'{e(preco(baixo["mediana"]))} e {inteiro(alto["precos"])} em torno de {e(preco(alto["mediana"]))}'
+                f'{f", {_vezes(razao)} o primeiro" if razao else ""}. Pode ser a caixa lançada como unidade ou produtos diferentes com o '
+                "mesmo código. A mediana e a faixa do grupo juntam os dois. As compras do patamar com menos preços levam o selo "
+                f"“outro patamar”. {como}")
+    if aviso == precos.FAIXA_LARGA:
+        razao = razao_finita(resumo["q3"], resumo["q1"])
+        return (f'<p class="aviso"><strong>Faixa larga:</strong> metade dos preços vai de {e(preco(resumo["q1"]))} a '
+                f'{e(preco(resumo["q3"]))}{f", {_vezes(razao)} o primeiro valor" if razao else ""}. O grupo pode juntar unidades ou produtos '
+                f"diferentes com o mesmo código, e a mediana sozinha diz pouco. {como}")
+    return ""
+
+
+def _selo_da_dispersao(medidas: dict) -> str:
+    return f'<br>{selo(medidas["aviso"], "patamares")}' if medidas.get("aviso") else ""
 
 
 def _numeros_corrigidos(corrigido: dict, referencia: str) -> str:
@@ -725,6 +756,7 @@ def _grupo(codigo: dict, grupo: dict, numero_do_grupo: int, identificador: str, 
               + '</summary><div class="dentro">']
     if resumo:
         partes.append(_numeros(grupo, referencia))
+        partes.append(_aviso_da_dispersao(grupo))
         partes.append(_cobertura(grupo))
         if referencia:
             partes.append(_numeros_corrigidos(grupo["corrigido"], referencia))
@@ -809,7 +841,10 @@ data-faixa="{orgaos.FAIXA_MAXIMA}" data-precos="{orgaos.MINIMO_DE_PRECOS_DOS_PAR
 sem essa informação. As tabelas abaixo continuam com o conjunto completo.</p>
 <p>A comparação usa preços com unidade confiável. Só é possível selecionar órgãos com UASG de seis dígitos.</p>
 <form hidden>
-<label>Código e unidade<select name="grupo"></select></label>
+<label class="inteira">Procurar produto por descrição ou código<input type="search" name="procura" autocomplete="off" spellcheck="false" maxlength="100"></label>
+<label class="inteira">Produto<select name="produto" aria-describedby="escolhido"></select></label>
+<p class="nota inteira" id="escolhido"></p>
+<label>Unidade<select name="unidade"></select></label>
 <label>Região da compra<select name="regiao"><option value="">Todas</option>
 <option value="AC AM AP PA RO RR TO">Norte</option><option value="AL BA CE MA PB PE PI RN SE">Nordeste</option>
 <option value="DF GO MS MT">Centro-Oeste</option><option value="ES MG RJ SP">Sudeste</option>
@@ -882,7 +917,7 @@ def pagina_do_material(material: dict) -> str:
         quartis = f'{e(preco(resumo["q1"]))} a {e(preco(resumo["q3"]))}' if resumo and resumo["q1"] is not None else "poucos preços"
         linhas.append([endereco + (f'<small>{e(codigo["descricao"])}</small>' if codigo["descricao"] and codigo["codigo"] not in descritos else ""),
                        inteiro(resumo["precos"]) if resumo else "0",
-                       e(preco(resumo["mediana"])) if resumo else "sem preço comparável", quartis if resumo else ""])
+                       e(preco(resumo["mediana"])) + _selo_da_dispersao(grupo) if resumo else "sem preço comparável", quartis if resumo else ""])
         descritos.add(codigo["codigo"])
         if referencia:
             corrigido = grupo["corrigido"]["resumo"] if resumo else None
@@ -1450,7 +1485,8 @@ def _linha_do_item(item: dict, referencia: str | None,
     if a_conferir:
         selos.append(selo(plural(a_conferir, "unidade a conferir", "unidades a conferir"), "unidade-a-conferir"))
     if de_todos:
-        geral = _mediana_e_quantos(de_todos, referencia, "todos deste fornecedor" if de_todos["precos"] == dele["precos"] else "")
+        geral = _mediana_e_quantos(de_todos, referencia, "todos deste fornecedor" if de_todos["precos"] == dele["precos"] else "") \
+            + _selo_da_dispersao(de_todos)
     else:
         geral = "<small>não comparada: a unidade não está completa</small>"
     return [_material_na_unidade(item, destinos), inteiro(item["registros"]),
@@ -1779,7 +1815,22 @@ da mediana e, multiplicado pela capacidade, chega perto dela (até {numero(preco
 uma unidade.</li>
 </ul>
 <p>O preço marcado continua nas contas e na tabela. A regra não alcança o caso contrário, o da caixa lançada como a embalagem menor,
-quando a quantidade é maior que 1.</p>
+quando a quantidade é maior que 1. Se são muitas caixas, o grupo leva o aviso de <a href="#patamares">dois patamares</a>.</p>
+
+<h2 id="patamares">Dois patamares e faixa larga</h2>
+<p>São avisos sobre o grupo inteiro, quando a mediana junta preços muito distantes:</p>
+<ul>
+<li><strong>Dois patamares:</strong> os preços formam dois blocos, com quase nada no meio. Vale para grupos com {MINIMO_PARA_REGRA} preços
+ou mais, quando cada bloco tem pelo menos {precos.MINIMO_NO_PATAMAR} preços e um décimo do total, a mediana de um é {precos.FAIXA_MAXIMA} vezes a do outro ou
+mais, e no máximo um décimo dos preços fica no terço do meio entre as duas. O corte é o ponto que mais separa os dois blocos, em
+escala de proporção.</li>
+<li><strong>Faixa larga:</strong> não há dois blocos claros, mas o terceiro quartil passa de {precos.FAIXA_MAXIMA} vezes o primeiro. Vale para grupos com
+{MINIMO_PARA_QUARTIS} preços ou mais.</li>
+</ul>
+<p>O aviso não sabe a causa. Pode ser a caixa fechada lançada como unidade, como a de 48 copos de água no lugar de um copo, ou um código
+que reúne produtos diferentes, como pneus de várias medidas.</p>
+<p>O selo “outro patamar” marca as compras do bloco com menos preços, ou do mais caro, se os dois têm o mesmo número. Ele não diz qual dos dois
+está certo, nem que a compra foi cara. Todos os preços continuam nas contas. A marca está nas páginas e no CSV; o Parquet não a traz.</p>
 
 <h2 id="fornecedores">Quem fornece, e quem fica sem nome</h2>
 <p>Só é identificada a pessoa jurídica confirmada no cadastro do CNPJ da Receita Federal{edicao}: pelo CNPJ nas páginas de material e

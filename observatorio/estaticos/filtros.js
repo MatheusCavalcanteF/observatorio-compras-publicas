@@ -41,6 +41,9 @@ function indicadores(linhas, {regiao, de, ate, minimo, maximo, orgao}, limites) 
   let resumo = "Preços no recorte: " + recorte.length + ". Mediana: " + quantil(recorte) + ". ";
   if (recorte.length >= limites.quartis) {
     resumo += "Metade dos preços fica entre " + quantil(recorte, 0.25) + " e " + quantil(recorte, 0.75) + ". ";
+    if (interpolar(recorte, 0.75) > limites.faixa * interpolar(recorte, 0.25)) {
+      resumo += "A faixa é larga, e o recorte pode juntar unidades ou produtos diferentes. ";
+    }
   }
   if (!orgao) return resumo;
   const proprios = recorte.filter(l => l[4] === orgao);
@@ -63,9 +66,64 @@ function indicadores(linhas, {regiao, de, ate, minimo, maximo, orgao}, limites) 
     limites.precos + " preços comparáveis.";
 }
 
+function semAcento(texto) {
+  return String(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+// Só os valores da descrição do catálogo: "PNEU, MATERIAL CARCAÇA: LONA AÇO , DIMENSÕES: 175/70 R13" vira "LONA AÇO, 175/70 R13".
+function resumida(descricao, material) {
+  const nome = (material || "") + ",";
+  const resto = descricao.startsWith(nome) ? descricao.slice(nome.length) : descricao;
+  return resto.replace(/(^|,)\s*[^,:]+:\s*/g, "$1 ").replace(/\s+,/g, ",").trim();
+}
+
+function contar(quantos) {
+  return quantos.toLocaleString("pt-BR") + (quantos === 1 ? " preço" : " preços");
+}
+
+// Um produto por código do catálogo, com as unidades dele. Os dois vêm do que tem mais preços para o que tem menos.
+function produtos({nome, codigos, filtros}) {
+  const por = new Map();
+  for (const [codigo, unidade, linhas] of filtros) {
+    if (!por.has(codigo)) por.set(codigo, {codigo, precos: 0, unidades: []});
+    const produto = por.get(codigo);
+    produto.precos += linhas.length;
+    produto.unidades.push({unidade, linhas});
+  }
+  for (const {codigo, descricao, unidades} of codigos) {
+    const produto = por.get(codigo);
+    if (!produto) continue;  // o código não tem preço comparável
+    produto.descricao = descricao || "";
+    for (const u of produto.unidades) Object.assign(u, {patamares: unidades.find(r => r.unidade === u.unidade)?.patamares});
+  }
+  const lista = Array.from(por.values());
+  for (const p of lista) {
+    p.unidades.sort((a, b) => b.linhas.length - a.linhas.length);
+    const curta = resumida(p.descricao, nome);
+    p.rotulo = p.codigo + " (" + contar(p.precos) + ")" + (curta ? ": " + curta : "");
+    p.texto = semAcento(p.codigo + " " + p.descricao);
+  }
+  return lista.sort((a, b) => b.precos - a.precos || a.codigo - b.codigo);
+}
+
+// Todas as palavras digitadas precisam aparecer no código ou na descrição.
+function procurar(lista, digitado) {
+  const palavras = semAcento(digitado).split(/\s+/).filter(Boolean);
+  return lista.filter(p => palavras.every(palavra => p.texto.includes(palavra)));
+}
+
+function explicar(produto, {unidade, patamares}) {
+  const texto = "Escolhido: " + (produto.descricao || "código " + produto.codigo) + ". Unidade: " + unidade + ".";
+  if (!patamares) return texto;
+  const {baixo, alto} = patamares;
+  return texto + " Este grupo tem dois patamares de preço: " + contar(baixo.precos) + " em torno de " + quantil([[baixo.mediana]]) + " e " +
+    alto.precos.toLocaleString("pt-BR") + " em torno de " + quantil([[alto.mediana]]) + ". A mediana pode juntar os dois.";
+}
+
 function prepararFiltros(painel) {
   const form = painel.querySelector("form"), saida = painel.querySelector('[role="status"]');
-  const {grupo, orgao} = form.elements;
+  const escolhido = painel.querySelector("#escolhido");
+  const {procura, produto, unidade, orgao} = form.elements;
   let carregado = false, carregando = false;
   painel.hidden = false;
   painel.addEventListener("toggle", async function carregar() {
@@ -75,24 +133,60 @@ function prepararFiltros(painel) {
     try {
       const resposta = await fetch("../dados/pdm/" + painel.dataset.pdm + ".json");
       if (!resposta.ok) throw new Error();
-      const {filtros} = await resposta.json();
-      if (!Array.isArray(filtros) || !filtros.length) throw new Error();
-      grupo.replaceChildren();
-      filtros.forEach(([codigo, unidade], i) => grupo.add(new Option(codigo + " · " + unidade, i)));
-      function atualizar(evento) {
-        const linhas = filtros[grupo.selectedIndex][2];
-        if (!evento || evento.target === grupo) {
-          orgao.replaceChildren(new Option("Sem comparação", ""));
-          const codigos = new Set(linhas.map(l => l[4]).filter(u => typeof u === "string"));
-          Array.from(codigos).sort().forEach(u => orgao.add(new Option(u, u)));
+      const material = await resposta.json();
+      if (!Array.isArray(material.filtros) || !material.filtros.length) throw new Error();
+      const todos = produtos(material);
+      let achados = [];
+      function listarProdutos() {
+        const antes = achados[produto.selectedIndex];
+        achados = procurar(todos, procura.value);
+        produto.replaceChildren(...achados.map((p, i) => new Option(p.rotulo, i)));
+        produto.disabled = unidade.disabled = orgao.disabled = !achados.length;
+        if (!achados.length) {
+          unidade.replaceChildren();
+          orgao.replaceChildren();
+          return;
         }
-        saida.textContent = form.checkValidity() ?
-          indicadores(linhas, Object.fromEntries(new FormData(form)), painel.dataset) : "Confira os valores preenchidos.";
+        const mantido = achados.indexOf(antes);
+        produto.selectedIndex = Math.max(mantido, 0);
+        if (mantido < 0) listarUnidades();
       }
-      atualizar();
-      form.addEventListener("input", atualizar);
+      function listarUnidades() {
+        const {unidades} = achados[produto.selectedIndex];
+        unidade.replaceChildren(...unidades.map((u, i) => new Option(u.unidade + " (" + contar(u.linhas.length) + ")", i)));
+        unidade.selectedIndex = 0;
+        listarOrgaos();
+      }
+      function listarOrgaos() {
+        const {linhas} = achados[produto.selectedIndex].unidades[unidade.selectedIndex];
+        const codigos = new Set(linhas.map(l => l[4]).filter(u => typeof u === "string"));
+        orgao.replaceChildren(new Option("Sem comparação", ""), ...Array.from(codigos).sort().map(u => new Option(u, u)));
+      }
+      function calcular() {
+        if (!achados.length) {
+          escolhido.textContent = "";
+          saida.textContent = "Nenhum produto com esse texto. Tente menos palavras ou o código do catálogo.";
+          return;
+        }
+        const qual = achados[produto.selectedIndex], grupo = qual.unidades[unidade.selectedIndex];
+        escolhido.textContent = explicar(qual, grupo);
+        saida.textContent = form.checkValidity() ?
+          indicadores(grupo.linhas, Object.fromEntries(new FormData(form)), painel.dataset) : "Confira os valores preenchidos.";
+      }
+      function recomecar() {
+        achados = [];
+        listarProdutos();
+        calcular();
+      }
+      recomecar();
+      form.addEventListener("input", ({target}) => {
+        if (target === procura) listarProdutos();
+        else if (target === produto) listarUnidades();
+        else if (target === unidade) listarOrgaos();
+        calcular();
+      });
       form.addEventListener("submit", e => e.preventDefault());
-      form.addEventListener("reset", () => setTimeout(atualizar, 0));
+      form.addEventListener("reset", () => setTimeout(recomecar, 0));
       form.hidden = false;
       carregado = true;
       painel.removeEventListener("toggle", carregar);

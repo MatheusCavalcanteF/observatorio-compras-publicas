@@ -15,15 +15,18 @@ a capacidade e sem a medida ("CX 50"). O preço dela fica fora de todas as estat
 arquivos e nos totais. A sigla sozinha ("UN", "KG") não é ambígua, e "SEM UNIDADE" tem o próprio tratamento em `orgaos.py` e
 `perfil_fornecedor.py`.
 
-Duas marcas avisam que um preço talvez não se compare com os outros do grupo (mesmo código e mesma
+Três marcas avisam que um preço talvez não se compare com os outros do grupo (mesmo código e mesma
 unidade). Nenhuma exclui o preço das estatísticas nem da tabela:
 
 - `valor_atipico`: o logaritmo do preço passa de MULTIPLO vezes a distância entre os quartis do
   grupo. É descrição estatística;
 - `unidade_a_conferir`: o preço parece ser de uma peça da embalagem, porque multiplicado pela
-  capacidade cai perto da mediana, ou de um lote inteiro lançado com quantidade 1.
+  capacidade cai perto da mediana, ou de um lote inteiro lançado com quantidade 1;
+- `outro_patamar`: os preços do grupo formam dois blocos distantes (`patamares`), e este está no que
+  tem menos preços. É o que as outras duas não veem: com muitas caixas lançadas como unidade, os
+  quartis se afastam, e a caixa deixa de ser atípica. Sai nas páginas e no CSV, não no Parquet.
 
-As duas valem True ou False quando a regra se aplica e None quando não se aplica: critério que não
+As três valem True ou False quando a regra se aplica e None quando não se aplica: critério que não
 é preço unitário, preço ausente ou zero, embalagem ambígua, ou grupo com menos de MINIMO_PARA_REGRA preços.
 """
 from __future__ import annotations
@@ -53,6 +56,14 @@ PRECO_MAXIMO_DA_PECA = 0.5     # e o preço, sozinho, no máximo esta fração d
 VEZES_DO_LOTE = 10.0           # quantidade 1 e preço de pelo menos tantas vezes a mediana
 PECA = "preço de peça da embalagem"
 LOTE = "preço de lote com quantidade 1"
+
+# Limites do aviso sobre o grupo inteiro (`dispersao`). Também são decisões, tomadas olhando os grupos publicados em 31/12/2026.
+MINIMO_PARA_QUARTIS = 5     # com menos preços que isto, só a mediana
+FAIXA_MAXIMA = 5            # terceiro quartil dividido pelo primeiro; e a distância mínima entre as medianas dos dois patamares
+MINIMO_NO_PATAMAR = 5       # preços
+PARCELA_DO_PATAMAR = 0.1    # dos preços do grupo, no mínimo
+PARCELA_NO_VAO = 0.1        # dos preços do grupo, no máximo, no terço do meio entre as duas medianas
+DOIS_PATAMARES, FAIXA_LARGA = "dois patamares", "faixa larga"
 SEM_PRECO = "preço ausente ou zero"
 SEM_CAPACIDADE = "embalagem sem a capacidade informada"
 SEM_MEDIDA = "capacidade da embalagem sem a unidade de medida"
@@ -304,20 +315,82 @@ def motivo_da_unidade(preco: float, quantidade: float | None, capacidade: float 
     return None
 
 
+def _corte(ordenados: list[float], logaritmos: list[float]) -> int | None:
+    """Onde começa o segundo bloco: o ponto que mais afasta as médias dos dois, em logaritmo, entre os que deixam preços bastantes de
+    cada lado. Sem esse mínimo, um preço digitado errado ficaria sozinho num bloco e esconderia os outros dois."""
+    quantos, total, soma = len(ordenados), math.fsum(logaritmos), 0.0
+    melhor, corte = 0.0, None
+    for i in range(1, quantos):
+        soma += logaritmos[i - 1]
+        menor = min(i, quantos - i)
+        if menor < MINIMO_NO_PATAMAR or menor / quantos < PARCELA_DO_PATAMAR or ordenados[i] == ordenados[i - 1]:
+            continue
+        afastamento = ((total - soma) / (quantos - i) - soma / i) ** 2 * i * (quantos - i)
+        if afastamento > melhor:
+            melhor, corte = afastamento, i
+    return corte
+
+
+def patamares(valores: list[float]) -> dict | None:
+    """Os dois blocos de preço do grupo, ou None se ele não se divide assim.
+
+    Divide-se quando cada bloco tem MINIMO_NO_PATAMAR preços e PARCELA_DO_PATAMAR do grupo, a mediana de cima é pelo menos FAIXA_MAXIMA
+    vezes a de baixo e quase não há preço no meio do caminho. `corte` é o menor preço do patamar de cima. A conta não diz a causa: pode
+    ser a caixa lançada como unidade ou um código que reúne produtos diferentes.
+    """
+    if len(valores) < MINIMO_PARA_REGRA:
+        return None
+    ordenados = sorted(valores)
+    logaritmos = [math.log(valor) for valor in ordenados]
+    corte = _corte(ordenados, logaritmos)
+    if corte is None:
+        return None
+    baixo, alto = (estatistica.quantil(bloco, 0.5) for bloco in (ordenados[:corte], ordenados[corte:]))
+    razao = estatistica.razao_finita(alto, baixo)  # None: tão distantes que a razão não cabe num float
+    if razao is not None and razao < FAIXA_MAXIMA:
+        return None
+    inicio, terco = math.log(baixo), (math.log(alto) - math.log(baixo)) / 3
+    no_vao = sum(inicio + terco < logaritmo < inicio + 2 * terco for logaritmo in logaritmos)
+    if no_vao / len(ordenados) > PARCELA_NO_VAO:
+        return None
+    return {"corte": ordenados[corte], "baixo": {"precos": corte, "mediana": arredondar_preco(baixo)},
+            "alto": {"precos": len(ordenados) - corte, "mediana": arredondar_preco(alto)}}
+
+
+def dispersao(valores: list[float]) -> dict:
+    """O aviso sobre o grupo inteiro, quando a mediana junta preços que não são da mesma coisa: DOIS_PATAMARES, com os dois, ou
+    FAIXA_LARGA, se o terceiro quartil passa de FAIXA_MAXIMA vezes o primeiro. Vazio nos outros casos."""
+    if dois := patamares(valores):
+        return {"aviso": DOIS_PATAMARES, "patamares": dois}
+    if len(valores) < MINIMO_PARA_QUARTIS:
+        return {}
+    resumo = estatistica.resumo(valores)
+    return {"aviso": FAIXA_LARGA} if resumo["q3"] > FAIXA_MAXIMA * resumo["q1"] else {}
+
+
+def _no_outro_patamar(preco: float, dois: dict | None) -> bool:
+    """O preço está no patamar com menos preços. Com o mesmo número nos dois, no de cima."""
+    if dois is None:
+        return False
+    return (preco < dois["corte"]) is (dois["baixo"]["precos"] < dois["alto"]["precos"])
+
+
 def marcar(linhas: list[dict]) -> None:
-    """Preenche `valor_atipico`, `unidade_a_conferir` e `motivo_da_unidade` em cada linha, por grupo."""
+    """Preenche `valor_atipico`, `unidade_a_conferir`, `motivo_da_unidade` e `outro_patamar` em cada linha, por grupo."""
     for grupo in por_grupo(linhas).values():
         precos = [linha["preco"] for linha in grupo if comparavel(linha)]
         limites = estatistica.limites_de_valor_atipico(precos, MULTIPLO)
         mediana = estatistica.resumo(precos)["mediana"] if len(precos) >= MINIMO_PARA_REGRA else None
+        dois = patamares(precos)
         for linha in grupo:
             linha["motivo_da_unidade"] = None
             if limites is None or not comparavel(linha):
-                linha["valor_atipico"] = linha["unidade_a_conferir"] = None
+                linha["valor_atipico"] = linha["unidade_a_conferir"] = linha["outro_patamar"] = None
                 continue
             linha["valor_atipico"] = estatistica.e_valor_atipico(linha["preco"], limites)
             linha["motivo_da_unidade"] = motivo_da_unidade(linha["preco"], linha["quantidade"], linha["capacidade"], mediana)
             linha["unidade_a_conferir"] = linha["motivo_da_unidade"] is not None
+            linha["outro_patamar"] = _no_outro_patamar(linha["preco"], dois)
 
 
 def arredondar_preco(valor: float) -> float:

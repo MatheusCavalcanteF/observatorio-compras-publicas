@@ -61,7 +61,7 @@ O_QUE_COMPARA = ("A comparação com órgãos parecidos serve para dar contexto 
 MINIMO_DE_PARES = 5
 MINIMO_DE_PRECOS_DOS_PARES = 10
 MESMA_UF, NO_BRASIL, SEM_PARES = "mesma esfera e UF", "mesma esfera no Brasil", "sem pares suficientes"
-FAIXA_MAXIMA = 5  # terceiro quartil dos pares dividido pelo primeiro; decisão, olhando as comparações reais
+FAIXA_MAXIMA = precos.FAIXA_MAXIMA  # terceiro quartil dos pares dividido pelo primeiro; decisão, olhando as comparações reais
 DIFERENCA_A_CONFERIR = precos.VEZES_DO_LOTE  # o mesmo limite que marca o lote lançado como unidade
 FAIXA_LARGA, CONFERIR = "faixa dos pares larga demais", "confira a unidade"
 

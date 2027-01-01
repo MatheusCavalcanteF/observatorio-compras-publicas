@@ -65,7 +65,7 @@ VERSAO = 1
 TETO_DO_SITE = 800_000_000  # bytes; o GitHub Pages aceita 1 GB publicado
 LINHAS_NO_CSV = 2_000
 COMPRAS_RECENTES = 20
-MINIMO_PARA_QUARTIS = 5  # com menos preços que isto, só a mediana; vale também para os gráficos
+MINIMO_PARA_QUARTIS = precos.MINIMO_PARA_QUARTIS  # com menos preços que isto, só a mediana; vale também para os gráficos
 FAIXAS_DA_DISTRIBUICAO = 20
 SEM_DATA = "sem-data"
 DA_COLETA, DA_VERSAO_ANTERIOR = "coleta", "versão anterior"
@@ -279,6 +279,7 @@ def _compra(linha: dict) -> dict:
             "esfera": linha["esfera"], "marca": linha["marca"], "marca_omitida": linha["marca_omitida"],
             "criterio": linha["criterio"], "valor_atipico": linha["valor_atipico"],
             "unidade_a_conferir": linha["unidade_a_conferir"], "motivo_da_unidade": linha["motivo_da_unidade"],
+            **({"outro_patamar": True} if linha["outro_patamar"] else {}),
             "fornecedor": {"classe": linha["fornecedor_classe"], "nome": linha["fornecedor_nome"],
                            "documento": linha["fornecedor_documento"]},
             "compra": linha["compra"], "link": link_seguro(linha["compra"])}
@@ -336,6 +337,7 @@ def resumo_da_unidade(unidade: str, linhas: list[dict], fornecedores: Fornecedor
         "faixa_da_regra": [None if limite is None else _preco(limite) for limite in limites] if limites else None,
         "valores_atipicos": sum(1 for linha in comparaveis if linha["valor_atipico"]) if limites else None,
         "unidades_a_conferir": sum(1 for linha in comparaveis if linha["unidade_a_conferir"]) if limites else None,
+        **precos.dispersao(valores),
         "distribuicao": distribuicao(comparaveis, limites), "por_mes": _meses(comparaveis), "por_uf": _ufs(comparaveis),
         **({"anp": bomba} if bomba else {}),
         "quem_fornece": quem_fornece(comparaveis, fornecedores) if comparaveis else None,
@@ -427,7 +429,7 @@ def gravar_fornecedores(tratados: Tratados, com_pagina: Collection[str], pasta: 
 # ---------- CSV ----------
 
 COLUNAS_DO_CSV = ("data", "codigo", "descricao", "unidade", "preco_unitario", "quantidade", "valor_atipico",
-                  "unidade_a_conferir", "criterio_de_julgamento", "orgao", "municipio", "uf", "esfera", "marca",
+                  "unidade_a_conferir", "outro_patamar", "criterio_de_julgamento", "orgao", "municipio", "uf", "esfera", "marca",
                   "fornecedor", "documento_do_fornecedor", "classe_do_fornecedor", "compra", "origem", "registro")
 COLUNAS_DO_IPCA = ("preco_corrigido_ipca", "ipca_referencia")  # só na geração com a série
 _MARCACAO = {True: "sim", False: "não", None: "não avaliado"}
@@ -450,7 +452,7 @@ def csv_do_material(linhas: list[dict], serie: Serie | None = None) -> str:
 
     corpo = [[linha["data"], linha["codigo"], linha["descricao"], linha["unidade"], decimal_brasileiro(linha["preco"]),
               decimal_brasileiro(linha["quantidade"]), _MARCACAO[linha["valor_atipico"]],
-              _MARCACAO[linha["unidade_a_conferir"]], linha["criterio"], linha["nome_da_unidade_compradora"],
+              _MARCACAO[linha["unidade_a_conferir"]], _MARCACAO[linha["outro_patamar"]], linha["criterio"], linha["nome_da_unidade_compradora"],
               linha["nome_do_municipio"], linha["uf"], ESFERAS.get(linha["esfera"], "Não informada"),
               MARCA_OMITIDA if linha["marca_omitida"] else linha["marca"], linha["fornecedor_nome"] or linha["fornecedor_classe"],
               f'CNPJ {linha["fornecedor_documento"]}' if linha["fornecedor_documento"] else "", linha["fornecedor_classe"],

@@ -1043,6 +1043,26 @@ unidade; outro produto ou serviço no mesmo código; e preço real longe da medi
 região, data ou disputa. Digitação e quantidade não apareceram nos 56 registros lidos e
 continuam na lista como possibilidade.
 
+### Dois patamares e faixa larga
+
+Decisão de 31/12/2026, para o caso do papel higiênico acima: quando muitas compras lançam a caixa
+como unidade, os quartis se afastam e a regra deixa de ver a diferença. No copo de água de 200 ml
+publicado nesse dia, 1.055 preços ficam em torno de R$ 0,64 e 468 em torno de R$ 26,98, e nenhum
+era atípico. O aviso vale para o grupo inteiro e não tira nada das contas:
+
+- **Dois patamares:** com 20 preços ou mais, se o corte que mais separa os preços, em logaritmo,
+  deixa pelo menos 5 preços e um décimo do grupo de cada lado, a mediana de cima é 5 vezes a de
+  baixo ou mais, e no máximo um décimo dos preços fica no terço do meio entre as duas. As compras
+  do bloco com menos preços levam a marca `outro_patamar`, nas páginas e no CSV. Ela não está no
+  Parquet, que mantém o esquema.
+- **Faixa larga:** sem os dois blocos, se o terceiro quartil passa de 5 vezes o primeiro. É o mesmo
+  limite que já suspende a razão na comparação entre órgãos.
+
+Nos 285.104 registros publicados em 31/12/2026, 259 dos 1.831 grupos com 20 preços ou mais têm dois
+patamares, e 186 grupos têm faixa larga. A marca alcança 5.144 preços; 1.130 já eram atípicos. Os
+limites são decisões, tomadas olhando esses grupos. Quantos avisos são erro de unidade e quantos
+são produtos diferentes no mesmo código não foi medido, e por isso o texto cita as duas causas.
+
 ### Tamanho e hospedagem
 
 Medido em 14.656 registros, com as colunas do esquema acima [m11]. Os registros vêm de 42

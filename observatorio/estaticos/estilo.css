@@ -149,5 +149,7 @@ figcaption { color: var(--texto2); font-size: .875rem; }
 .filtros form:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; align-items: end; }
 .filtros select, .filtros input { display: block; width: 100%; min-width: 0; min-height: 44px; font: inherit;
   background: var(--fundo); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: .25rem; padding: .4rem; }
+.filtros .inteira { grid-column: 1 / -1; margin: 0; }
+.filtros select { text-overflow: ellipsis; }
 .filtros [role="status"] { font-weight: bold; font-variant-numeric: tabular-nums; }
 @media print { .topo nav, .topo button, .busca, .filtros, .equivalente > summary { display: none; } }

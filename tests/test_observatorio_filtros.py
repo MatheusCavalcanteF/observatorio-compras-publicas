@@ -134,17 +134,18 @@ def test_codigo_irregular_conta_como_um_par_sem_expor_identificador(tmp_path, es
 # ---------- carga dos filtros no navegador ----------
 
 PAINEL_DE_MENTIRA = """
-const lista = () => ({opcoes: [], add(o) { this.opcoes.push(o); }, replaceChildren(...o) { this.opcoes = o; },
-                      get selectedIndex() { return this.opcoes.length ? 0 : -1; }});
+const lista = () => ({opcoes: [], selectedIndex: -1, replaceChildren(...o) { this.opcoes = o; this.selectedIndex = o.length ? 0 : -1; }});
 globalThis.Option = function (texto) { this.texto = texto; };
+const campos = {procura: {value: ""}, produto: lista(), unidade: lista(), orgao: lista()};
 globalThis.FormData = function () {
-  return Object.entries({regiao: "", de: "", ate: "", minimo: "", maximo: "", orgao: ""});
+  const {opcoes, selectedIndex} = campos.orgao, orgao = selectedIndex > 0 ? opcoes[selectedIndex].texto : "";
+  return Object.entries({regiao: "", de: "", ate: "", minimo: "", maximo: "", orgao});
 };
-const form = Object.assign(new EventTarget(), {hidden: true, elements: {grupo: lista(), orgao: lista()}, checkValidity: () => true});
-const saida = {textContent: "Carregando preços…"};
+const form = Object.assign(new EventTarget(), {hidden: true, elements: campos, checkValidity: () => true});
+const saida = {textContent: "Carregando preços…"}, escolhido = {textContent: ""};
 const painel = Object.assign(new EventTarget(), {
   hidden: true, open: false, dataset: {pdm: "500", quartis: "5", pares: "5", precos: "10", faixa: "5"},
-  querySelector: seletor => seletor === "form" ? form : saida,
+  querySelector: seletor => ({form, "#escolhido": escolhido})[seletor] || saida,
 });
 globalThis.document = {querySelectorAll: () => [painel]};
 const avisos = [];  // o que estava escrito na hora de cada pedido
@@ -155,23 +156,43 @@ globalThis.fetch = async () => {
   return {ok: status === 200, json: async () => corpo};
 };
 """
-# Os movimentos de um passo acontecem com a resposta ainda pendente. O estado é anotado depois que ela chega.
+# Os movimentos de um passo acontecem com a resposta ainda pendente. O estado é anotado depois que ela chega. O movimento é abrir ou
+# fechar o painel, [campo, valor], como quem digita ou escolhe, ou "limpar".
 MOVER_E_MOSTRAR = """
+function mexer([campo, valor]) {
+  campos[campo][campo === "procura" ? "value" : "selectedIndex"] = valor;
+  form.dispatchEvent(Object.defineProperty(new Event("input"), "target", {value: campos[campo]}));
+}
 (async () => {
   const estados = [];
   for (const passo of PASSOS) {
-    for (const aberto of passo) { painel.open = aberto; painel.dispatchEvent(new Event("toggle")); }
-    await new Promise(setImmediate);
-    estados.push({pedidos: avisos.length, escondido: form.hidden, saida: saida.textContent,
-                  grupos: form.elements.grupo.opcoes.map(o => o.texto)});
+    for (const movimento of passo) {
+      if (Array.isArray(movimento)) mexer(movimento);
+      else if (movimento === "limpar") { campos.procura.value = ""; form.dispatchEvent(new Event("reset")); }
+      else { painel.open = movimento; painel.dispatchEvent(new Event("toggle")); }
+    }
+    await new Promise(pronto => setTimeout(pronto, 5));
+    const textos = nome => campos[nome].opcoes.map(o => o.texto);
+    estados.push({pedidos: avisos.length, escondido: form.hidden, saida: saida.textContent, escolhido: escolhido.textContent,
+                  produtos: textos("produto"), unidades: textos("unidade"), orgaos: textos("orgao"),
+                  parado: campos.produto.disabled, produto: campos.produto.selectedIndex});
   }
   console.log(JSON.stringify({estados, avisos}));
 })();
 """
 ABRIR, FECHAR = True, False
 LINHA = [10, "PA", "2026-03-01", 100, ORGAO, "F", "PA"]
-CERTA = [200, {"filtros": [[100, "CX 50 UN", [LINHA]], [101, "UN", [LINHA]]]}]
-GRUPOS = ["100 · CX 50 UN", "101 · UN"]
+def material(filtros, descricoes=None, patamares=None) -> dict:
+    """O JSON do material só com o que o painel lê."""
+    unidades = {}
+    for codigo, unidade, _ in filtros:
+        unidades.setdefault(codigo, []).append({"unidade": unidade, **({"patamares": patamares} if patamares else {})})
+    return {"nome": "PNEU", "filtros": filtros,
+            "codigos": [{"codigo": codigo, "descricao": (descricoes or {}).get(codigo), "unidades": dele} for codigo, dele in unidades.items()]}
+
+
+CERTA = [200, material([[100, "CX 50 UN", [LINHA]], [101, "UN", [LINHA]]])]
+PRODUTOS = ["100 (1 preço)", "101 (1 preço)"]
 
 
 def mover_painel(respostas: list, passos: list[list[bool]]) -> dict:
@@ -185,15 +206,15 @@ def mover_painel(respostas: list, passos: list[list[bool]]) -> dict:
 
 @pytest.mark.parametrize("falha", [
     [0, None], [500, None], [200, {"filtros": []}], [200, {}], [200, {"filtros": "texto"}],
-    [200, {"filtros": [[100, "CX 50 UN", [LINHA]], None]}],
-], ids=["rede", "http-500", "vazio", "sem-filtros", "nao-e-lista", "quebra-no-meio"])
+    [200, {**CERTA[1], "filtros": [[100, "CX 50 UN", [LINHA]], None]}], [200, {"filtros": CERTA[1]["filtros"]}],
+], ids=["rede", "http-500", "vazio", "sem-filtros", "nao-e-lista", "quebra-no-meio", "sem-codigos"])
 def test_falha_ao_carregar_filtros_permite_tentar_de_novo(falha):
     resultado = mover_painel([falha, CERTA], [[ABRIR], [FECHAR], [ABRIR], [FECHAR, ABRIR]])
     falhou, fechado, carregado, reaberto = resultado["estados"]
     assert (falhou["pedidos"], falhou["escondido"]) == (1, True)
     assert "Não foi possível carregar os filtros" in falhou["saida"]
     assert fechado == falhou
-    assert (carregado["pedidos"], carregado["escondido"], carregado["grupos"]) == (2, False, GRUPOS)
+    assert (carregado["pedidos"], carregado["escondido"], carregado["produtos"]) == (2, False, PRODUTOS)
     assert "Preços no recorte: 1." in carregado["saida"]
     assert reaberto == carregado
     assert "Não foi possível" not in resultado["avisos"][1]  # o erro anterior some enquanto a nova tentativa espera
@@ -201,4 +222,58 @@ def test_falha_ao_carregar_filtros_permite_tentar_de_novo(falha):
 
 def test_reabrir_com_a_resposta_pendente_nao_repete_o_pedido_nem_as_opcoes():
     estado, = mover_painel([CERTA, CERTA], [[ABRIR, FECHAR, ABRIR]])["estados"]
-    assert (estado["pedidos"], estado["escondido"], estado["grupos"]) == (1, False, GRUPOS)
+    assert (estado["pedidos"], estado["escondido"], estado["produtos"]) == (1, False, PRODUTOS)
+
+
+# ---------- escolha do produto e da unidade ----------
+
+DESCRICOES = {100: "PNEU, NOME: PNEU - VEICULO", 200: "PNEU, MATERIAL CARCAÇA: LONA AÇO , LARGURA: 10 CM, DIMENSÕES: 175/70 R13",
+              300: "PNEU, MATERIAL CARCAÇA: LONA NÁILON , DIMENSÕES: 275/80 R22,5"}
+OUTRA = [20, "SP", "2026-03-01", 100, "300001", "E", "SP"]
+PNEUS = [200, material([[100, "SEM UNIDADE", [LINHA]], [200, "JG", [LINHA]], [200, "UN", [LINHA, OUTRA, OUTRA]], [300, "UN", [OUTRA, OUTRA]]],
+                       DESCRICOES)]
+
+
+def test_comeca_pelo_produto_e_pela_unidade_com_mais_precos_e_mostra_a_descricao():
+    estado, = mover_painel([PNEUS], [[ABRIR]])["estados"]
+    assert estado["produtos"] == ["200 (4 preços): LONA AÇO, 10 CM, 175/70 R13", "300 (2 preços): LONA NÁILON, 275/80 R22,5",
+                                  "100 (1 preço): PNEU - VEICULO"]
+    assert estado["unidades"] == ["UN (3 preços)", "JG (1 preço)"] and estado["orgaos"] == ["Sem comparação", ORGAO, "300001"]
+    assert estado["escolhido"] == f"Escolhido: {DESCRICOES[200]}. Unidade: UN." and "Preços no recorte: 3." in estado["saida"]
+
+
+def test_trocar_produto_e_unidade_refaz_as_listas_que_dependem_deles():
+    _, unidade, produto = mover_painel([PNEUS], [[ABRIR], [["unidade", 1]], [["orgao", 1], ["produto", 1]]])["estados"]
+    assert "Unidade: JG." in unidade["escolhido"] and "Preços no recorte: 1." in unidade["saida"]
+    assert unidade["orgaos"] == ["Sem comparação", ORGAO]
+    assert produto["unidades"] == ["UN (2 preços)"] and produto["orgaos"] == ["Sem comparação", "300001"]
+    assert "Preços no recorte: 2." in produto["saida"] and "Mediana do órgão" not in produto["saida"]
+
+
+def test_procura_por_palavras_sem_acento_ou_pelo_codigo():
+    estados = mover_painel([PNEUS], [[ABRIR], [["procura", "nailon 275/80"]], [["procura", "100"]], [["procura", " "]]])["estados"]
+    assert [[produto[:3] for produto in estado["produtos"]] for estado in estados] == [["200", "300", "100"], ["300"], ["100"], ["200", "300", "100"]]
+    assert "Escolhido: PNEU, MATERIAL CARCAÇA: LONA NÁILON" in estados[1]["escolhido"] and "Preços no recorte: 2." in estados[1]["saida"]
+    assert estados[3]["produto"] == 2 and "VEICULO" in estados[3]["escolhido"]  # apagar a procura não troca o que estava escolhido
+
+
+def test_procura_sem_resultado_explica_e_limpar_recomeca():
+    antes, vazio, limpo = mover_painel([PNEUS], [[ABRIR], [["procura", "bicicleta"]], ["limpar"]])["estados"]
+    assert vazio["produtos"] == vazio["unidades"] == vazio["orgaos"] == [] and vazio["parado"] is True and vazio["escolhido"] == ""
+    assert vazio["saida"].startswith("Nenhum produto com esse texto.")
+    assert limpo == antes and antes["parado"] is False
+
+
+def test_painel_avisa_dos_dois_patamares_do_grupo():
+    dois = {"corte": 24, "baixo": {"precos": 1055, "mediana": 0.64}, "alto": {"precos": 468, "mediana": 26.985}}
+    estado, = mover_painel([[200, material([[100, "UN", [LINHA]]], patamares=dois)]], [[ABRIR]])["estados"]
+    texto = " ".join(estado["escolhido"].split())
+    assert texto == ("Escolhido: código 100. Unidade: UN. Este grupo tem dois patamares de preço: 1.055 preços em torno de R$ 0,64 e 468 em torno "
+                     "de R$ 26,98. A mediana pode juntar os dois.")
+
+
+def test_recorte_com_faixa_larga_avisa(exemplo):
+    def resumo(valores):
+        return indicadores([[valor, *exemplo[0][1:]] for valor in valores])
+    assert "A faixa é larga" in resumo([1, 1, 2, 9, 9]) and "A faixa é larga" not in resumo([1, 1, 2, 5, 5])
+    assert "A faixa é larga" not in resumo([1, 1, 9, 9])  # sem quartis

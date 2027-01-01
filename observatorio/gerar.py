@@ -137,6 +137,7 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
         "registros": len(linhas), "precos_nas_estatisticas": sum(1 for linha in linhas if precos.comparavel(linha)),
         "precos_avaliados_pelas_regras": sum(1 for linha in linhas if linha["valor_atipico"] is not None),
         "valores_atipicos": len(atipicos), "unidade_a_conferir": len(conferir),
+        "outro_patamar": sum(1 for linha in linhas if linha["outro_patamar"]),
         "unidade_a_conferir_por_motivo": dict(sorted(Counter(linha["motivo_da_unidade"] for linha in conferir).items())),
         "unidade_a_conferir_e_valor_atipico": sum(1 for linha in conferir if linha["valor_atipico"]),
         "marcas_omitidas": sum(1 for linha in linhas if linha["marca_omitida"]),
