@@ -1119,6 +1119,7 @@ O que isso decide:
   ensaio sem publicar chegou a 848 MB, e a trava parou a geração. Os resumos em JSON de cada órgão e de cada fornecedor somavam 126 MB,
   nenhuma página os lia, e quase tudo neles já estava na página. Deixaram de ser publicados: hoje são arquivos de trabalho, apagados no fim
   da geração. As páginas de 62 órgãos e de 7 fornecedores, que mostravam só as 200 linhas com mais registros, passaram a trazer a lista inteira.
+  Com isso as nove classes couberam: 400 mil registros em 669 MB, dos quais 471 MB são páginas e 121 MB, JSON. Sobram 131 MB até o teto.
 
 ## Decisões de 25 de novembro de 2026
 

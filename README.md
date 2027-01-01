@@ -7,11 +7,11 @@ sistema de compras do governo federal, que também atende parte dos estados e mu
 cada item, ele ajuda a responder a duas perguntas: esse preço faz sentido perto do que outros
 órgãos pagaram, e quem forneceu.
 
-São 285.104 registros de 61 materiais, em sete classes do catálogo: gasolina, diesel e outros
-combustíveis (9130 e 9140), pneus e câmaras de ar (2610), papel para higiene (8540), ovos e
-laticínios (8910), café, chá e chocolate (8955) e bebidas não alcoólicas (8960). As compras vão de
-dezembro de 2021 a dezembro de 2026. Os mesmos dados, em Parquet e com os fornecedores já
-mascarados, estão nas
+São 400.388 registros de 141 materiais, em nove classes do catálogo: gasolina, diesel e outros
+combustíveis (9130 e 9140), pneus e câmaras de ar (2610), areia, cimento e outros minerais para
+construção (5610), produtos de limpeza (7930), papel para higiene (8540), ovos e laticínios (8910),
+café, chá e chocolate (8955) e bebidas não alcoólicas (8960). As compras vão de dezembro de 2021 a
+dezembro de 2026. Os mesmos dados, em Parquet e com os fornecedores já mascarados, estão nas
 [versões do repositório](https://github.com/MatheusCavalcanteF/observatorio-compras-publicas/releases).
 
 O site não cobre as compras feitas em outros sistemas, que são a maior parte das municipais:
