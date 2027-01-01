@@ -288,9 +288,27 @@ anterior e quais saíram, porque a fonte não devolveu mais nada delas. Se a ger
   entra na frente das anteriores. Uma versão antiga, sem esse anexo, também serve de base: a lista começa na rodada atual. Sem versão
   anterior, ela recomeça.
 - **A data é a do fim da coleta**, não a da geração, e o identificador sai dela e do conteúdo. A mesma carga gera os mesmos bytes.
-- **`--url-base`** é o endereço público do site, só `https`. Com ele, os links e os identificadores do feed são absolutos. Sem ele, os
+- **`--url-base`** é o endereço público do site, só `https`. Com ele, os links e os identificadores do feed são absolutos, e o site sai
+  pronto para os buscadores, como descrito abaixo. Sem ele, os
   links são relativos e os identificadores usam o esquema `tag:`. Nos dois casos o feed é válido, mas trocar o endereço de um
   site já publicado muda os identificadores, e o leitor mostra as entradas de novo.
+
+### Buscadores e prévia de link
+
+Com `--url-base`, a geração acrescenta o que o Google e as redes leem:
+
+- o endereço oficial e a prévia de link de cada página que os buscadores podem ler, com a imagem `cartao.png`;
+- o `sitemap.xml`, com essas páginas e a data da coleta de cada uma. As de fornecedor ficam fora do mapa, sem prévia e com `noindex`;
+- a `404.html`, que o GitHub Pages mostra num endereço que não existe;
+- a descrição do conjunto em `dados.html`, no formato `Dataset` do schema.org, que a busca de dados do Google lê.
+
+A descrição de cada página sai sempre. A de um código e unidade com aviso de dois patamares ou de faixa larga não traz a mediana, porque
+quem lê o resultado da busca não vê o aviso.
+
+O GitHub Pages serve o site numa subpasta do domínio, e lá um `robots.txt` não vale. Por isso o mapa precisa ser informado à mão, uma vez,
+no [Google Search Console](https://search.google.com/search-console): adicione o site como prefixo do URL, escolha a verificação por tag
+HTML e passe só o valor de `content` em `--verificacao-google`, ou na variável `VERIFICACAO_GOOGLE` do fluxo. Depois de publicar, confirme
+a verificação e envie `sitemap.xml`.
 
 ### Correção pelo IPCA
 
@@ -559,7 +577,8 @@ Antes da primeira publicação, em Settings do repositório:
 
 1. em Pages, escolha GitHub Actions como origem;
 2. em Secrets and variables > Actions > Variables, crie `CANAL_URL` e `CANAL_RETIRADA_URL`. `URL_BASE`, com o endereço público do
-   site, é opcional e deixa absolutos os links do feed de novidades. `RESPONSAVEL`, também opcional, é o texto de `--responsavel`.
+   site, é opcional: sem ele, o site sai sem o que está em "Buscadores e prévia de link". `RESPONSAVEL` e `VERIFICACAO_GOOGLE`, também
+   opcionais, são os valores de `--responsavel` e `--verificacao-google`.
 
 Sem os dois endereços, o fluxo recusa publicar o site. `CANAL_RETIRADA_URL` também é recusado se
 estiver no GitHub, porque lá o pedido ficaria público. No ensaio, sem `CANAL_URL`, valem as issues

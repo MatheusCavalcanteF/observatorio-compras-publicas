@@ -98,7 +98,7 @@ class Leitor(HTMLParser):
 def conteudo_de(caminho: Path) -> str:
     """O arquivo como texto; do Parquet, todos os valores e também os metadados."""
     if caminho.suffix != ".parquet":
-        return caminho.read_text(encoding="utf-8")
+        return ficticio.texto_do_arquivo(caminho)
     arquivo = pq.ParquetFile(caminho)
     return f"{arquivo.read().to_pylist()} {arquivo.metadata.metadata}"
 
@@ -215,7 +215,7 @@ def test_politica_de_conteudo_e_nenhum_recurso_de_fora(paginas):
 
 def test_estaticos_nao_escrevem_html_nem_chamam_outro_endereco():
     for caminho in site.ESTATICOS.iterdir():
-        texto = caminho.read_text(encoding="utf-8")
+        texto = ficticio.texto_do_arquivo(caminho)
         assert not re.search(r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|new Function|@import|url\(", texto), caminho.name
         assert not re.search(r"https?://(?!www\.w3\.org/2000/svg)", texto), caminho.name
 

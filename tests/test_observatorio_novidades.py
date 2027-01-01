@@ -338,9 +338,9 @@ def test_com_o_endereco_do_site_tudo_e_absoluto(tmp_path, a_mais_b):
     ids = [elemento.text for elemento in raiz.iter(f"{ATOM}id")]
     assert ids[0] == enderecos[0] == f"{BASE}/feed.xml" and enderecos[1] == f"{BASE}/dados.html#novidades"
     assert ids[1:] == enderecos[2:] and all(valor.startswith(f"{BASE}/dados.html#novidade-") for valor in ids[1:]) and len(ids) == 4
-    # O endereço só entra no feed: as páginas continuam com links relativos, e os dados não mudam.
-    outros = [a for a in (tmp_path / "s").rglob("*") if a.is_file() and a.name != "feed.xml"]
-    assert outros and not [a.name for a in outros if b"github.io/observatorio" in a.read_bytes()]
+    # Fora do feed e do mapa, o endereço só entra no cabeçalho das páginas: os links entre elas continuam relativos, e os dados não mudam.
+    outros = [a for a in (tmp_path / "s").rglob("*") if a.is_file() and a.name not in ("feed.xml", "sitemap.xml")]
+    assert outros and not [a.name for a in outros if b"github.io/observatorio" in a.read_bytes().split(b"</head>")[-1]]
 
 
 def test_links_do_feed_existem_na_pagina(terceira):

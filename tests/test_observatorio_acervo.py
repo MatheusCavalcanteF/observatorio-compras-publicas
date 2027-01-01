@@ -132,7 +132,7 @@ def segredos_em(pasta: Path, segredos=(*ficticio.PALAVRAS_SECRETAS, *ficticio.DO
             texto = f"{arquivo.read().to_pylist()} {arquivo.metadata.metadata}"
             achados += [f"{caminho.name}: bytes" for s in segredos if s.encode() in caminho.read_bytes()]
         else:
-            texto = re.sub(r'"sha256":"[0-9a-f]{64}"', "", caminho.read_text(encoding="utf-8"))
+            texto = re.sub(r'"sha256":"[0-9a-f]{64}"', "", ficticio.texto_do_arquivo(caminho))
         achados += [f"{caminho.name}: {s}" for s in (*segredos, *pontuados) if s.upper() in texto.upper()]
     return achados
 

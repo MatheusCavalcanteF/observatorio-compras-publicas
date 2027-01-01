@@ -6,13 +6,15 @@ terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
 Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE,
-TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE, RESPONSAVEL e GITHUB_REPOSITORY, que o runner já define.
+TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE, RESPONSAVEL,
+VERIFICACAO_GOOGLE e GITHUB_REPOSITORY, que o runner já define.
 
 Para publicar o site, os dois canais são obrigatórios. O de retirada não pode ficar no GitHub: lá todo pedido é
 público, e quem pede a retirada de um dado seu precisa de um formulário privado. No ensaio, sem CANAL_URL, o
 canal de erro é a página de issues do repositório.
 
-URL_BASE é o endereço público do site, para os links do feed de novidades. É opcional: sem ela, eles são relativos.
+URL_BASE é o endereço público do site, para os links do feed de novidades, o mapa do site e a prévia de link. É opcional: sem ela, os links do
+feed são relativos, e o resto não sai.
 
 RELEASE_ANTERIOR é a tag de uma versão já publicada. O fluxo baixa os anexos dela para `build/release-anterior`,
 o cruzamento confere de novo quem tem nome nela, e a geração mantém as classes que esta rodada não pediu. Vazia, o
@@ -95,6 +97,7 @@ class Parametros:
     com_anp: bool = False
     url_base: str | None = None
     responsavel: str | None = None
+    verificacao_google: str | None = None
 
 
 # ---------- conferência ----------
@@ -176,6 +179,13 @@ def _responsavel(ambiente: Mapping[str, str]) -> str | None:
                                 "sem quebra de linha nem caractere de controle") from None
 
 
+def _verificacao_google(ambiente: Mapping[str, str]) -> str | None:
+    try:
+        return site.verificacao_valida(ambiente.get("VERIFICACAO_GOOGLE") or None)
+    except ValueError:
+        raise ParametroInvalido("VERIFICACAO_GOOGLE precisa ser só o valor de content que o Google Search Console mostra, sem a marcação") from None
+
+
 def _issues_do_repositorio(ambiente: Mapping[str, str]) -> str:
     repositorio = ambiente.get("GITHUB_REPOSITORY", "")
     if not _REPOSITORIO.fullmatch(repositorio):
@@ -200,7 +210,7 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
         publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
         canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior,
         com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente),
-        responsavel=_responsavel(ambiente))
+        responsavel=_responsavel(ambiente), verificacao_google=_verificacao_google(ambiente))
 
 
 # ---------- passos ----------
@@ -228,7 +238,9 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
         "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []),
                            *(["--anp", str(ANP)] if parametros.com_anp else []),
                            *(["--url-base", parametros.url_base] if parametros.url_base else []),
-                           *(["--responsavel", parametros.responsavel] if parametros.responsavel else []), "--saida", str(SITE), *canais])],
+                           *(["--responsavel", parametros.responsavel] if parametros.responsavel else []),
+                           *(["--verificacao-google", parametros.verificacao_google] if parametros.verificacao_google else []),
+                           "--saida", str(SITE), *canais])],
         "preparar-release": [(coletar, ["preparar-release", "--site", str(SITE), "--destino", str(RELEASE), *da_geracao])]}
 
 

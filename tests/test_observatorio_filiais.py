@@ -40,7 +40,7 @@ def onde_aparece(pasta: Path, documento: str) -> list[str]:
     """Os arquivos que trazem o CNPJ completo, com ou sem pontuação. Não usa a guarda."""
     achados = []
     for caminho in (a for a in pasta.rglob("*") if a.is_file()):
-        texto = str(pq.ParquetFile(caminho).read().to_pylist()) if caminho.suffix == ".parquet" else caminho.read_text(encoding="utf-8")
+        texto = str(pq.ParquetFile(caminho).read().to_pylist()) if caminho.suffix == ".parquet" else ficticio.texto_do_arquivo(caminho)
         achados += [caminho.name] * (documento in texto or site.cnpj(documento) in texto)
     return achados
 

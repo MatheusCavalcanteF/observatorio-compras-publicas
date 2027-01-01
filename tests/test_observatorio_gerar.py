@@ -68,7 +68,7 @@ def test_topo_do_site_e_o_que_a_troca_conhece(modelo):
     estaticos = {estatico.name for estatico in site.ESTATICOS.iterdir()}
     arquivos = {caminho.name for caminho in modelo.iterdir() if caminho.is_file()}
     subpastas = {caminho.name for caminho in modelo.iterdir() if caminho.is_dir()}
-    assert arquivos == gerar.ARQUIVOS_NO_TOPO | estaticos
+    assert arquivos == gerar.ARQUIVOS_NO_TOPO | estaticos  # os de ARQUIVOS_COM_ENDERECO só saem com o endereço do site
     assert subpastas == gerar.SUBPASTAS_NO_TOPO
     assert arquivos | subpastas == gerar.NO_TOPO | estaticos
 

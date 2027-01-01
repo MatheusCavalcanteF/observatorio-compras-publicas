@@ -769,10 +769,16 @@ def textos_do_arquivo(caminho: Path):
 
 
 def varrer(pasta: Path, guarda: Guarda) -> int:
-    """Confere todos os arquivos da pasta. Para no primeiro achado, sem dizer o que achou, só onde."""
+    """Confere todos os arquivos da pasta. Para no primeiro achado, sem dizer o que achou, só onde.
+
+    A imagem no topo é a de `site.ESTATICOS`, que vem do repositório e é igual em toda geração. Em outra pasta ela não teria de onde vir:
+    é lida como texto, e a geração para.
+    """
     vistos, arquivos = set(), 0
     for caminho in sorted(p for p in pasta.rglob("*") if p.is_file()):
         arquivos += 1
+        if caminho.suffix == ".png" and caminho.parent == pasta:
+            continue
         for texto in textos_do_arquivo(caminho):
             if texto in vistos:
                 continue

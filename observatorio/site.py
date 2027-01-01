@@ -10,7 +10,8 @@ Páginas: `index.html` (busca e cobertura), `materiais.html` (lista inteira, fun
 de órgãos parecidos), `fornecedores.html` (pessoas jurídicas que aparecem com nome, e quantas não aparecem, fora dos buscadores),
 `fornecedor/<cnpj>.html` (o que cada uma forneceu e para quem, fora dos buscadores), `qualidade.html` (o que a fonte preenche), `dados.html`
 (arquivos para baixar e novidades) e `metodologia.html`
-(regras e canal de erro). O `feed.xml`, em Atom, avisa o que mudou em cada publicação.
+(regras e canal de erro). O `feed.xml`, em Atom, avisa o que mudou em cada publicação. Com o endereço público do site saem também o
+`sitemap.xml`, com as páginas que os buscadores podem ler, e a `404.html`, que o GitHub Pages devolve num endereço que não existe.
 """
 from __future__ import annotations
 
@@ -18,9 +19,11 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from investigacao import privacidade as p
@@ -39,6 +42,8 @@ from observatorio.qualidade import MINIMO_DE_REGISTROS, O_QUE_MEDE
 NOME = "Observatório de Compras Públicas"
 TITULO_DO_FEED = f"{NOME} — Novos dados"
 ESTATICOS = Path(__file__).with_name("estaticos")
+CARTAO = "cartao.png"  # a imagem de quem compartilha um link do site, com 1200 por 630 pontos
+FORA_DOS_BUSCADORES = '<meta name="robots" content="noindex">'
 MAIORES_NA_INICIAL = 12
 MESES_NO_GRAFICO = 3
 PONTOS_VISIVEIS = 24  # com mais meses que isto, os pontos se encostam e só o último aparece
@@ -54,6 +59,7 @@ MAXIMO_RESPONSAVEL = 200  # caracteres da identificação opcional de quem mant�
 PRODUTOS_DA_ANP = {"GASOLINA": "gasolina comum", "DIESEL": "diesel S500", "DIESEL S10": "diesel S10", "GLP": "gás de cozinha"}
 
 _PDM = re.compile(r"[0-9]{1,10}")
+_VERIFICACAO = re.compile(r"[A-Za-z0-9_-]{20,100}")
 
 COBERTURA = ("Só entram materiais comprados pelo Compras.gov.br, o sistema de compras do governo federal, que também "
              "atende parte dos estados e municípios. Compras feitas em outros sistemas, que são a maior parte das "
@@ -180,8 +186,9 @@ def ancora(codigo: int, unidade: str) -> str:
 # ---------- peças da página ----------
 
 def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tuple[str, ...] = (),
-           conexao: bool = False, procedencia: str = "", nos_buscadores: bool = True) -> str:
-    """Moldura comum. `titulo` é texto; `corpo` e `procedencia` já chegam escapados."""
+           conexao: bool = False, procedencia: str = "", nos_buscadores: bool = True, descricao: str = "") -> str:
+    """Moldura comum. `titulo` e `descricao` são texto; `corpo` e `procedencia` já chegam escapados. A descrição é o que o buscador e a
+    prévia de um link mostram abaixo do título."""
     politica = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "
                 + ("connect-src 'self'; " if conexao else "") + "base-uri 'none'; form-action 'none'")
     menu = "".join(f'<a href="{raiz}{destino}"{" aria-current=" + chr(34) + "page" + chr(34) if destino == atual else ""}>{nome}</a>'
@@ -191,14 +198,16 @@ def pagina(titulo: str, corpo: str, raiz: str = "", atual: str = "", scripts: tu
                                          ("dados.html", "Baixar dados"),
                                          ("metodologia.html", "Metodologia")))
     fim = "".join(f'<script src="{raiz}{script}" defer></script>\n' for script in scripts)
+    resumo = (f'\n<meta name="description" property="og:description" content="{e(descricao)}">\n'
+              f'<meta property="og:title" content="{e(titulo)}">' if descricao else "")
     return f'''<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="{politica}">
-<meta name="referrer" content="no-referrer">{"" if nos_buscadores else chr(10) + '<meta name="robots" content="noindex">'}
-<title>{e(titulo)}</title>
+<meta name="referrer" content="no-referrer">{"" if nos_buscadores else chr(10) + FORA_DOS_BUSCADORES}
+<title>{e(titulo)}</title>{resumo}
 <link rel="icon" href="{raiz}icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{raiz}estilo.css">
 <link rel="alternate" type="application/atom+xml" title="{TITULO_DO_FEED}" href="{raiz}feed.xml">
@@ -819,6 +828,11 @@ def procedencia_do(conteudo: dict, coleta: str) -> str:
     return f'Fonte: {e(conteudo["fonte"])}.{compras} Última coleta: {data(coleta)}.{receita}'
 
 
+def _de_quando(periodo: list[str] | None) -> str:
+    """Os meses da primeira e da última compra, para uma frase curta, ou nada se nenhuma tem data."""
+    return f" de {mes_e_ano(periodo[0])} a {mes_e_ano(periodo[1])}" if periodo else ""
+
+
 def _aviso_do_ipca(ipca: dict, raiz: str = "../") -> str:
     """O mês de referência e quantos dos preços usados foram corrigidos."""
     corrigidos, fora = ipca["precos_corrigidos"], sem_correcao(ipca["sem_correcao"])
@@ -882,6 +896,25 @@ def _destinos_do_material(material: dict) -> dict[tuple[str, int, str], str]:
     }
 
 
+def _descricao_da_combinacao(nome: str, grupo: dict) -> str:
+    """Os preços de um código e unidade em uma frase. Com aviso de dispersão ela não traz a mediana: quem lê o resultado da busca não vê
+    o aviso, que está na página."""
+    aviso, resumo = grupo.get("aviso"), grupo["resumo"]
+    if not resumo:
+        precos_dele = f'nenhum preço comparável em {plural(grupo["registros"], "registro", "registros")}'
+    elif aviso == precos.DOIS_PATAMARES:
+        baixo, alto = grupo["patamares"]["baixo"], grupo["patamares"]["alto"]
+        precos_dele = (f'{inteiro(baixo["precos"])} preços em torno de {preco(baixo["mediana"])} e {inteiro(alto["precos"])} em torno de '
+                       f'{preco(alto["mediana"])}')
+    elif aviso == precos.FAIXA_LARGA:
+        precos_dele = f'metade dos preços vai de {preco(resumo["q1"])} a {preco(resumo["q3"])}, em {inteiro(resumo["precos"])} preços'
+    else:
+        precos_dele = f'mediana de {preco(resumo["mediana"])} em {plural(resumo["precos"], "preço", "preços")}'
+        if resumo["q1"] is not None:
+            precos_dele += f', metade deles de {preco(resumo["q1"])} a {preco(resumo["q3"])}'
+    return f"{nome}: {precos_dele}. Compras públicas pelo Compras.gov.br, com o link das mais recentes."
+
+
 def paginas_das_combinacoes(material: dict) -> dict[str, str]:
     """Uma página por código e unidade, só do material que passa de DETALHES_NA_PAGINA. São de todas, e não só das que ficaram fora da
     página do material: as com mais registros mudam de uma carga para outra, e o endereço de cada uma precisa continuar valendo."""
@@ -897,7 +930,8 @@ def paginas_das_combinacoes(material: dict) -> dict[str, str]:
 códigos e unidades deste material</a>.</p>
 <p class="procedencia">{procedencia} Classe {classe_com_nome(material["classe"], material["nome_da_classe"])}; material (PDM) {pdm}.</p>
 {_grupo(codigo, grupo, 1, identificador, referencia, material.get("anp"))}'''
-        paginas[f"{pdm}-{identificador}.html"] = pagina(f"{nome} | {NOME}", corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia)
+        paginas[f"{pdm}-{identificador}.html"] = pagina(f"{nome} | {NOME}", corpo, raiz="../", scripts=("pagina.js",), procedencia=procedencia,
+                                                      descricao=_descricao_da_combinacao(nome, grupo))
     return paginas
 
 
@@ -945,7 +979,10 @@ JSON</a>.</p>
                                                                   tuple(range(1, len(cabecalho))))}
 <h2>Detalhe de cada código e unidade</h2>
 {so_as_maiores}{"".join(grupos)}'''
-    return pagina(f"{nome_dele}: preços pagos | {NOME}", corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True, procedencia=procedencia)
+    descricao = (f'Quanto o poder público pagou por {nome_dele}: mediana e faixa de preços por código e unidade, em '
+                 f'{plural(material["registros"], "registro de preço", "registros de preço")}{_de_quando(material["periodo"])}, com o link das compras recentes.')
+    return pagina(f"{nome_dele}: preços pagos | {NOME}", corpo, raiz="../", scripts=("pagina.js", "filtros.js"), conexao=True,
+                  procedencia=procedencia, descricao=descricao)
 
 
 # ---------- demais páginas ----------
@@ -964,7 +1001,7 @@ def pagina_inicial(indice: dict) -> str:
     de_antes = (f' {plural(mantidas["registros"], "registro é", "registros são")} de coletas anteriores, e cada página diz a data da '
                 "coleta dela." if mantidas else "")
     corpo = f'''<h1>Quanto o poder público pagou por um material</h1>
-<p class="guia">Mediana e faixa de preços por código e unidade, quem fornece, e um link para cada compra original.</p>
+<p class="guia">Mediana e faixa de preços por código e unidade, quem fornece, e o link das compras mais recentes.</p>
 <div class="busca" role="search" id="caixa-de-busca" hidden>
 <label for="busca">Buscar por nome do material ou código de catálogo</label>
 <input type="search" id="busca" autocomplete="off" spellcheck="false" maxlength="100" aria-describedby="situacao">
@@ -981,8 +1018,11 @@ Cada página diz quanto falta. Última coleta concluída em <strong>{data(indice
 <h2>Materiais com mais registros nesta carga</h2>
 {_tabela_de_materiais(maiores, "O número de registros reflete o que já foi coletado, não o tamanho da compra")}
 <p><a href="materiais.html">Ver os {inteiro(len(materiais))} materiais</a></p>'''
+    descricao = (f'Quanto o poder público pagou por {plural(len(materiais), "material", "materiais")}, em '
+                 f'{plural(indice["registros"], "registro", "registros")} do Compras.gov.br{_de_quando(periodo)}: mediana e faixa de preços por código e '
+                 "unidade, quem fornece e o link das compras mais recentes.")
     return pagina(f"{NOME}: preços pagos por materiais", corpo, scripts=("busca.js",), conexao=True, atual="index.html",
-                  procedencia=procedencia_do(indice, indice["coleta_fim"]))
+                  procedencia=procedencia_do(indice, indice["coleta_fim"]), descricao=descricao)
 
 
 def pagina_dos_materiais(indice: dict) -> str:
@@ -991,7 +1031,10 @@ def pagina_dos_materiais(indice: dict) -> str:
     corpo = f'''<h1>Materiais</h1>
 <p class="guia">Os {inteiro(len(materiais))} materiais desta carga, em ordem alfabética. O nome é o do catálogo do governo federal.</p>
 {_tabela_de_materiais(materiais, "Materiais, classe do catálogo e registros coletados")}'''
-    return pagina(f"Materiais | {NOME}", corpo, atual="materiais.html", procedencia=procedencia_do(indice, indice["coleta_fim"]))
+    descricao = (f'Lista de {plural(len(materiais), "material", "materiais")} com preços de compras públicas, em ordem alfabética, com a classe do '
+                 "catálogo do governo federal e o número de registros.")
+    return pagina(f"Materiais | {NOME}", corpo, atual="materiais.html", procedencia=procedencia_do(indice, indice["coleta_fim"]),
+                  descricao=descricao)
 
 
 COLUNAS_EXPLICADAS = {
@@ -1125,7 +1168,26 @@ def feed_de_novidades(entradas: tuple[dict, ...], url_base: str | None = None) -
     return f'<?xml version="1.0" encoding="UTF-8"?>\n{ElementTree.tostring(feed, encoding="unicode")}\n'
 
 
-def pagina_dos_dados(manifesto: dict, conciliacao: dict, entradas: tuple[dict, ...]) -> str:
+def _dados_estruturados(manifesto: dict, parquet: list[dict], url_base: str) -> str:
+    """O conjunto de dados em JSON-LD (schema.org), que é o que a busca de dados do Google lê. O navegador não executa este bloco, e a
+    política de conteúdo não muda por causa dele. Ele não diz a licença: a fonte declara Creative Commons sem a versão."""
+    periodo = manifesto["periodo"]
+    classes = sorted({a["nome_da_classe"] or f'classe {int(a["classe"])}' for a in parquet})
+    conjunto = {
+        "@context": "https://schema.org", "@type": "Dataset", "name": "Preços pagos pelo poder público por materiais no Compras.gov.br",
+        "description": (f'{plural(manifesto["registros"], "registro de preço", "registros de preço")} de compras públicas de materiais, por código do '
+                        "catálogo, unidade de fornecimento, data, quantidade, órgão e fornecedor, com marcas de valor atípico e de unidade a conferir. "
+                        f'Fornecedor que não é pessoa jurídica confirmada sai sem nome. Classes do catálogo: {"; ".join(classes)}.'),
+        "url": f"{url_base}/dados.html", "inLanguage": "pt-BR", "isAccessibleForFree": True, "isBasedOn": FICHAS_DE_LICENCA["compras"],
+        "spatialCoverage": "Brasil", "dateModified": manifesto["coleta_fim"][:10],
+        **({"temporalCoverage": f"{periodo[0]}/{periodo[1]}"} if periodo else {}),
+        "distribution": [{"@type": "DataDownload", "encodingFormat": "application/vnd.apache.parquet",
+                          "contentUrl": f'{url_base}/{a["arquivo"]}'} for a in parquet]}
+    texto = json.dumps(conjunto, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")  # um nome da fonte não fecha o bloco
+    return f'<script type="application/ld+json">{texto}</script>\n'
+
+
+def pagina_dos_dados(manifesto: dict, conciliacao: dict, entradas: tuple[dict, ...], url_base: str | None = None) -> str:
     parquet = [arquivo for arquivo in manifesto["arquivos"] if arquivo["arquivo"].endswith(".parquet")]
     linhas = [[classe_com_nome(a["classe"], a["nome_da_classe"]), "sem data" if a["ano"] == "sem-data" else e(a["ano"]),
                inteiro(a["registros"]), tamanho(a["bytes"]),
@@ -1161,7 +1223,11 @@ O CSV de cada material está na página dele. As <a href="#novidades">novidades<
 <h2>Colunas</h2>
 {tabela(["Coluna", "O que é", "Tipo"], colunas, "Colunas dos arquivos Parquet")}
 {_novidades(entradas)}'''
-    return pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
+    descricao = ("Preços de compras públicas de materiais para baixar em Parquet, por classe do catálogo e ano, com o SHA-256 de cada arquivo, o que "
+                 "cada coluna quer dizer e o que mudou em cada publicação.")
+    pronta = pagina(f"Baixar dados | {NOME}", corpo, atual="dados.html", procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]),
+                    descricao=descricao)
+    return _na_cabeca(pronta, _dados_estruturados(manifesto, parquet, url_base)) if url_base else pronta
 
 
 def _dias(valor: float) -> str:
@@ -1268,8 +1334,11 @@ medido aqui.</p>
 {_recorte("Classe", [(f'{int(m["classe"])}, {e(m["nome"] or "sem nome")}', m) for m in qualidade["por_classe"]], "Classe do catálogo do governo federal")}
 <h2>Por unidade compradora</h2>
 {das_compradoras}'''
+    descricao = ("O que o Compras.gov.br publica, e o que deixa em branco, nas compras de materiais: preço confirmado, unidade, embalagem, data, "
+                 "município e marca, por esfera, UF, classe e unidade compradora.")
     return pagina(f"Qualidade dos dados publicados | {NOME}", corpo, atual="qualidade.html",
-                  procedencia=procedencia_do(qualidade, qualidade["coleta_fim"]))
+                  procedencia=procedencia_do(qualidade, qualidade["coleta_fim"]),
+                  descricao=descricao)
 
 
 # ---------- órgãos ----------
@@ -1428,7 +1497,11 @@ suficientes.</p>
 <h2>Compras recentes</h2>
 {tabela(["Compra", "Material", "Preço unitário", "Quantidade", "Fornecedor", "Marca"], compras,
         f'As {len(compras)} mais recentes de {inteiro(total)}; a data abre o registro original', (2, 3), "larga", (1, 4, 5))}'''
-    return pagina(f"{nome}: compras e preços | {NOME}", corpo, raiz="../", procedencia=procedencia_do(orgao, orgao["coleta_fim"]))
+    descricao = (f'{nome}{f" ({onde})" if onde else ""}: {plural(total, "registro de preço", "registros de preço")} de '
+                 f'{plural(orgao["materiais"], "material", "materiais")}, com a mediana do que pagou ao lado da de órgãos parecidos e o link das compras '
+                 "recentes.")
+    return pagina(f"{nome}: compras e preços | {NOME}", corpo, raiz="../", procedencia=procedencia_do(orgao, orgao["coleta_fim"]),
+                  descricao=descricao)
 
 
 def pagina_dos_orgaos(indice: dict) -> str:
@@ -1453,8 +1526,10 @@ mais.{sem_codigo} A lista segue o alfabeto, nunca o preço nem a qualidade dos d
 <p id="situacao" role="status"></p>
 </div>
 {lista}'''
+    descricao = (f'O que {plural(len(com_pagina), "unidade compradora", "unidades compradoras")} do poder público pagou por materiais, ao lado de órgãos '
+                 "parecidos. Busca por nome, código, UF ou município.")
     return pagina(f"Órgãos | {NOME}", corpo, atual="orgaos.html", scripts=("orgaos.js",),
-                  procedencia=procedencia_do(indice, indice["coleta_fim"]))
+                  procedencia=procedencia_do(indice, indice["coleta_fim"]), descricao=descricao)
 
 
 # ---------- fornecedores ----------
@@ -1939,8 +2014,57 @@ só mudaria o total inteiro.</li>
 <p>Para um erro, diga o endereço da página, o código e a data da compra. Se o erro está no registro original, só o órgão que comprou
 pode corrigir, e a página muda na coleta seguinte. Para pedir a retirada de um dado seu, basta apontar a página: não mande CPF nem
 outro documento.</p>'''
+    descricao = ("Como o site compara preços de compras públicas: o que entra nas contas, valor atípico, unidade a conferir, dois patamares de preço, "
+                 "quem aparece com nome, licenças das fontes e como avisar um erro.")
     return pagina(f"Metodologia | {NOME}", corpo, atual="metodologia.html",
-                  procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]))
+                  procedencia=procedencia_do(manifesto, manifesto["coleta_fim"]), descricao=descricao)
+
+
+def pagina_nao_encontrada(indice: dict, url_base: str) -> str:
+    """O GitHub Pages devolve esta página no próprio endereço pedido, em qualquer pasta, e por isso os links partem da raiz do domínio."""
+    raiz = f"{urlsplit(url_base).path}/"
+    corpo = f'''<h1>Página não encontrada</h1>
+<p class="guia">O endereço pode estar errado, ou a página pode ter saído do site numa carga nova.</p>
+<ul>
+<li><a href="{raiz}index.html">Buscar um material pelo nome ou pelo código</a></li>
+<li><a href="{raiz}materiais.html">Ver a lista de materiais</a></li>
+<li><a href="{raiz}orgaos.html">Procurar um órgão</a></li>
+</ul>
+<p>Chegou aqui por um link deste site? <a href="{raiz}metodologia.html#reportar">Avise</a> que ele está quebrado.</p>'''
+    return pagina(f"Página não encontrada | {NOME}", corpo, raiz=raiz, procedencia=procedencia_do(indice, indice["coleta_fim"]),
+                  nos_buscadores=False)
+
+
+# ---------- buscadores e prévia de link ----------
+
+def _na_cabeca(conteudo: str, marcas: str) -> str:
+    return conteudo.replace("</head>", f"{marcas}</head>", 1)
+
+
+def _endereco_publico(nome: str, url_base: str) -> str:
+    return f'{url_base}/{"" if nome == "index.html" else nome}'
+
+
+def _com_endereco(conteudo: str, nome: str, url_base: str) -> str:
+    """O endereço oficial da página, que junta as visitas a `/` e a `/index.html`, e a prévia de quem compartilha o link."""
+    endereco = e(_endereco_publico(nome, url_base))
+    return _na_cabeca(conteudo, f'''<link rel="canonical" href="{endereco}">
+<meta property="og:url" content="{endereco}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="{e(url_base)}/{CARTAO}">
+<meta name="twitter:card" content="summary_large_image">
+''')
+
+
+def mapa_do_site(coletas: Mapping[str, str], url_base: str) -> str:
+    """O `sitemap.xml`, com o endereço de cada página e a data da coleta que a formou."""
+    mapa = ElementTree.Element("urlset", {"xmlns": "http://www.sitemaps.org/schemas/sitemap/0.9"})
+    for nome, coleta in coletas.items():
+        url = ElementTree.SubElement(mapa, "url")
+        ElementTree.SubElement(url, "loc").text = _endereco_publico(nome, url_base)
+        ElementTree.SubElement(url, "lastmod").text = coleta[:10]
+    ElementTree.indent(mapa, "")
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n{ElementTree.tostring(mapa, encoding="unicode")}\n'
 
 
 # ---------- geração ----------
@@ -1970,16 +2094,29 @@ def responsavel_valido(texto: str | None) -> str | None:
     return limpo
 
 
+def verificacao_valida(codigo: str | None) -> str | None:
+    """O código que o Google Search Console dá para provar quem cuida do site, ou nada. É só o valor de `content`, sem a marcação."""
+    if codigo is None or codigo == "":
+        return None
+    if not _VERIFICACAO.fullmatch(codigo):
+        raise ValueError("O código de verificação do Google é só o valor de content, com letras, algarismos, hífen e sublinhado")
+    return codigo
+
+
 def _ler(caminho: Path):
     return json.loads(caminho.read_text(encoding="utf-8"))
 
 
 def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None = None, url_base: str | None = None,
-               responsavel: str | None = None) -> int:
-    """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas."""
+               responsavel: str | None = None, verificacao_google: str | None = None) -> int:
+    """Escreve as páginas ao lado de `dados/`, lendo só o que está lá. Devolve o número de páginas.
+
+    Com `url_base`, as páginas que os buscadores podem ler ganham o endereço oficial e a prévia de link, e saem o mapa do site e a página
+    de endereço errado. Os links entre as páginas continuam relativos.
+    """
     canal = canal_valido(canal)
     canal_retirada = canal_valido(canal_retirada)
-    responsavel = responsavel_valido(responsavel)
+    responsavel, verificacao_google = responsavel_valido(responsavel), verificacao_valida(verificacao_google)
     url_base, dados = novidades.url_base_valida(url_base), pasta / "dados"
     entradas = novidades.conferir(_ler(dados / "novidades.json"))
     indice, manifesto, conciliacao, qualidade, dos_orgaos, dos_fornecedores = (
@@ -1987,9 +2124,11 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
     paginas = {"index.html": pagina_inicial(indice), "materiais.html": pagina_dos_materiais(indice),
                "orgaos.html": pagina_dos_orgaos(dos_orgaos), "fornecedores.html": pagina_dos_fornecedores(dos_fornecedores),
                "qualidade.html": pagina_da_qualidade(qualidade),
-               "dados.html": pagina_dos_dados(manifesto, conciliacao, entradas), "feed.xml": feed_de_novidades(entradas, url_base),
+               "dados.html": pagina_dos_dados(manifesto, conciliacao, entradas, url_base),
+               "feed.xml": feed_de_novidades(entradas, url_base),
                "metodologia.html": pagina_da_metodologia(manifesto, conciliacao, canal, canal_retirada, responsavel)}
     destinos: dict[tuple[str, int, str], str] = {}
+    coletas: dict[str, str] = {}
     tem_desempate = False
     for material in indice["materiais"]:
         if not _PDM.fullmatch(material["pdm"]):
@@ -1999,8 +2138,9 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
             destinos[chave] = destino
             if destino != f"../material/{chave[0]}.html#{ancora(chave[1], chave[2])}":
                 tem_desempate = True
-        paginas[f'material/{material["pdm"]}.html'] = pagina_do_material(conteudo)
-        paginas.update({f"material/{nome}": pronta for nome, pronta in paginas_das_combinacoes(conteudo).items()})
+        do_material = {f'{material["pdm"]}.html': pagina_do_material(conteudo), **paginas_das_combinacoes(conteudo)}
+        paginas.update({f"material/{nome}": pronta for nome, pronta in do_material.items()})
+        coletas.update({f"material/{nome}": conteudo["coleta"] for nome in do_material})
     opcoes_de_destino = {"destinos": destinos} if tem_desempate else {}
     for orgao in dos_orgaos["orgaos"]:
         if not orgaos.codigo_valido(orgao["uasg"]):
@@ -2011,8 +2151,18 @@ def gerar_site(pasta: Path, canal: str | None = None, canal_retirada: str | None
             raise ValueError("O índice traz um fornecedor sem CNPJ válido")
         paginas[f'fornecedor/{fornecedor["cnpj"]}.html'] = pagina_do_fornecedor(
             _ler(dados / "fornecedor" / f'{fornecedor["cnpj"]}.json'), **opcoes_de_destino)
+    if verificacao_google:
+        paginas["index.html"] = _na_cabeca(paginas["index.html"], f'<meta name="google-site-verification" content="{e(verificacao_google)}">\n')
+    if url_base:
+        abertas = [nome for nome, conteudo in paginas.items() if nome.endswith(".html") and FORA_DOS_BUSCADORES not in conteudo]
+        paginas.update({nome: _com_endereco(paginas[nome], nome, url_base) for nome in abertas})
+        paginas["sitemap.xml"] = mapa_do_site({nome: coletas.get(nome, manifesto["coleta_fim"]) for nome in abertas}, url_base)
+        paginas["404.html"] = pagina_nao_encontrada(indice, url_base)
     for estatico in sorted(ESTATICOS.iterdir()):
-        paginas[estatico.name] = estatico.read_text(encoding="utf-8")
+        if estatico.suffix == ".png":
+            shutil.copyfile(estatico, pasta / estatico.name)
+        else:
+            paginas[estatico.name] = estatico.read_text(encoding="utf-8")
     for subpasta in ("material", "orgao", *(["fornecedor"] if dos_fornecedores["fornecedores"] else [])):
         (pasta / subpasta).mkdir(exist_ok=True)
     for nome, conteudo in paginas.items():

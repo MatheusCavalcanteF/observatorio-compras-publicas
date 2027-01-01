@@ -724,6 +724,9 @@ lista, em Atom 1.0. É a parte de avisos da fase 5, sem servidor, banco nem serv
   foi. A varredura lê o `feed.xml` por dentro: sem o escape do XML e, no conteúdo em HTML, sem o segundo escape.
 - **Endereço do site.** Com `--url-base`, ou a variável `URL_BASE` no fluxo, os links do feed são absolutos. Sem ele, são relativos, e
   os identificadores usam o esquema `tag:` (RFC 4151).
+- **Buscadores.** O mesmo endereço forma o `sitemap.xml`, o endereço oficial e a prévia de link das páginas que não pedem `noindex`. A
+  lista sai das próprias páginas prontas, então uma que passe a pedir `noindex` sai do mapa sozinha. As descrições são lidas pela varredura
+  como qualquer outro atributo.
 
 ## Sanções a fornecedores
 

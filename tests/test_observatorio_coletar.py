@@ -607,7 +607,7 @@ def test_consultas_que_se_cruzam_contam_cada_registro_uma_vez(tmp_path):
 
 
 def _textos(pasta: Path) -> str:
-    return "\n".join(str(pq.ParquetFile(a).read().to_pylist()) if a.suffix == ".parquet" else a.read_text(encoding="utf-8")
+    return "\n".join(str(pq.ParquetFile(a).read().to_pylist()) if a.suffix == ".parquet" else ficticio.texto_do_arquivo(a)
                      for a in pasta.rglob("*") if a.is_file())
 
 
@@ -1245,7 +1245,8 @@ def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
     entradas = ("classes", "mes_cnpj", "sem_cadastro", "sem_ipca", "incluir_anp", "teto_requisicoes", "publicar_site", "publicar_release",
                 "tag_release", "release_anterior")
     esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
-        nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL", "URL_BASE", "RESPONSAVEL")}
+        nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL", "URL_BASE", "RESPONSAVEL",
+                                                     "VERIFICACAO_GOOGLE")}
     assert _bloco(jobs["construir"], "env", 4) == esperadas
     assert sorted(linhas) == sorted([*(f"{nome}: {valor}" for nome, valor in esperadas.items()),
                                      "url: ${{ steps.deploy.outputs.page_url }}", *["GH_TOKEN: ${{ github.token }}"] * 2,

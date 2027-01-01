@@ -22,7 +22,8 @@ Com --anp, os resumos de preço de bomba gravados por `referencias.py` aparecem 
 comparação usa o preço da época dos dois lados, com ou sem --ipca, e nada mais muda no site. `preparar-release` também não precisa dela.
 
 Cada geração acrescenta uma entrada ao histórico de novidades, que vem da versão anterior (`novidades.py`), e monta o `feed.xml`. Com
---url-base, o endereço público do site, os links e os identificadores do feed são absolutos. Sem ele, os links são relativos.
+--url-base, o endereço público do site, os links e os identificadores do feed são absolutos, as páginas dizem aos buscadores o endereço
+oficial delas e a prévia do link, e saem o `sitemap.xml` e a `404.html`. Sem ele, os links do feed são relativos e o resto não sai.
 
 O site é montado numa pasta temporária ao lado da saída. Só depois de a conciliação fechar, de a
 varredura não achar dado de fornecedor mascarado e de o tamanho caber no teto ele toma o lugar da
@@ -35,7 +36,7 @@ As medidas da geração vão para um arquivo fora da pasta do site, só com cont
 
 Rodar: python -m observatorio.gerar [--saida build/fase1] [--teto-mb 800] [--coleta pasta] [--cnpj pasta | --sem-cadastro]
                                     [--base-release pasta] [--retiradas arquivo] [--ipca arquivo] [--anp arquivo]
-                                    [--url-base https://...] [--responsavel texto]
+                                    [--url-base https://...] [--responsavel texto] [--verificacao-google codigo]
 Ver:   python -m http.server 8000 --directory build/fase1
 """
 from __future__ import annotations
@@ -59,6 +60,7 @@ SAIDA = Path(__file__).resolve().parent.parent / "build" / "fase1"
 # O que `site.gerar_site` e `exportar.gravar_dados` põem no topo da pasta, além dos arquivos de `site.ESTATICOS`.
 ARQUIVOS_NO_TOPO = frozenset({"index.html", "materiais.html", "orgaos.html", "fornecedores.html", "qualidade.html",
                               "dados.html", "metodologia.html", "feed.xml"})
+ARQUIVOS_COM_ENDERECO = frozenset({"sitemap.xml", "404.html"})  # só com --url-base
 SUBPASTAS_HTML = frozenset({"material", "orgao", "fornecedor"})
 SUBPASTAS_NO_TOPO = SUBPASTAS_HTML | {"dados"}
 NO_TOPO = ARQUIVOS_NO_TOPO | SUBPASTAS_NO_TOPO
@@ -255,7 +257,7 @@ def _pode_substituir(saida: Path) -> bool:
     entradas = list(saida.iterdir())
     if not entradas:
         return True
-    arquivos = ARQUIVOS_NO_TOPO | {estatico.name for estatico in site.ESTATICOS.iterdir()}
+    arquivos = ARQUIVOS_NO_TOPO | ARQUIVOS_COM_ENDERECO | {estatico.name for estatico in site.ESTATICOS.iterdir()}
     tem_dados = False
     for entrada in entradas:
         if entrada.name in arquivos:
@@ -302,7 +304,8 @@ def _trocar(nova: Path, saida: Path) -> None:
 def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Path, teto: int = exportar.TETO_DO_SITE,
           canal: str | None = None, canal_retirada: str | None = None, anterior: exportar.Anterior | None = None,
           pedidos: Retiradas = NENHUMA, serie: ipca.Serie | None = None, anp: referencias.SerieDaAnp | None = None,
-          url_base: str | None = None, entradas: Iterable[Path] = (), responsavel: str | None = None) -> dict:
+          url_base: str | None = None, entradas: Iterable[Path] = (), responsavel: str | None = None,
+          verificacao_google: str | None = None) -> dict:
     """Trata, exporta, monta as páginas, confere e só então troca a pasta de saída. Devolve as medidas.
 
     `entradas` são os arquivos e pastas de onde vieram os dados: a saída não pode conter nenhum deles nem ficar dentro de um.
@@ -311,7 +314,8 @@ def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Pa
     canal = site.canal_valido(canal)
     canal_retirada = site.canal_valido(canal_retirada)
     opcionais = {"canal_retirada": canal_retirada, "url_base": novidades.url_base_valida(url_base),
-                 "responsavel": site.responsavel_valido(responsavel)}
+                 "responsavel": site.responsavel_valido(responsavel),
+                 "verificacao_google": site.verificacao_valida(verificacao_google)}
     tratados = replace(tratar(carga, cadastro, anterior, pedidos), ipca=serie, anp=anp)
     nova = saida.with_name(f"{saida.name}.nova-{os.getpid()}")
     nova.mkdir(parents=True)
@@ -339,14 +343,16 @@ def main(argumentos: list[str] | None = None) -> int:
     leitor.add_argument("--retiradas", type=Path, help="arquivo local com os pedidos de retirada; fica em dados/ ou fora do repositório")
     leitor.add_argument("--ipca", type=Path, help="série baixada por observatorio.ipca; sem ela, só valores da época")
     leitor.add_argument("--anp", type=Path, help="preços de bomba gravados por observatorio.referencias; sem eles, nenhuma referência aparece")
-    leitor.add_argument("--url-base", help="endereço https do site publicado, para os links do feed; sem ele, os links são relativos")
+    leitor.add_argument("--url-base", help="endereço https do site publicado, para o feed, os buscadores e a prévia de link")
     leitor.add_argument("--responsavel", help="quem mantém o site, exibido na seção de contato da metodologia; opcional")
+    leitor.add_argument("--verificacao-google", help="código do Google Search Console, só o valor de content; opcional")
     opcoes = leitor.parse_args(argumentos)
     entradas = [caminho for caminho in (opcoes.coleta, opcoes.cnpj, opcoes.base_release, opcoes.retiradas, opcoes.ipca, opcoes.anp)
                 if caminho]
     saida = _conferir_saida(opcoes.saida, entradas)  # antes de ler qualquer entrada; `gerar` confere de novo
     try:
         responsavel = site.responsavel_valido(opcoes.responsavel)
+        verificacao = site.verificacao_valida(opcoes.verificacao_google)
     except ValueError as erro:
         leitor.error(str(erro))
     try:
@@ -358,7 +364,7 @@ def main(argumentos: list[str] | None = None) -> int:
     except (coletar.PedidoInvalido, retiradas.RetiradasInvalidas, ipca.IpcaInvalido, referencias.ReferenciaInvalida,
             novidades.UrlInvalida) as erro:
         leitor.error(str(erro))
-    extra = {"responsavel": responsavel} if responsavel is not None else {}
+    extra = {nome: valor for nome, valor in (("responsavel", responsavel), ("verificacao_google", verificacao)) if valor is not None}
     medidas = gerar(carga, cadastro, saida, int(opcoes.teto_mb * 1e6), opcoes.canal, opcoes.canal_retirada, anterior, pedidos,
                     serie, anp, url_base, entradas, **extra)
     if medidas.pop("retiradas", {}).get("registros_fora_do_acervo"):  # as contagens não vão para o terminal nem para o arquivo

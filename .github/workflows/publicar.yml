@@ -88,6 +88,7 @@ jobs:
       CANAL_RETIRADA_URL: ${{ vars.CANAL_RETIRADA_URL }}
       URL_BASE: ${{ vars.URL_BASE }}
       RESPONSAVEL: ${{ vars.RESPONSAVEL }}
+      VERIFICACAO_GOOGLE: ${{ vars.VERIFICACAO_GOOGLE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

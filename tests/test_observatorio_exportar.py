@@ -405,7 +405,7 @@ def test_geracao_omite_a_marca_que_traz_o_documento_de_um_mascarado(tmp_path):
     linhas = {linha["registro"]: linha for arquivo in site.rglob("*.parquet") for linha in pq.ParquetFile(arquivo).read().to_pylist()}
     assert [linhas[chave]["marca"] for chave in sorted(linhas)] == [None] * len(omitidas) + [marca for _, marca in mantidas]
     assert {linhas[chave]["fornecedor_classe"] for chave in (1, 2)} == {p.PESSOA_FISICA}
-    textos = [texto.upper() for arquivo in site.rglob("*") if arquivo.is_file() for texto in exportar.textos_do_arquivo(arquivo)]
+    textos = [texto.upper() for arquivo in site.rglob("*") if arquivo.is_file() and arquivo.suffix != ".png" for texto in exportar.textos_do_arquivo(arquivo)]
     for segredo in (CPF_DA_FONTE, "***456789**", COM_LETRAS, "12ABC345", "12.ABC.345", ficticio.SLU, "11222333", "11.222.333", "123 456 789 01"):
         assert not any(segredo in texto for texto in textos), segredo
     assert any(visivel in texto for texto in textos) and "COMERCIO" in textos

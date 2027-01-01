@@ -331,7 +331,7 @@ def test_validar_mostra_os_parametros_aceitos(capsys):
     assert json.loads(capsys.readouterr().out) == {
         "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
         "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True,
-        "com_anp": False, "url_base": None, "responsavel": None}
+        "com_anp": False, "url_base": None, "responsavel": None, "verificacao_google": None}
 
 
 @pytest.mark.parametrize("passo", ["validar", *publicar.PASSOS])
