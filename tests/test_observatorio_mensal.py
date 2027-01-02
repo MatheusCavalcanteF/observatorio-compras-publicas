@@ -1,4 +1,5 @@
-"""Rodada mensal: as entradas que ela descobre, a comparação que a interrompe e o fluxo. Fontes falsas, sem nenhuma conexão."""
+"""Rodada mensal: as entradas que ela descobre, a comparação que a interrompe, a conferência que deixa apagar a versão anterior e o
+fluxo. Fontes falsas, sem nenhuma conexão."""
 import json
 import re
 import shutil
@@ -10,10 +11,10 @@ import pytest
 
 from investigacao import coleta
 from investigacao import m14_arquivos_do_cnpj as m14
-from observatorio import acervo, cnpj, coletar, gerar, mensal, publicar
+from observatorio import acervo, cnpj, coletar, exportar, gerar, mensal, publicar
 from tests import ficticio
 from tests.test_observatorio_cnpj import MES, Receita, empresa, socio, zipado
-from tests.test_observatorio_coletar import (ACOES, MATERIAIS, MENSAL, Fonte, _bloco, _blocos_run, _jobs, _ler_fluxo, _passos,
+from tests.test_observatorio_coletar import (ACOES, FLUXOS, MATERIAIS, MENSAL, Fonte, _bloco, _blocos_run, _jobs, _ler_fluxo, _passos,
                                              _sem_comentarios, rodar)
 from tests.test_observatorio_publicar import PUBLICACAO, _rodar_o_job, _segredos_em, runner, sem_rede  # noqa: F401
 
@@ -116,7 +117,7 @@ def test_segunda_rodada_do_dia_ganha_numero(existentes, tag):
 def test_pasta_estranha_para_antes_da_rede_sem_mostrar_o_conteudo(no_ar, tmp_path, monkeypatch, capsys, nome, conteudo):
     monkeypatch.setattr(mensal, "_mes_com_espera", lambda: pytest.fail("foi à rede"))
     (no_ar / nome).write_text(conteudo, encoding="utf-8", newline="\n")
-    assert mensal.main([str(no_ar)], {"GITHUB_OUTPUT": str(tmp_path / "saida")}) == coletar.SAIDA_ERRO
+    assert mensal.main(["entradas", str(no_ar)], {"GITHUB_OUTPUT": str(tmp_path / "saida")}) == coletar.SAIDA_ERRO
     saida = capsys.readouterr()
     assert saida.out == "" and "Rodada mensal recusada" in saida.err and not (tmp_path / "saida").exists()
     assert not conteudo.strip() or conteudo.strip().splitlines()[0] not in saida.err
@@ -144,7 +145,7 @@ def receita_com_meses(tmp_path, monkeypatch):
 def test_programa_acrescenta_as_entradas_a_saida_do_passo(no_ar, tmp_path, receita_com_meses, capsys):
     saida = tmp_path / "saida"
     saida.write_text("outra=1\n", encoding="utf-8", newline="\n")
-    assert mensal.main([str(no_ar)], {"GITHUB_OUTPUT": str(saida)}) == 0
+    assert mensal.main(["entradas", str(no_ar)], {"GITHUB_OUTPUT": str(saida)}) == 0
     dia = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     linhas = saida.read_bytes().decode("utf-8").split("\n")
     assert linhas[:4] == ["outra=1", "classes=2610 7930", "mes_cnpj=2026-12", "release_anterior=dados-2027-01-01-3"]
@@ -155,13 +156,13 @@ def test_programa_acrescenta_as_entradas_a_saida_do_passo(no_ar, tmp_path, recei
 def test_queda_de_rede_espera_e_tenta_de_novo(no_ar, receita_com_meses):
     meses, esperas = receita_com_meses
     meses.falhas = [0, 502, 0]  # as três tentativas de um pedido; 0 é a conexão que caiu
-    assert mensal.main([str(no_ar)], {}) == 0 and publicar.PAUSAS[0] in esperas and publicar.PAUSAS[1] not in esperas
+    assert mensal.main(["entradas", str(no_ar)], {}) == 0 and publicar.PAUSAS[0] in esperas and publicar.PAUSAS[1] not in esperas
 
 
 def test_receita_fora_do_ar_para_depois_de_tres_buscas(no_ar, receita_com_meses, capsys):
     meses, esperas = receita_com_meses
     meses.falhas = [0] * 99
-    assert mensal.main([str(no_ar)], {}) == coletar.SAIDA_RETOMAVEL
+    assert mensal.main(["entradas", str(no_ar)], {}) == coletar.SAIDA_RETOMAVEL
     assert len(meses.listados) == 3 * coleta.MAX_TENTATIVAS_ERRO and [s for s in esperas if s in publicar.PAUSAS] == [*publicar.PAUSAS]
     assert "Rodada mensal recusada" in capsys.readouterr().err
 
@@ -278,6 +279,89 @@ def test_nome_que_aparece_em_outra_linha_nao_conta():
         "fornecedores": 2, "registros": 3}
 
 
+# ---------- a versão anterior pode ser apagada? ----------
+
+def _conferir(pasta: Path, anterior: str = "release-anterior", nova: str = "release") -> tuple[int, str | None]:
+    """O passo do fluxo: a saída do programa e o que ele deixou para o passo que apaga."""
+    saida = pasta / "saida"
+    saida.unlink(missing_ok=True)
+    codigo = mensal.main(["conferir-troca", str(pasta / anterior), str(pasta / nova)], {"GITHUB_OUTPUT": str(saida)})
+    return codigo, saida.read_text(encoding="utf-8") if saida.exists() else None
+
+
+def test_anterior_sai_quando_nenhuma_classe_encolheu(segunda, capsys):
+    _rodar_o_job(COMPLETA, segunda.pasta)
+    capsys.readouterr()
+    assert mensal.encolheram(segunda.pasta / "release-anterior", segunda.pasta / "release") == {}
+    assert _conferir(segunda.pasta) == (0, "apagar=true\n")
+    assert "::" not in capsys.readouterr().out
+
+
+def test_um_registro_a_menos_ja_mantem_a_anterior(segunda, capsys):
+    """A queda passa no limite de 5% do Publicar, e a versão nova entra. A anterior fica."""
+    sobra = next(r for r in segunda.compras.registros if r["codigoClasse"] == 7510)
+    segunda.compras.registros = [r for r in segunda.compras.registros if r is not sobra]
+    _rodar_o_job(COMPLETA, segunda.pasta)
+    capsys.readouterr()
+    (classe, conta), = mensal.encolheram(segunda.pasta / "release-anterior", segunda.pasta / "release").items()
+    assert classe == 7510 and conta["agora"] == conta["antes"] - 1
+    assert _conferir(segunda.pasta) == (0, "apagar=false\n")
+    aviso = capsys.readouterr().out.splitlines()[0]
+    assert aviso.startswith("::warning::") and aviso.endswith(f": 7510, de {conta['antes']} para {conta['agora']}")
+
+
+def test_so_sai_a_versao_que_serviu_de_base(segunda, capsys):
+    _rodar_o_job(COMPLETA, segunda.pasta)
+    capsys.readouterr()
+    for anterior, nova in (("release", "release"), ("release-anterior", "release-anterior"), ("release", "release-anterior")):
+        assert _conferir(segunda.pasta, anterior, nova) == (coletar.SAIDA_ERRO, None)
+        assert "não foi feita sobre esta anterior" in capsys.readouterr().err
+
+
+def _estragar(pasta: Path, nome: str) -> None:
+    (pasta / nome).write_bytes((pasta / nome).read_bytes() + b" ")
+
+
+@pytest.mark.parametrize("estrago", [
+    lambda pasta: _estragar(pasta / "release", next((pasta / "release").glob("classe-*.parquet")).name),
+    lambda pasta: next((pasta / "release").glob("classe-*.parquet")).unlink(),
+    lambda pasta: _estragar(pasta / "release", acervo.CLASSES),
+    lambda pasta: _estragar(pasta / "release-anterior", acervo.CLASSES),
+    lambda pasta: (pasta / "release-anterior" / acervo.CLASSES).unlink(),
+    lambda pasta: _estragar(pasta / "release-anterior", coletar.INDICE),
+    lambda pasta: (pasta / "release-anterior" / coletar.INDICE).unlink(),
+    lambda pasta: shutil.rmtree(pasta / "release")],
+    ids=["anexo mudado", "anexo faltando", "classes mudadas", "classes da anterior mudadas", "anterior sem classes",
+         "índice da anterior mudado", "anterior sem índice", "sem a nova"])
+def test_versao_estragada_para_sem_resposta(segunda, estrago):
+    """Sem a saída, o passo que apaga não roda."""
+    _rodar_o_job(COMPLETA, segunda.pasta)
+    estrago(segunda.pasta)
+    assert _conferir(segunda.pasta) == (coletar.SAIDA_ERRO, None)
+
+
+@pytest.mark.parametrize("antes, agora, menores", [
+    ({1: ({"10": 5}, {}), 2: ({"20": 7}, {})}, {1: ({"10": 5}, {})}, {2: {"antes": 7, "agora": 0}}),  # a classe sumiu
+    ({1: ({"10": 5, "11": 3}, {})}, {1: ({"10": 8}, {}), 2: ({"20": 1}, {})}, {}),  # mudou de material, e a classe 2 é nova
+    ({1: ({}, {"100": 4})}, {1: ({"10": 3}, {})}, {1: {"antes": 4, "agora": 3}}),  # a anterior só tinha a classe por código
+    ({1: ({}, {"100": 4})}, {1: ({"10": 4}, {})}, {})])
+def test_conta_de_cada_classe(tmp_path, monkeypatch, antes, agora, menores):
+    pastas = {"anterior": antes, "nova": agora}
+    for nome, classes in pastas.items():
+        (tmp_path / nome).mkdir()
+        gravar_classes(tmp_path / nome, {classe: pdms for classe, (pdms, _) in classes.items()})
+        conteudo = json.loads((tmp_path / nome / acervo.CLASSES).read_text(encoding="utf-8"))
+        for item in conteudo["classes"]:
+            item["totais_por_codigo"] = classes[item["classe"]][1]
+        (tmp_path / nome / acervo.CLASSES).write_text(json.dumps(conteudo), encoding="utf-8")
+    indice = tmp_path / "anterior" / coletar.INDICE
+    arquivo = tmp_path / "anterior" / acervo.CLASSES
+    declarado = {"origem": f"acervo/{acervo.CLASSES}", "arquivo": acervo.CLASSES, "bytes": arquivo.stat().st_size, "sha256": exportar.sha256(arquivo)}
+    indice.write_text(json.dumps({"arquivos": [declarado]}), encoding="utf-8")
+    monkeypatch.setattr(coletar, "verificar_release", lambda pasta: {"versao_anterior": {"sha256": exportar.sha256(indice)}})
+    assert mensal.encolheram(tmp_path / "anterior", tmp_path / "nova") == menores
+
+
 # ---------- o fluxo ----------
 
 @pytest.fixture(scope="module")
@@ -285,10 +369,11 @@ def jobs() -> dict[str, str]:
     return _jobs(_ler_fluxo(MENSAL))
 
 
-def test_rodada_mensal_ainda_nao_tem_agendamento_e_nasce_como_ensaio():
+def test_rodada_mensal_e_no_dia_18_e_a_manual_nasce_como_ensaio():
     texto = _sem_comentarios(_ler_fluxo(MENSAL))
     gatilhos = texto.split("\non:\n")[1].split("\npermissions:\n")[0]
-    assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["workflow_dispatch"]
+    assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["schedule", "workflow_dispatch"]
+    assert gatilhos.startswith('  schedule:\n    - cron: "17 5 18 * *"\n  workflow_dispatch:\n') and gatilhos.count("cron:") == 1
     assert re.findall(r"^      (\S+):$", gatilhos, re.MULTILINE) == ["publicar"]
     assert _bloco(texto, "publicar", 6)["default"] == "false" and _bloco(texto, "publicar", 6)["type"] == "boolean"
 
@@ -309,7 +394,7 @@ def test_entradas_do_mensal_sao_as_que_o_publicar_recebe(jobs, no_ar):
 
 def test_mensal_chama_o_publicar_do_mesmo_commit_depois_das_entradas(jobs):
     assert "    needs: entradas\n" in jobs["rodada"] and "    uses: ./.github/workflows/publicar.yml\n" in jobs["rodada"]
-    assert set(jobs) == {"entradas", "rodada"} and not re.search(r"^    (?:if|secrets):", jobs["rodada"], re.MULTILINE)
+    assert set(jobs) == {"entradas", "rodada", "apagar_anterior"} and not re.search(r"^    (?:if|secrets):", jobs["rodada"], re.MULTILINE)
 
 
 def test_permissoes_de_escrita_so_onde_o_publicar_precisa(jobs):
@@ -322,8 +407,31 @@ def test_passos_das_entradas(jobs):
     ler, montar = passos[-2:]
     assert [i for i, passo in enumerate(passos) if "github.token" in passo] == [len(passos) - 2]
     assert _bloco(ler, "env", 8) == {"GH_TOKEN": "${{ github.token }}", "GH_REPO": "${{ github.repository }}"}
-    assert "        id: montar\n" in montar and _blocos_run("      - " + montar) == ["python -m observatorio.mensal build/no-ar"]
+    assert "        id: montar\n" in montar and _blocos_run("      - " + montar) == ["python -m observatorio.mensal entradas build/no-ar"]
     comando, = _blocos_run("      - " + ler)
     assert re.findall(r"\bgh +(\w+ [\w-]+)", comando) == ["release view", "release download", "api --paginate"]
     assert all(f"build/no-ar/{nome}" in comando for nome in ("versao.txt", "tags.txt")) and f"--pattern {acervo.CLASSES}" in comando
     assert set(re.findall(r"uses: (\S+)@", jobs["entradas"])) <= set(ACOES)
+
+
+def test_anterior_so_e_apagada_depois_de_tudo_publicado_e_conferido(jobs):
+    """`needs` só deixa o job rodar se o site e a versão nova foram ao ar; o `if` o tira do ensaio; a saída da conferência, do aviso."""
+    job = jobs["apagar_anterior"]
+    assert "    needs: [entradas, rodada]\n    if: github.event_name == 'schedule' || inputs.publicar\n" in job
+    assert _bloco(job, "permissions", 4) == {"contents": "write"} and set(re.findall(r"uses: (\S+)@", job)) <= set(ACOES)
+    baixar, conferir, apagar = passos = _passos(job)[-3:]
+    token = {"GH_TOKEN": "${{ github.token }}", "GH_REPO": "${{ github.repository }}"}
+    anterior, nova = ("${{ needs.entradas.outputs." + nome + " }}" for nome in ("release_anterior", "tag_release"))
+    assert _bloco(baixar, "env", 8) == {**token, "ANTERIOR": anterior, "NOVA": nova}
+    assert _bloco(apagar, "env", 8) == {**token, "ANTERIOR": anterior}
+    assert [i for i, passo in enumerate(_passos(job)) if "github.token" in passo] == [len(_passos(job)) - 3, len(_passos(job)) - 1]
+    assert [_blocos_run("      - " + passo) for passo in passos] == [
+        [f'gh release download "$NOVA" --dir build/nova\ngh release download "$ANTERIOR" --pattern {coletar.INDICE} '
+         f'--pattern {acervo.CLASSES} --dir build/anterior'],
+        ["python -m observatorio.mensal conferir-troca build/anterior build/nova"], ['gh release delete "$ANTERIOR" --yes']]
+    assert "        id: conferir\n" in conferir and "        if: steps.conferir.outputs.apagar == 'true'\n" in apagar
+
+
+def test_so_a_rodada_mensal_apaga_versao_e_num_passo_so():
+    fluxos = {caminho.name: _sem_comentarios(_ler_fluxo(caminho)) for caminho in FLUXOS}
+    assert {nome: texto.count("gh release delete") for nome, texto in fluxos.items() if "delete" in texto} == {"mensal.yml": 1}

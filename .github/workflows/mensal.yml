@@ -1,14 +1,17 @@
 # Rodada mensal: coleta de novo todas as classes que estão no ar. Um job descobre as entradas, e o outro chama o
-# publicar.yml com elas. Só roda por disparo manual e, sem marcar "publicar", é um ensaio: nada é publicado nem guardado.
+# publicar.yml com elas. Publicadas as duas partes, o terceiro apaga a versão anterior, se nenhuma classe encolheu.
 #
-# Para ligar o agendamento, acrescente schedule aos gatilhos, como o README descreve. A rodada agendada publica.
+# A rodada agendada publica. A manual, sem marcar "publicar", é um ensaio: nada é publicado, guardado nem apagado.
 name: Rodada mensal
 
 on:
+  # Dia 18, 2h17 em Brasília: depois do IPCA, por volta do dia 10, e do cadastro do CNPJ, que tem saído entre os dias 9 e 16.
+  schedule:
+    - cron: "17 5 18 * *"
   workflow_dispatch:
     inputs:
       publicar:
-        description: Trocar o site e criar a versão nova. Desmarcado, é um ensaio
+        description: Trocar o site, criar a versão nova e apagar a anterior. Desmarcado, é um ensaio
         required: false
         default: false
         type: boolean
@@ -53,7 +56,7 @@ jobs:
       # As classes da versão, a tag dela, a tag do dia e o último mês inteiro do cadastro, que pede só a listagem à Receita.
       - name: Montar as entradas
         id: montar
-        run: python -m observatorio.mensal build/no-ar
+        run: python -m observatorio.mensal entradas build/no-ar
 
   # As permissões de escrita são as dos dois jobs que publicam, e o publicar.yml só as dá a eles. Sem as duas travas, eles não rodam.
   rodada:
@@ -72,3 +75,47 @@ jobs:
       publicar_release: ${{ github.event_name == 'schedule' || inputs.publicar }}
       tag_release: ${{ needs.entradas.outputs.tag_release }}
       release_anterior: ${{ needs.entradas.outputs.release_anterior }}
+
+  # Só roda se o site e a versão nova foram ao ar. A tag da anterior fica: ela aponta para um commit e não guarda dado.
+  apagar_anterior:
+    needs: [entradas, rodada]
+    if: github.event_name == 'schedule' || inputs.publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.14"
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt
+
+      # A nova vem inteira do GitHub, para a conferência valer para o que ficou publicado.
+      - name: Baixar a versão nova e as contagens da anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ANTERIOR: ${{ needs.entradas.outputs.release_anterior }}
+          NOVA: ${{ needs.entradas.outputs.tag_release }}
+        run: |
+          gh release download "$NOVA" --dir build/nova
+          gh release download "$ANTERIOR" --pattern release-manifesto.json --pattern acervo-classes.json --dir build/anterior
+
+      # Um anexo corrompido ou uma versão feita sobre outra param aqui. Uma classe menor não para: a saída é "false", com um aviso.
+      - name: Conferir a troca
+        id: conferir
+        run: python -m observatorio.mensal conferir-troca build/anterior build/nova
+
+      - name: Apagar a versão anterior
+        if: steps.conferir.outputs.apagar == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ANTERIOR: ${{ needs.entradas.outputs.release_anterior }}
+        run: gh release delete "$ANTERIOR" --yes

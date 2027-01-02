@@ -1205,7 +1205,7 @@ def _passos(job: str) -> list[str]:
 def test_publicacao_so_por_disparo_manual_e_uma_por_vez():
     texto = _ler_fluxo(PUBLICACAO)
     gatilhos = texto.split("\non:\n")[1].split("\npermissions:\n")[0]
-    # workflow_call é a rodada mensal, que também só começa por disparo manual (tests/test_observatorio_mensal.py).
+    # workflow_call é a rodada mensal, a única com agendamento (tests/test_observatorio_mensal.py).
     assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["workflow_dispatch", "workflow_call"]
     assert "  workflow_dispatch:\n    inputs: &entradas\n" in gatilhos and gatilhos.endswith("  workflow_call:\n    inputs: *entradas\n")
     assert "\nconcurrency:\n  group: publicar\n  cancel-in-progress: false\n\n" in texto

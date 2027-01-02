@@ -49,8 +49,8 @@ quase nenhum preço de serviço se compara com outro do mesmo código.
   de 24/12/2026, com a mesma classe 2340, baixou os 12 arquivos de Empresas, Simples e Naturezas
   da Receita, leu 28,67 milhões de linhas de sócios em fluxo e terminou em 1h09m44s, com o mesmo
   resultado da rodada local.
-- `.github/workflows/mensal.yml` e `observatorio/mensal.py`: rodada mensal com todas as classes no ar, ainda sem
-  agendamento. Ver "Rodada mensal".
+- `.github/workflows/mensal.yml` e `observatorio/mensal.py`: rodada mensal com todas as classes no ar, todo dia 18.
+  Ver "Rodada mensal".
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
@@ -579,29 +579,29 @@ pessoal e não sai do executor, nem como artefato nem como cache.
 
 ### Rodada mensal
 
-O fluxo `mensal.yml`, em Actions > Rodada mensal, coleta de novo, inteiras, as classes que estão no ar. Ninguém digita nada:
-`observatorio/mensal.py` lê da versão mais nova quais são as classes e a tag, acha na Receita o último mês do cadastro com todos
-os arquivos e monta a tag do dia. Depois, chama o `publicar.yml` com essas entradas. Sem marcar `publicar`, é um ensaio.
+O fluxo `mensal.yml`, em Actions > Rodada mensal, coleta de novo, inteiras, as classes que estão no ar, todo dia 18.
+Ninguém digita nada: `observatorio/mensal.py` lê da versão mais nova quais são as classes e a tag, acha na Receita o último mês do cadastro com todos
+os arquivos e monta a tag do dia. Depois, chama o `publicar.yml` com essas entradas, troca o site, cria a versão e apaga a anterior.
+Num disparo manual sem marcar `publicar`, é um ensaio: nada é publicado nem apagado.
 
 - **Por que tudo de novo.** A fonte corrige e acrescenta registros de meses passados, e o fornecedor muda de situação no cadastro.
   No ensaio de 01/01/2027, as nove classes pediram 915 requisições, abaixo do teto de 1.500, e a rodada levou 1h50. Com a Receita
   mais lenta, chega perto de 2h20.
 - **Classe nova** entra por um disparo manual do Publicar e faz parte das rodadas seguintes sozinha.
+- **A versão anterior é apagada** só quando o site e a nova já foram ao ar, a nova, baixada de volta do GitHub, passa na conferência dos
+  anexos, foi feita sobre aquela anterior, e nenhuma classe ficou com menos registros, nem um a menos. Se alguma encolheu, a anterior
+  fica, e a página da rodada mostra um aviso com a classe e as contagens: apagar passa a ser decisão de quem mantém o projeto, porque
+  as rodadas seguintes não voltam a ela. Apagar não tem volta. A tag fica, porque aponta só para o commit.
 - **Depois do primeiro pedido de retirada atendido,** a rodada mensal para antes de qualquer pedido às fontes, como o Publicar.
 
-O agendamento está desligado. Para ligar, acrescente aos gatilhos de `mensal.yml`:
-
-```yaml
-  schedule:
-    - cron: "17 5 18 * *"  # dia 18, 2h17 em Brasília
-```
-
-O dia 18 vem depois do IPCA, que sai por volta do dia 10, e do cadastro do CNPJ, que de agosto a dezembro de 2026 saiu entre os dias 9
-e 16. A rodada agendada publica o site e cria a versão. Em repositório público, o GitHub desliga o agendamento depois de 60 dias sem
-atividade no repositório.
+O agendamento é dia 18, às 2h17 em Brasília (`17 5 18 * *`, em UTC). Para desligar, use Actions > Rodada mensal > Disable workflow ou
+tire o `schedule` de `mensal.yml`. O dia 18 vem depois do IPCA, que sai por volta do dia 10, e do cadastro do CNPJ, que de agosto a
+dezembro de 2026 saiu entre os dias 9 e 16. Em repositório público, o GitHub desliga o agendamento depois de 60 dias sem atividade
+no repositório.
 
 O fim do log de `Gerar o site` traz `nomes_so_dela`: quantos fornecedores a versão anterior mostra com nome e a nova não mostra mais.
-Se não for zero, os anexos da anterior continuam com esses nomes até alguém apagá-los ou trocá-los.
+Se não for zero e a anterior não tiver sido apagada, como num disparo manual do Publicar, os anexos dela continuam com esses nomes até
+alguém apagá-los ou trocá-los.
 
 ### Configuração
 
