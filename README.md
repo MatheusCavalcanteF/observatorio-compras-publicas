@@ -584,7 +584,8 @@ O fluxo `mensal.yml`, em Actions > Rodada mensal, coleta de novo, inteiras, as c
 os arquivos e monta a tag do dia. Depois, chama o `publicar.yml` com essas entradas. Sem marcar `publicar`, é um ensaio.
 
 - **Por que tudo de novo.** A fonte corrige e acrescenta registros de meses passados, e o fornecedor muda de situação no cadastro.
-  As nove classes pedem cerca de 950 requisições, abaixo do teto de 1.500, e a rodada leva perto de 2h30.
+  No ensaio de 01/01/2027, as nove classes pediram 915 requisições, abaixo do teto de 1.500, e a rodada levou 1h50. Com a Receita
+  mais lenta, chega perto de 2h20.
 - **Classe nova** entra por um disparo manual do Publicar e faz parte das rodadas seguintes sozinha.
 - **Depois do primeiro pedido de retirada atendido,** a rodada mensal para antes de qualquer pedido às fontes, como o Publicar.
 

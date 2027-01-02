@@ -77,7 +77,7 @@ concurrency:
 jobs:
   construir:
     runs-on: ubuntu-latest
-    # Com todas as classes são cerca de 2h30: uns 80 minutos do CNPJ na Receita e uns 50 da coleta. A folga é para fonte lenta.
+    # Com todas as classes são cerca de 2h: de 55 a 80 minutos do CNPJ na Receita e uns 40 da coleta. A folga é para fonte lenta.
     timeout-minutes: 300
     permissions:
       contents: read
