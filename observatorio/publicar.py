@@ -5,7 +5,7 @@ novo antes de fazer qualquer coisa e chama os outros programas do pacote com uma
 terminal no meio. O que não tem a forma esperada para o passo, e a mensagem diz o nome da variável, nunca o
 valor: uma linha estranha no log do runner poderia ser lida como comando.
 
-Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, PUBLICAR_SITE, PUBLICAR_RELEASE,
+Variáveis: CLASSES, MES_CNPJ, SEM_CADASTRO, SEM_IPCA, INCLUIR_ANP, TETO_REQUISICOES, ACEITAR_QUEDA, PUBLICAR_SITE, PUBLICAR_RELEASE,
 TAG_RELEASE, RELEASE_ANTERIOR, CANAL_URL, CANAL_RETIRADA_URL, URL_BASE, RESPONSAVEL,
 VERIFICACAO_GOOGLE e GITHUB_REPOSITORY, que o runner já define.
 
@@ -19,6 +19,9 @@ feed são relativos, e o resto não sai.
 RELEASE_ANTERIOR é a tag de uma versão já publicada. O fluxo baixa os anexos dela para `build/release-anterior`,
 o cruzamento confere de novo quem tem nome nela, e a geração mantém as classes que esta rodada não pediu. Vazia, o
 site sai só com as classes da rodada.
+
+Com versão anterior, a coleta é comparada com ela antes de ir à Receita: se uma classe encolheu demais (`coletar.comparar`), a rodada
+para e o que está no ar continua. Quem conferiu na fonte que a queda é verdadeira repete com ACEITAR_QUEDA.
 
 O runner não tem o arquivo de pedidos de retirada, que fica só na máquina de quem os atende. Uma versão feita com
 pedidos não serve de base aqui: a rodada para antes do primeiro pedido a qualquer fonte e se faz na máquina que tem o
@@ -82,7 +85,8 @@ class ParametroInvalido(ValueError):
 @dataclass(frozen=True)
 class Parametros:
     """As entradas já conferidas. `mes_cnpj` é None quando a geração dispensa o cadastro, e `release_anterior`, quando o
-    site sai só com as classes da rodada. `com_ipca` diz se os preços são corrigidos, e `com_anp`, se os combustíveis aparecem ao
+    site sai só com as classes da rodada. `aceitar_queda` dispensa a comparação com ela. `com_ipca` diz se os preços são
+    corrigidos, e `com_anp`, se os combustíveis aparecem ao
     lado do preço de bomba. `url_base` é None quando os links do feed são relativos."""
     classes: tuple[int, ...]
     mes_cnpj: str | None
@@ -93,6 +97,7 @@ class Parametros:
     canal: str
     canal_retirada: str | None
     release_anterior: str | None = None
+    aceitar_queda: bool = False
     com_ipca: bool = True
     com_anp: bool = False
     url_base: str | None = None
@@ -132,11 +137,16 @@ def _teto(ambiente: Mapping[str, str]) -> int:
     return int(valor)
 
 
+def tag_valida(valor: str) -> bool:
+    """Um nome de tag que o Git aceita e que nenhum programa lê como opção."""
+    return bool(_TAG.fullmatch(valor)) and ".." not in valor and not valor.endswith((".", ".lock"))
+
+
 def _tag(ambiente: Mapping[str, str], nome: str) -> str | None:
     valor = ambiente.get(nome, "")
     if not valor:
         return None
-    if not _TAG.fullmatch(valor) or ".." in valor or valor.endswith((".", ".lock")):  # as três últimas o Git recusa
+    if not tag_valida(valor):
         raise ParametroInvalido(f"{nome} só pode ter letras sem acento, algarismos, ponto, sublinhado e hífen, começa por "
                                 "letra ou algarismo e precisa ser um nome de tag que o Git aceite")
     return valor
@@ -209,7 +219,8 @@ def conferir(ambiente: Mapping[str, str]) -> Parametros:
         classes=_classes(ambiente), mes_cnpj=_mes(ambiente, _trava(ambiente, "SEM_CADASTRO")), teto=_teto(ambiente),
         publicar_site=publicar_site, publicar_release=publicar_release, tag=tag,
         canal=canal or _issues_do_repositorio(ambiente), canal_retirada=canal_retirada, release_anterior=release_anterior,
-        com_ipca=not _trava(ambiente, "SEM_IPCA"), com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente),
+        aceitar_queda=_trava(ambiente, "ACEITAR_QUEDA"), com_ipca=not _trava(ambiente, "SEM_IPCA"),
+        com_anp=_trava(ambiente, "INCLUIR_ANP"), url_base=_url_base(ambiente),
         responsavel=_responsavel(ambiente), verificacao_google=_verificacao_google(ambiente))
 
 
@@ -229,11 +240,13 @@ def comandos(parametros: Parametros) -> dict[str, list[tuple[ModuleType, list[st
     canais = ["--canal", parametros.canal]
     if parametros.canal_retirada:
         canais += ["--canal-retirada", parametros.canal_retirada]
+    comparacao = [(coletar, ["comparar", "--pasta", str(COLETA), "--base-release", str(RELEASE_ANTERIOR)])]
     return {
         "ipca": [(ipca, ["baixar", "--saida", str(IPCA)])] if parametros.com_ipca else [],
         "anp": [(referencias, ["baixar-anp", "--pasta", str(ANP.with_suffix("")), "--saida", str(ANP)])] if parametros.com_anp else [],
         "coletar": [(coletar, ["coletar", "--pasta", str(COLETA), "--teto", str(parametros.teto),
-                               "--classe", *map(str, parametros.classes)])],
+                               "--classe", *map(str, parametros.classes)]),
+                    *(comparacao if parametros.release_anterior and not parametros.aceitar_queda else [])],
         "cadastro": [(cnpj, ["baixar", "--mes", mes]), (cnpj, ["atualizar-socios", "--mes", mes, *das_classes])] if mes else [],
         "gerar": [(gerar, [*da_geracao, *(["--ipca", str(IPCA)] if parametros.com_ipca else []),
                            *(["--anp", str(ANP)] if parametros.com_anp else []),

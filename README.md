@@ -49,6 +49,8 @@ quase nenhum preço de serviço se compara com outro do mesmo código.
   de 24/12/2026, com a mesma classe 2340, baixou os 12 arquivos de Empresas, Simples e Naturezas
   da Receita, leu 28,67 milhões de linhas de sócios em fluxo e terminou em 1h09m44s, com o mesmo
   resultado da rodada local.
+- `.github/workflows/mensal.yml` e `observatorio/mensal.py`: rodada mensal com todas as classes no ar, ainda sem
+  agendamento. Ver "Rodada mensal".
 - `investigacao/`: os scripts que geraram cada número do plano, com semente fixa, e os
   resultados em `investigacao/resultados/`.
 - `tests/`: testes sem rede do cliente de coleta, do sorteio, do mascaramento de
@@ -544,7 +546,8 @@ O registro original continua na fonte, com o nome do fornecedor. Só o órgão r
 
 ## Como publicar
 
-O fluxo `publicar.yml` só roda por disparo manual, em Actions > Publicar. Ele roda os testes,
+O fluxo `publicar.yml` roda por disparo manual, em Actions > Publicar, ou chamado pela
+[rodada mensal](#rodada-mensal). Ele roda os testes,
 confere as entradas, coleta as classes pedidas, cruza com o cadastro do CNPJ, gera o site e
 verifica os anexos. O que acontece depois depende de duas travas, desligadas por padrão:
 
@@ -556,12 +559,14 @@ verifica os anexos. O que acontece depois depende de duas travas, desligadas por
 `release_anterior` é a tag da versão de onde vêm as classes que a rodada não pede. O fluxo baixa os
 anexos dela, confere, cruza com o cadastro quem tem nome neles e soma, como `--base-release`. Uma
 versão feita com pedidos de retirada é recusada antes da coleta. Vazia, que é o padrão, o site e a versão saem só
-com as classes da rodada. Para a rodada seguinte poder somar, ligue `publicar_release` sempre que
+com as classes da rodada. Com ela, cada classe coletada de novo é comparada com a anterior antes da ida à Receita: se alguma
+encolheu mais de 5%, a rodada para, porque compra quase nunca some da fonte e a resposta pode ter vindo incompleta. Quem conferiu
+que a queda é verdadeira repete com `aceitar_queda`. Para a rodada seguinte poder somar, ligue `publicar_release` sempre que
 ligar `publicar_site`: o que não está numa versão não volta.
 
 As outras entradas são `classes` (códigos separados por espaço), `mes_cnpj` (AAAA-MM),
 `sem_cadastro` (todos os fornecedores sem nome, sem ir à Receita), `sem_ipca` (só valores da época),
-`incluir_anp` (preço de bomba nas páginas de combustível, desligada por padrão) e
+`incluir_anp` (preço de bomba nas páginas de combustível, desligada por padrão), `aceitar_queda` e
 `teto_requisicoes`. A série do IPCA é o primeiro pedido da rodada: se ela não vier, a rodada para antes de
 coletar, e `sem_ipca` é a saída para publicar assim mesmo. A ANP vem logo depois e segue a mesma regra; a saída é
 desligar `incluir_anp`.
@@ -571,6 +576,33 @@ dentro do mesmo teto. Isso vale para as quatro fontes: cada execução recebe s�
 sócios usa o que sobrou do download do cadastro. Bloqueio e resposta fora do formato param na primeira vez. Se a
 coleta não cabe no teto, a rodada para, e a seguinte começa do zero: a coleta bruta tem dado
 pessoal e não sai do executor, nem como artefato nem como cache.
+
+### Rodada mensal
+
+O fluxo `mensal.yml`, em Actions > Rodada mensal, coleta de novo, inteiras, as classes que estão no ar. Ninguém digita nada:
+`observatorio/mensal.py` lê da versão mais nova quais são as classes e a tag, acha na Receita o último mês do cadastro com todos
+os arquivos e monta a tag do dia. Depois, chama o `publicar.yml` com essas entradas. Sem marcar `publicar`, é um ensaio.
+
+- **Por que tudo de novo.** A fonte corrige e acrescenta registros de meses passados, e o fornecedor muda de situação no cadastro.
+  As nove classes pedem cerca de 950 requisições, abaixo do teto de 1.500, e a rodada leva perto de 2h30.
+- **Classe nova** entra por um disparo manual do Publicar e faz parte das rodadas seguintes sozinha.
+- **Depois do primeiro pedido de retirada atendido,** a rodada mensal para antes de qualquer pedido às fontes, como o Publicar.
+
+O agendamento está desligado. Para ligar, acrescente aos gatilhos de `mensal.yml`:
+
+```yaml
+  schedule:
+    - cron: "17 5 18 * *"  # dia 18, 2h17 em Brasília
+```
+
+O dia 18 vem depois do IPCA, que sai por volta do dia 10, e do cadastro do CNPJ, que de agosto a dezembro de 2026 saiu entre os dias 9
+e 16. A rodada agendada publica o site e cria a versão. Em repositório público, o GitHub desliga o agendamento depois de 60 dias sem
+atividade no repositório.
+
+O fim do log de `Gerar o site` traz `nomes_so_dela`: quantos fornecedores a versão anterior mostra com nome e a nova não mostra mais.
+Se não for zero, os anexos da anterior continuam com esses nomes até alguém apagá-los ou trocá-los.
+
+### Configuração
 
 Antes da primeira publicação, em Settings do repositório:
 

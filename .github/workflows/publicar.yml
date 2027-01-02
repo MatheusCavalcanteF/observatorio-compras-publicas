@@ -1,5 +1,6 @@
 # Publicação sob demanda. Coleta as classes pedidas, gera o site já mascarado e confere os anexos. Com as duas
 # travas desligadas, que é o padrão, é um ensaio: nada é publicado nem guardado, só o log com as contagens.
+# A rodada mensal (mensal.yml) chama este mesmo fluxo, com as mesmas entradas.
 #
 # O que foi digitado no disparo só entra por variável de ambiente, e observatorio/publicar.py confere tudo antes de
 # cada passo. A coleta bruta tem CPF e nome de pessoa física: ela morre com o runner, sem cache e sem artefato.
@@ -8,7 +9,7 @@ name: Publicar
 
 on:
   workflow_dispatch:
-    inputs:
+    inputs: &entradas
       classes:
         description: Códigos de classe do catálogo, separados por espaço (ex. 2340)
         required: true
@@ -38,6 +39,11 @@ on:
         required: false
         default: "200"
         type: string
+      aceitar_queda:
+        description: Seguir mesmo que uma classe volte com bem menos registros do que a versão anterior tem
+        required: false
+        default: false
+        type: boolean
       publicar_site:
         description: Publicar no GitHub Pages (exige as variáveis CANAL_URL e CANAL_RETIRADA_URL)
         required: false
@@ -58,6 +64,8 @@ on:
         required: false
         default: ""
         type: string
+  workflow_call:
+    inputs: *entradas
 
 permissions:
   contents: read
@@ -69,8 +77,8 @@ concurrency:
 jobs:
   construir:
     runs-on: ubuntu-latest
-    # Só o download e o cruzamento do CNPJ na Receita podem passar de 1h15, e ainda somam com a coleta e a ANP.
-    timeout-minutes: 180
+    # Com todas as classes são cerca de 2h30: uns 80 minutos do CNPJ na Receita e uns 50 da coleta. A folga é para fonte lenta.
+    timeout-minutes: 300
     permissions:
       contents: read
     env:
@@ -80,6 +88,7 @@ jobs:
       SEM_IPCA: ${{ inputs.sem_ipca }}
       INCLUIR_ANP: ${{ inputs.incluir_anp }}
       TETO_REQUISICOES: ${{ inputs.teto_requisicoes }}
+      ACEITAR_QUEDA: ${{ inputs.aceitar_queda }}
       PUBLICAR_SITE: ${{ inputs.publicar_site }}
       PUBLICAR_RELEASE: ${{ inputs.publicar_release }}
       TAG_RELEASE: ${{ inputs.tag_release }}
@@ -131,7 +140,8 @@ jobs:
       - name: Baixar os preços de bomba da ANP
         run: python -m observatorio.publicar anp
 
-      # observatorio.coletar coletar, com as classes e o teto pedidos.
+      # observatorio.coletar coletar, com as classes e o teto pedidos. Com versão anterior, observatorio.coletar comparar: se
+      # uma classe encolheu demais, a rodada para aqui, antes da Receita, e o que está no ar continua.
       - name: Coletar as classes
         run: python -m observatorio.publicar coletar
 
@@ -165,7 +175,7 @@ jobs:
           name: release
           path: build/release
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   publicar_pages:
     needs: construir

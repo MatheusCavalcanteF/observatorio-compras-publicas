@@ -1053,6 +1053,8 @@ def test_comando_de_release_recusa_site_de_outra_carga(pronta, publicado, tmp_pa
 FLUXOS = sorted((RAIZ / ".github" / "workflows").iterdir())
 FLUXO = RAIZ / ".github" / "workflows" / "ci.yml"
 PUBLICACAO = RAIZ / ".github" / "workflows" / "publicar.yml"
+MENSAL = RAIZ / ".github" / "workflows" / "mensal.yml"
+DO_REPOSITORIO = "./.github/workflows/publicar.yml"  # o único fluxo que outro pode chamar, sempre o do mesmo commit
 # As únicas ações aceitas. A de cache fica de fora: a coleta bruta tem CPF e não pode ir para um cache compartilhado.
 ACOES = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
@@ -1090,7 +1092,7 @@ def _problemas(texto: str) -> set[str]:
     regras = {
         "permissão do topo": re.findall(r"^permissions:.*(?:\n +.*)*", codigo, re.MULTILINE) == ["permissions:\n  contents: read"],
         "gatilho ou segredo": not re.search(r"pull_request_target|workflow_run|issue_comment|write-all|\bsecrets\b", codigo),
-        "ação sem hash conhecido": all(uso.partition("@")[2] == ACOES.get(uso.partition("@")[0]) for uso in usos),
+        "ação sem hash conhecido": all(uso == DO_REPOSITORIO or uso.partition("@")[2] == ACOES.get(uso.partition("@")[0]) for uso in usos),
         "interpolação em comando": not any("${{" in bloco for bloco in blocos),
         "credencial no checkout": codigo.count("actions/checkout@") == len(CHECKOUT_SEM_CREDENCIAL.findall(codigo)),
         "falha ignorada": not re.search(r"continue-on-error|\|\| *(?:true|:)|always\(|failure\(|cancelled\(", codigo),
@@ -1111,8 +1113,8 @@ def test_todo_fluxo_segue_as_regras_de_seguranca(fluxo):
     assert _problemas(_ler_fluxo(fluxo)) == set()
 
 
-def test_os_dois_fluxos_estao_entre_os_conferidos():
-    assert {FLUXO, PUBLICACAO} <= set(FLUXOS)
+def test_os_tres_fluxos_estao_entre_os_conferidos():
+    assert {FLUXO, PUBLICACAO, MENSAL} <= set(FLUXOS)
 
 
 @pytest.mark.parametrize("certo,errado,regra", [
@@ -1128,6 +1130,7 @@ def test_os_dois_fluxos_estao_entre_os_conferidos():
     ("actions/deploy-pages@", "outro/deploy-pages@", "ação sem hash conhecido"),
     ("uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5",
      "uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6\n        with:\n          path: dados", "ação sem hash conhecido"),
+    ("uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5", "uses: ./.github/workflows/outro.yml", "ação sem hash conhecido"),
     ("run: python -m pytest -q", "run: echo ${{ inputs.classes }}", "interpolação em comando"),
     ("run: python -m pytest -q", "run: |\n          python -m pytest -q\n\n          echo ${{ inputs.classes }}", "interpolação em comando"),
     ("run: python -m pytest -q", "run: |\n          # ${{ inputs.classes }}\n          python -m pytest -q", "interpolação em comando"),
@@ -1202,7 +1205,9 @@ def _passos(job: str) -> list[str]:
 def test_publicacao_so_por_disparo_manual_e_uma_por_vez():
     texto = _ler_fluxo(PUBLICACAO)
     gatilhos = texto.split("\non:\n")[1].split("\npermissions:\n")[0]
-    assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["workflow_dispatch"]
+    # workflow_call é a rodada mensal, que também só começa por disparo manual (tests/test_observatorio_mensal.py).
+    assert re.findall(r"^  (\S+):$", gatilhos, re.MULTILINE) == ["workflow_dispatch", "workflow_call"]
+    assert "  workflow_dispatch:\n    inputs: &entradas\n" in gatilhos and gatilhos.endswith("  workflow_call:\n    inputs: *entradas\n")
     assert "\nconcurrency:\n  group: publicar\n  cancel-in-progress: false\n\n" in texto
 
 
@@ -1213,7 +1218,7 @@ def test_entradas_do_disparo_vem_com_as_travas_desligadas():
     assert {nome: (e["type"], e["required"], e.get("default")) for nome, e in entradas.items()} == {
         "classes": ("string", "true", None), "mes_cnpj": ("string", "false", '""'), "sem_cadastro": ("boolean", "false", "false"),
         "sem_ipca": ("boolean", "false", "false"), "incluir_anp": ("boolean", "false", "false"),
-        "teto_requisicoes": ("string", "false", '"200"'), "publicar_site": ("boolean", "false", "false"),
+        "teto_requisicoes": ("string", "false", '"200"'), "aceitar_queda": ("boolean", "false", "false"), "publicar_site": ("boolean", "false", "false"),
         "publicar_release": ("boolean", "false", "false"), "tag_release": ("string", "false", '""'),
         "release_anterior": ("string", "false", '""')}
 
@@ -1242,8 +1247,8 @@ def test_publicar_depende_da_construcao_e_da_trava(jobs):
 
 def test_expressoes_so_em_variavel_de_ambiente_e_no_endereco_do_site(jobs):
     linhas = [linha.strip() for linha in _sem_comentarios(_ler_fluxo(PUBLICACAO)).split("\n") if "${{" in linha]
-    entradas = ("classes", "mes_cnpj", "sem_cadastro", "sem_ipca", "incluir_anp", "teto_requisicoes", "publicar_site", "publicar_release",
-                "tag_release", "release_anterior")
+    entradas = ("classes", "mes_cnpj", "sem_cadastro", "sem_ipca", "incluir_anp", "teto_requisicoes", "aceitar_queda", "publicar_site",
+                "publicar_release", "tag_release", "release_anterior")
     esperadas = {nome.upper(): f"${{{{ inputs.{nome} }}}}" for nome in entradas} | {
         nome: f"${{{{ vars.{nome} }}}}" for nome in ("CANAL_URL", "CANAL_RETIRADA_URL", "URL_BASE", "RESPONSAVEL",
                                                      "VERIFICACAO_GOOGLE")}
@@ -1293,7 +1298,7 @@ def test_so_o_que_ja_foi_mascarado_vira_artefato(jobs):
     assert _bloco(do_site, "with", 8) == {"path": "build/site"}
     assert "        if: inputs.publicar_release\n        uses: actions/upload-artifact@" in dos_anexos
     assert _bloco(dos_anexos, "with", 8) == {"name": "release", "path": "build/release", "if-no-files-found": "error",
-                                             "retention-days": "7"}
+                                             "retention-days": "1"}
     assert (publicar.SITE, publicar.RELEASE) == (RAIZ / "build" / "site", RAIZ / "build" / "release")
     # A pasta da coleta nem é citada, e não há cache nenhum, nem o do pip.
     assert not re.search(r"\bdados/|\bcache\b", _sem_comentarios(_ler_fluxo(PUBLICACAO)))

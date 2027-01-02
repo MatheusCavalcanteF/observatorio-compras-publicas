@@ -67,12 +67,23 @@ class ListagemInvalida(ErroDeColeta):
     """A resposta do PROPFIND não tem a forma esperada."""
 
 
+class ReceitaForaDoAr(ListagemInvalida):
+    """O servidor não respondeu, ou respondeu com erro dele, mesmo depois das novas tentativas. Repetir mais tarde pode resolver."""
+
+
 def token_do_compartilhamento(url: str) -> str:
     """O identificador do compartilhamento público, tirado do endereço final do redirecionamento."""
     achado = _TOKEN.fullmatch(urllib.parse.urlsplit(url).path)
     if not achado:
         raise ListagemInvalida(f"Endereço sem identificador de compartilhamento: {url!r}")
     return achado.group(1)
+
+
+def conferir_no_ar(resposta, onde: str):
+    """A própria resposta, ou ReceitaForaDoAr: 0 é falha de rede, e de 500 em diante o erro é do servidor."""
+    if resposta.status == 0 or resposta.status >= 500:
+        raise ReceitaForaDoAr(f"{onde}: " + (f"a Receita respondeu {resposta.status}" if resposta.status else "a conexão falhou"))
+    return resposta
 
 
 def endereco_webdav(token: str, caminho: str = "") -> str:
@@ -173,6 +184,7 @@ def listar(m: Medicao, token: str, caminho: str = "") -> list[dict]:
     endereco = endereco_webdav(token, caminho)
     resposta = m.obter(endereco, metodo="PROPFIND", cabecalhos={"Depth": "1", "Content-Type": "application/xml"},
                        corpo=CORPO_PROPFIND)
+    conferir_no_ar(resposta, f"PROPFIND em {caminho or '/'}")
     if resposta.status != 207:
         raise ListagemInvalida(f"PROPFIND em {caminho or '/'} devolveu {resposta.status}")
     return ler_listagem(resposta.corpo, endereco)

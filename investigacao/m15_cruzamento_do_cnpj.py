@@ -41,8 +41,8 @@ from investigacao.coleta import Coletor, ErroDeColeta
 from investigacao.comum import PASTA_RESULTADOS, Medicao, gravar
 from investigacao.documento import cnpj_valido, normalizar_documento
 from investigacao.m14_arquivos_do_cnpj import (CAMINHO_CNPJ, CORPO_PROPFIND, DOMINIO, RAIZ_RECEITA, ListagemInvalida,
-                                               endereco_webdav, grupo_do_arquivo, ler_listagem, ler_naturezas,
-                                               token_do_compartilhamento)
+                                               conferir_no_ar, endereco_webdav, grupo_do_arquivo, ler_listagem,
+                                               ler_naturezas, token_do_compartilhamento)
 
 MES = "2026-11"
 PASTA_DO_MES = PASTA_DESTINO / MES
@@ -143,11 +143,12 @@ def interesse_da_amostra(amostra: dict) -> set[str]:
 def listar_mes(m: Medicao, mes: str = MES) -> tuple[str, list[dict], str]:
     """Lista a pasta do mês, sem cache: o download confere tamanho e etag contra esta listagem. A
     medição usa o mês fixo; `observatorio/cnpj.py` passa o dele."""
-    inicial = m.obter(RAIZ_RECEITA)
+    inicial = conferir_no_ar(m.obter(RAIZ_RECEITA), "Página inicial")
     token = token_do_compartilhamento(inicial.url)
     endereco = endereco_webdav(token, "/".join(CAMINHO_CNPJ + (mes,)))
     resposta = m.obter(endereco, usar_cache=False, metodo="PROPFIND",
                        cabecalhos={"Depth": "1", "Content-Type": "application/xml"}, corpo=CORPO_PROPFIND)
+    conferir_no_ar(resposta, f"PROPFIND na pasta {mes}")
     if resposta.status != 207:
         raise ListagemInvalida(f"PROPFIND na pasta {mes} devolveu {resposta.status}")
     arquivos = [e for e in ler_listagem(resposta.corpo, endereco) if not e["pasta"]]

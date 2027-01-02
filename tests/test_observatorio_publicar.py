@@ -22,7 +22,7 @@ FORMULARIO = "https://formulario.exemplo.org/retirada?id=1"
 
 # O que o runner entrega quando o formulário sai com os valores padrão e as variáveis do repositório não existem.
 ENSAIO = {"CLASSES": "2340", "MES_CNPJ": MES, "SEM_CADASTRO": "false", "SEM_IPCA": "false", "INCLUIR_ANP": "false",
-          "TETO_REQUISICOES": "200", "PUBLICAR_SITE": "false", "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "",
+          "TETO_REQUISICOES": "200", "ACEITAR_QUEDA": "false", "PUBLICAR_SITE": "false", "PUBLICAR_RELEASE": "false", "TAG_RELEASE": "",
           "RELEASE_ANTERIOR": "", "CANAL_URL": "", "CANAL_RETIRADA_URL": "",
           "GITHUB_REPOSITORY": "exemplo/observatorio"}
 PUBLICACAO = {**ENSAIO, "PUBLICAR_SITE": "true", "PUBLICAR_RELEASE": "true", "TAG_RELEASE": "dados-2026-12-23",
@@ -119,7 +119,7 @@ def test_anp_so_entra_se_pedida():
     assert publicar.conferir({**ENSAIO, "INCLUIR_ANP": "true"}).com_anp is True
 
 
-@pytest.mark.parametrize("nome", ["SEM_CADASTRO", "SEM_IPCA", "INCLUIR_ANP", "PUBLICAR_SITE", "PUBLICAR_RELEASE"])
+@pytest.mark.parametrize("nome", ["SEM_CADASTRO", "SEM_IPCA", "INCLUIR_ANP", "ACEITAR_QUEDA", "PUBLICAR_SITE", "PUBLICAR_RELEASE"])
 @pytest.mark.parametrize("valor", ["", "True", "1", "sim", "true\n", "false; id"])
 def test_trava_que_nao_e_true_nem_false_e_recusada(nome, valor):
     with pytest.raises(publicar.ParametroInvalido, match=nome):
@@ -311,7 +311,8 @@ def test_versao_anterior_vai_para_o_cruzamento_a_geracao_e_os_anexos():
         assert argumentos[inicio:inicio + 2] == base
         assert argumentos[:inicio] + argumentos[inicio + 2:] == sem[passo][-1][1]
     assert com["cadastro"][-1][1][0] == "atualizar-socios"
-    assert (com["coletar"], com["cadastro"][:-1]) == (sem["coletar"], sem["cadastro"][:-1])  # a coleta e o download não mudam
+    assert (com["coletar"][:-1], com["cadastro"][:-1]) == (sem["coletar"], sem["cadastro"][:-1])  # a coleta e o download não mudam
+    assert com["coletar"][-1] == ("observatorio.coletar", ["comparar", "--pasta", str(publicar.COLETA), *base])
     assert _argumentos({**PUBLICACAO, "RELEASE_ANTERIOR": "dados-1", "SEM_CADASTRO": "true"})["cadastro"] == []
     assert "dados-1" not in str(com)
     assert publicar.RELEASE_ANTERIOR == coletar.RAIZ / "build" / "release-anterior"
@@ -329,7 +330,7 @@ def test_a_coleta_bruta_fica_em_dados_e_as_saidas_fora_dela():
 def test_validar_mostra_os_parametros_aceitos(capsys):
     assert publicar.main(["validar"], PUBLICACAO) == 0
     assert json.loads(capsys.readouterr().out) == {
-        "classes": [2340], "mes_cnpj": MES, "teto": 200, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
+        "classes": [2340], "mes_cnpj": MES, "teto": 200, "aceitar_queda": False, "publicar_site": True, "publicar_release": True, "tag": "dados-2026-12-23",
         "canal": ISSUES, "canal_retirada": FORMULARIO, "release_anterior": None, "com_ipca": True,
         "com_anp": False, "url_base": None, "responsavel": None, "verificacao_google": None}
 
@@ -563,6 +564,19 @@ def test_cadastro_repete_so_o_programa_que_parou(runner, esperas, monkeypatch):
     chamados, codigos = [], [coletar.SAIDA_RETOMAVEL, 0, 0]
     monkeypatch.setattr(cnpj, "main", lambda argumentos: chamados.append(argumentos[0]) or codigos.pop(0))
     assert publicar.main(["cadastro"], ENSAIO) == 0 and chamados == ["baixar", "baixar", "atualizar-socios"] and esperas == [60]
+
+
+def test_receita_que_nao_lista_a_pasta_ganha_outra_rodada(runner, esperas, monkeypatch):
+    """A listagem vem depois da coleta inteira: desistir na primeira queda jogaria fora quase uma hora de pedidos."""
+    monkeypatch.setattr(cnpj, "atualizar_socios", lambda *_, **__: {})
+    monkeypatch.setattr(cnpj, "basicos_da_carga", lambda *_: frozenset())
+    runner.receita.falhas["listagem"] = [0, 502, 0]
+    assert publicar.main(["cadastro"], ENSAIO) == 0 and esperas == [60]
+
+
+def test_listagem_fora_do_contrato_nao_e_retomada(runner, esperas):
+    runner.receita.falhas["listagem"] = [404]
+    assert publicar.main(["cadastro"], ENSAIO) == coletar.SAIDA_ERRO and esperas == []
 
 
 @pytest.fixture

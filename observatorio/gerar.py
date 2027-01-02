@@ -165,6 +165,17 @@ def medir(tratados: exportar.Tratados, conciliacao: dict, pasta: Path, paginas: 
         "bytes_do_site": exportar.conferir_tamanho(pasta, teto), "teto_em_bytes": teto}
 
 
+def nomes_so_da_anterior(linhas: Iterable[dict], anterior: exportar.Anterior) -> dict[str, int]:
+    """Quantos fornecedores a versão anterior mostra com nome e esta não mostra mais, e em quantos registros dela.
+
+    Conta também as classes coletadas de novo, que `perderam_o_nome` não olha. Os anexos já publicados não mudam sozinhos: se não
+    for zero, a versão anterior continua mostrando esses nomes até alguém cuidar dela.
+    """
+    ficam = {linha["fornecedor_documento"] for linha in linhas}
+    fora = [linha["fornecedor_documento"] for linha in anterior.linhas if linha["fornecedor_documento"] not in ficam | {None}]
+    return {"fornecedores": len(set(fora)), "registros": len(fora)}
+
+
 def _eh_link(caminho: Path) -> bool:
     return caminho.is_symlink() or caminho.is_junction()
 
@@ -325,6 +336,8 @@ def gerar(carga: exportar.Carga, cadastro: fornecedores.CadastroDoMes, saida: Pa
         paginas = site.gerar_site(nova, fichas, canal, **{nome: valor for nome, valor in opcionais.items() if valor is not None})
         varridos = exportar.varrer(nova, tratados.fornecedores.guarda)
         medidas = medir(tratados, conciliacao, nova, paginas, varridos, teto)
+        if anterior:
+            medidas["versao_anterior"]["nomes_so_dela"] = nomes_so_da_anterior(tratados.linhas, anterior)
         _trocar(nova, saida)
     finally:
         shutil.rmtree(nova, ignore_errors=True)

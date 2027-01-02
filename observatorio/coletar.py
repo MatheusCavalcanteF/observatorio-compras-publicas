@@ -22,6 +22,10 @@ bloqueio da fonte, a pasta só volta a coletar com --depois-de-bloqueio. Uma exe
 
 Avisos e mensagens de erro trazem código, página e contagem, nunca o conteúdo de um registro.
 
+`comparar` põe a coleta ao lado de uma versão anterior: para cada classe que as duas têm, quantos registros a fonte informou
+em cada vez. Compras entram todo dia e quase nunca saem, então uma classe que encolhe mais que QUEDA_MAXIMA indica resposta
+incompleta ou material que a fonte desativou. O comando para, e quem dispara confere antes de trocar o que está no ar.
+
 Anexos de versão
 ----------------
 Entre uma publicação e outra, o acervo tratado fica em anexos de versão do GitHub. `preparar_release`
@@ -38,6 +42,7 @@ uma versão anterior. A pasta dela passa por `verificar_release` antes de qualqu
 diferente da geração, como faltar --retiradas, para ali.
 
 Rodar: python -m observatorio.coletar coletar --classe 7510 [--pdm N ...] [--codigo N ...]
+       python -m observatorio.coletar comparar --base-release <pasta>
        python -m observatorio.gerar --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
        python -m observatorio.coletar preparar-release --coleta dados/coleta_fase1 --cnpj dados/cnpj/2026-11
        python -m observatorio.coletar verificar-release build/release
@@ -78,6 +83,7 @@ PASTA = RAIZ / "dados" / "coleta_fase1"
 PASTAS_DA_INVESTIGACAO = ("cache", "cnpj", "derivado")
 TAMANHO_DA_PAGINA = 500
 REINICIOS_POR_CONSULTA = 2
+QUEDA_MAXIMA = 5  # por cento dos registros de uma classe, de uma versão para a coleta seguinte
 DOMINIO = "dadosabertos.compras.gov.br"
 
 SITE = RAIZ / "build" / "fase1"
@@ -123,6 +129,10 @@ class ColetaIncompleta(RuntimeError):
 
 class ColetaCorrompida(RuntimeError):
     """O que está na pasta não bate com o checkpoint."""
+
+
+class QuedaGrande(RuntimeError):
+    """Uma classe voltou da fonte com bem menos registros do que a versão anterior tem."""
 
 
 class _PaginasAndaram(Exception):
@@ -533,6 +543,27 @@ def carregar_carga(pasta: Path, permitir_vazia: bool = False) -> exportar.Carga:
                           classes=frozenset(_ler_estado(pasta)["pedido"]["classes"]))
 
 
+def comparar(pasta: Path, pasta_release: Path) -> dict[int, dict[str, int]]:
+    """Registros que a fonte informou, antes e agora, de cada classe que a coleta pediu e a versão anterior tem. QuedaGrande se
+    alguma encolheu mais que o limite, com todas as que encolheram na mensagem."""
+    estado = _ler_estado(pasta)
+    if estado is None or not resumo_da_coleta(pasta)["concluida"]:
+        raise ColetaIncompleta("A coleta não terminou: rode a coleta de novo para retomar antes de comparar")
+    origens, _ = acervo._ler_classes(_ler_objeto(Path(pasta_release) / acervo.CLASSES, ReleaseInvalido, acervo.CLASSES))
+    contagens = {}
+    for classe, lista in estado["classes"].items():
+        antes = sum(origens[int(classe)].totais_por_pdm.values()) if int(classe) in origens else 0
+        if antes:  # classe nova, ou que a versão anterior só tem por código, não tem com o que comparar
+            contagens[int(classe)] = {"antes": antes, "agora": sum(_ler_ponto(pasta, Consulta("codigoPdm", pdm))["total"]
+                                                                   for pdm in lista["pdms"])}
+    quedas = [f"{classe}, de {c['antes']} para {c['agora']}" for classe, c in sorted(contagens.items())
+              if c["agora"] * 100 < c["antes"] * (100 - QUEDA_MAXIMA)]
+    if quedas:
+        raise QuedaGrande(f"Classe com queda de mais de {QUEDA_MAXIMA}% nos registros: {'; '.join(quedas)}. Confira na fonte se eles "
+                          "saíram mesmo antes de trocar a versão anterior")
+    return contagens
+
+
 # ---------- anexos de versão ----------
 
 def conferir_destino(destino: Path, erro: type[Exception]) -> Path:
@@ -812,6 +843,8 @@ def _comando(opcoes: argparse.Namespace) -> dict:
         coletor = novo_coletor(opcoes.pasta, teto=opcoes.teto, depois_de_bloqueio=opcoes.depois_de_bloqueio)
         return coletar(opcoes.pasta, opcoes.classe, opcoes.pdm, opcoes.codigo, coletor,
                        avisar=lambda linha: print(linha, file=sys.stderr, flush=True))
+    if opcoes.comando == "comparar":
+        return {"registros_por_classe": comparar(opcoes.pasta, opcoes.base_release)}
     if opcoes.comando == "preparar-release":
         tratados = _tratados_do_site(opcoes.site, opcoes.coleta, opcoes.sem_cadastro, opcoes.cnpj, opcoes.base_release,
                                      opcoes.retiradas)
@@ -832,6 +865,9 @@ def main(argumentos: list[str] | None = None) -> int:
     c.add_argument("--codigo", type=int, nargs="+", default=[], help="códigos de item do catálogo")
     c.add_argument("--teto", type=int, help="máximo de requisições nesta execução (padrão: o do catálogo de fontes)")
     c.add_argument("--depois-de-bloqueio", action="store_true", help="volta a coletar depois de a fonte ter bloqueado")
+    q = comandos.add_parser("comparar", help="confere se alguma classe encolheu demais desde uma versão anterior (sem rede)")
+    q.add_argument("--pasta", type=Path, default=PASTA, help="pasta de uma coleta terminada (padrão: dados/coleta_fase1)")
+    q.add_argument("--base-release", type=Path, required=True, help="a pasta com os anexos da versão anterior")
     r = comandos.add_parser("preparar-release", help="separa os anexos de uma versão (sem rede)")
     r.add_argument("--site", type=Path, default=SITE, help="pasta do site gerado (padrão: build/fase1)")
     r.add_argument("--destino", type=Path, default=RELEASE, help="pasta nova para os anexos (padrão: build/release)")
@@ -852,7 +888,7 @@ def main(argumentos: list[str] | None = None) -> int:
         print(f"{erro}. Rode o mesmo comando para retomar de onde parou.", file=sys.stderr)
         return SAIDA_RETOMAVEL
     except (coleta.ErroDeColeta, PedidoInvalido, precos.ContratoInvalido, CriterioDesconhecido, ColetaIncompleta, ColetaCorrompida,
-            ReleaseInvalido, AcumuloInvalido, retiradas.RetiradasInvalidas, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida,
+            QuedaGrande, ReleaseInvalido, AcumuloInvalido, retiradas.RetiradasInvalidas, exportar.ConciliacaoAberta, exportar.DadoPessoalNaSaida,
             fornecedores.CruzamentoIncompleto, MedicaoInterrompida) as erro:
         print(f"{'Fonte bloqueada: ' if isinstance(erro, coleta.FonteBloqueada) else ''}{erro}", file=sys.stderr)
         return SAIDA_ERRO

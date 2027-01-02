@@ -45,6 +45,7 @@ import re
 import shutil
 import sys
 import urllib.parse
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -210,6 +211,27 @@ def baixar(mes: str, pasta: Path | None = None, coletor: cliente.Coletor | None 
         gravar_manifesto(pasta / MANIFESTO, manifesto)
     return {"mes": mes, "baixados": len(pendentes), "ja_estavam": len(alvo) - len(pendentes),
             "bytes": sum(entrada["bytes"] for entrada in alvo), "requisicoes_a_receita": m15.requisicoes_a_receita(coletor)}
+
+
+def mes_mais_novo(coletor: cliente.Coletor, avisar: Avisar = _calado) -> str:
+    """O último mês que a Receita publicou inteiro, só pela listagem das pastas, sem baixar nada.
+
+    A pasta do mês novo pode aparecer antes de todos os arquivos chegarem; nesse caso vale o mês anterior. Listagem que falha não é
+    mês incompleto: a busca para, em vez de usar um cadastro velho sem ninguém saber.
+    """
+    medicao, caminho = Medicao(coletor), "/".join(m14.CAMINHO_CNPJ)
+    token = m14.token_do_compartilhamento(m14.conferir_no_ar(medicao.obter(m14.RAIZ_RECEITA), "Página inicial").url)
+    pastas = [entrada for entrada in m14.listar(medicao, token, caminho) if entrada["pasta"]]
+    for _ in range(2):
+        mes = m14.mes_mais_recente(pastas)["nome"]
+        arquivos = Counter(m14.grupo_do_arquivo(entrada["nome"]) for entrada in m14.listar(medicao, token, f"{caminho}/{mes}")
+                           if not entrada["pasta"])
+        faltam = sorted(grupo for grupo, esperado in m15.ARQUIVOS_POR_GRUPO.items() if arquivos[grupo] != esperado)
+        if not faltam:
+            return mes
+        avisar(f"O mês {mes} ainda não está inteiro na Receita: {', '.join(faltam)}")
+        pastas = [entrada for entrada in pastas if entrada["nome"] != mes]
+    raise CadastroInvalido("Nenhum dos dois últimos meses do cadastro está inteiro na Receita")
 
 
 # ---------- índice do mês ----------
@@ -489,7 +511,7 @@ def main(argumentos: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("Interrompido. Rode o mesmo comando para continuar.", file=sys.stderr)
         return coletar.SAIDA_RETOMAVEL
-    except (cliente.TetoAtingido, cliente.FalhaDeRede, DownloadIncompleto) as erro:
+    except (cliente.TetoAtingido, cliente.FalhaDeRede, m14.ReceitaForaDoAr, DownloadIncompleto) as erro:
         print(f"{erro}. Rode o mesmo comando para continuar.", file=sys.stderr)
         return coletar.SAIDA_RETOMAVEL
     except (cliente.ErroDeColeta, fornecedores.CruzamentoIncompleto, coletar.PedidoInvalido, coletar.ColetaIncompleta,
